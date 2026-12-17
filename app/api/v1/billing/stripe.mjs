@@ -73,8 +73,8 @@ export async function createCheckoutSession(req, stripe, { priceId, planKey }) {
     customer: customerId,
     line_items: [{ price: priceId, quantity: 1 }],
     allow_promotion_codes: true,
-    success_url: (process.env.BILLING_SUCCESS_URL || `${APP_ORIGIN()}/tenants.html?billing=success&session_id={CHECKOUT_SESSION_ID}`),
-    cancel_url: (process.env.BILLING_CANCEL_URL || `${APP_ORIGIN()}/tenants.html?billing=cancelled`),
+    success_url: (process.env.BILLING_SUCCESS_URL || `${APP_ORIGIN()}/operations.html?billing=success&session_id={CHECKOUT_SESSION_ID}`),
+    cancel_url: (process.env.BILLING_CANCEL_URL || `${APP_ORIGIN()}/operations.html?billing=cancelled`),
     subscription_data: { metadata: { tenant_id: req.tenant.id, plan_key: planKey } },
     metadata: { tenant_id: req.tenant.id, plan_key: planKey },
   });
@@ -84,7 +84,7 @@ export async function createPortalSession(req, stripe) {
   const customerId = await ensureCustomer(req, stripe);
   return stripe.billingPortal.sessions.create({
     customer: customerId,
-    return_url: `${APP_ORIGIN()}/tenants.html?billing=portal`,
+    return_url: `${APP_ORIGIN()}/operations.html?billing=portal`,
   });
 }
 

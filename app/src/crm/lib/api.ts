@@ -24,6 +24,7 @@ export class ApiError extends Error {
 export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Promise<T> {
   const url = path.startsWith('http') ? path : `${BASE}${path.startsWith('/') ? path : '/' + path}`;
   const headers = new Headers(opts.headers ?? {});
+  headers.set('x-report-farm', '1');   // proves a change came from our own pages
 
   let body = opts.body as BodyInit | undefined;
   const isPlainObj = body !== undefined && body !== null && !(body instanceof FormData) && typeof body === 'object';
@@ -46,7 +47,7 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
   try { payload = await res.json(); } catch { /* non-JSON */ }
 
   if (res.status === 401 && !opts.skipAuth) {
-    // An expired/invalid SITE access pass is not a login problem — the JWT
+    // An expired/invalid SITE access pass is not a login problem: the
     // session is still valid. Re-verify the passcode on /access.html and come
     // back; wiping the session here would log the user out every time the
     // 1-hour pass token lapses.
@@ -111,21 +112,6 @@ export function devLogin(tenant_slug: string, email: string) {
   return api<DevLoginResp>('/auth/dev-login', {
     method: 'POST',
     body: { tenant_slug, email },
-    skipAuth: true,
-    skipTenant: true,
-  });
-}
-
-export type InviteType = 'employee' | 'customer' | 'vendor';
-export function devRegister(args: {
-  tenant_slug:  string;
-  email:        string;
-  display_name: string;
-  invite_type:  InviteType;
-}) {
-  return api<DevLoginResp>('/auth/register', {
-    method: 'POST',
-    body: args,
     skipAuth: true,
     skipTenant: true,
   });

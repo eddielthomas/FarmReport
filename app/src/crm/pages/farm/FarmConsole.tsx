@@ -4,7 +4,9 @@
 // The operations.html entry mounts this. It picks the active farm view from the
 // URL query string so all farm screens live under one surface without new HTML
 // entries:
-//   /operations.html                 → Portfolio Dashboard (default)
+//   /operations.html                 → Portfolio, or My farms on plans without one
+//   /operations.html?view=team       → People in this account (owners)
+//   /operations.html?view=billing    → Plan, credits and invoices (owners)
 //   /operations.html?view=onboard    → Onboarding Copilot
 //   /operations.html?view=features   → What works now and what is coming
 //   /operations.html?farm=<uuid>     → Farm Detail
@@ -18,6 +20,10 @@ import { PortfolioDashboard } from './PortfolioDashboard';
 import { OnboardingCopilot } from './OnboardingCopilot';
 import { OperationsCommandCenter } from './OperationsCommandCenter';
 import { FeaturesPage } from './FeaturesPage';
+import { MyFarms } from './MyFarms';
+import { TeamPage } from './TeamPage';
+import { BillingPanel } from '@crm/components/billing/BillingPanel';
+import { useCatalogue } from '@crm/lib/catalogue';
 
 // Lazy so a missing FarmDetail module never breaks the whole surface.
 const FarmDetail = lazy(() =>
@@ -37,6 +43,12 @@ function MissingView({ name }: { name: string }) {
   );
 }
 
+function Home() {
+  const q = useCatalogue();
+  if (q.isLoading) return <div className="crm grid h-full place-items-center bg-[var(--bg)] text-[13px] text-[var(--fg-subtle)]">Loading…</div>;
+  return q.data?.find((c) => c.id === 'buyer-portfolio')?.status === 'available' ? <PortfolioDashboard /> : <MyFarms />;
+}
+
 export function FarmConsole() {
   const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
   const view = params.get('view');
@@ -44,6 +56,8 @@ export function FarmConsole() {
 
   if (view === 'command') return <OperationsCommandCenter />;
   if (view === 'features') return <FeaturesPage />;
+  if (view === 'team') return <TeamPage />;
+  if (view === 'billing' || params.has('billing')) return <BillingPanel />;
   if (view === 'onboard') return <OnboardingCopilot />;
   if (farmId) {
     return (
@@ -52,5 +66,5 @@ export function FarmConsole() {
       </Suspense>
     );
   }
-  return <PortfolioDashboard />;
+  return <Home />;
 }

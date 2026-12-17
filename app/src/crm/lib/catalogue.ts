@@ -14,7 +14,7 @@ export interface Item {
 export const CATALOGUE_KEY = ['catalogue'];
 
 export function useCatalogue() {
-  const signedIn = useAuthStore((s) => !!s.token);
+  const signedIn = useAuthStore((s) => !!s.user);
   return useQuery({ queryKey: CATALOGUE_KEY, queryFn: () => apiGet<Item[]>('/farm/catalogue'), enabled: signedIn, staleTime: 60_000 });
 }
 

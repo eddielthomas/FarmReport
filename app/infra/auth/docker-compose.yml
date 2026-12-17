@@ -1,0 +1,40 @@
+# =============================================================================
+# Report.Farm sign-in for development: Keycloak, and Mailpit to catch its emails.
+#   docker compose -f infra/auth/docker-compose.yml up -d
+#   Keycloak   http://localhost:8290   (admin / farm-dev-admin)
+#   Mailpit    http://localhost:8025
+# Its own project name, so it never touches the database stack. The passwords here are
+# for this machine only; production supplies its own (docs/13_SIGN_IN.md).
+# =============================================================================
+name: farm-auth
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: farm-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: farm-dev-admin
+      KC_HOSTNAME: http://localhost:8290
+      APP_ORIGIN: http://localhost:5275
+      API_ORIGIN: http://host.docker.internal:5180
+      OIDC_CLIENT_SECRET: farm-dev-secret
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: no-reply@report.farm.local
+    ports: ["127.0.0.1:8290:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./realm:/opt/keycloak/data/import:ro
+      - ./theme/report-farm:/opt/keycloak/themes/report-farm:ro
+      - keycloak_db:/opt/keycloak/data
+    depends_on: [mailpit]
+
+  mailpit:
+    image: axllent/mailpit:v1.21.7
+    container_name: farm-mailpit
+    ports: ["127.0.0.1:8025:8025"]
+
+volumes:
+  keycloak_db:

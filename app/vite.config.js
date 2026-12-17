@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 // pull in Tailwind v4 via PostCSS. Tailwind preflight is scoped via the .crm
 // container class in src/crm/styles/tailwind.css so the vanilla-JS pages
 // (dashboard.html, index.html, …) never see Tailwind reset rules.
-// Site-wide access gate for the dev + preview servers. Mirrors the production
+// Optional site-wide access gate for the preview server (ACCESS_GATE=1). Mirrors the production
 // gate in api/server.mjs: EVERY html page (incl. marketing) requires the
 // `rwr.access_pass` cookie — only access.html + assets are public. The cookie is
 // set once via /api/v1/access/verify, so the passcode is asked a single time for
@@ -39,7 +39,7 @@ function accessGatePlugin() {
     // production concern enforced by api/server.mjs, and requiring the passcode
     // (which is validated against the DB) just blocks local development. Preview
     // still mirrors prod so the gate can be exercised before deploy.
-    configurePreviewServer(server) { server.middlewares.use(middleware); },
+    configurePreviewServer(server) { if (process.env.ACCESS_GATE === '1') server.middlewares.use(middleware); },
   };
 }
 

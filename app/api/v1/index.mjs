@@ -15,13 +15,13 @@ import { checkRevocation } from './middleware/revocation.mjs';
 import { hydrateFlags } from './middleware/flags.mjs';
 import { hydratePermissions, bustAllPermissions } from './middleware/policy.mjs';
 import { requireVendorScope } from './middleware/vendorScope.mjs';
-import { devLogin, whoami, register, registerWithInvite, switchTenant } from './auth.mjs';
-import { loginRedirect as oidcLogin, callback as oidcCallback } from './auth-oidc.mjs';
+import { devLogin, whoami, switchTenant } from './auth.mjs';
+import * as signIn from './auth-oidc.mjs';
+import * as team from './iam/team.mjs';
 import { registrationConfig, submitRegistration, verifyRegistration } from './auth-register.mjs';
 import * as orgsMod from './iam/orgs.mjs';
 import { verify as accessVerify } from './access.mjs';
-import { requireAccessGate, stampSyntheticPass } from './middleware/accessGate.mjs';
-import * as invitesMod from './iam/invites.mjs';
+import { requireAccessGate } from './middleware/accessGate.mjs';
 import * as identitiesMod from './iam/identities.mjs';
 import * as tenantFlagsMod from './iam/tenant_flags.mjs';
 import * as tenantAliasesMod from './iam/tenant_aliases.mjs';
@@ -230,8 +230,10 @@ export async function handleV1(req, res) {
     // /api/v1 prefix is not currently used for liveness probes.
     const PUBLIC_V1_PATHS = new Set([
       '/auth/dev-login',
-      '/auth/register',
-      '/auth/register-with-invite',
+      '/auth/config',
+      '/auth/session',
+      '/auth/logout',
+      '/auth/oidc/backchannel-logout',
       '/auth/registration-config', // public: does the Register UI show?
       '/auth/register-request',     // public: submit a self-registration
       '/auth/register/verify',      // public: email-verify link target
@@ -260,10 +262,6 @@ export async function handleV1(req, res) {
         });
         return true;
       }
-    } else {
-      // Public endpoints still benefit from the dev escape hatch stamp so
-      // downstream cookie-driven static HTML serves OK in dev tests.
-      stampSyntheticPass(res);
     }
 
     // ---- /api/v1/healthz + /readyz (mirror of legacy probes) ---------------
@@ -316,14 +314,9 @@ export async function handleV1(req, res) {
       if (!devOk) { notFound(res); return true; }
       await devLogin(req, res); return true;
     }
-    // /auth/register (self-serve) is gone — invite-only now. Return 410 Gone
-    // with a pointer to the new endpoint so clients fail loudly, not silently.
-    if (path === '/auth/register' && method === 'POST') {
-      await register(req, res); return true;
-    }
-    if (path === '/auth/register-with-invite' && method === 'POST') {
-      await registerWithInvite(req, res); return true;
-    }
+    if (path === '/auth/config' && method === 'GET')  { signIn.config(req, res); return true; }
+    if (path === '/auth/session' && method === 'GET') { await signIn.session(req, res); return true; }
+    if (path === '/auth/logout' && method === 'POST') { await signIn.logout(req, res); return true; }
     // Self-service registration (opt-in via ALLOW_SELF_REGISTRATION; the handlers
     // self-return 404 when the flag is off, so the route is invisible when disabled).
     if (path === '/auth/registration-config' && method === 'GET') {
@@ -340,14 +333,9 @@ export async function handleV1(req, res) {
       req.user = a.user;
       await whoami(req, res); return true;
     }
-    // ---- P4: Keycloak OIDC code-grant. Each handler self-returns 404 JSON
-    // when KEYCLOAK_* env is absent, so dev-login + invite flows are untouched.
-    if (path === '/auth/oidc/login' && method === 'GET') {
-      await oidcLogin(req, res); return true;
-    }
-    if (path === '/auth/oidc/callback' && method === 'GET') {
-      await oidcCallback(req, res); return true;
-    }
+    if (path === '/auth/oidc/login' && method === 'GET')    { signIn.login(req, res); return true; }
+    if (path === '/auth/oidc/callback' && method === 'GET') { await signIn.callback(req, res); return true; }
+    if (path === '/auth/oidc/backchannel-logout' && method === 'POST') { await signIn.backchannelLogout(req, res); return true; }
 
     // ---- public marketing endpoints (no auth) ------------------------------
     if (path === '/contact' && method === 'POST') {
@@ -554,14 +542,16 @@ export async function handleV1(req, res) {
       }
     }
 
-    // ---- iam/invites — admin-only invite token mint + list -----------------
-    if (path === '/iam/invites' && method === 'POST') {
-      if (!requireRole(req, res, 'platform:admin')) return true;
-      await invitesMod.create(req, res); return true;
+    // ---- team: the people in this account ----------------------------------
+    if (path === '/team') {
+      if (method === 'GET')  { await team.list(req, res); return true; }
+      if (method === 'POST') { await team.invite(req, res); return true; }
     }
-    if (path === '/iam/invites' && method === 'GET') {
-      if (!requireRole(req, res, 'platform:admin')) return true;
-      await invitesMod.list(req, res); return true;
+    const mTeam = path.match(/^\/team\/([0-9a-f-]{36})(\/resend)?$/i);
+    if (mTeam) {
+      if (mTeam[2] && method === 'POST')    { await team.resend(req, res, mTeam[1]); return true; }
+      if (!mTeam[2] && method === 'PUT')    { await team.setRole(req, res, mTeam[1]); return true; }
+      if (!mTeam[2] && method === 'DELETE') { await team.remove(req, res, mTeam[1]); return true; }
     }
 
     // -------- iam/permissions + iam/roles (RBAC, Sprint 1B) ------------------
@@ -745,7 +735,8 @@ export async function handleV1(req, res) {
       // Everyone may read their own plan and credits; checkout and the billing portal
       // check for the account owner themselves.
       const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|portal)$/.test(path);
-      if (path.startsWith('/billing/') && !ownPlan) {
+      const ownInvoices = path === '/billing/invoices' && (req.user.roles ?? []).includes('account:owner');
+      if (path.startsWith('/billing/') && !ownPlan && !ownInvoices) {
         if (!hasAnyPerm(req, 'crm.revenue.read','crm.revenue.write')) {
           if (!requireRole(req, res, 'sales:manage')) return true;
         }

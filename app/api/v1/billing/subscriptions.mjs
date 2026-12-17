@@ -19,7 +19,7 @@ import { getStripe, stripeConfigured, createCheckoutSession, createPortalSession
 
 function canManageBilling(req) {
   const roles = req.user?.roles ?? [];
-  if (roles.includes('platform:admin')) return true;
+  if (roles.includes('platform:admin') || roles.includes('account:owner')) return true;
   const perms = req.user?.permissions;
   return !!(perms && (perms.has('platform.admin.all') || perms.has('billing.manage')));
 }

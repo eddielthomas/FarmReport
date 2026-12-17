@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
+import { useCapability } from '@crm/lib/catalogue';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
 import {
@@ -62,7 +63,8 @@ export function PortfolioDashboard() {
   const rollup = useQuery({ queryKey: ['farm', 'rollup'], queryFn: () => apiGet<BuyerRollup>('/farm/portfolio/rollup') });
   const suppliers = useQuery({ queryKey: ['farm', 'suppliers'], queryFn: () => apiGet<SupplierRollup[]>('/farm/portfolio/suppliers') });
   const farms = useQuery({ queryKey: ['farm', 'farms'], queryFn: () => apiGet<FarmProfile[]>('/farm/farms') });
-  const alerts = useQuery({ queryKey: ['farm', 'alerts'], queryFn: () => apiGet<FarmAlert[]>('/farm/alerts') });
+  const alerting = useCapability('change-alerts');
+  const alerts = useQuery({ queryKey: ['farm', 'alerts'], queryFn: () => apiGet<FarmAlert[]>('/farm/alerts'), enabled: alerting.usable });
   // Only operator roles can register a farm (farm:onboard); hide the CTA from
   // watch-only roles so they aren't led into a form whose final step 403s.
   const canOnboard = useHasRole('farm:onboard');
@@ -178,7 +180,9 @@ export function PortfolioDashboard() {
           {/* Active disruptions feed */}
           <Panel>
             <SectionHead icon={<Radio className="size-4" />} title="Active Disruptions" />
-            {alerts.isLoading ? (
+            {!alerting.loading && !alerting.usable ? (
+              <EmptyNote>Alerts are coming soon. For now, check crop health on each farm's page.</EmptyNote>
+            ) : alerts.isLoading ? (
               <EmptyNote>Loading…</EmptyNote>
             ) : (alerts.data?.length ?? 0) === 0 ? (
               <EmptyNote>

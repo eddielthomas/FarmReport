@@ -42,12 +42,13 @@ import { runMigrations } from './v1/db/migrate.mjs';
 import { dbConfig } from './v1/db/config.mjs';
 import { requireAuth, requireRole } from './v1/middleware/auth.mjs';
 import { checkRevocation } from './v1/middleware/revocation.mjs';
+import { purgeSessions } from './v1/middleware/session.mjs';
+import { configured as signInConfigured } from './v1/iam/keycloak.mjs';
 import { startAlphaGeoIngest } from './ingest-alphageo.mjs';
 import { startAsterraIngest } from './ingest-asterra.mjs';
 import { attachSocketIo } from './v1/chat/socket.mjs';
 import {
   requireAccessGate,
-  stampSyntheticPass,
   PASS_COOKIE_NAME,
 } from './v1/middleware/accessGate.mjs';
 
@@ -58,6 +59,10 @@ const HARVEST = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data
 const readHarvest = async (name) => JSON.parse(await readFile(join(HARVEST, name), 'utf8'));
 
 const cfg = dbConfig();
+if (process.env.NODE_ENV !== 'development') {
+  if (!signInConfigured()) throw new Error('sign-in is not configured: set OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and APP_ORIGIN');
+  if (!/^https:/.test(process.env.APP_ORIGIN) || !/^https:/.test(process.env.OIDC_ISSUER_URL)) throw new Error('APP_ORIGIN and OIDC_ISSUER_URL must use https outside development');
+}
 
 const PORT = Number(process.env.PORT ?? 5180);
 const ORIGIN = process.env.CORS_ORIGIN ?? '*';
@@ -975,12 +980,10 @@ async function handle(req, res) {
   if (GATED_HTML.has(path)) {
     const gate = requireAccessGate(req);
     if (!gate.ok) return redirectToAccess(res, path);
-    stampSyntheticPass(res);
     if (await serveStaticFile(res, path)) return;
     return notFound(res);
   }
   if (isPublicStaticPath(path)) {
-    stampSyntheticPass(res);
     const target = path === '/' ? '/index.html' : path;
     if (await serveStaticFile(res, target)) return;
     return notFound(res);
@@ -1021,6 +1024,7 @@ server.listen(PORT, () => {
   import('./v1/farm/report-schedule.mjs')
     .then(({ startReportScheduler }) => startReportScheduler())
     .catch((e) => console.warn('[report-scheduler] start failed:', e?.message ?? e));
+  setInterval(() => purgeSessions().catch(() => {}), 24 * 3600_000).unref();
   // Daily scans for every farm that may use them (off unless SCAN_WORKER=1).
   import('./v1/farm/scans/engine.mjs')
     .then(({ startScanWorker }) => startScanWorker())
