@@ -3,8 +3,6 @@
 // -----------------------------------------------------------------------------
 //   GET  /farm/farms/:id/zone-rules             every zone's rule
 //   PUT  /farm/farms/:id/zone-rules/:zoneId     {level, minimum, quiet_until}
-//   GET  /farm/alert-emails                     does this person get alert emails?
-//   PUT  /farm/alert-emails                     {enabled}
 //
 // checkFarm() runs after every scan (scans/engine.mjs). The alert and its emails are
 // saved together, so there is never one without the other. Running it again changes
@@ -16,6 +14,7 @@ import { readBody, ok, badReq, notFound } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { access } from '../platform/catalogue.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { queueAlertEmails } from './alert-emails.mjs';
 import { cropHealthByZone } from './crop-readings.mjs';
 import { LEVELS, levelFromIntent, findChange, findRecovery, describe } from './change-rules.mjs';
 
@@ -79,14 +78,7 @@ export async function checkFarm(tenantId, farmId, now = new Date()) {
     }
 
     if (opened.length) {
-      // Owners and managers, unless they turned it off; viewers only if they turned it on.
-      await c.query(
-        `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
-         SELECT $1, 'farm_alert', u.email, u.id, $2::jsonb
-           FROM iam.user_profile u LEFT JOIN iam.user_email_pref p ON p.tenant_id = u.tenant_id AND p.user_id = u.id AND p.kind = 'farm_alert'
-          WHERE u.tenant_id = $1 AND u.status = 'active'
-            AND COALESCE(p.enabled, u.roles && ARRAY['account:owner','alert:manage'] AND NOT 'platform:admin' = ANY(u.roles))`,
-        [tenantId, JSON.stringify({ template_key: 'farmAlert', vars: { farm: farm.name, farm_id: farmId, changes: opened.map(({ title, summary }) => ({ title, summary })) } })]);
+      await queueAlertEmails(c, tenantId, { farm: farm.name, farmId, alerts: opened, kind: 'greenness' });
     }
     return { opened: opened.length, recovered };
   });
@@ -127,26 +119,4 @@ export async function setRule(req, res, farmId, zoneId) {
   if (!rule) return notFound(res);
   recordAudit({ req, action: 'farm.zone_rule.set', resource: 'farm.zone_rule', resourceId: zoneId, payload: { level, minimum, quiet_until: quiet } });
   ok(res, { ...rule, is_default: false });
-}
-
-// --- "email me about new alerts" ----------------------------------------------------
-export async function getEmails(req, res) {
-  if (!farmGate(req, res, 'farm.alert.read', 'farm:view')) return;
-  const { rows: [r] } = await withTenantConn(req, (c) => c.query(
-    `SELECT COALESCE(p.enabled, u.roles && ARRAY['account:owner','alert:manage'] AND NOT 'platform:admin' = ANY(u.roles)) AS enabled, u.email
-       FROM iam.user_profile u LEFT JOIN iam.user_email_pref p ON p.tenant_id = u.tenant_id AND p.user_id = u.id AND p.kind = 'farm_alert'
-      WHERE u.id = $1 AND u.tenant_id = $2`, [req.user.sub, req.tenant.id]));
-  ok(res, r ?? { enabled: false, email: null });   // staff looking at another customer's account
-}
-
-export async function setEmails(req, res) {
-  if (!farmGate(req, res, 'farm.alert.read', 'farm:view')) return;
-  const { enabled } = (await readBody(req)) || {};
-  if (typeof enabled !== 'boolean') return badReq(res, 'invalid_enabled');
-  const { rowCount } = await withTenantConn(req, (c) => c.query(
-    `INSERT INTO iam.user_email_pref (tenant_id, user_id, kind, enabled)
-     SELECT tenant_id, id, 'farm_alert', $3 FROM iam.user_profile WHERE id = $1 AND tenant_id = $2
-     ON CONFLICT (tenant_id, user_id, kind) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`, [req.user.sub, req.tenant.id, enabled]));
-  if (!rowCount) return notFound(res);
-  ok(res, { enabled });
 }

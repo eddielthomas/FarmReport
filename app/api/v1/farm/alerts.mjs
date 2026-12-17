@@ -5,16 +5,30 @@
 //   POST /farm/alerts/:id/ack          "I've seen it"
 //   POST /farm/alerts/:id/resolve      {reason, note}   done with it
 //
-// Alerts are created by change-alerts.mjs, only from measured readings.
+// Two features make alerts: change-alerts.mjs from measured greenness, and
+// weather/weather.mjs from forecasts. People see the ones they have.
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
+import { access, requireCapability } from '../platform/catalogue.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 
 const VALID_STATUS = new Set(['open', 'ack', 'resolved', 'suppressed']);
 export const CLOSE_REASONS = new Set(['harvest', 'dealt_with', 'false_alarm', 'other']);
+
+const SOURCES = { 'change-alerts': ['greenness-drop', 'below-minimum'], 'weather-alerts': ['frost', 'heat', 'wind', 'rain'] };
+const featureOf = (category) => Object.keys(SOURCES).find((k) => SOURCES[k].includes(category)) ?? 'change-alerts';
+
+// The kinds this customer may read. When there are none, answers with the reason.
+async function readable(req, res) {
+  const kinds = [];
+  for (const [feature, list] of Object.entries(SOURCES)) if (await access(req, feature, { reading: true }) === 'ok') kinds.push(...list);
+  if (kinds.length) return kinds;
+  await requireCapability(req, res, 'change-alerts', { reading: true });
+  return null;
+}
 
 export async function list(req, res) {
   if (!farmGate(req, res, 'farm.alert.read', 'farm:view')) return;
@@ -23,13 +37,15 @@ export async function list(req, res) {
   const status = qs.get('status');
   if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
   if (status && !VALID_STATUS.has(status)) return badReq(res, 'invalid_status');
+  const kinds = await readable(req, res);
+  if (!kinds) return;
   const { rows } = await withTenantConn(req, (c) => c.query(
     `SELECT a.id, a.farm_id, f.name AS farm_name, a.zone_id, z.name AS zone_name, a.severity, a.category, a.title, a.summary,
             a.evidence, a.status, a.close_reason, a.close_note, a.closed_at, a.created_at
        FROM farm.alert a JOIN farm.farm_profile f ON f.id = a.farm_id AND f.tenant_id = a.tenant_id
        LEFT JOIN farm.zone z ON z.id = a.zone_id AND z.tenant_id = a.tenant_id
-      WHERE a.tenant_id = $1 AND ($2::uuid IS NULL OR a.farm_id = $2) AND ($3::text IS NULL OR a.status = $3)
-      ORDER BY a.status IN ('open', 'ack') DESC, a.created_at DESC LIMIT 200`, [req.tenant.id, farmId, status]));
+      WHERE a.tenant_id = $1 AND ($2::uuid IS NULL OR a.farm_id = $2) AND ($3::text IS NULL OR a.status = $3) AND a.category = ANY($4::text[])
+      ORDER BY a.status IN ('open', 'ack') DESC, a.created_at DESC LIMIT 200`, [req.tenant.id, farmId, status, kinds]));
   ok(res, rows);
 }
 
@@ -37,6 +53,9 @@ export async function list(req, res) {
 async function move(req, res, id, to, set, params, payload) {
   if (!farmGate(req, res, 'farm.alert.manage', 'alert:manage')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_alert_id');
+  const { rows: [found] } = await withTenantConn(req, (c) => c.query('SELECT category FROM farm.alert WHERE id = $1 AND tenant_id = $2', [id, req.tenant.id]));
+  if (!found) return notFound(res);
+  if (!(await requireCapability(req, res, featureOf(found.category), { reading: true }))) return;   // closing old ones is always allowed
   const out = await withTenantConn(req, async (c) => {
     const { rows: [before] } = await c.query('SELECT status FROM farm.alert WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, req.tenant.id]);
     if (!before || (before.status !== 'open' && before.status !== 'ack')) return { before };

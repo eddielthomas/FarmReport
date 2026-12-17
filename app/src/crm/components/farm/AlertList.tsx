@@ -4,19 +4,30 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPut } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
+import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import type { FarmAlert } from '@crm/lib/farm-types';
 import { Button } from '@crm/components/ui/button';
 
-const REASONS: [string, string][] = [
+const GREEN: [string, string][] = [
   ['harvest', 'Harvest, mowing or planned work'], ['dealt_with', 'Found a problem and dealt with it'],
   ['false_alarm', 'Nothing was wrong'], ['other', 'Something else'],
 ];
-const CLOSED: Record<string, string> = { ...Object.fromEntries(REASONS), recovered: 'Closed by itself: greenness came back' };
+const WEATHER: [string, string][] = [['dealt_with', 'We prepared for it'], ['false_alarm', "It didn't happen"], ['other', 'Something else']];
+const KINDS = ['frost', 'heat', 'wind', 'rain'];
+const isWeather = (a: FarmAlert) => KINDS.includes(a.category);
+const AUTO: Record<string, string> = { recovered: 'Closed by itself: greenness came back', passed: 'Over', forecast_changed: 'Withdrawn: the forecast changed' };
+const closed = (a: FarmAlert) => AUTO[a.close_reason ?? ''] ?? (isWeather(a) ? WEATHER : GREEN).find(([k]) => k === a.close_reason)?.[1] ?? 'Closed';
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const live = (a: FarmAlert) => a.status === 'open' || a.status === 'ack';
 
+// Two features make alerts. Either one is enough to show the list.
+export function useAlertFeatures() {
+  const green = useCapability('change-alerts'); const weather = useCapability('weather-alerts');
+  return { green, weather, readable: green.readable || weather.readable };
+}
+
 export function useAlerts(farmId?: string) {
-  const { readable } = useCapability('change-alerts');
+  const { readable } = useAlertFeatures();
   return useQuery({
     queryKey: ['farm', 'alerts', farmId ?? 'all'], enabled: readable,
     queryFn: () => apiGet<FarmAlert[]>(`/farm/alerts${farmId ? `?farm_id=${farmId}` : ''}`),
@@ -25,7 +36,9 @@ export function useAlerts(farmId?: string) {
 
 export function AlertList({ farmId }: { farmId?: string }) {
   const q = useAlerts(farmId);
-  const { usable } = useCapability('change-alerts');
+  const { green, weather, readable } = useAlertFeatures();
+  if (!readable) return <FeatureGate feature="change-alerts" reading>{null}</FeatureGate>;
+  const usable = green.usable || weather.usable;
   if (q.isLoading) return <p className="py-6 text-center text-[13px] text-[var(--fg-muted)]">Loading…</p>;
   if (q.isError) return <p role="alert" className="py-6 text-center text-[13px] text-[var(--risk-high)]">Couldn't load alerts. Reload the page to try again.</p>;
   const now = (q.data ?? []).filter(live);
@@ -35,7 +48,7 @@ export function AlertList({ farmId }: { farmId?: string }) {
       {!usable && <p className="text-[12px] text-[var(--fg-muted)]">Alerts are paused, so nothing new will appear. Old ones stay here.</p>}
       {now.length === 0 ? (
         <p className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] px-4 py-5 text-center text-[13px] text-[var(--fg-muted)]">
-          No open alerts.{usable && ' We raise one when a zone loses greenness and two clear satellite passes agree.'}
+          No open alerts.{green.usable && ' We raise one when a zone loses greenness and two clear satellite passes agree.'}{weather.usable && ' We also warn about the weather, up to three days ahead.'}
         </p>
       ) : <ul className="space-y-2.5">{now.map((a) => <Alert key={a.id} a={a} showFarm={!farmId} />)}</ul>}
       {past.length > 0 && (
@@ -45,7 +58,7 @@ export function AlertList({ farmId }: { farmId?: string }) {
             {past.map((a) => (
               <li key={a.id} className="border-t border-[var(--border)] pt-2">
                 <span className="font-medium">{farmId ? '' : `${a.farm_name}: `}{a.title}</span>
-                <span className="text-[var(--fg-muted)]">, {day(a.created_at)}. {CLOSED[a.close_reason ?? ''] ?? 'Closed'}.{a.close_note && ` "${a.close_note}"`}</span>
+                <span className="text-[var(--fg-muted)]">, {day(a.created_at)}. {closed(a)}.{a.close_note && ` "${a.close_note}"`}</span>
               </li>
             ))}
           </ul>
@@ -60,7 +73,7 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
   const qc = useQueryClient();
   const canAct = useHasRole('alert:manage');
   const [closing, setClosing] = React.useState(false);
-  const [form, setForm] = React.useState({ reason: 'harvest', note: '' });
+  const [form, setForm] = React.useState({ reason: (isWeather(a) ? WEATHER : GREEN)[0][0], note: '' });
   const refresh = () => qc.invalidateQueries({ queryKey: ['farm', 'alerts'] });
   const ack = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/ack`), onSettled: refresh });
   const close = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/resolve`, form), onSuccess: refresh });
@@ -71,7 +84,7 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
         <h3 className="text-[13px] font-semibold">
           {showFarm ? <a className="underline-offset-2 hover:underline" href={`/operations.html?farm=${a.farm_id}`}>{a.farm_name}: {a.title}</a> : a.title}
         </h3>
-        <span className="text-[12px] text-[var(--fg-muted)]">{a.severity === 'high' ? 'Big drop, ' : ''}{day(a.created_at)}{a.status === 'ack' ? ', seen' : ''}</span>
+        <span className="text-[12px] text-[var(--fg-muted)]">{a.severity === 'high' ? (isWeather(a) ? 'Serious, ' : 'Big drop, ') : ''}{day(a.created_at)}{a.status === 'ack' ? ', seen' : ''}</span>
       </div>
       {a.summary && <p className="mt-1 max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{a.summary}</p>}
       {canAct && !closing && (
@@ -82,10 +95,10 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
       )}
       {closing && (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); close.mutate(); }}>
-          <label className="block text-[12px]">What was it?
+          <label className="block text-[12px]">{isWeather(a) ? 'What happened?' : 'What was it?'}
             <select autoFocus value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })}
               className="mt-1 block h-9 w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px] sm:w-80">
-              {REASONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              {(isWeather(a) ? WEATHER : GREEN).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
           <label className="block text-[12px]">Note (optional)

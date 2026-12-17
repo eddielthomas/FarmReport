@@ -20,7 +20,6 @@ import {
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { AlertList } from '@crm/components/farm/AlertList';
-import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
 import {
@@ -178,7 +177,7 @@ export function PortfolioDashboard() {
 
           <Panel>
             <SectionHead icon={<Radio className="size-4" />} title="Alerts" />
-            <FeatureGate feature="change-alerts" reading><AlertList /></FeatureGate>
+            <AlertList />
           </Panel>
         </div>
 

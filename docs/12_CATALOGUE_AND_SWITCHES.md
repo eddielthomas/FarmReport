@@ -52,3 +52,16 @@ Built 2026-12-17, not switched on. `zone-rules` must be on before `change-alerts
 - **Evidence so far:** replayed over the demo zone's 41 real readings (June to December 2026), the normal setting raised one alert, in October as the crop ripened, and none from cloud or haze. That is one field. The levels (0.10, 0.15, 0.25) need checking on real farms with people who know what happened there. Close reasons are recorded for that.
 
 Emails need `RESEND_API_KEY`. Without it, a live server keeps the message as failed instead of marking it sent.
+
+## Weather warnings
+
+Built 2026-12-17, not switched on. `scan.weather` must be on before `weather-alerts` can work.
+
+- **Source:** the US National Weather Service (`farm/weather/nws.mjs`), free for any use. United States only; other farms are told so. Another country's source is another file like it. Open-Meteo's free service is for non-commercial use only. MET Norway covers the world, but its commercial terms still need checking.
+- We send only a position rounded to about a kilometre. Set `NWS_CONTACT` before launch: they ask for a way to reach us.
+- `farm/weather/rules.mjs` decides. Warnings look three days ahead and are set per farm. Starting values: 36 °F between 15 March and 15 November, 95 °F, gusts of 40 mph, 1.5 inches in 24 hours.
+- One warning per farm and kind. It follows the forecast, and people are told again only if it turns serious or lasts much longer. It is withdrawn only when the forecast is clearly past the limit. Missing numbers never cancel a warning.
+- If the service is down, the last forecast stays with its age. After 12 hours it gives no spray advice, and the page says warnings have stopped.
+- **Spray hours:** wind 4 to 10 mph and Delta T 2 to 8 °C come from Washington State University's AgWeatherNet guide. Keeping two hours from sunrise and sunset follows NDSU's inversion advice. Gusts under 15 mph, 40 °F and four dry hours are our own cautious choices and need an agronomist's check.
+- **Not checked yet:** how often the warnings turn out right. "It didn't happen" is recorded when people close one.
+- The worker runs with `SCAN_WORKER=1`, like the satellite scans.

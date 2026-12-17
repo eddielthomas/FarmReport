@@ -1581,13 +1581,22 @@ export async function handleV1(req, res) {
 
       // /farm/farms/:id/zone-rules(/:zoneId)  and  /farm/alert-emails
       const mRules = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/zone-rules(?:\/([0-9a-f-]{36}))?$/i);
-      if (mRules || path === '/farm/alert-emails') {
+      if (path === '/farm/alert-emails' && (method === 'GET' || method === 'PUT')) {
+        const ae = await import('./farm/alert-emails.mjs');
+        await (method === 'GET' ? ae.getEmails : ae.setEmails)(req, res);
+        return true;
+      }
+      const mWx = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/weather(-rules)?$/i);
+      if (mWx && method === (mWx[2] ? 'PUT' : 'GET')) {
+        const wx = await import('./farm/weather/weather.mjs');
+        await (mWx[2] ? wx.setRules : wx.get)(req, res, mWx[1]);
+        return true;
+      }
+      if (mRules) {
         const ca = await tryLoad('farm-change-alerts');
         if (!ca) { notImpl(res, 'farm.changeAlerts'); return true; }
-        if (mRules && !mRules[2] && method === 'GET') { await ca.listRules(req, res, mRules[1]); return true; }
-        if (mRules?.[2] && method === 'PUT')          { await ca.setRule(req, res, mRules[1], mRules[2]); return true; }
-        if (!mRules && method === 'GET')              { await ca.getEmails(req, res); return true; }
-        if (!mRules && method === 'PUT')              { await ca.setEmails(req, res); return true; }
+        if (!mRules[2] && method === 'GET') { await ca.listRules(req, res, mRules[1]); return true; }
+        if (mRules[2] && method === 'PUT')          { await ca.setRule(req, res, mRules[1], mRules[2]); return true; }
       }
 
       // /farm/portfolio/{rollup,suppliers,regions}

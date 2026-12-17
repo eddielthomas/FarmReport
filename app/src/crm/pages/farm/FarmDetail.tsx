@@ -20,7 +20,7 @@ import * as React from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import {
   ChevronRight, MapPinned, Layers, Activity, Radio, FileText,
-  CheckCheck, Sprout, ExternalLink, Building2, Gauge, Ruler, Loader2, X,
+  CheckCheck, CloudSun, Sprout, ExternalLink, Building2, Gauge, Ruler, Loader2, X,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
 import { RiskPill } from '@crm/components/farm/RiskPill';
@@ -31,8 +31,9 @@ import {
 import { FarmMap, type Parcel, type Zone } from '@crm/components/farm/FarmMap';
 import { ZoneList } from '@crm/components/farm/ZoneList';
 import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
-import { AlertList, useAlerts } from '@crm/components/farm/AlertList';
+import { AlertList, useAlertFeatures, useAlerts } from '@crm/components/farm/AlertList';
 import { ZoneRules } from '@crm/components/farm/ZoneRules';
+import { WeatherPanel } from '@crm/components/farm/WeatherPanel';
 import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import { creditPrice, useCapability } from '@crm/lib/catalogue';
 
@@ -72,7 +73,7 @@ export function FarmDetail() {
   const [toast, setToast] = React.useState<{ msg: string; reportId?: string } | null>(null);
 
   const enabled = !!farmId;
-  const alerting = useCapability('change-alerts').readable;
+  const alerting = useAlertFeatures().readable;
   const report = useCapability('report.field');
   const farm = useQuery({
     queryKey: ['farm', 'profile', farmId],
@@ -223,11 +224,11 @@ export function FarmDetail() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Panel className="xl:col-span-2">
             <SectionHead icon={<Radio className="size-4" />} title="Alerts" />
-            <FeatureGate feature="change-alerts" reading><AlertList farmId={farmId} /></FeatureGate>
+            <AlertList farmId={farmId} />
           </Panel>
 
           {/* Field report */}
-          <Panel>
+          <Panel className="xl:row-span-2 xl:self-start">
             <SectionHead icon={<FileText className="size-4" />} title="Field Report" />
             <FeatureGate feature="report.field">
             <p className="text-[12px] text-[var(--fg-muted)]">
@@ -252,6 +253,11 @@ export function FarmDetail() {
               </a>
             )}
             </FeatureGate>
+          </Panel>
+
+          <Panel className="xl:col-span-2">
+            <SectionHead icon={<CloudSun className="size-4" />} title="Weather" />
+            <FeatureGate feature="weather-alerts"><WeatherPanel farmId={farmId} /></FeatureGate>
           </Panel>
         </div>
 

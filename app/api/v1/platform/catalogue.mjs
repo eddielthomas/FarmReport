@@ -49,8 +49,10 @@ const ROUTES = [
   ['GET', `^/farm/observations$`, 'crop-health', true],
   ['GET', `^/farm/farms/${UUID}/zone-rules$`, 'zone-rules', true],
   ['PUT', `^/farm/farms/${UUID}/zone-rules/[0-9a-f-]{36}$`, 'zone-rules'],
-  ['*', `^/farm/alerts(?:/[0-9a-f-]{36}/(?:ack|resolve))?$`, 'change-alerts', true],   // closing old ones is always allowed
-  ['*', `^/farm/alert-emails$`, 'change-alerts', true],
+  ['*', `^/farm/alerts(?:/[0-9a-f-]{36}/(?:ack|resolve))?$`, null],   // the handler checks: two features make alerts
+  ['*', `^/farm/alert-emails$`, null],
+  ['GET', `^/farm/farms/${UUID}/weather$`, 'weather-alerts'],
+  ['PUT', `^/farm/farms/${UUID}/weather-rules$`, 'weather-alerts'],
   ['GET', `^/farm/portfolio/(?:rollup|suppliers|regions)$`, 'buyer-portfolio'],
   ['GET', `^/farm/reports(?:/[0-9a-f-]{36}|/schedules)?$`, 'reports', true],
   ['DELETE', `^/farm/reports/schedule/[0-9a-f-]{36}$`, 'reports', true],   // stopping is always allowed
