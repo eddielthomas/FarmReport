@@ -30,13 +30,14 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const RUN_LIMIT_MS = 45 * 60_000;
+const EXIT_GRACE_MS = 5_000;   // a reader that has said it is done has no reason to stay
 
 // Runs a reader script that takes the job on stdin and prints one JSON row per line,
 // ending with {"type":"done"}.
 export function runReader(command, args, job, onRow) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    let errText = ''; let finished = false; let work = Promise.resolve(); let failure = null;
+    let errText = ''; let finished = false; let lingering = null; let letGo = false; let work = Promise.resolve(); let failure = null;
     const timer = setTimeout(() => { failure = new Error('reader_timed_out'); child.kill(); }, RUN_LIMIT_MS);
     child.on('error', (e) => { failure ??= e; });
     child.stdin.on('error', () => { /* the exit code reports it */ });
@@ -45,16 +46,16 @@ export function runReader(command, args, job, onRow) {
     const drained = new Promise((r) => { lines.on('close', r); });
     lines.on('line', (line) => {
       let row; try { row = JSON.parse(line); } catch { return; }
-      if (row.type === 'done') { finished = true; return; }
+      if (row.type === 'done') { finished = true; lingering = setTimeout(() => { letGo = true; child.kill(); }, EXIT_GRACE_MS); return; }
       work = work.then(() => (failure ? null : onRow(row))).catch((e) => { failure ??= e; child.kill(); });
     });
     child.on('close', async (code) => {
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(lingering);
       await drained;
       await work;
       if (failure) return reject(failure);
       // Exit 0 without "done" means the output was cut short: not a complete run.
-      if (code !== 0 || !finished) return reject(new Error(`reader_failed (${code}): ${errText.trim().split('\n').at(-1) ?? ''}`));
+      if (!finished || (code !== 0 && !letGo)) return reject(new Error(`reader_failed (${code}): ${errText.trim().split('\n').at(-1) ?? ''}`));
       resolve();
     });
     child.stdin.end(JSON.stringify(job));

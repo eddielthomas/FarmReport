@@ -20,7 +20,7 @@ import * as React from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import {
   ChevronRight, MapPinned, Layers, Activity, Radio, FileText,
-  CheckCheck, CloudSun, Sprout, ExternalLink, Building2, Gauge, Ruler, Loader2, X,
+  CheckCheck, CloudSun, Mountain, Sprout, ExternalLink, Building2, Gauge, Ruler, Loader2, X,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
 import { RiskPill } from '@crm/components/farm/RiskPill';
@@ -33,6 +33,7 @@ import { ZoneList } from '@crm/components/farm/ZoneList';
 import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
 import { AlertList, useAlertFeatures, useAlerts } from '@crm/components/farm/AlertList';
 import { ZoneRules } from '@crm/components/farm/ZoneRules';
+import { LandPanel } from '@crm/components/farm/LandPanel';
 import { WeatherPanel } from '@crm/components/farm/WeatherPanel';
 import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import { creditPrice, useCapability } from '@crm/lib/catalogue';
@@ -228,7 +229,7 @@ export function FarmDetail() {
           </Panel>
 
           {/* Field report */}
-          <Panel className="xl:row-span-2 xl:self-start">
+          <Panel className="xl:row-span-3 xl:self-start">
             <SectionHead icon={<FileText className="size-4" />} title="Field Report" />
             <FeatureGate feature="report.field">
             <p className="text-[12px] text-[var(--fg-muted)]">
@@ -258,6 +259,11 @@ export function FarmDetail() {
           <Panel className="xl:col-span-2">
             <SectionHead icon={<CloudSun className="size-4" />} title="Weather" />
             <FeatureGate feature="weather-alerts"><WeatherPanel farmId={farmId} /></FeatureGate>
+          </Panel>
+
+          <Panel className="xl:col-span-2">
+            <SectionHead icon={<Mountain className="size-4" />} title="Soil and land" />
+            <FeatureGate feature="land-profile"><LandPanel farmId={farmId} /></FeatureGate>
           </Panel>
         </div>
 

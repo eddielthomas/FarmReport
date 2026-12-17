@@ -1032,6 +1032,9 @@ server.listen(PORT, () => {
   import('./v1/farm/weather/weather.mjs')
     .then(({ startWeatherWorker }) => startWeatherWorker())
     .catch((e) => console.warn('[weather] start failed:', e?.message ?? e));
+  import('./v1/farm/land/land.mjs')
+    .then(({ startLandWorker }) => startLandWorker())
+    .catch((e) => console.warn('[land] start failed:', e?.message ?? e));
   // S6A â€” attach socket.io to the live http server. attachSocketIo lazy-imports
   // the socket.io package so the server still boots when it is absent (CI
   // parity smoke / scripts that only exercise REST).

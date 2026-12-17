@@ -65,3 +65,17 @@ Built 2026-12-17, not switched on. `scan.weather` must be on before `weather-ale
 - **Spray hours:** wind 4 to 10 mph and Delta T 2 to 8 °C come from Washington State University's AgWeatherNet guide. Keeping two hours from sunrise and sunset follows NDSU's inversion advice. Gusts under 15 mph, 40 °F and four dry hours are our own cautious choices and need an agronomist's check.
 - **Not checked yet:** how often the warnings turn out right. "It didn't happen" is recorded when people close one.
 - The worker runs with `SCAN_WORKER=1`, like the satellite scans.
+
+## Soil and land profile
+
+Built 2026-12-17, not switched on. `scan.land` must be on before `land-profile` can work.
+
+- `farm/land/sources.mjs` asks three free US government sources, and `farm/land/land.mjs` keeps the answers per outline (a zone, or the farm while it has no zones):
+  - **Soil:** USDA soil survey (SSURGO), through Soil Data Access. Unavailable nightly from about midnight to 2 AM Mountain time.
+  - **Crop history:** USDA Cropland Data Layer, ten years, from USDA's own image server (the one behind CroplandCROS). Its address is not formally documented, so it could move.
+  - **Slope:** USGS 1/3 arc-second elevation, read by `services/land-reader`.
+- **Terms:** the crop and elevation data are public domain. The soil survey's pages ask for a citation and do not mention commercial use either way; confirm with USDA before launch.
+- The outline is sent to USDA for soil and crops, with nothing about the customer. Tell customers this in the privacy notice.
+- Each part stands alone. A failed one is retried after an hour and never hides the others or wipes what we had. A changed outline never shows the old one's facts.
+- **Accuracy:** USDA states about 91 to 92% for corn and 90 to 91% for soybeans in the 2025 map, less for most other crops. Years before 2024 have 30 m pixels. Soil is for planning, not for single spots.
+- `runReader()` gives a reader five seconds to leave after it says "done": the Python map library can hang on exit under Windows.

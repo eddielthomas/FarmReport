@@ -161,3 +161,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # The map library can hang while Python shuts down. Everything is printed; just leave.
+    sys.stdout.flush()
+    os._exit(0)

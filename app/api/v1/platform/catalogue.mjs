@@ -53,6 +53,7 @@ const ROUTES = [
   ['*', `^/farm/alert-emails$`, null],
   ['GET', `^/farm/farms/${UUID}/weather$`, 'weather-alerts'],
   ['PUT', `^/farm/farms/${UUID}/weather-rules$`, 'weather-alerts'],
+  ['GET', `^/farm/farms/${UUID}/land$`, 'land-profile'],
   ['GET', `^/farm/portfolio/(?:rollup|suppliers|regions)$`, 'buyer-portfolio'],
   ['GET', `^/farm/reports(?:/[0-9a-f-]{36}|/schedules)?$`, 'reports', true],
   ['DELETE', `^/farm/reports/schedule/[0-9a-f-]{36}$`, 'reports', true],   // stopping is always allowed

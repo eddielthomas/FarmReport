@@ -1586,6 +1586,8 @@ export async function handleV1(req, res) {
         await (method === 'GET' ? ae.getEmails : ae.setEmails)(req, res);
         return true;
       }
+      const mLand = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/land$/i);
+      if (mLand && method === 'GET') { await (await import('./farm/land/land.mjs')).get(req, res, mLand[1]); return true; }
       const mWx = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/weather(-rules)?$/i);
       if (mWx && method === (mWx[2] ? 'PUT' : 'GET')) {
         const wx = await import('./farm/weather/weather.mjs');
