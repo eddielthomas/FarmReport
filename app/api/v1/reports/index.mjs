@@ -14,8 +14,12 @@
 //   POST /reports/:type           generate a report of :type (body: {from,to,title})
 //   GET  /reports/:id             fetch a generated report (incl. full payload)
 //
-// Every access runs inside withTenantConn() so the FORCE'd RLS on reports.report
-// (and every source table) binds app.tenant_id. generate() emits recordAudit().
+// TENANT ISOLATION: every access runs inside withTenantConn(), but that ONLY
+// binds the app.tenant_id/rwr.tenant_id GUCs — the API's Postgres role holds
+// BYPASSRLS, so no RLS policy on reports.report or on any source table is ever
+// evaluated. The `WHERE tenant_id = $1` predicates below ARE the isolation
+// control; without them these aggregates summed every tenant on the platform
+// and presented the total as the caller's own KPIs. generate() emits recordAudit().
 //
 // Each source aggregate is wrapped in safe() so a schema variance in one source
 // (e.g. an unmigrated field.* table) yields an empty section rather than failing
@@ -69,22 +73,26 @@ function resolveRange(body) {
 
 // ---- builders ---------------------------------------------------------------
 
-async function buildExec(client, range) {
+async function buildExec(client, range, tenantId) {
   const leadsByStatus = await safe(client,
-    `SELECT status, count(*)::int AS n FROM sales.lead GROUP BY status`);
+    `SELECT status, count(*)::int AS n FROM sales.lead
+      WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const newLeads = firstCount(await safe(client,
-    `SELECT count(*)::int AS n FROM sales.lead WHERE created_at BETWEEN $1 AND $2`,
-    [range.from, range.to]));
+    `SELECT count(*)::int AS n FROM sales.lead
+      WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3`,
+    [tenantId, range.from, range.to]));
   const leadRevenue = num((await safe(client,
-    `SELECT coalesce(sum(total_revenue),0) AS v FROM sales.lead`))[0]?.v);
+    `SELECT coalesce(sum(total_revenue),0) AS v FROM sales.lead
+      WHERE tenant_id = $1`, [tenantId]))[0]?.v);
   const oppsByStage = await safe(client,
     `SELECT stage, count(*)::int AS n, coalesce(sum(amount),0) AS amount
-       FROM sales.opportunity GROUP BY stage`);
+       FROM sales.opportunity WHERE tenant_id = $1 GROUP BY stage`, [tenantId]);
   const contracts = await safe(client,
     `SELECT status, count(*)::int AS n, coalesce(sum(value),0) AS value
-       FROM sales.contract GROUP BY status`);
+       FROM sales.contract WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const openCases = firstCount(await safe(client,
-    `SELECT count(*)::int AS n FROM ops.case WHERE status NOT IN ('closed','cancelled')`));
+    `SELECT count(*)::int AS n FROM ops.case
+      WHERE tenant_id = $1 AND status NOT IN ('closed','cancelled')`, [tenantId]));
 
   const clients = num(leadsByStatus.find((r) => r.status === 'Client')?.n);
   const pipelineValue = oppsByStage
@@ -108,21 +116,23 @@ async function buildExec(client, range) {
   };
 }
 
-async function buildSales(client, range) {
+async function buildSales(client, range, tenantId) {
   const leadsByStatus = await safe(client,
-    `SELECT status, count(*)::int AS n FROM sales.lead GROUP BY status`);
+    `SELECT status, count(*)::int AS n FROM sales.lead
+      WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const oppsByStage = await safe(client,
     `SELECT stage, count(*)::int AS n, coalesce(sum(amount),0) AS amount
-       FROM sales.opportunity GROUP BY stage`);
+       FROM sales.opportunity WHERE tenant_id = $1 GROUP BY stage`, [tenantId]);
   const proposalsByStatus = await safe(client,
     `SELECT status, count(*)::int AS n, coalesce(sum(amount),0) AS amount
-       FROM sales.proposal GROUP BY status`);
+       FROM sales.proposal WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const contractsByStatus = await safe(client,
     `SELECT status, count(*)::int AS n, coalesce(sum(value),0) AS value
-       FROM sales.contract GROUP BY status`);
+       FROM sales.contract WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const newInRange = firstCount(await safe(client,
-    `SELECT count(*)::int AS n FROM sales.lead WHERE created_at BETWEEN $1 AND $2`,
-    [range.from, range.to]));
+    `SELECT count(*)::int AS n FROM sales.lead
+      WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3`,
+    [tenantId, range.from, range.to]));
 
   const proposalsSent = proposalsByStatus
     .filter((r) => ['sent', 'accepted', 'rejected', 'expired'].includes(r.status))
@@ -153,20 +163,24 @@ async function buildSales(client, range) {
   };
 }
 
-async function buildInvestigation(client, range) {
+async function buildInvestigation(client, range, tenantId) {
   const byType = await safe(client,
     `SELECT coalesce(investigation_type,'unspecified') AS investigation_type, count(*)::int AS n
-       FROM ops.case GROUP BY investigation_type`);
+       FROM ops.case WHERE tenant_id = $1 GROUP BY investigation_type`, [tenantId]);
   const byStatus = await safe(client,
-    `SELECT status, count(*)::int AS n FROM ops.case GROUP BY status`);
+    `SELECT status, count(*)::int AS n FROM ops.case
+      WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const evidenceByKind = await safe(client,
-    `SELECT kind, count(*)::int AS n FROM ops.case_evidence GROUP BY kind`);
+    `SELECT kind, count(*)::int AS n FROM ops.case_evidence
+      WHERE tenant_id = $1 GROUP BY kind`, [tenantId]);
   const timelineEvents = firstCount(await safe(client,
     `SELECT count(*)::int AS n FROM ops.case_timeline
-      WHERE occurred_at BETWEEN $1 AND $2`, [range.from, range.to]));
+      WHERE tenant_id = $1 AND occurred_at BETWEEN $2 AND $3`,
+    [tenantId, range.from, range.to]));
   const newCases = firstCount(await safe(client,
-    `SELECT count(*)::int AS n FROM ops.case WHERE created_at BETWEEN $1 AND $2`,
-    [range.from, range.to]));
+    `SELECT count(*)::int AS n FROM ops.case
+      WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3`,
+    [tenantId, range.from, range.to]));
 
   const total = byStatus.reduce((s, r) => s + num(r.n), 0);
   const open = byStatus.filter((r) => !['closed', 'cancelled'].includes(r.status))
@@ -185,18 +199,22 @@ async function buildInvestigation(client, range) {
   };
 }
 
-async function buildField(client, range) {
+async function buildField(client, range, tenantId) {
   const byStatus = await safe(client,
-    `SELECT status, count(*)::int AS n FROM field.job GROUP BY status`);
+    `SELECT status, count(*)::int AS n FROM field.job
+      WHERE tenant_id = $1 GROUP BY status`, [tenantId]);
   const byTech = await safe(client,
     `SELECT assigned_to, count(*)::int AS n FROM field.job
-      WHERE assigned_to IS NOT NULL GROUP BY assigned_to ORDER BY n DESC LIMIT 20`);
+      WHERE tenant_id = $1 AND assigned_to IS NOT NULL
+      GROUP BY assigned_to ORDER BY n DESC LIMIT 20`, [tenantId]);
   const notes = firstCount(await safe(client,
     `SELECT count(*)::int AS n FROM field.job_note
-      WHERE created_at BETWEEN $1 AND $2`, [range.from, range.to]));
+      WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3`,
+    [tenantId, range.from, range.to]));
   const newJobs = firstCount(await safe(client,
-    `SELECT count(*)::int AS n FROM field.job WHERE created_at BETWEEN $1 AND $2`,
-    [range.from, range.to]));
+    `SELECT count(*)::int AS n FROM field.job
+      WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3`,
+    [tenantId, range.from, range.to]));
 
   const total = byStatus.reduce((s, r) => s + num(r.n), 0);
   const pick = (...names) => byStatus.filter((r) => names.includes(r.status))
@@ -230,8 +248,11 @@ const LIST_COLS = `id, tenant_id, report_type, title, summary, generated_by, cre
 export async function list(req, res) {
   const qs = parseQuery(req.url);
   const rows = await withTenantConn(req, async (client) => {
-    const params = [];
-    let where = '1=1';
+    // TENANT-ISO — RLS is inert for the app's DB role (it holds BYPASSRLS), so
+    // withTenantConn's GUC is NOT a control. Bind tenant_id explicitly or this
+    // list serves every tenant's reports.
+    const params = [req.tenant.id];
+    let where = 'tenant_id = $1';
     if (qs.type && REPORT_TYPES.has(qs.type)) { params.push(qs.type); where += ` AND report_type = $${params.length}`; }
     const r = await client.query(
       `SELECT ${LIST_COLS} FROM reports.report WHERE ${where} ORDER BY created_at DESC LIMIT 200`,
@@ -246,7 +267,7 @@ export async function get(req, res, id) {
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT id, tenant_id, report_type, title, params, summary, payload, generated_by, created_at
-         FROM reports.report WHERE id = $1`, [id]);
+         FROM reports.report WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
@@ -260,7 +281,7 @@ export async function generate(req, res, type) {
   const title = String(body.title ?? '').trim() || TITLES[type];
 
   const row = await withTenantConn(req, async (client) => {
-    const built = await BUILDERS[type](client, range);
+    const built = await BUILDERS[type](client, range, req.tenant.id);
     const params = { from: range.from, to: range.to };
     const r = await client.query(
       `INSERT INTO reports.report

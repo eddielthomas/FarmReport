@@ -15,6 +15,7 @@ import {
   Sprout, Activity, Loader2, Satellite, Waypoints, PenTool, Lock,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
+import { popupLines } from '@crm/lib/map-popup';
 import { useHasFeature } from '@crm/lib/auth-store';
 import { UpsellPill } from '@crm/components/farm/FeatureGate';
 import { REPORTS, TOTAL_PLANNED, REPORT_FAMILIES, reportIsLive, type ReportDef } from '@crm/lib/report-catalog';
@@ -634,7 +635,7 @@ export function StudioMap() {
   React.useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
     markersRef.current.forEach((m) => m.remove());
-    markersRef.current = annotations.map((a) => { const el = document.createElement('div'); const c = a.kind === 'issue' ? '#EF4444' : a.kind === 'task' ? '#F59E0B' : '#fff'; el.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};border:2px solid #1a1410;box-shadow:0 0 0 4px ${c}40`; el.title = a.label; return new maplibregl.Marker({ element: el }).setLngLat([a.lng, a.lat]).setPopup(new maplibregl.Popup({ offset: 12, closeButton: false }).setHTML(`<div style="font:12px system-ui;color:#111">${a.label}</div>`)).addTo(map); });
+    markersRef.current = annotations.map((a) => { const el = document.createElement('div'); const c = a.kind === 'issue' ? '#EF4444' : a.kind === 'task' ? '#F59E0B' : '#fff'; el.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};border:2px solid #1a1410;box-shadow:0 0 0 4px ${c}40`; el.title = a.label; return new maplibregl.Marker({ element: el }).setLngLat([a.lng, a.lat]).setPopup(new maplibregl.Popup({ offset: 12, closeButton: false }).setDOMContent(popupLines([[a.label, 'font:12px system-ui;color:#111']]))).addTo(map); });
   }, [annotations, ready]);
 
   // Live signals.

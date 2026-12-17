@@ -37,14 +37,22 @@ const CLASS_ORDER = { public: 0, internal: 1, confidential: 2, secret: 3 };
 // Whitelisted drill-down resources → the district business table + the columns
 // we surface. Aggregates? No — this IS the raw-row path, but it is entitlement-
 // gated + RLS-scoped + audited. Columns are explicit (no SELECT *).
+//
+// TENANT-ISO: `$1` is the ENTITLED district's tenant_id and is the load-bearing
+// isolation predicate. The comment above ("RLS gates each read") described an
+// intent the database never enforced — the API's Postgres role holds BYPASSRLS,
+// so withTenantConn's GUC is inert and an unfiltered `FROM sales.lead` returned
+// EVERY tenant's rows under the entitled district's name, audit row included.
 const RESOURCES = {
   leads: {
     sql: `SELECT id, name, email, company, status, total_revenue, created_at
-            FROM sales.lead ORDER BY created_at DESC LIMIT 200`,
+            FROM sales.lead WHERE tenant_id = $1
+           ORDER BY created_at DESC LIMIT 200`,
   },
   cases: {
     sql: `SELECT id, title, status, investigation_type, priority, opened_at
-            FROM ops.case ORDER BY opened_at DESC LIMIT 200`,
+            FROM ops.case WHERE tenant_id = $1
+           ORDER BY opened_at DESC LIMIT 200`,
   },
 };
 
@@ -144,7 +152,8 @@ export async function drilldown(req, res) {
     let rows = [];
     try {
       rows = await withTenantConn(districtReq, async (client) => {
-        const r = await client.query(resource.sql);
+        // Bind the ENTITLED district explicitly — see the RESOURCES note.
+        const r = await client.query(resource.sql, [d.tenant_id]);
         return r.rows;
       });
     } catch (_e) { rows = []; }

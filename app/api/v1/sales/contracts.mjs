@@ -58,7 +58,12 @@ export async function list(req, res) {
 
 export async function get(req, res, id) {
   const row = await withTenantConn(req, async (client) => {
-    const r = await client.query(`SELECT ${COLS} FROM sales.contract WHERE id = $1`, [id]);
+    // WF1-001 follow-up: list() was patched but get/update/changeStatus/convert
+    // were left bare. RLS never ran (BYPASSRLS role), so `WHERE id = $1` alone
+    // served any tenant's signed contract by uuid.
+    const r = await client.query(
+      `SELECT ${COLS} FROM sales.contract WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
@@ -106,18 +111,22 @@ export async function create(req, res) {
 export async function update(req, res, id) {
   const body = (await readBody(req)) || {};
   const result = await withTenantConn(req, async (client) => {
-    const fields = []; const params = [id]; let i = 2;
+    // $1 = id, $2 = tenant_id (the isolation predicate); dynamic SET starts at $3.
+    const fields = []; const params = [id, req.tenant.id]; let i = 3;
     const changing = [];
     for (const k of ['title','value','currency','start_date','end_date','document_ref','customer_id','proposal_id','opportunity_id']) {
       if (body[k] !== undefined) { fields.push(`${k} = $${i++}`); params.push(body[k]); changing.push(k); }
     }
     if (fields.length === 0) return { kind: 'no_fields' };
-    const beforeRes = await client.query(`SELECT ${COLS} FROM sales.contract WHERE id = $1`, [id]);
+    const beforeRes = await client.query(
+      `SELECT ${COLS} FROM sales.contract WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     const before = beforeRes.rows[0] ?? null;
     if (!before) return { kind: 'not_found' };
     fields.push('updated_at = now()');
     const r = await client.query(
-      `UPDATE sales.contract SET ${fields.join(', ')} WHERE id = $1 RETURNING ${COLS}`,
+      `UPDATE sales.contract SET ${fields.join(', ')}
+        WHERE id = $1 AND tenant_id = $2 RETURNING ${COLS}`,
       params,
     );
     recordAudit({ req, action: 'update', resource: 'sales.contract', resourceId: id, payload: { before, after: r.rows[0], fields: changing } });
@@ -136,8 +145,8 @@ export async function changeStatus(req, res, id) {
 
   const result = await withTenantConn(req, async (client) => {
     const cur = await client.query(
-      `SELECT ${COLS} FROM sales.contract WHERE id = $1 FOR UPDATE`,
-      [id],
+      `SELECT ${COLS} FROM sales.contract WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+      [id, req.tenant.id],
     );
     if (cur.rows.length === 0) return { kind: 'not_found' };
     const from = cur.rows[0].status;
@@ -150,9 +159,9 @@ export async function changeStatus(req, res, id) {
           SET status = $2,
               signed_at  = COALESCE($3::timestamptz, signed_at),
               updated_at = now()
-        WHERE id = $1
+        WHERE id = $1 AND tenant_id = $4
        RETURNING ${COLS}`,
-      [id, to, signedAt],
+      [id, to, signedAt, req.tenant.id],
     );
     recordAudit({
       req, action: 'status_change', resource: 'sales.contract', resourceId: id,
@@ -175,16 +184,17 @@ export async function convertFromProposal(req, res, proposalId) {
   const result = await withTenantConn(req, async (client) => {
     const pr = await client.query(
       `SELECT id, tenant_id, opportunity_id, lead_id, title, status, amount, currency
-         FROM sales.proposal WHERE id = $1`,
-      [proposalId],
+         FROM sales.proposal WHERE id = $1 AND tenant_id = $2`,
+      [proposalId, req.tenant.id],
     );
     if (pr.rows.length === 0) return { kind: 'not_found' };
     const proposal = pr.rows[0];
     if (proposal.status !== 'accepted') return { kind: 'not_accepted', status: proposal.status };
 
     const existing = await client.query(
-      `SELECT ${COLS} FROM sales.contract WHERE proposal_id = $1 LIMIT 1`,
-      [proposalId],
+      `SELECT ${COLS} FROM sales.contract
+        WHERE proposal_id = $1 AND tenant_id = $2 LIMIT 1`,
+      [proposalId, req.tenant.id],
     );
     if (existing.rows.length > 0) return { kind: 'exists', row: existing.rows[0] };
 

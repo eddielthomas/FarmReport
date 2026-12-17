@@ -18,22 +18,24 @@ import jwt from 'jsonwebtoken';
 import { getHeader, unauth, forbid } from '../http.mjs';
 import { verifyJwks, jwksConfigured } from './jwks.mjs';
 
-const IS_PROD             = process.env.NODE_ENV === 'production';
+// Local shortcuts need an explicit development setting. An unset or misspelled
+// NODE_ENV must behave like production, not like a laptop.
+const IS_DEV              = process.env.NODE_ENV === 'development';
 const HAS_JWT_SECRET      = !!process.env.JWT_SECRET;
 const HAS_JWKS_URL        = jwksConfigured();
 const FALLBACK_HS256      = process.env.AUTH_FALLBACK_HS256 === '1';
 
-// Fail-fast in production: refuse to boot with the old dev fallback secret.
-if (IS_PROD && !HAS_JWT_SECRET && !HAS_JWKS_URL) {
+// Fail-fast outside development: refuse to boot with the old dev fallback secret.
+if (!IS_DEV && !HAS_JWT_SECRET && !HAS_JWKS_URL) {
   throw new Error(
-    'auth_init_failed: NODE_ENV=production but neither JWT_SECRET nor KEYCLOAK_JWKS_URL is configured.',
+    'auth_init_failed: NODE_ENV is not development, and neither JWT_SECRET nor KEYCLOAK_JWKS_URL is configured.',
   );
 }
 
 // HS256 secret — only used on the legacy path. In dev we still allow a
 // well-known value so local smoke tests keep working without extra setup.
 export const JWT_SECRET = process.env.JWT_SECRET
-  ?? (IS_PROD ? null : 'dev-only-not-for-prod');
+  ?? (IS_DEV ? 'dev-only-not-for-prod' : null);
 export const JWT_ISSUER = 'rwr-mvp';
 export const JWT_TTL_SEC = Number(process.env.JWT_TTL_SEC ?? 60 * 60 * 8); // 8h
 
@@ -54,7 +56,11 @@ export function sign(payload) {
 
 export function verifyHs256(token) {
   if (!JWT_SECRET) throw new Error('jwt_verify_unavailable');
-  return jwt.verify(token, JWT_SECRET, { issuer: JWT_ISSUER });
+  const claims = jwt.verify(token, JWT_SECRET, { issuer: JWT_ISSUER });
+  // The site access pass is signed with the same key, but it only proves that
+  // someone had the pilot code. It is never a sign-in (REST or socket).
+  if (claims.access_pass !== undefined) throw new Error('access_pass_is_not_a_session');
+  return claims;
 }
 
 // Legacy alias kept for callers — selects HS256 path.
@@ -83,6 +89,7 @@ export async function requireAuth(req, res, opts = {}) {
   }
   try {
     const claims = await verifyToken(m[1]);
+    if (!claims.sub) throw new Error('token_has_no_subject');
     const user = {
       sub:        claims.sub,
       email:      claims.email,

@@ -133,8 +133,12 @@ export async function get(req, res, id) {
   }
 
   const row = await withTenantConn(req, async (client) => {
+    // TENANT-ISO: list() binds tenant_id but get/update/remove did not. RLS is
+    // inert (the API's Postgres role holds BYPASSRLS), so a bare `WHERE id = $1`
+    // read AND WROTE other tenants' projects by uuid.
     const r = await client.query(
-      `SELECT ${COLS} FROM crm.project WHERE id = $1`, [id],
+      `SELECT ${COLS} FROM crm.project WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id],
     );
     return r.rows[0] ?? null;
   });
@@ -214,12 +218,14 @@ export async function update(req, res, id) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const beforeRes = await client.query(
-      `SELECT ${COLS} FROM crm.project WHERE id = $1`, [id],
+      `SELECT ${COLS} FROM crm.project WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id],
     );
     if (beforeRes.rows.length === 0) return { kind: 'not_found' };
     const before = beforeRes.rows[0];
 
-    const fields = []; const params = [id]; let i = 2;
+    // $1 = id, $2 = tenant_id (the isolation predicate); dynamic SET starts at $3.
+    const fields = []; const params = [id, req.tenant.id]; let i = 3;
     if (typeof body.title === 'string') {
       const t = body.title.trim();
       if (!t || t.length > 200) return { kind: 'invalid', field: 'title' };
@@ -259,7 +265,7 @@ export async function update(req, res, id) {
 
     const upd = await client.query(
       `UPDATE crm.project SET ${fields.join(', ')}
-        WHERE id = $1 RETURNING ${COLS}`,
+        WHERE id = $1 AND tenant_id = $2 RETURNING ${COLS}`,
       params,
     );
     return { kind: 'ok', before, after: upd.rows[0] };
@@ -298,13 +304,14 @@ export async function remove(req, res, id) {
 
   const row = await withTenantConn(req, async (client) => {
     const before = await client.query(
-      `SELECT ${COLS} FROM crm.project WHERE id = $1`, [id],
+      `SELECT ${COLS} FROM crm.project WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id],
     );
     if (before.rows.length === 0) return null;
     const r = await client.query(
       `UPDATE crm.project SET status = 'archived', updated_at = now()
-        WHERE id = $1 RETURNING ${COLS}`,
-      [id],
+        WHERE id = $1 AND tenant_id = $2 RETURNING ${COLS}`,
+      [id, req.tenant.id],
     );
     return { before: before.rows[0], after: r.rows[0] };
   });

@@ -18,6 +18,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { dbConfig } from './config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL_DIR = join(HERE, 'sql');
@@ -72,11 +73,7 @@ export async function runMigrations(pool, opts = {}) {
 const argv1 = (process.argv[1] ?? '').replace(/\\/g, '/');
 if (argv1 && (import.meta.url === `file://${argv1}` || import.meta.url.endsWith(argv1))) {
   const cfg = {
-    host:     process.env.PGHOST     ?? 'localhost',
-    port:     Number(process.env.PGPORT ?? 5433),
-    user:     process.env.PGUSER     ?? 'rwr',
-    password: process.env.PGPASSWORD ?? 'rwr',
-    database: process.env.PGDATABASE ?? 'rwr',
+    ...dbConfig(),
   };
   const pool = new pg.Pool(cfg);
   try {

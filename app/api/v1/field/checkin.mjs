@@ -53,8 +53,8 @@ export async function checkIn(req, res, jobId) {
               ST_Distance(location::geography,
                           ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) AS dist_m,
               location IS NOT NULL AS has_location
-         FROM field.job WHERE id = $3`,
-      [lat, lon, jobId],
+         FROM field.job WHERE id = $3 AND tenant_id = $4`,
+      [lat, lon, jobId, req.tenant.id],
     );
     if (jres.rows.length === 0) return { kind: 'not_found' };
     const job = jres.rows[0];
@@ -196,7 +196,8 @@ export async function pause(req, res, jobId) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const jres = await client.query(
-      `SELECT id, status, assigned_to FROM field.job WHERE id = $1::uuid`, [jobId],
+      `SELECT id, status, assigned_to FROM field.job
+        WHERE id = $1::uuid AND tenant_id = $2`, [jobId, req.tenant.id],
     );
     if (jres.rows.length === 0) return { kind: 'not_found' };
     const job = jres.rows[0];
@@ -272,10 +273,10 @@ export async function activeTime(req, res) {
               j.title AS job_title, j.status AS job_status
          FROM field.time_entry te
          LEFT JOIN field.job j ON j.id = te.job_id
-        WHERE te.user_id = $1::uuid AND te.ended_at IS NULL
+        WHERE te.user_id = $1::uuid AND te.tenant_id = $2 AND te.ended_at IS NULL
         ORDER BY te.started_at DESC
         LIMIT 1`,
-      [userId],
+      [userId, req.tenant.id],
     );
     return r.rows[0] ?? null;
   });
@@ -300,7 +301,8 @@ export async function resume(req, res, jobId) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const jres = await client.query(
-      `SELECT id, status, assigned_to FROM field.job WHERE id = $1::uuid`, [jobId],
+      `SELECT id, status, assigned_to FROM field.job
+        WHERE id = $1::uuid AND tenant_id = $2`, [jobId, req.tenant.id],
     );
     if (jres.rows.length === 0) return { kind: 'not_found' };
     const job = jres.rows[0];
@@ -382,8 +384,8 @@ export async function checkOut(req, res, jobId) {
               CASE WHEN $1::double precision IS NULL THEN NULL
                    ELSE ST_Distance(location::geography,
                                     ST_SetSRID(ST_MakePoint($2::double precision, $1::double precision), 4326)::geography) END AS dist_m
-         FROM field.job WHERE id = $3::uuid`,
-      [hasCoords ? lat : null, hasCoords ? lon : null, jobId],
+         FROM field.job WHERE id = $3::uuid AND tenant_id = $4`,
+      [hasCoords ? lat : null, hasCoords ? lon : null, jobId, req.tenant.id],
     );
     if (jres.rows.length === 0) return { kind: 'not_found' };
     const job = jres.rows[0];

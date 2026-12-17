@@ -5,8 +5,9 @@
 // farm.zone. Geometry is validated on write with PostGIS (ST_IsValid): a self-
 // intersecting or wrong-typed polygon is rejected with 422 {error:'invalid_
 // geometry'}. Areas are computed server-side via ST_Area(geography)/10000 so the
-// client can never spoof hectares. Every query runs inside withTenantConn so RLS
-// (210_farm_rls.sql) isolates rows to the caller's tenant.
+// client can never spoof hectares. Every statement carries an explicit tenant_id
+// predicate, and withTenantConn runs it as a role that RLS (210_farm_rls.sql)
+// applies to, so either control alone keeps customers apart.
 //
 // Routes (dispatched from api/v1/index.mjs):
 //   GET/POST                 /farm/farms
@@ -34,7 +35,7 @@ const FARM_SELECT = `
 
 const FARM_FROM = `
   FROM farm.farm_profile fp
-  LEFT JOIN farm.supplier s ON s.id = fp.supplier_id
+  LEFT JOIN farm.supplier s ON s.id = fp.supplier_id AND s.tenant_id = fp.tenant_id
   LEFT JOIN farm.v_farm_latest_risk flr
     ON flr.farm_id = fp.id AND flr.tenant_id = fp.tenant_id`;
 
@@ -87,7 +88,8 @@ export async function get(req, res, id) {
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_farm_id');
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1`, [id]);
+      `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1 AND fp.tenant_id = $2`,
+      [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
@@ -106,6 +108,8 @@ export async function create(req, res) {
   const crops     = strArray(body.crops);
   const timezone  = strOrNull(body.timezone, 64) ?? 'UTC';
   const supplierId = UUID_RE.test(String(body.supplier_id ?? '')) ? body.supplier_id : null;
+
+  if (supplierId && !(await ownedBy(req, 'supplier', supplierId))) return badReq(res, 'unknown_supplier');
 
   // boundaries: GeoJSON MultiPolygon (a lone Polygon is accepted and promoted).
   const boundaries = body.boundaries ?? null;
@@ -149,7 +153,8 @@ export async function create(req, res) {
 
     const full = await withTenantConn(req, async (client) => {
       const r = await client.query(
-        `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1`, [row.id]);
+        `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1 AND fp.tenant_id = $2`,
+        [row.id, req.tenant.id]);
       return r.rows[0];
     });
     recordAudit({ req, action: 'farm.profile.create', resource: 'farm.farm_profile',
@@ -166,14 +171,19 @@ export async function update(req, res, id) {
   if (!farmGate(req, res, 'farm.profile.write', 'farm:onboard')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_farm_id');
   const body = (await readBody(req)) || {};
+  if (UUID_RE.test(String(body.supplier_id ?? '')) && !(await ownedBy(req, 'supplier', body.supplier_id))) {
+    return badReq(res, 'unknown_supplier');
+  }
 
   try {
     const outcome = await withTenantConn(req, async (client) => {
       const before = await client.query(
-        `SELECT id FROM farm.farm_profile WHERE id = $1`, [id]);
+        `SELECT id FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2`,
+        [id, req.tenant.id]);
       if (before.rows.length === 0) return { kind: 'not_found' };
 
-      const fields = []; const params = [id]; let i = 2;
+      // $1 = id, $2 = tenant_id (the isolation predicate); dynamic SET starts at $3.
+      const fields = []; const params = [id, req.tenant.id]; let i = 3;
       if ('name' in body) {
         const n = strOrNull(body.name);
         if (!n) return { kind: 'invalid', field: 'name' };
@@ -209,9 +219,10 @@ export async function update(req, res, id) {
       if (fields.length === 0) return { kind: 'no_fields' };
       fields.push('updated_at = now()');
       await client.query(
-        `UPDATE farm.farm_profile SET ${fields.join(', ')} WHERE id = $1`, params);
+        `UPDATE farm.farm_profile SET ${fields.join(', ')} WHERE id = $1 AND tenant_id = $2`, params);
       const r = await client.query(
-        `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1`, [id]);
+        `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1 AND fp.tenant_id = $2`,
+      [id, req.tenant.id]);
       return { kind: 'ok', after: r.rows[0] };
     });
 
@@ -235,7 +246,8 @@ export async function remove(req, res, id) {
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_farm_id');
   const deleted = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `DELETE FROM farm.farm_profile WHERE id = $1 RETURNING id`, [id]);
+      `DELETE FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2 RETURNING id`,
+      [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!deleted) return notFound(res);
@@ -244,10 +256,23 @@ export async function remove(req, res, id) {
   ok(res, { id, deleted: true });
 }
 
-// --- ensure the farm exists in the caller's tenant (RLS-scoped) --------------
+// --- references must belong to the caller ------------------------------------
+// A foreign key only proves the row exists, not that it is the caller's.
+// `table` is one of two literals in this file, never request input.
+async function ownedBy(req, table, id, farmId = null) {
+  return withTenantConn(req, async (client) => {
+    const r = await client.query(
+      `SELECT 1 FROM farm.${table} WHERE id = $1 AND tenant_id = $2${farmId ? ' AND farm_id = $3' : ''}`,
+      farmId ? [id, req.tenant.id, farmId] : [id, req.tenant.id]);
+    return r.rows.length > 0;
+  });
+}
+
+// --- ensure the farm exists in the caller's tenant ---------------------------
 async function farmExists(req, farmId) {
   return withTenantConn(req, async (client) => {
-    const r = await client.query(`SELECT id FROM farm.farm_profile WHERE id = $1`, [farmId]);
+    const r = await client.query(`SELECT id FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2`,
+      [farmId, req.tenant.id]);
     return r.rows.length > 0;
   });
 }
@@ -259,7 +284,8 @@ export async function listParcels(req, res, farmId) {
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT ${PARCEL_SELECT} FROM farm.parcel
-        WHERE farm_id = $1 ORDER BY created_at DESC LIMIT 1000`, [farmId]);
+        WHERE farm_id = $1 AND tenant_id = $2 ORDER BY created_at DESC LIMIT 1000`,
+      [farmId, req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);
@@ -307,7 +333,8 @@ export async function listZones(req, res, farmId) {
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT ${ZONE_SELECT} FROM farm.zone
-        WHERE farm_id = $1 ORDER BY created_at DESC LIMIT 1000`, [farmId]);
+        WHERE farm_id = $1 AND tenant_id = $2 ORDER BY created_at DESC LIMIT 1000`,
+      [farmId, req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);
@@ -326,6 +353,7 @@ export async function createZone(req, res, farmId) {
   if (!(await farmExists(req, farmId))) return notFound(res);
 
   const parcelId = UUID_RE.test(String(body.parcel_id ?? '')) ? body.parcel_id : null;
+  if (parcelId && !(await ownedBy(req, 'parcel', parcelId, farmId))) return badReq(res, 'unknown_parcel');
   const intent = (body.intent && typeof body.intent === 'object') ? body.intent : {};
   const geomJson = JSON.stringify(body.geom);
   const tags = strArray(body.tags);

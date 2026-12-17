@@ -61,7 +61,7 @@ export async function getMyProject(req, res, id) {
 
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${PROJECT_COLS} FROM crm.project WHERE id = $1`, [id],
+      `SELECT ${PROJECT_COLS} FROM crm.project WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id],
     );
     return r.rows[0] ?? null;
   });

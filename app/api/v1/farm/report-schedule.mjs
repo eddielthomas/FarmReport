@@ -23,7 +23,7 @@ import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { buildAndStoreReport } from './reports.mjs';
 
-const CADENCE = { daily: '1 day', weekly: '7 days', monthly: '1 month' };
+const CADENCES = new Set(['daily', 'weekly', 'monthly']);
 const KINDS = new Set(['field', 'executive-monthly']);
 const SCHED_SELECT =
   'id, farm_id, report_type, cadence, recipients, active, next_run_at, last_run_at, created_at';
@@ -36,13 +36,17 @@ export async function create(req, res) {
   const cadence = body.cadence;
   const farmId = body.farm_id ?? null;
   if (!KINDS.has(kind)) return badReq(res, 'invalid_report_type');
-  if (!CADENCE[cadence]) return badReq(res, 'invalid_cadence');
+  if (!CADENCES.has(cadence)) return badReq(res, 'invalid_cadence');
   if (farmId && !UUID_RE.test(String(farmId))) return badReq(res, 'invalid_farm_id');
   const recipients = Array.isArray(body.recipients)
     ? body.recipients.filter((x) => typeof x === 'string' && x.includes('@')).slice(0, 50) : [];
   const createdBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
 
   const row = await withTenantConn(req, async (c) => {
+    if (farmId) {
+      const f = await c.query('SELECT 1 FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]);
+      if (f.rows.length === 0) return null;
+    }
     const r = await c.query(
       `INSERT INTO farm.report_schedule
          (tenant_id, farm_id, report_type, cadence, recipients, created_by, next_run_at)
@@ -51,6 +55,7 @@ export async function create(req, res) {
       [req.tenant.id, farmId, kind, cadence, recipients, createdBy]);
     return r.rows[0];
   });
+  if (!row) return notFound(res);
   recordAudit({ req, action: 'farm.report.schedule.create', resource: 'farm.report_schedule', resourceId: row.id, payload: { kind, cadence } });
   created(res, row);
 }
@@ -72,7 +77,7 @@ export async function remove(req, res, id) {
   if (!farmGate(req, res, 'farm.report.generate', 'report:generate')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_id');
   const n = await withTenantConn(req, async (c) => {
-    const r = await c.query('DELETE FROM farm.report_schedule WHERE id = $1', [id]);
+    const r = await c.query('DELETE FROM farm.report_schedule WHERE id = $1 AND tenant_id = $2', [id, req.tenant.id]);
     return r.rowCount;
   });
   if (!n) return notFound(res);
@@ -81,47 +86,59 @@ export async function remove(req, res, id) {
 }
 
 // ---- WORKER ----------------------------------------------------------------
-// Cross-tenant. farm.report_schedule is FORCE-RLS (scoped to app.tenant_id), so a
-// bare pool read returns nothing. We enumerate tenants (iam.tenant, pre-RLS) and,
-// per tenant, SET LOCAL app.tenant_id inside a tx so every read passes the policy.
+// Walks the customers one at a time. Each runs through withTenantConn with its
+// own tenant id, so the reads and the stored report belong to that customer.
+//
+// A due schedule is claimed (its next run moved forward) before the report is
+// built, so a second API process ticking at the same moment skips it. If building
+// fails, the schedule comes back after RETRY instead of waiting a whole cadence.
+const RETRY = '15 minutes';
+
 export async function runDueSchedules() {
   let tenants;
   try {
-    const t = await pool.query('SELECT id FROM iam.tenant');
-    tenants = t.rows;
+    ({ rows: tenants } = await pool.query(
+      `SELECT DISTINCT s.tenant_id AS id FROM farm.report_schedule s
+         JOIN iam.tenant t ON t.id = s.tenant_id AND t.status IN ('active', 'trial')
+        WHERE s.active AND s.next_run_at <= now()`));
   } catch {
-    return 0; // registry not readable / not migrated yet — no-op quietly
+    return 0; // not migrated yet: nothing to do
   }
   let processed = 0;
-  for (const t of tenants) {
-    const client = await pool.connect();
+  for (const tenant of tenants) {
+    const req = { tenant };
     try {
-      await client.query('BEGIN');
-      await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', t.id]);
-      const due = await client.query(
-        `SELECT ${SCHED_SELECT} FROM farm.report_schedule
-          WHERE active AND next_run_at <= now() ORDER BY next_run_at LIMIT 25`);
-      for (const s of due.rows) {
+      const due = await withTenantConn(req, async (c) => (await c.query(
+        `UPDATE farm.report_schedule s
+            SET next_run_at = now() + CASE s.cadence
+                  WHEN 'weekly' THEN interval '7 days'
+                  WHEN 'monthly' THEN interval '1 month'
+                  ELSE interval '1 day' END
+          WHERE s.tenant_id = $1 AND s.id IN (
+                SELECT id FROM farm.report_schedule
+                 WHERE tenant_id = $1 AND active AND next_run_at <= now()
+                 ORDER BY next_run_at LIMIT 25 FOR UPDATE SKIP LOCKED)
+         RETURNING ${SCHED_SELECT}`, [tenant.id])).rows);
+      for (const s of due) {
+        let failed = false;
         if (s.farm_id) {
           try {
-            await buildAndStoreReport(client, {
-              tenantId: t.id, farmId: s.farm_id, kind: s.report_type,
-              period: null, generatedBy: null, trigger: 'scheduled',
-            });
-          } catch (e) { console.warn('[report-scheduler] generate failed', s.id, e?.message ?? e); }
+            await buildAndStoreReport(req, { farmId: s.farm_id, kind: s.report_type, period: null, trigger: 'scheduled' });
+          } catch (e) {
+            failed = true;
+            console.warn('[report-scheduler] generate failed', s.id, e?.message ?? e);
+          }
         }
         // TODO(delivery): enqueue `s.recipients` to the email outbox (131_email_outbox).
-        await client.query(
-          'UPDATE farm.report_schedule SET last_run_at = now(), next_run_at = now() + $2::interval WHERE id = $1',
-          [s.id, CADENCE[s.cadence] ?? '1 day']);
-        processed++;
+        await withTenantConn(req, (c) => c.query(
+          failed
+            ? `UPDATE farm.report_schedule SET next_run_at = now() + interval '${RETRY}' WHERE id = $1 AND tenant_id = $2`
+            : 'UPDATE farm.report_schedule SET last_run_at = now() WHERE id = $1 AND tenant_id = $2',
+          [s.id, tenant.id]));
+        if (!failed) processed++;
       }
-      await client.query('COMMIT');
     } catch (e) {
-      try { await client.query('ROLLBACK'); } catch { /* ignore */ }
-      console.warn('[report-scheduler] tenant', t.id, e?.message ?? e);
-    } finally {
-      client.release();
+      console.warn('[report-scheduler] tenant', tenant.id, e?.message ?? e);
     }
   }
   return processed;

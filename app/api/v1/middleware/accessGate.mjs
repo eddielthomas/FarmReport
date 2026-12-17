@@ -21,7 +21,7 @@
 //   2. Header `X-Access-Pass`
 //
 // Dev escape hatch:
-//   NODE_ENV !== 'production' && SKIP_ACCESS_GATE === '1' → no-op (returns ok).
+//   NODE_ENV === 'development' && SKIP_ACCESS_GATE === '1' → no-op (returns ok).
 //   The escape hatch ALSO ensures any HTTP cookie-setting caller writes a
 //   synthetic pass on the response so the downstream cookie check at the
 //   static-HTML layer passes too — implemented in stampSyntheticPass().
@@ -113,7 +113,7 @@ function verifyPassToken(token) {
 // Dev escape hatch test. Centralised so both the API gate and the static-HTML
 // gate consult the same predicate.
 export function isEscapeHatchEnabled() {
-  return process.env.NODE_ENV !== 'production'
+  return process.env.NODE_ENV === 'development'
       && process.env.SKIP_ACCESS_GATE === '1';
 }
 

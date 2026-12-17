@@ -54,7 +54,7 @@ export async function ack(req, res, id) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const cur = await client.query(
-      `SELECT ${ALERT_SELECT} FROM farm.alert WHERE id = $1`, [id]);
+      `SELECT ${ALERT_SELECT} FROM farm.alert WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id]);
     if (cur.rows.length === 0) return { kind: 'not_found' };
     const before = cur.rows[0];
     if (before.status === 'resolved' || before.status === 'suppressed') {
@@ -62,7 +62,7 @@ export async function ack(req, res, id) {
     }
     const r = await client.query(
       `UPDATE farm.alert SET status = 'ack', updated_at = now()
-        WHERE id = $1 RETURNING ${ALERT_SELECT}`, [id]);
+        WHERE id = $1 AND tenant_id = $2 RETURNING ${ALERT_SELECT}`, [id, req.tenant.id]);
     return { kind: 'ok', before, after: r.rows[0] };
   });
 

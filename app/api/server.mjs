@@ -39,6 +39,9 @@ import readline from 'node:readline';
 import pg from 'pg';
 import { handleV1 } from './v1/index.mjs';
 import { runMigrations } from './v1/db/migrate.mjs';
+import { dbConfig } from './v1/db/config.mjs';
+import { requireAuth, requireRole } from './v1/middleware/auth.mjs';
+import { checkRevocation } from './v1/middleware/revocation.mjs';
 import { startAlphaGeoIngest } from './ingest-alphageo.mjs';
 import { startAsterraIngest } from './ingest-asterra.mjs';
 import { attachSocketIo } from './v1/chat/socket.mjs';
@@ -54,13 +57,7 @@ import {
 const HARVEST = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'harvest');
 const readHarvest = async (name) => JSON.parse(await readFile(join(HARVEST, name), 'utf8'));
 
-const cfg = {
-  host:     process.env.PGHOST     ?? 'localhost',
-  port:     Number(process.env.PGPORT ?? 5434),
-  user:     process.env.PGUSER     ?? 'rwr',
-  password: process.env.PGPASSWORD ?? 'rwr',
-  database: process.env.PGDATABASE ?? 'rwr',
-};
+const cfg = dbConfig();
 
 const PORT = Number(process.env.PORT ?? 5180);
 const ORIGIN = process.env.CORS_ORIGIN ?? '*';
@@ -909,6 +906,17 @@ async function handle(req, res) {
 
   const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
   const path = url.pathname;
+
+  // Everything else under /api/ predates accounts: it relays to the gateway with
+  // the server's own token, or serves one bundled dataset, and nothing in it is
+  // separated by customer. Platform administrators only.
+  if (path.startsWith('/api/')) {
+    const a = await requireAuth(req, res);
+    if (!a) return;
+    req.user = a.user;
+    if (!(await checkRevocation(req, res))) return;
+    if (!requireRole(req, res, 'platform:admin')) return;
+  }
 
   // Detection review + dispatch relay (GET/PATCH/POST) — routed before the
   // method gates below since it accepts more than GET.
