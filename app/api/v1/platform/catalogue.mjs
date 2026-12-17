@@ -113,7 +113,8 @@ const STATUS = { ok: 'available', paused: 'paused', not_in_plan: 'upgrade', not_
 
 export async function list(req, res) {
   const { rows } = await q(
-    `SELECT c.id, c.kind, c.name, c.summary, c.credits, c.unit, c.state,
+    `SELECT c.id, c.kind, c.name, c.summary, platform.credits_for(c.id, $1) AS credits, c.unit, c.state,
+            (c.credits > 0 AND platform.credits_for(c.id, $1) = 0) AS included,
             CASE WHEN c.state IN ('on','testing','paused') THEN c.limits_text ELSE '' END AS limits,
             platform.access(c.id, $1, NULL, $2, false) AS reason,
             EXISTS (SELECT 1 FROM platform.capability_interest i

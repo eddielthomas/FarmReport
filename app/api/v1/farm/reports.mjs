@@ -221,7 +221,7 @@ export async function buildAndStoreReport(req, { farmId, kind, period, generated
 // returned if it is not. → { row } (row null: no such farm) or { refused, needed, available }
 export async function buildPaidReport(req, opts) {
   const capability = REPORT_CAPABILITY[opts.kind];
-  const { rows } = await q('SELECT credits FROM platform.capability WHERE id = $1', [capability]);
+  const { rows } = await q('SELECT platform.credits_for($1, $2) AS credits', [capability, req.tenant.id]);
   const price = rows[0]?.credits ?? 0;
   const held = await hold(req, { capability, farmId: opts.farmId, ref: `report:${randomUUID()}`, min: price, max: price });
   if (held.refused) return { refused: true, needed: price, available: held.available };

@@ -61,6 +61,10 @@ describe('while prices are a draft', () => {
 describe('once a plan is approved', () => {
   before(async () => {
     const p = (await admin.get('/platform/catalogue')).data.plans.find((x) => x.plan_key === 'buyer');
+    assert.deepEqual(p.included, ['scan.optical'], 'crop health is part of the buyer price');
+    assert.equal((await admin.put(`/platform/plans/${p.id}`, { included: ['scan.radar', 'scan.lband'] })).status, 400, 'must be in the plan');
+    // Charge for it here, so the rules for charged scans are tested too.
+    assert.equal((await admin.put(`/platform/plans/${p.id}`, { included: [] })).status, 200);
     assert.equal((await admin.post(`/platform/plans/${p.id}/approve`, { confirm: 'Buyer portfolio' })).status, 200);
   });
   test('the plan\'s credits arrive once', async () => {
@@ -148,6 +152,24 @@ describe('once a plan is approved', () => {
     assert.deepEqual([shown.last_run.status, shown.last_run.error], ['skipped', 'not_enough_credits']);
     assert.ok(shown.zones[0].readings.length > 0, 'history is still there');
     assert.equal((await admin.post('/farm/reports/generate', { farm_id: farm, type: 'field' })).status, 402);
+  });
+  test('a scan the plan includes runs with no credits left and uses none', async () => {
+    await db.query(`UPDATE platform.plan_capability pc SET included = true FROM platform.plan_version p
+                     WHERE p.id = pc.plan_version_id AND p.plan_key = 'buyer' AND pc.capability_id = 'scan.optical'`);
+    assert.equal(await left(), 0);
+    const r = await scanAsIfLastSeen(8);
+    assert.deepEqual([r.status, r.credits], ['complete', 0]);
+    const shown = (await ops.get('/farm/catalogue')).data;
+    assert.equal(shown.find((c) => c.id === 'scan.optical').included, true);
+    assert.equal(shown.find((c) => c.id === 'report.field').included, false);
+    assert.equal((await admin.post('/farm/reports/generate', { farm_id: farm, type: 'field' })).status, 402, 'reports still need credits');
+  });
+  test('editing what a plan contains, or copying it, keeps what it includes', async () => {
+    const plans = async () => (await admin.get('/platform/catalogue')).data.plans.filter((x) => x.plan_key === 'buyer');
+    const [live] = await plans();
+    const d = await admin.post(`/platform/plans/${live.id}/draft`);
+    assert.equal((await admin.put(`/platform/plans/${d.data.id}`, { capabilities: live.capabilities.filter((c) => c !== 'report.land') })).status, 200);
+    assert.deepEqual((await plans()).find((x) => x.id === d.data.id).included, ['scan.optical']);
   });
   test('another customer cannot see or spend these credits', async () => {
     const other = await login('ops', 'acme-produce');

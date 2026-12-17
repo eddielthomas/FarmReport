@@ -9,7 +9,7 @@
 //   DELETE /platform/capabilities/:id/checks/:gate
 //   POST   /platform/capabilities/:id/testers        {tenant, farm_id?}
 //   DELETE /platform/testers/:id
-//   PUT    /platform/plans/:id                       {price, limits, credits, capabilities} drafts only
+//   PUT    /platform/plans/:id                       {price, limits, credits, capabilities, included} drafts only
 //   POST   /platform/plans/:id/draft                 a new draft copied from this version
 //   POST   /platform/plans/:id/approve               {confirm: plan name}
 // =============================================================================
@@ -90,6 +90,8 @@ export async function catalogue(_req, res) {
   const { rows: plans } = await q(
     `SELECT p.*, COALESCE((SELECT json_agg(pc.capability_id ORDER BY pc.capability_id) FROM platform.plan_capability pc
                             WHERE pc.plan_version_id = p.id), '[]') AS capabilities,
+            COALESCE((SELECT json_agg(pc.capability_id ORDER BY pc.capability_id) FROM platform.plan_capability pc
+                       WHERE pc.plan_version_id = p.id AND pc.included), '[]') AS included,
             (SELECT count(*)::int FROM billing.subscription s WHERE s.plan_version_id = p.id AND s.status IN ('active','trialing','past_due')) AS subscribers
        FROM platform.plan_version p ORDER BY p.sort, p.version DESC`);
   const { rows: tenants } = await q(
@@ -255,8 +257,15 @@ export async function updatePlan(req, res, id) {
       if (!Array.isArray(body.capabilities)) return { status: 400, error: 'invalid_capabilities' };
       const known = await c.query('SELECT count(*)::int AS n FROM platform.capability WHERE id = ANY($1::text[])', [body.capabilities]);
       if (known.rows[0].n !== new Set(body.capabilities).size) return { status: 400, error: 'unknown_capability' };
-      await c.query('DELETE FROM platform.plan_capability WHERE plan_version_id = $1', [id]);
-      await c.query('INSERT INTO platform.plan_capability (plan_version_id, capability_id) SELECT $1, unnest($2::text[])', [id, [...new Set(body.capabilities)]]);
+      // Rows that stay keep their settings.
+      await c.query('DELETE FROM platform.plan_capability WHERE plan_version_id = $1 AND capability_id <> ALL($2::text[])', [id, body.capabilities]);
+      await c.query('INSERT INTO platform.plan_capability (plan_version_id, capability_id) SELECT DISTINCT $1::uuid, unnest($2::text[]) ON CONFLICT DO NOTHING', [id, body.capabilities]);
+    }
+    if ('included' in body) {
+      if (!Array.isArray(body.included)) return { status: 400, error: 'invalid_included' };
+      const inPlan = await c.query('SELECT count(*)::int AS n FROM platform.plan_capability WHERE plan_version_id = $1 AND capability_id = ANY($2::text[])', [id, body.included]);
+      if (inPlan.rows[0].n !== new Set(body.included).size) return { status: 400, error: 'included_must_be_in_plan' };
+      await c.query('UPDATE platform.plan_capability SET included = (capability_id = ANY($2::text[])) WHERE plan_version_id = $1', [id, body.included]);
     }
     return { status: 200, plan: p };
   });
@@ -275,8 +284,8 @@ export async function draftPlan(req, res, id) {
          FROM platform.plan_version p WHERE id = $1
        ON CONFLICT DO NOTHING RETURNING id, version`, [id]);
     if (made.rows.length) {
-      await c.query(`INSERT INTO platform.plan_capability (plan_version_id, capability_id, note)
-                     SELECT $2, capability_id, note FROM platform.plan_capability WHERE plan_version_id = $1`, [id, made.rows[0].id]);
+      await c.query(`INSERT INTO platform.plan_capability (plan_version_id, capability_id, note, included)
+                     SELECT $2, capability_id, note, included FROM platform.plan_capability WHERE plan_version_id = $1`, [id, made.rows[0].id]);
     }
     return made;
   });

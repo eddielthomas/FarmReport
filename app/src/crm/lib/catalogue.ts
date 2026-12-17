@@ -7,7 +7,7 @@ import { useAuthStore } from './auth-store';
 export type Status = 'available' | 'coming_soon' | 'paused' | 'upgrade' | 'unavailable';
 export interface Item {
   id: string; kind: 'feature' | 'scan' | 'report'; name: string; summary: string; limits: string;
-  credits: number | null; unit: string | null;
+  credits: number | null; unit: string | null; included: boolean;
   status: Status; testing: boolean; interested: boolean; from_plan: string | null;
 }
 
@@ -28,7 +28,8 @@ export function useCapability(id: string): { item: Item | undefined; usable: boo
 export const UNIT_LABEL: Record<string, string> = {
   per_50_acres_pass: 'per 50 acres, each clear pass', each: 'each', acre_month: 'per acre a month', acre: 'per acre',
 };
-export function creditPrice(i: Pick<Item, 'credits' | 'unit'>): string | null {
+export function creditPrice(i: Pick<Item, 'credits' | 'unit' | 'included'>): string | null {
+  if (i.included) return 'Included in your plan';
   if (i.credits === null) return null;
   if (i.credits === 0) return 'Free';
   return `${i.credits.toLocaleString()} credit${i.credits === 1 ? '' : 's'}${i.unit && i.unit !== 'each' ? ` ${UNIT_LABEL[i.unit]}` : ''}`;

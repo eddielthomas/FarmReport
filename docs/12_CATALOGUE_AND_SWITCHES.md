@@ -23,6 +23,7 @@ How a feature, scan or report gets from an idea to something customers use. Deci
 - **Draft plans charge nothing.** Work is recorded at its price so you can see what it would have cost. Approving a plan starts charging.
 - **Approved plan versions never change.** Customers keep the version they bought.
 - **What a scan costs:** each new pass that gave a reading, for the land it covered. History, cloudy passes and failed runs are free.
+- **A plan can include a scan or report in its price** (`plan_capability.included`), so it uses no credits. Buyer portfolio includes crop health (decided 2026-12-17).
 
 ## Adding a scan
 

@@ -6,7 +6,8 @@
 // catalogue id, so a run that failed or was skipped says so.
 //
 // What a run costs: each NEW pass that gave a reading, for the land it covered.
-// Filling in history, cloudy passes and failed runs are free.
+// Filling in history, cloudy passes and failed runs are free, and so is a scan the
+// customer's plan includes in its price.
 //
 // Numbers are never invented: a cloudy pass is counted, not filled in.
 // =============================================================================
@@ -61,7 +62,7 @@ export async function startScan(req, scanId, farmId, { days = null, coolDown = n
          FROM farm.zone z
         WHERE z.farm_id = $1 AND z.tenant_id = $2 ORDER BY z.created_at LIMIT $3`, [farmId, t, MAX_ZONES, ACRES_PER_M2, scanId]);
     if (!zones.rows.length) return { state: 'no_zones' };
-    const cap = await c.query('SELECT credits, unit FROM platform.capability WHERE id = $1', [scanId]);
+    const cap = await c.query('SELECT platform.credits_for(id, $2) AS credits, unit FROM platform.capability WHERE id = $1', [scanId, t]);
     const scan = await c.query(
       `INSERT INTO farm.scan (tenant_id, farm_id, source, status) VALUES ($1, $2, $3, 'running')
        ON CONFLICT (farm_id, source) WHERE status = 'running' DO NOTHING RETURNING id`, [t, farmId, scanId]);

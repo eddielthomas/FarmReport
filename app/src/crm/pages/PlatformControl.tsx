@@ -16,7 +16,7 @@ interface Cap {
   runs: { runs: number; failed: number; median_seconds: number | null; last_at: string } | null;
 }
 type Json = number | string | boolean | null | Json[] | { [k: string]: Json };
-interface Plan { id: string; plan_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; audience: string; price: Json; limits: Json; credits: Json; capabilities: string[]; subscribers: number }
+interface Plan { id: string; plan_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; audience: string; price: Json; limits: Json; credits: Json; capabilities: string[]; included: string[]; subscribers: number }
 interface Data {
   capabilities: Cap[]; plans: Plan[];
   events: { id: string; from_state: State; to_state: State; reason: string; at: string; by: string | null }[];
@@ -322,7 +322,7 @@ function Plans({ data }: { data: Data }) {
   return (
     <div className="mt-5 space-y-4">
       <p className="max-w-[70ch] text-[13px] text-[var(--fg-muted)]">Drafts can be edited and charge nothing. Approving a plan puts it on sale and starts charging its credits. Customers keep the version they bought.</p>
-      {data.plans.filter((p) => p.status !== 'superseded').map((p) => <PlanCard key={p.id + JSON.stringify([p.price, p.limits, p.credits, p.capabilities])} plan={p} data={data} />)}
+      {data.plans.filter((p) => p.status !== 'superseded').map((p) => <PlanCard key={p.id + JSON.stringify([p.price, p.limits, p.credits, p.capabilities, p.included])} plan={p} data={data} />)}
     </div>
   );
 }
@@ -330,6 +330,8 @@ function PlanCard({ plan, data }: { plan: Plan; data: Data }) {
   const save = useSave(); const other = useSave();
   const [v, setV] = React.useState({ price: plan.price, limits: plan.limits, credits: plan.credits });
   const [caps, setCaps] = React.useState(() => new Set(plan.capabilities));
+  const [free, setFree] = React.useState(() => new Set(plan.included));
+  const priced = data.capabilities.filter((c) => caps.has(c.id) && (c.credits ?? 0) > 0);
   const [confirm, setConfirm] = React.useState('');
   const draft = plan.status === 'draft';
   const on = plan.capabilities.filter((id) => data.capabilities.find((c) => c.id === id)?.state === 'on').length;
@@ -340,7 +342,7 @@ function PlanCard({ plan, data }: { plan: Plan; data: Data }) {
         <span className="text-[12px] text-[var(--fg-muted)]">Version {plan.version}, {draft ? 'draft' : 'on sale'}, {plan.subscribers} subscribers</span>
       </div>
       <p className="mt-0.5 text-[13px] text-[var(--fg-muted)]">{plan.audience}. {on} of the {plan.capabilities.length} things it includes are switched on.</p>
-      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate({ path: `/platform/plans/${plan.id}`, body: { ...v, capabilities: [...caps] } }); }}>
+      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate({ path: `/platform/plans/${plan.id}`, body: { ...v, capabilities: [...caps], included: [...free].filter((id) => caps.has(id)) } }); }}>
         {(['price', 'limits', 'credits'] as const).map((k) => numbers(v[k]).length > 0 && (
           <fieldset key={k} disabled={!draft}>
             <legend className="text-[12px] font-medium">{k === 'price' ? 'Price' : k === 'limits' ? 'Limits' : 'Credits included'}</legend>
@@ -364,7 +366,19 @@ function PlanCard({ plan, data }: { plan: Plan; data: Data }) {
             ))}
           </fieldset>
         </details>
-        {draft && <div className="flex items-center gap-3"><button type="submit" className={btn} disabled={save.isPending}>Save draft</button></div>}
+        {priced.length > 0 && (
+          <fieldset disabled={!draft}>
+            <legend className="text-[12px] font-medium">Covered by the plan price, using no credits</legend>
+            <div className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              {priced.map((c) => (
+                <label key={c.id} className="flex items-center gap-2 text-[13px]">
+                  <input type="checkbox" checked={free.has(c.id)} onChange={() => setFree((s) => { const n = new Set(s); if (!n.delete(c.id)) n.add(c.id); return n; })} />{c.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {draft && <div className="flex items-center gap-3"><button type="submit" className={btn} disabled={save.isPending}>Save draft</button>{save.isSuccess && <span role="status" className="text-[12px] text-[var(--fg-muted)]">Saved</span>}</div>}
         <Failure error={save.error} />
       </form>
       {draft ? (
