@@ -5,7 +5,7 @@
 // farms. Wired to the live /api/v1/farm/* API:
 //   • KPI row        ← /farm/portfolio/rollup
 //   • Supplier table ← /farm/portfolio/suppliers   (RiskPill severity)
-//   • Disruption feed← /farm/alerts
+//   • Alerts         ← /farm/alerts (AlertList)
 //   • Farms panel    ← /farm/farms   (AOI + crops + latest risk)
 // Everything degrades to an honest empty-state: risk numbers are absent until
 // the AlphaGeo connection (P2) ingests real satellite observations — we never
@@ -19,12 +19,13 @@ import {
 } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
-import { useCapability } from '@crm/lib/catalogue';
+import { AlertList } from '@crm/components/farm/AlertList';
+import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
 import {
   scoreToBand, num,
-  type BuyerRollup, type SupplierRollup, type FarmProfile, type FarmAlert,
+  type BuyerRollup, type SupplierRollup, type FarmProfile,
 } from '@crm/lib/farm-types';
 
 const usd = (v: number) =>
@@ -63,8 +64,6 @@ export function PortfolioDashboard() {
   const rollup = useQuery({ queryKey: ['farm', 'rollup'], queryFn: () => apiGet<BuyerRollup>('/farm/portfolio/rollup') });
   const suppliers = useQuery({ queryKey: ['farm', 'suppliers'], queryFn: () => apiGet<SupplierRollup[]>('/farm/portfolio/suppliers') });
   const farms = useQuery({ queryKey: ['farm', 'farms'], queryFn: () => apiGet<FarmProfile[]>('/farm/farms') });
-  const alerting = useCapability('change-alerts');
-  const alerts = useQuery({ queryKey: ['farm', 'alerts'], queryFn: () => apiGet<FarmAlert[]>('/farm/alerts'), enabled: alerting.usable });
   // Only operator roles can register a farm (farm:onboard); hide the CTA from
   // watch-only roles so they aren't led into a form whose final step 403s.
   const canOnboard = useHasRole('farm:onboard');
@@ -177,31 +176,9 @@ export function PortfolioDashboard() {
             )}
           </Panel>
 
-          {/* Active disruptions feed */}
           <Panel>
-            <SectionHead icon={<Radio className="size-4" />} title="Active Disruptions" />
-            {!alerting.loading && !alerting.usable ? (
-              <EmptyNote>Alerts are coming soon. For now, check crop health on each farm's page.</EmptyNote>
-            ) : alerts.isLoading ? (
-              <EmptyNote>Loading…</EmptyNote>
-            ) : (alerts.data?.length ?? 0) === 0 ? (
-              <EmptyNote>
-                No active disruptions. Alerts appear here automatically when a satellite pass
-                detects a threshold crossing across your suppliers.
-              </EmptyNote>
-            ) : (
-              <ul className="space-y-2.5">
-                {alerts.data!.map((a) => (
-                  <li key={a.id} className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-semibold">{a.title}</span>
-                      <RiskPill band={scoreToBand(num(a.confidence) * 100)} size="sm" />
-                    </div>
-                    {a.summary && <p className="mt-1 text-[12px] text-[var(--fg-muted)]">{a.summary}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <SectionHead icon={<Radio className="size-4" />} title="Alerts" />
+            <FeatureGate feature="change-alerts" reading><AlertList /></FeatureGate>
           </Panel>
         </div>
 

@@ -38,3 +38,17 @@ How a feature, scan or report gets from an idea to something customers use. Deci
 3. Switch it on from the control page.
 
 Scans run on their own only when the API has `SCAN_WORKER=1`.
+
+## Zone rules and change alerts
+
+Built 2026-12-17, not switched on. `zone-rules` must be on before `change-alerts` can work.
+
+- After every scan, `checkFarm()` in `farm/change-alerts.mjs` looks at each zone. The decision itself is in `farm/change-rules.mjs`.
+- An alert needs **two clear passes in a row** that are both lower than the zone was in the five weeks before. One pass is never enough, because missed haze looks the same.
+- One live alert per zone. It closes itself after two passes back near the old level. When a person closes it, the same drop does not raise another.
+- A quiet date covers harvest or other planned work, at most 180 days ahead.
+- The alert and its emails are saved together (`email.outbox`). Owners and managers get emails unless they turn them off; viewers only if they turn them on.
+- **What it cannot say:** why greenness fell. The message says so. Water settings on a zone are stored but nothing checks them.
+- **Evidence so far:** replayed over the demo zone's 41 real readings (June to December 2026), the normal setting raised one alert, in October as the crop ripened, and none from cloud or haze. That is one field. The levels (0.10, 0.15, 0.25) need checking on real farms with people who know what happened there. Close reasons are recorded for that.
+
+Emails need `RESEND_API_KEY`. Without it, a live server keeps the message as failed instead of marking it sent.

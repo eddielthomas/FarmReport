@@ -2,6 +2,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
+import { AlertList } from '@crm/components/farm/AlertList';
+import { useCapability } from '@crm/lib/catalogue';
 import { RiskPill } from '@crm/components/farm/RiskPill';
 import { Button } from '@crm/components/ui/button';
 import type { FarmProfile } from '@crm/lib/farm-types';
@@ -11,6 +13,7 @@ const ACRES_PER_HA = 2.47105;
 export function MyFarms() {
   const q = useQuery({ queryKey: ['farm', 'farms'], queryFn: () => apiGet<FarmProfile[]>('/farm/farms') });
   const canAdd = useHasRole('farm:onboard');
+  const alerts = useCapability('change-alerts').readable;
   const add = canAdd && <Button asChild><a href="/operations.html?view=onboard">Add a farm</a></Button>;
   return (
     <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
@@ -46,6 +49,9 @@ export function MyFarms() {
               </li>
             ))}
           </ul>
+        )}
+        {alerts && !!q.data?.length && (
+          <section className="mt-8"><h2 className="mb-3 text-[18px] font-semibold">Alerts</h2><AlertList /></section>
         )}
       </div>
     </div>

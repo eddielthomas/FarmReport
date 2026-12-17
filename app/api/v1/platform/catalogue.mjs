@@ -47,7 +47,10 @@ const ROUTES = [
   ['POST', `^/farm/farms/${UUID}/crop-health/refresh$`, 'crop-health'],
   ['*', `^/farm/farms(?:/${UUID}(?:/parcels|/zones)?)?$`, 'farm-setup'],
   ['GET', `^/farm/observations$`, 'crop-health', true],
-  ['*', `^/farm/alerts(?:/[0-9a-f-]{36}/ack)?$`, 'change-alerts'],
+  ['GET', `^/farm/farms/${UUID}/zone-rules$`, 'zone-rules', true],
+  ['PUT', `^/farm/farms/${UUID}/zone-rules/[0-9a-f-]{36}$`, 'zone-rules'],
+  ['*', `^/farm/alerts(?:/[0-9a-f-]{36}/(?:ack|resolve))?$`, 'change-alerts', true],   // closing old ones is always allowed
+  ['*', `^/farm/alert-emails$`, 'change-alerts', true],
   ['GET', `^/farm/portfolio/(?:rollup|suppliers|regions)$`, 'buyer-portfolio'],
   ['GET', `^/farm/reports(?:/[0-9a-f-]{36}|/schedules)?$`, 'reports', true],
   ['DELETE', `^/farm/reports/schedule/[0-9a-f-]{36}$`, 'reports', true],   // stopping is always allowed

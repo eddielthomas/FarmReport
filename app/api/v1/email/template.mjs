@@ -212,7 +212,7 @@ export function renderEmail(t) {
     `${BASE_URL}`,
   ].filter(Boolean).join('\n');
 
-  return { html, text };
+  return { subject: t.subject, html, text };
 }
 
 export { BRAND };

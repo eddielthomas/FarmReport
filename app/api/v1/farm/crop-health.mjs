@@ -5,45 +5,18 @@
 //   POST  …/crop-health/refresh   start a run in the background (202)
 //
 // The readings come from the 'scan.optical' scan (scans/engine.mjs). This module
-// decides which to trust (crop-series.mjs) and shapes them for the page and reports.
+// shapes them for the page; crop-series.mjs decides which to trust.
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
-import { checkSeries, summarize } from './crop-series.mjs';
+import { cropHealthByZone } from './crop-readings.mjs';
 import { startScan, MAX_DAYS } from './scans/engine.mjs';
 
 const SCAN = 'scan.optical';
 const COOL_DOWN = '1 hour';
-
-// Shared with the report generator. `client` is already bound to the customer.
-export async function cropHealthByZone(client, { tenantId, farmId, from = null, to = null }) {
-  const { rows } = await client.query(
-    `SELECT z.id AS zone_id, z.name, z.type, o.value::float8 AS value, o.acquired_at AS date,
-            o.cloud_pct::float8 AS cloud_pct, o.props
-       FROM farm.zone z
-       LEFT JOIN farm.observation o
-         ON o.zone_id = z.id AND o.tenant_id = z.tenant_id AND o.measurement = 'ndvi'
-        AND ($3::timestamptz IS NULL OR o.acquired_at >= $3) AND ($4::timestamptz IS NULL OR o.acquired_at <= $4)
-      WHERE z.farm_id = $1 AND z.tenant_id = $2
-      ORDER BY z.created_at, z.id, o.acquired_at`, [farmId, tenantId, from, to]);
-  const zones = new Map();
-  for (const r of rows) {
-    if (!zones.has(r.zone_id)) zones.set(r.zone_id, { zone_id: r.zone_id, name: r.name, type: r.type, readings: [] });
-    if (r.date) {
-      zones.get(r.zone_id).readings.push({
-        date: r.date.toISOString(), value: r.value,
-        low: r.props?.p10 ?? null, high: r.props?.p90 ?? null, cloud_pct: r.cloud_pct,
-      });
-    }
-  }
-  return [...zones.values()].map((z) => {
-    const readings = checkSeries(z.readings);
-    return { ...z, readings, ...summarize(readings) };
-  });
-}
 
 export async function get(req, res, farmId) {
   if (!farmGate(req, res, 'farm.observation.read', 'farm:view')) return;

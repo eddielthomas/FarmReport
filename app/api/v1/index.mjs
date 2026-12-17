@@ -155,6 +155,7 @@ async function lazy(mod) {
   if (mod === 'farm-farms')           return farmFarmsMod           ??= await import('./farm/farms.mjs');
   if (mod === 'farm-observations')    return farmObservationsMod    ??= await import('./farm/observations.mjs');
   if (mod === 'farm-alerts')          return farmAlertsMod          ??= await import('./farm/alerts.mjs');
+  if (mod === 'farm-change-alerts')   return import('./farm/change-alerts.mjs');
   if (mod === 'farm-portfolio')       return farmPortfolioMod       ??= await import('./farm/portfolio.mjs');
   if (mod === 'farm-reports')         return farmReportsMod         ??= await import('./farm/reports.mjs');
   if (mod === 'farm-crop-health')     return farmCropHealthMod      ??= await import('./farm/crop-health.mjs');
@@ -1571,11 +1572,22 @@ export async function handleV1(req, res) {
         al ? await al.list(req, res) : notImpl(res, 'farm.alerts.list');
         return true;
       }
-      const mAck = path.match(/^\/farm\/alerts\/([0-9a-f-]{36})\/ack$/i);
-      if (mAck && method === 'POST') {
+      const mAlert = path.match(/^\/farm\/alerts\/([0-9a-f-]{36})\/(ack|resolve)$/i);
+      if (mAlert && method === 'POST') {
         const al = await tryLoad('farm-alerts');
-        al ? await al.ack(req, res, mAck[1]) : notImpl(res, 'farm.alerts.ack');
+        al ? await al[mAlert[2].toLowerCase()](req, res, mAlert[1]) : notImpl(res, 'farm.alerts');
         return true;
+      }
+
+      // /farm/farms/:id/zone-rules(/:zoneId)  and  /farm/alert-emails
+      const mRules = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/zone-rules(?:\/([0-9a-f-]{36}))?$/i);
+      if (mRules || path === '/farm/alert-emails') {
+        const ca = await tryLoad('farm-change-alerts');
+        if (!ca) { notImpl(res, 'farm.changeAlerts'); return true; }
+        if (mRules && !mRules[2] && method === 'GET') { await ca.listRules(req, res, mRules[1]); return true; }
+        if (mRules?.[2] && method === 'PUT')          { await ca.setRule(req, res, mRules[1], mRules[2]); return true; }
+        if (!mRules && method === 'GET')              { await ca.getEmails(req, res); return true; }
+        if (!mRules && method === 'PUT')              { await ca.setEmails(req, res); return true; }
       }
 
       // /farm/portfolio/{rollup,suppliers,regions}

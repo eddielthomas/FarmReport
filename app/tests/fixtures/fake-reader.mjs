@@ -14,7 +14,7 @@ const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
 if (mode === 'crash') { console.error('boom'); process.exit(3); }
 if (mode === 'slow') await new Promise((r) => setTimeout(r, 2500));
 for (const z of job.zones) {
-  for (const [n, v] of [[31, 0.5], [10, 0.7], [6, 0.72], [1, 0.4]]) {
+  for (const [n, v] of mode === 'drop' ? [[20, 0.74], [12, 0.75], [6, 0.5], [1, 0.51]] : [[31, 0.5], [10, 0.7], [6, 0.72], [1, 0.4]]) {
     out({ type: 'reading', zone_id: z.id, date: day(n).slice(0, 10), acquired_at: day(n), scene_id: `T${n}`,
       ndvi_mean: v, ndvi_median: v, ndvi_p10: v - 0.1, ndvi_p90: v + 0.1, pixels: 900, clear_fraction: 0.95 });
   }

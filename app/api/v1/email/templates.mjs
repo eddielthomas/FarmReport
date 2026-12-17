@@ -248,3 +248,23 @@ export function chatAlert({ conversation_id, conversation_subject, message_excer
     cta: { label: 'Open conversation', href: `${BASE}/messages.html#convo-${conversation_id}` },
   });
 }
+
+// -----------------------------------------------------------------------------
+// Zones that lost greenness (farm/change-alerts.mjs). One email per farm and check.
+// -----------------------------------------------------------------------------
+export function farmAlert({ farm, farm_id, changes }) {
+  const one = changes.length === 1;
+  return renderEmail({
+    subject:   one ? `${farm}: ${changes[0].title}` : `${farm}: ${changes.length} zones lost greenness`,
+    preheader: one ? changes[0].summary : changes.map((x) => x.title).join('. '),
+    eyebrow:   farm,
+    title:     one ? changes[0].title : `${changes.length} zones lost greenness`,
+    accent:    BRAND.amber,
+    blocks: [
+      ...changes.flatMap((x) => [...(one ? [] : [{ kind: 'heading', text: x.title }]), { kind: 'paragraph', text: x.summary }]),
+      { kind: 'paragraph', text: 'If this was planned, close the alert and tell us so. You can also set a quiet period for the zone.' },
+    ],
+    cta: { label: 'Open the farm', href: `${(process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '')}/operations.html?farm=${farm_id}` },
+    footerNote: 'You get these because alert emails are on for you. Turn them off on any farm page, under Alerts.',
+  });
+}

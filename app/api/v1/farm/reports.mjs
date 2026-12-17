@@ -19,7 +19,7 @@ import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { requireCapability } from '../platform/catalogue.mjs';
 import { hold, settle } from '../billing/credits.mjs';
-import { cropHealthByZone } from './crop-health.mjs';
+import { cropHealthByZone } from './crop-readings.mjs';
 import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
 
 const REPORT_SELECT = `

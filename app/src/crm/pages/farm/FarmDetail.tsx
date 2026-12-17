@@ -7,7 +7,7 @@
 //   • profile   ← /farm/farms/:id            (boundary + supplier + crops + risk)
 //   • parcels   ← /farm/farms/:id/parcels
 //   • zones     ← /farm/farms/:id/zones
-//   • alerts    ← /farm/alerts?farm_id=:id   (acknowledge → POST /alerts/:id/ack)
+//   • alerts    ← /farm/alerts?farm_id=:id   (AlertList)
 //   • crop      ← /farm/farms/:id/crop-health (measured NDVI per zone)
 //   • report    → POST /farm/reports/generate (field, last 30 days)
 //
@@ -17,7 +17,7 @@
 // =============================================================================
 
 import * as React from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import {
   ChevronRight, MapPinned, Layers, Activity, Radio, FileText,
   CheckCheck, Sprout, ExternalLink, Building2, Gauge, Ruler, Loader2, X,
@@ -26,11 +26,13 @@ import { apiGet, apiPost } from '@crm/lib/api';
 import { RiskPill } from '@crm/components/farm/RiskPill';
 import {
   scoreToBand, num,
-  type FarmProfile, type FarmAlert, type RiskBand,
+  type FarmProfile, type RiskBand,
 } from '@crm/lib/farm-types';
 import { FarmMap, type Parcel, type Zone } from '@crm/components/farm/FarmMap';
 import { ZoneList } from '@crm/components/farm/ZoneList';
 import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
+import { AlertList, useAlerts } from '@crm/components/farm/AlertList';
+import { ZoneRules } from '@crm/components/farm/ZoneRules';
 import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import { creditPrice, useCapability } from '@crm/lib/catalogue';
 
@@ -60,17 +62,6 @@ function EmptyNote({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Alert severity string → risk band (label + icon always attached by RiskPill).
-function severityToBand(sev: string | null | undefined): RiskBand {
-  switch ((sev ?? '').toLowerCase()) {
-    case 'critical': return 'critical';
-    case 'high': return 'high';
-    case 'medium': case 'moderate': case 'stress': return 'stress';
-    case 'low': case 'watch': return 'watch';
-    default: return 'healthy';
-  }
-}
-
 function readFarmId(): string | null {
   if (typeof window === 'undefined') return null;
   return new URLSearchParams(window.location.search).get('farm');
@@ -78,7 +69,6 @@ function readFarmId(): string | null {
 
 export function FarmDetail() {
   const farmId = React.useMemo(readFarmId, []);
-  const qc = useQueryClient();
   const [toast, setToast] = React.useState<{ msg: string; reportId?: string } | null>(null);
 
   const enabled = !!farmId;
@@ -99,20 +89,7 @@ export function FarmDetail() {
     queryFn: () => apiGet<Zone[]>(`/farm/farms/${farmId}/zones`),
     enabled,
   });
-  const alerts = useQuery({
-    queryKey: ['farm', 'farm-alerts', farmId],
-    queryFn: () => apiGet<FarmAlert[]>(`/farm/alerts?farm_id=${farmId}`),
-    enabled: enabled && alerting,
-  });
-
-  const ack = useMutation({
-    mutationFn: (id: string) => apiPost(`/farm/alerts/${id}/ack`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['farm', 'farm-alerts', farmId] });
-      setToast({ msg: 'Alert acknowledged.' });
-    },
-    onError: () => setToast({ msg: 'Could not acknowledge the alert. Try again.' }),
-  });
+  const alerts = useAlerts(farmId ?? undefined);
 
   const genReport = useMutation({
     mutationFn: () => {
@@ -159,7 +136,7 @@ export function FarmDetail() {
 
   const f = farm.data;
   const band: RiskBand | null = f ? (f.latest_risk_band ?? scoreToBand(f.latest_risk_score)) : null;
-  const openAlerts = (alerts.data ?? []).filter((a) => a.status === 'open').length;
+  const openAlerts = (alerts.data ?? []).filter((a) => a.status === 'open' || a.status === 'ack').length;
   const zoneList = zones.data ?? [];
 
   return (
@@ -219,6 +196,8 @@ export function FarmDetail() {
             {zones.isLoading ? <EmptyNote>Loading zones…</EmptyNote>
               : zones.isError ? <EmptyNote>Couldn't load zones.</EmptyNote>
               : <ZoneList zones={zoneList} />}
+            {zoneList.length > 0 && <p className="mt-2 text-[12px] text-[var(--fg-muted)]">Water settings are saved, but satellites don't check them yet.</p>}
+            <ZoneRules farmId={farmId} />
           </Panel>
 
           {/* Map */}
@@ -243,59 +222,8 @@ export function FarmDetail() {
         {/* Alerts + report action */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Panel className="xl:col-span-2">
-            <SectionHead icon={<Radio className="size-4" />} title="Alerts"
-              right={alerting && <span className="text-[11px] text-[var(--fg-subtle)]">{alerts.data?.length ?? 0}</span>} />
-            <FeatureGate feature="change-alerts" reading>{alerts.isLoading ? (
-              <EmptyNote>Loading alerts…</EmptyNote>
-            ) : (alerts.data?.length ?? 0) === 0 ? (
-              <EmptyNote>
-                No alerts for this farm.
-              </EmptyNote>
-            ) : (
-              <ul className="space-y-2.5">
-                {alerts.data!.map((a) => {
-                  const conf = a.confidence != null ? num(a.confidence) : null;
-                  const isOpen = a.status === 'open';
-                  return (
-                    <li key={a.id} className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <RiskPill band={severityToBand(a.severity)} size="sm" />
-                            <span className="text-[12px] font-semibold text-[var(--fg)]">{a.title}</span>
-                            {a.category && (
-                              <span className="rounded-[var(--radius-full)] bg-[var(--surface-sunken)] px-2 py-0.5 text-[10px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-subtle)]">{a.category}</span>
-                            )}
-                          </div>
-                          {a.summary && <p className="mt-1 text-[12px] text-[var(--fg-muted)]">{a.summary}</p>}
-                          <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[var(--fg-subtle)]">
-                            {conf != null && <span className="tabular-nums">Confidence {Math.round(conf * 100)}%</span>}
-                            <span className="capitalize">{a.status}</span>
-                          </div>
-                        </div>
-                        {isOpen ? (
-                          <button
-                            type="button"
-                            onClick={() => ack.mutate(a.id)}
-                            disabled={ack.isPending && ack.variables === a.id}
-                            className="shrink-0 inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] px-2.5 h-7 text-[11px] font-medium text-[var(--fg)] hover:bg-[var(--surface-sunken)] transition-colors duration-[var(--duration-fast)] disabled:opacity-50"
-                          >
-                            {ack.isPending && ack.variables === a.id
-                              ? <Loader2 className="size-3.5 animate-spin" />
-                              : <CheckCheck className="size-3.5" />}
-                            Acknowledge
-                          </button>
-                        ) : (
-                          <span className="shrink-0 inline-flex items-center gap-1 text-[11px] text-[var(--risk-healthy)]">
-                            <CheckCheck className="size-3.5" /> Ack’d
-                          </span>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}</FeatureGate>
+            <SectionHead icon={<Radio className="size-4" />} title="Alerts" />
+            <FeatureGate feature="change-alerts" reading><AlertList farmId={farmId} /></FeatureGate>
           </Panel>
 
           {/* Field report */}

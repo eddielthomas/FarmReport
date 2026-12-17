@@ -16,6 +16,7 @@ import { q, withTenantConn } from '../../db/pool.mjs';
 import { access } from '../../platform/catalogue.mjs';
 import { hold, settle, returnAbandoned } from '../../billing/credits.mjs';
 import { adapterFor, adapterIds } from './adapters.mjs';
+import { checkFarm } from '../change-alerts.mjs';
 
 export const MAX_DAYS = 400;
 const MAX_ZONES = 200;
@@ -150,6 +151,10 @@ async function run(req, adapter, farmId, runId, job, { zones, cap, holdId }) {
     error = String(e?.message ?? e).slice(0, 500);
     console.warn('[scans] run failed', adapter.id, runId, error);
   }
+
+  // Alerts come from stored readings, so a run that stopped halfway still counts, and a
+  // failure here costs nothing but time: the next run checks again.
+  if (count.readings) await checkFarm(t, farmId).catch((e) => console.error('[alerts] check failed', farmId, e?.message ?? e));
 
   const status = error ? 'failed' : 'complete';
   const cost = error ? 0 : [...newAcres.values()].reduce((a, acres) => a + creditsForPass(cap, acres), 0);
