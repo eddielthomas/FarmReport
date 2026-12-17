@@ -1,5 +1,5 @@
 .login-pf body { background: #f1efe9; }
-#kc-header-wrapper { color: #161510; text-transform: none; letter-spacing: 0; font-weight: 600; }
+#kc-header, #kc-header-wrapper { color: #161510 !important; text-transform: none; letter-spacing: 0; font-weight: 600; }
 .pf-v5-c-login__main { border-radius: 16px; }
 .pf-v5-c-button.pf-m-primary {
   --pf-v5-c-button--m-primary--BackgroundColor: #161510;

@@ -24,7 +24,6 @@ services:
       SMTP_PORT: "1025"
       SMTP_FROM: no-reply@report.farm.local
     ports: ["127.0.0.1:8290:8080"]
-    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./realm:/opt/keycloak/data/import:ro
       - ./theme/report-farm:/opt/keycloak/themes/report-farm:ro
