@@ -19,7 +19,7 @@ import { BrandMark } from '@crm/components/ui/brand-mark';
 import { SurfaceModeToggle } from '@crm/components/ui/surface-mode-toggle';
 import {
   Globe2, Users2, ClipboardCheck, BarChart3, Building,
-  UserCog, LayoutDashboard, Headset, LogOut, Truck,
+  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight,
 } from 'lucide-react';
 
 interface NavLink {
@@ -43,9 +43,11 @@ interface NavLink {
 // file pending removal.
 const LINKS: NavLink[] = [
   { href: '/operations.html', label: 'Portfolio',  icon: <LayoutDashboard className="size-3.5" />, key: 'operations', surface: 'operations.html' },
+  { href: '/tenants.html?view=platform', label: 'Control', icon: <ToggleRight className="size-3.5" />, key: 'platform', surface: 'tenants.html' },
   { href: '/sales.html',      label: 'Buyers',     icon: <Users2 className="size-3.5" />,         key: 'sales',      surface: 'sales.html' },
   { href: '/pm.html',         label: 'Programs',   icon: <ClipboardCheck className="size-3.5" />, key: 'pm',         surface: 'pm.html' },
   { href: '/analytics.html',  label: 'Analytics',  icon: <BarChart3 className="size-3.5" />,      key: 'analytics',  surface: 'analytics.html' },
+  { href: '/operations.html?view=features', label: 'Features', icon: <ListChecks className="size-3.5" />, key: 'features', surface: 'operations.html' },
   { href: '/staff.html',      label: 'Staff',      icon: <UserCog className="size-3.5" />,        key: 'staff',      surface: 'staff.html' },
   { href: '/tenants.html',    label: 'Tenants',    icon: <Building className="size-3.5" />,       key: 'tenants',    surface: 'tenants.html' },
   { href: '/customer.html',   label: 'Growers',    icon: <Headset className="size-3.5" />,        key: 'customer',   surface: 'customer.html' },
@@ -120,7 +122,10 @@ export function TopNav({ active }: { active: string }) {
           className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0"
         >
           {links.map((l) => {
-            const isActive = active === l.key;
+            // Links into a view of a page win over the page itself.
+            const here = window.location.pathname + window.location.search;
+            const isActive = l.href.includes('?') ? here.startsWith(l.href)
+              : active === l.key && !links.some((o) => o.href.includes('?') && here.startsWith(o.href));
             return (
               <a
                 key={l.key}

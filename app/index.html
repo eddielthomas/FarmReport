@@ -62,12 +62,7 @@
       "name": "Report.Farm",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web",
-      "description": "Autonomous farm intelligence platform that watches land, crops, water, weather and machinery from satellite and field signals, explains what changed and what it costs, and delivers scheduled reports plus urgent alerts — for growers, landowners and supply-chain buyers.",
-      "offers": [
-        { "@type": "Offer", "name": "Starter",    "priceSpecification": { "@type": "PriceSpecification", "priceCurrency": "USD", "description": "Custom" } },
-        { "@type": "Offer", "name": "Growth",     "priceSpecification": { "@type": "PriceSpecification", "priceCurrency": "USD", "description": "Custom" } },
-        { "@type": "Offer", "name": "Enterprise", "priceSpecification": { "@type": "PriceSpecification", "priceCurrency": "USD", "description": "Custom" } }
-      ]
+      "description": "Autonomous farm intelligence platform that watches land, crops, water, weather and machinery from satellite and field signals, explains what changed and what it costs, and delivers scheduled reports plus urgent alerts — for growers, landowners and supply-chain buyers."
     },
     {
       "@type": "FAQPage",
@@ -607,61 +602,17 @@
 </section>
 
 <!-- ============================================================
-     8. PRICING TEASE — 3 tier (unchanged tiers)
+     8. PRICING: filled by marketing/pricing.js from approved plans
      ============================================================ -->
-<section class="pricing">
+<section class="pricing" id="pricing">
   <div class="container" style="max-width:1180px;margin:0 auto;">
     <div class="section-head">
       <div class="eyebrow">Pricing</div>
-      <h2>Three ways to engage.</h2>
-      <p>Tenant isolation, audited changes and the full workflow surface ship with every tier. Pick the engagement that matches your mission — and start with a single area of interest.</p>
+      <h2 id="pricing-title">Prices are on the way.</h2>
+      <p id="pricing-note">We publish a plan once everything it includes is working. Until then, tell us about your farm and we'll show you what runs today.</p>
     </div>
-    <div class="grid">
-      <div class="price-card">
-        <div class="tier">Starter</div>
-        <div class="price custom">Custom</div>
-        <p class="desc">For growers and landowners monitoring their first fields — from AOI to first report on a single farm.</p>
-        <ul>
-          <li>Up to 5 active users</li>
-          <li>Single tenant workspace</li>
-          <li>Field, signal &amp; report surfaces</li>
-          <li>Free-EO monitoring cadence</li>
-          <li>Email support</li>
-        </ul>
-        <a class="btn btn-ghost" href="./contact.html">Start a pilot →</a>
-      </div>
-
-      <div class="price-card featured">
-        <div class="tier">Growth</div>
-        <div class="price custom">Custom</div>
-        <p class="desc">For teams monitoring crop health and supplier risk across many fields and regions.</p>
-        <ul>
-          <li>Up to 25 active users</li>
-          <li>Multi-tenant control plane</li>
-          <li>All role surfaces + grower portal</li>
-          <li>Higher-cadence passes + live alerts</li>
-          <li>Portfolio rollups &amp; scheduled reports</li>
-          <li>Priority support · 4h response</li>
-        </ul>
-        <a class="btn btn-primary" href="./contact.html">Request a farm plan →</a>
-      </div>
-
-      <div class="price-card">
-        <div class="tier">Enterprise</div>
-        <div class="price custom">Custom</div>
-        <p class="desc">For large buyers, co-ops and land portfolios with custom integrations and dedicated support.</p>
-        <ul>
-          <li>Unlimited users &amp; tenants</li>
-          <li>Commercial imagery &amp; tasking on escalation</li>
-          <li>Dedicated onboarding &amp; agronomy support</li>
-          <li>FMIS / ERP / GIS &amp; weather integration</li>
-          <li>Co-located or self-hosted deployment</li>
-          <li>Named customer-success lead</li>
-        </ul>
-        <a class="btn btn-ghost" href="./contact.html">Talk to our team →</a>
-      </div>
-    </div>
-    <p class="footnote">Plans scope land under monitoring, pass cadence and commercial-imagery escalation up front. In scope: free-EO imagery, analysis, signals, analytics, role surfaces, audit log. Out of scope: on-farm scouting costs, third-party hardware, and customer-supplied data ingest beyond the standard adapter set.</p>
+    <div class="grid" id="pricing-plans" hidden></div>
+    <p class="footnote"><a class="btn btn-primary" href="./contact.html">Talk to us</a></p>
   </div>
 </section>
 
@@ -732,6 +683,7 @@
 </footer>
 
 <script type="module" src="./marketing/site.js" defer></script>
+<script type="module" src="./marketing/pricing.js"></script>
 <script type="module" src="./marketing/reveal.js"></script>
 </body>
 </html>

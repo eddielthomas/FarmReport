@@ -21,12 +21,13 @@ import { pool, withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
-import { buildAndStoreReport } from './reports.mjs';
+import { buildPaidReport, REPORT_CAPABILITY } from './reports.mjs';
+import { access, requireCapability } from '../platform/catalogue.mjs';
 
 const CADENCES = new Set(['daily', 'weekly', 'monthly']);
 const KINDS = new Set(['field', 'executive-monthly']);
 const SCHED_SELECT =
-  'id, farm_id, report_type, cadence, recipients, active, next_run_at, last_run_at, created_at';
+  'id, farm_id, report_type, cadence, recipients, active, next_run_at, last_run_at, last_skip_reason, created_at';
 
 // POST /farm/reports/schedule
 export async function create(req, res) {
@@ -38,6 +39,7 @@ export async function create(req, res) {
   if (!KINDS.has(kind)) return badReq(res, 'invalid_report_type');
   if (!CADENCES.has(cadence)) return badReq(res, 'invalid_cadence');
   if (farmId && !UUID_RE.test(String(farmId))) return badReq(res, 'invalid_farm_id');
+  if (!(await requireCapability(req, res, REPORT_CAPABILITY[kind], { farmId }))) return;
   const recipients = Array.isArray(body.recipients)
     ? body.recipients.filter((x) => typeof x === 'string' && x.includes('@')).slice(0, 50) : [];
   const createdBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
@@ -120,10 +122,14 @@ export async function runDueSchedules() {
                  ORDER BY next_run_at LIMIT 25 FOR UPDATE SKIP LOCKED)
          RETURNING ${SCHED_SELECT}`, [tenant.id])).rows);
       for (const s of due) {
-        let failed = false;
+        let failed = false; let skipped = null;
         if (s.farm_id) {
           try {
-            await buildAndStoreReport(req, { farmId: s.farm_id, kind: s.report_type, period: null, trigger: 'scheduled' });
+            // The report may have been paused, or left the plan, since it was scheduled.
+            const allowed = await access(req, REPORT_CAPABILITY[s.report_type], { farmId: s.farm_id });
+            if (allowed === 'check_failed') throw new Error('access check failed');
+            if (allowed !== 'ok') skipped = allowed;
+            else if ((await buildPaidReport(req, { farmId: s.farm_id, kind: s.report_type, period: null, trigger: 'scheduled' })).refused) skipped = 'not_enough_credits';
           } catch (e) {
             failed = true;
             console.warn('[report-scheduler] generate failed', s.id, e?.message ?? e);
@@ -133,9 +139,10 @@ export async function runDueSchedules() {
         await withTenantConn(req, (c) => c.query(
           failed
             ? `UPDATE farm.report_schedule SET next_run_at = now() + interval '${RETRY}' WHERE id = $1 AND tenant_id = $2`
-            : 'UPDATE farm.report_schedule SET last_run_at = now() WHERE id = $1 AND tenant_id = $2',
-          [s.id, tenant.id]));
-        if (!failed) processed++;
+            : `UPDATE farm.report_schedule SET last_skip_reason = $3::text,
+                      last_run_at = CASE WHEN $3::text IS NULL THEN now() ELSE last_run_at END WHERE id = $1 AND tenant_id = $2`,
+          failed ? [s.id, tenant.id] : [s.id, tenant.id, skipped]));
+        if (!failed && !skipped) processed++;
       }
     } catch (e) {
       console.warn('[report-scheduler] tenant', tenant.id, e?.message ?? e);

@@ -9,6 +9,8 @@ const one = async (sql, params) => (await db.query(sql, params)).rows[0];
 
 before(async () => {
   await start();
+  // Alerts are not released yet; open them here so their customer separation is tested too.
+  await db.query(`UPDATE platform.capability SET state = 'on' WHERE id IN ('change-alerts','zone-rules','crop-health','scan.optical')`);
   a = await login('ops', 'demo-buyer');
   aAdmin = await login('admin', 'demo-buyer');
   b = await login('ops', 'acme-produce');

@@ -12,10 +12,13 @@
 // observations section carries an honest data-quality note instead of numbers.
 // =============================================================================
 
-import { withTenantConn } from '../db/pool.mjs';
+import { randomUUID } from 'node:crypto';
+import { q, withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { requireCapability } from '../platform/catalogue.mjs';
+import { hold, settle } from '../billing/credits.mjs';
 import { cropHealthByZone } from './crop-health.mjs';
 import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
 
@@ -24,7 +27,8 @@ const REPORT_SELECT = `
   status, summary, sections, artifact_url, artifact_urls, channels,
   generated_by, created_at, updated_at`;
 
-const VALID_KINDS = new Set(['field', 'executive-monthly']);
+// Report kind → its place in the catalogue, which sets who may run it and its price.
+export const REPORT_CAPABILITY = { field: 'report.field', 'executive-monthly': 'report.executive' };
 
 const NO_OBS_NOTE =
   'No satellite readings for this period yet.';
@@ -213,6 +217,23 @@ export async function buildAndStoreReport(req, { farmId, kind, period, generated
   return r.rows[0];
 }
 
+// The same, paid for: credits are set aside first, kept if the report is made and
+// returned if it is not. → { row } (row null: no such farm) or { refused, needed, available }
+export async function buildPaidReport(req, opts) {
+  const capability = REPORT_CAPABILITY[opts.kind];
+  const { rows } = await q('SELECT credits FROM platform.capability WHERE id = $1', [capability]);
+  const price = rows[0]?.credits ?? 0;
+  const held = await hold(req, { capability, farmId: opts.farmId, ref: `report:${randomUUID()}`, min: price, max: price });
+  if (held.refused) return { refused: true, needed: price, available: held.available };
+  let row = null;
+  try {
+    row = await buildAndStoreReport(req, opts);
+  } finally {
+    await settle(req, held.id, row ? price : 0);
+  }
+  return { row };
+}
+
 // --- GENERATE (HTTP) --------------------------------------------------------
 export async function generate(req, res) {
   if (!farmGate(req, res, 'farm.report.generate', 'report:generate')) return;
@@ -220,10 +241,12 @@ export async function generate(req, res) {
   const farmId = body.farm_id;
   const kind = body.type;
   if (!UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
-  if (!VALID_KINDS.has(kind)) return badReq(res, 'invalid_type');
+  if (!Object.hasOwn(REPORT_CAPABILITY, kind)) return badReq(res, 'invalid_type');
+  if (!(await requireCapability(req, res, REPORT_CAPABILITY[kind], { farmId }))) return;
   const generatedBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
 
-  const row = await buildAndStoreReport(req, { farmId, kind, period: body.period, generatedBy, trigger: 'on-demand' });
+  const { row, refused, needed, available } = await buildPaidReport(req, { farmId, kind, period: body.period, generatedBy, trigger: 'on-demand' });
+  if (refused) return send(res, 402, { success: false, error: 'not_enough_credits', needed, available });
   if (!row) return notFound(res);
 
   recordAudit({ req, action: 'farm.report.generate', resource: 'farm.report', resourceId: row.id, payload: { farm_id: farmId, kind } });

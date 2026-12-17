@@ -244,6 +244,7 @@ export async function handleV1(req, res) {
       '/billing/webhook',       // Stripe webhook — signature-verified, no auth
       '/healthz',               // /api/v1/healthz mirror for proxies
       '/readyz',
+      '/catalogue/public',      // approved plans for the public pricing section
       '/vertical',              // Sprint A2 — public active-vertical config
     ]);
     const isPublicV1 = PUBLIC_V1_PATHS.has(path);
@@ -285,6 +286,11 @@ export async function handleV1(req, res) {
       }
       send(res, 200, { success: true, data: _verticalPublic });
       return true;
+    }
+
+    if (path === '/catalogue/public' && method === 'GET') {
+      const cat = await import('./platform/catalogue.mjs');
+      await cat.publicCatalogue(req, res); return true;
     }
 
     // ---- Sprint 10B: access-code verify ------------------------------------
@@ -368,6 +374,31 @@ export async function handleV1(req, res) {
     // Runs AFTER requireAuth so we have req.user.jti to consult. Writes 401
     // on hit; the request is short-circuited.
     if (!(await checkRevocation(req, res))) return true;
+
+    // ---- platform control page (platform:admin only, no customer) ----------
+    if (path.startsWith('/platform/')) {
+      if (!requireRole(req, res, 'platform:admin')) return true;
+      const adm = await import('./platform/admin.mjs');
+      if (path === '/platform/catalogue' && method === 'GET') { await adm.catalogue(req, res); return true; }
+      const mc = path.match(/^\/platform\/capabilities\/([a-z0-9.-]{1,64})(?:\/(state|testers|checks)(?:\/([a-z_]+))?)?$/);
+      if (mc) {
+        const [, id, what, gate] = mc;
+        if (!what && method === 'PUT')                        { await adm.update(req, res, id); return true; }
+        if (what === 'state' && !gate && method === 'POST')   { await adm.setState(req, res, id); return true; }
+        if (what === 'testers' && !gate && method === 'POST') { await adm.addTester(req, res, id); return true; }
+        if (what === 'checks' && gate && method === 'PUT')    { await adm.setCheck(req, res, id, gate); return true; }
+        if (what === 'checks' && gate && method === 'DELETE') { await adm.clearCheck(req, res, id, gate); return true; }
+      }
+      const mt = path.match(/^\/platform\/testers\/([0-9a-f-]{36})$/i);
+      if (mt && method === 'DELETE') { await adm.removeTester(req, res, mt[1]); return true; }
+      const mp = path.match(/^\/platform\/plans\/([0-9a-f-]{36})(?:\/(draft|approve))?$/i);
+      if (mp) {
+        if (!mp[2] && method === 'PUT')              { await adm.updatePlan(req, res, mp[1]); return true; }
+        if (mp[2] === 'draft' && method === 'POST')   { await adm.draftPlan(req, res, mp[1]); return true; }
+        if (mp[2] === 'approve' && method === 'POST') { await adm.approvePlan(req, res, mp[1]); return true; }
+      }
+      notFound(res); return true;
+    }
 
     // ---- contact admin (platform:admin only) -------------------------------
     // Triage routes are platform-scoped (submissions are pre-tenant) so we
@@ -711,7 +742,10 @@ export async function handleV1(req, res) {
       if (path.startsWith('/analytics/') && !needsAnalytics(req, res)) return true;
       // Sprint 2B: /billing/* gated by the revenue perm bundle. The handler
       // does the granular requirePermission check per-endpoint.
-      if (path.startsWith('/billing/')) {
+      // Everyone may read their own plan and credits; checkout and the billing portal
+      // check for the account owner themselves.
+      const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|portal)$/.test(path);
+      if (path.startsWith('/billing/') && !ownPlan) {
         if (!hasAnyPerm(req, 'crm.revenue.read','crm.revenue.write')) {
           if (!requireRole(req, res, 'sales:manage')) return true;
         }
@@ -1436,6 +1470,15 @@ export async function handleV1(req, res) {
     // rollups, and report generation over the farm.* schema. Every handler is
     // tenant-scoped + permission-gated inside its module (farm/gate.mjs).
     if (path.startsWith('/farm/')) {
+      // One gate for the whole farm surface: is it switched on, and in this plan?
+      const cat = await import('./platform/catalogue.mjs');
+      if (!(await cat.gateFarmRoute(req, res, method, path))) return true;
+      if (path === '/farm/catalogue' && method === 'GET') { await cat.list(req, res); return true; }
+      const mInt = path.match(/^\/farm\/catalogue\/([a-z0-9.-]{1,64})\/interest$/);
+      if (mInt && (method === 'POST' || method === 'DELETE')) {
+        await cat.setInterest(req, res, mInt[1], method === 'POST'); return true;
+      }
+
       // --- /farm/gw/* — AlphaGeo gateway relay (twins, signals, scan, jobs, SSE) ---
       if (path.startsWith('/farm/gw/')) {
         const gw = await tryLoad('farm-gateway');
@@ -1590,7 +1633,14 @@ export async function handleV1(req, res) {
       const subs = await import('./billing/subscriptions.mjs');
       if (path === '/billing/plans'        && method === 'GET')  { await subs.plans(req, res);     return true; }
       if (path === '/billing/subscription' && method === 'GET')  { await subs.current(req, res);   return true; }
-      if (path === '/billing/entitlements' && method === 'GET')  { await subs.entitlements(req, res); return true; }
+      if (path === '/billing/entitlements' && method === 'GET') {
+        const cat = await import('./platform/catalogue.mjs');
+        await cat.entitlements(req, res); return true;
+      }
+      if (path === '/billing/credits' && method === 'GET') {
+        const cr = await import('./billing/credits.mjs');
+        await cr.balance(req, res); return true;
+      }
       if (path === '/billing/invoices'     && method === 'GET')  { await subs.invoices(req, res);  return true; }
       if (path === '/billing/checkout'     && method === 'POST') { await subs.checkout(req, res);  return true; }
       if (path === '/billing/portal'       && method === 'POST') { await subs.portal(req, res);    return true; }

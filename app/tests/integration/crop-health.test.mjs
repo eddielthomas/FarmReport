@@ -101,8 +101,8 @@ describe('crop health', () => {
   test('the daily worker refreshes a due farm once', async () => {
     mode('ok');
     await forget();
-    const { runDueFarms } = await import('../../api/v1/farm/crop-health.mjs');
-    assert.equal(await runDueFarms(), 1);
-    assert.equal(await runDueFarms(), 0);
+    const { runDue } = await import('../../api/v1/farm/scans/engine.mjs');
+    assert.equal(await runDue('scan.optical'), 1);
+    assert.equal(await runDue('scan.optical'), 0);
   });
 });

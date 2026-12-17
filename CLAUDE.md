@@ -10,6 +10,7 @@ Current artifacts:
 - `deep-research-report.md` — the original ~900-line spec / "developer mega-prompt" (the **product** source of truth).
 - `BOOTSTRAP.md` — index to the build/planning package.
 - `docs/00_MEGAPROMPT.md` … `05_BOOTSTRAP_SEQUENCE.md` — **the canonical execution plan** (authored against the *actual deployed* RWR + AlphaGeo code). Multi-agent orchestration, clone procedure, the `/api/farm/*` integration contract, the `farm.*` data model, workstreams, and the literal first-session runbook. **Read these before planning anything.**
+- `docs/12_CATALOGUE_AND_SWITCHES.md` — how features, scans and reports are added, switched on, priced and charged. **Read before adding a farm route, scan or feature.**
 - `docs/06_DECISIONS.md` — session decisions overlay reconciling the four decisions below against `00`–`05`.
 
 ### The integration approach (do not re-derive)

@@ -13,8 +13,8 @@
 import { withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, badReq, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
-import { publicPlans, priceIdFor, PLANS } from './plans.mjs';
-import { activePlanKeyFor, featuresForPlan, TIER_LABEL } from './entitlements.mjs';
+import { priceIdFor } from './plans.mjs';
+import { sellablePlans } from '../platform/catalogue.mjs';
 import { getStripe, stripeConfigured, createCheckoutSession, createPortalSession } from './stripe.mjs';
 
 function canManageBilling(req) {
@@ -29,7 +29,9 @@ const notConfigured = (res) =>
 
 // GET /billing/plans
 export async function plans(req, res) {
-  ok(res, { configured: stripeConfigured(), plans: publicPlans() });
+  const rows = await sellablePlans({ includeDrafts: true });
+  ok(res, { configured: stripeConfigured(),
+    plans: rows.map((p) => ({ ...p, purchasable: p.status === 'approved' && !!priceIdFor(p.key) })) });
 }
 
 // GET /billing/subscription
@@ -52,13 +54,6 @@ export async function current(req, res) {
     activePlanKey: active ? data.subscription.plan_key : null,
     canManage: canManageBilling(req),
   });
-}
-
-// GET /billing/entitlements — the tenant's active plan + the feature keys it
-// includes. The SPA loads this at session time to drive show/hide/upsell.
-export async function entitlements(req, res) {
-  const plan = await activePlanKeyFor(req);
-  ok(res, { plan_key: plan, plan_label: TIER_LABEL[plan] ?? plan, features: featuresForPlan(plan) });
 }
 
 // GET /billing/invoices
@@ -84,11 +79,11 @@ export async function checkout(req, res) {
 
   const body = (await readBody(req)) || {};
   const planKey = String(body.plan_key ?? '').trim();
-  const plan = PLANS.find((p) => p.key === planKey);
-  if (!plan) return badReq(res, 'unknown_plan');
-  if (plan.contactSales) return badReq(res, 'plan_requires_contact_sales');
+  // Only an approved plan can be sold.
+  const plan = (await sellablePlans()).find((p) => p.key === planKey);
+  if (!plan) return badReq(res, 'plan_not_for_sale');
   const priceId = priceIdFor(planKey);
-  if (!priceId) return send(res, 503, { success: false, error: 'plan_price_not_configured', detail: `Set ${plan.priceEnv}` });
+  if (!priceId) return send(res, 503, { success: false, error: 'plan_price_not_configured' });
 
   try {
     const session = await createCheckoutSession(req, stripe, { priceId, planKey });

@@ -31,6 +31,8 @@ import {
 import { FarmMap, type Parcel, type Zone } from '@crm/components/farm/FarmMap';
 import { ZoneList } from '@crm/components/farm/ZoneList';
 import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
+import { FeatureGate } from '@crm/components/farm/FeatureGate';
+import { creditPrice, useCapability } from '@crm/lib/catalogue';
 
 // --- Local layout helpers (match PortfolioDashboard conventions) -----------
 function SectionHead({ icon, title, right }: { icon: React.ReactNode; title: string; right?: React.ReactNode }) {
@@ -80,6 +82,8 @@ export function FarmDetail() {
   const [toast, setToast] = React.useState<{ msg: string; reportId?: string } | null>(null);
 
   const enabled = !!farmId;
+  const alerting = useCapability('change-alerts').readable;
+  const report = useCapability('report.field');
   const farm = useQuery({
     queryKey: ['farm', 'profile', farmId],
     queryFn: () => apiGet<FarmProfile>(`/farm/farms/${farmId}`),
@@ -98,7 +102,7 @@ export function FarmDetail() {
   const alerts = useQuery({
     queryKey: ['farm', 'farm-alerts', farmId],
     queryFn: () => apiGet<FarmAlert[]>(`/farm/alerts?farm_id=${farmId}`),
-    enabled,
+    enabled: enabled && alerting,
   });
 
   const ack = useMutation({
@@ -121,7 +125,8 @@ export function FarmDetail() {
       });
     },
     onSuccess: (r) => setToast({ msg: 'Field report generated for the last 30 days.', reportId: r?.id }),
-    onError: () => setToast({ msg: 'Report generation failed. Try again.' }),
+    onError: (e) => setToast({ msg: (e as Error).message === 'not_enough_credits'
+      ? 'Not enough credits for this report. See Billing for your balance.' : 'Report generation failed. Try again.' }),
   });
 
   // Auto-dismiss toast.
@@ -195,13 +200,13 @@ export function FarmDetail() {
 
           {/* KPI chips */}
           <div className="flex items-center gap-2.5">
+            {f?.latest_risk_score != null && (
             <KpiChip icon={<Gauge className="size-3.5" />} label="Farm Health"
               value={f?.latest_risk_score != null ? Math.round(num(f.latest_risk_score)).toString() : '—'}
               unit={f?.latest_risk_score != null ? '/100' : undefined} />
-            <KpiChip icon={<Radio className="size-3.5" />} label="Active Signals" value={String(openAlerts)} />
-            <div className="self-stretch flex items-center pl-1">
-              <RiskPill band={band} score={f?.latest_risk_score != null ? num(f.latest_risk_score) : null} />
-            </div>
+            )}
+            {alerting && <KpiChip icon={<Radio className="size-3.5" />} label="Open alerts" value={String(openAlerts)} />}
+            {band && <div className="self-stretch flex items-center pl-1"><RiskPill band={band} score={num(f!.latest_risk_score)} /></div>}
           </div>
         </header>
 
@@ -231,7 +236,7 @@ export function FarmDetail() {
           {/* Crop health */}
           <Panel className="xl:col-span-1 order-3">
             <SectionHead icon={<Activity className="size-4" />} title="Crop Health" />
-            <CropHealthPanel farmId={farmId} />
+            <FeatureGate feature="crop-health" reading><CropHealthPanel farmId={farmId} /></FeatureGate>
           </Panel>
         </div>
 
@@ -239,12 +244,12 @@ export function FarmDetail() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Panel className="xl:col-span-2">
             <SectionHead icon={<Radio className="size-4" />} title="Alerts"
-              right={<span className="text-[11px] text-[var(--fg-subtle)]">{alerts.data?.length ?? 0}</span>} />
-            {alerts.isLoading ? (
+              right={alerting && <span className="text-[11px] text-[var(--fg-subtle)]">{alerts.data?.length ?? 0}</span>} />
+            <FeatureGate feature="change-alerts" reading>{alerts.isLoading ? (
               <EmptyNote>Loading alerts…</EmptyNote>
             ) : (alerts.data?.length ?? 0) === 0 ? (
               <EmptyNote>
-                No alerts on record. Automatic alerts are not switched on yet.
+                No alerts for this farm.
               </EmptyNote>
             ) : (
               <ul className="space-y-2.5">
@@ -290,15 +295,16 @@ export function FarmDetail() {
                   );
                 })}
               </ul>
-            )}
+            )}</FeatureGate>
           </Panel>
 
           {/* Field report */}
           <Panel>
             <SectionHead icon={<FileText className="size-4" />} title="Field Report" />
+            <FeatureGate feature="report.field">
             <p className="text-[12px] text-[var(--fg-muted)]">
               Generate a print-grade field report for this farm covering the last 30 days —
-              health, zone status, and any change events on record.
+              crop health, zones, and any alerts on record.{report.item && creditPrice(report.item) ? ` ${creditPrice(report.item)}.` : ''}
             </p>
             <button
               type="button"
@@ -317,6 +323,7 @@ export function FarmDetail() {
                 View generated report <ExternalLink className="size-3.5" />
               </a>
             )}
+            </FeatureGate>
           </Panel>
         </div>
 

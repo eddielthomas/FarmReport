@@ -299,11 +299,10 @@ export function OnboardingCopilot() {
               <PartyPopper className="size-7" />
             </div>
             <h1 className="mt-4 text-[24px] font-semibold font-[var(--font-display)] tracking-[var(--tracking-tight)]">
-              {name.trim()} is now under monitoring
+              {name.trim()} is set up
             </h1>
             <p className="mt-2 text-[13px] text-[var(--fg-muted)]">
-              The farm boundary is registered. Risk and yield signals populate as the AlphaGeo satellite
-              connection ingests the first pass over this AOI.
+              Its boundary is saved. Crop health appears on the farm page after the first satellite check.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] tabular-nums text-[var(--fg-muted)]">
               <span>Farm ID <span className="font-[var(--font-mono)] text-[var(--fg)]">{result.farmId}</span></span>
@@ -312,7 +311,7 @@ export function OnboardingCopilot() {
             </div>
             <div className="mt-6 flex items-center justify-center gap-3">
               <Button asChild variant="accent" size="lg">
-                <a href="/operations.html">View on portfolio <ExternalLink className="size-4" /></a>
+                <a href={`/operations.html?farm=${result.farmId}`}>Open the farm <ExternalLink className="size-4" /></a>
               </Button>
             </div>
           </Panel>

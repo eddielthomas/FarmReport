@@ -6,6 +6,7 @@
 // entries:
 //   /operations.html                 → Portfolio Dashboard (default)
 //   /operations.html?view=onboard    → Onboarding Copilot
+//   /operations.html?view=features   → What works now and what is coming
 //   /operations.html?farm=<uuid>     → Farm Detail
 // Navigation is plain hrefs (full reload) — simple, robust, and each view reads
 // its own params. FarmDetail is loaded lazily so the surface still compiles if
@@ -16,6 +17,7 @@ import { lazy, Suspense } from 'react';
 import { PortfolioDashboard } from './PortfolioDashboard';
 import { OnboardingCopilot } from './OnboardingCopilot';
 import { OperationsCommandCenter } from './OperationsCommandCenter';
+import { FeaturesPage } from './FeaturesPage';
 
 // Lazy so a missing FarmDetail module never breaks the whole surface.
 const FarmDetail = lazy(() =>
@@ -41,6 +43,7 @@ export function FarmConsole() {
   const farmId = params.get('farm');
 
   if (view === 'command') return <OperationsCommandCenter />;
+  if (view === 'features') return <FeaturesPage />;
   if (view === 'onboard') return <OnboardingCopilot />;
   if (farmId) {
     return (

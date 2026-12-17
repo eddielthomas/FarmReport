@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { ApiError, apiGet, apiPost } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
+import { useCapability } from '@crm/lib/catalogue';
 
 interface Reading {
   date: string; value: number; low: number | null; high: number | null;
@@ -16,7 +17,7 @@ interface ZoneHealth {
   latest: Reading | null; change: number | null; since: string | null; unconfirmed: boolean;
 }
 interface CropHealth {
-  last_run: { status: 'running' | 'complete' | 'failed'; started_at: string } | null;
+  last_run: { status: 'running' | 'complete' | 'failed' | 'skipped'; error: string | null; started_at: string } | null;
   zones: ZoneHealth[];
 }
 
@@ -24,6 +25,8 @@ const REFUSED: Record<string, string> = {
   already_running: 'A check is already running.',
   refreshed_recently: 'Checked within the last hour. New passes arrive every few days.',
   no_zones: 'Draw a zone first. Crop health is measured per zone.',
+  not_enough_credits: 'Not enough credits to check new passes. See Billing for your balance.',
+  feature_not_available: 'Crop health is paused. Your past readings stay here.',
 };
 const STATUS: Record<Reading['status'], string> = {
   ok: '', unconfirmed: 'sharp drop, waiting for a second pass', rejected: 'ignored, likely haze',
@@ -33,7 +36,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month
 export function CropHealthPanel({ farmId }: { farmId: string }) {
   const qc = useQueryClient();
   const key = ['farm', 'crop-health', farmId];
-  const canRefresh = useHasRole('farm:onboard');
+  const live = useCapability('crop-health').usable;
+  const canRefresh = useHasRole('farm:onboard') && live;
   const q = useQuery({
     queryKey: key,
     queryFn: () => apiGet<CropHealth>(`/farm/farms/${farmId}/crop-health`),
@@ -65,6 +69,10 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
       {run?.status === 'failed' && !running && (
         <p role="alert" className="text-[12px] text-[var(--risk-high)]">The last check on {day(run.started_at)} didn't finish, so newer passes may be missing.</p>
       )}
+      {run?.status === 'skipped' && !running && (
+        <p role="alert" className="text-[12px] text-[var(--risk-high)]">New passes aren't being checked: not enough credits.</p>
+      )}
+      {!live && <p className="text-[12px] text-[var(--fg-muted)]">{REFUSED.feature_not_available}</p>}
       {canRefresh && zones.length > 0 && (
         <button
           type="button"

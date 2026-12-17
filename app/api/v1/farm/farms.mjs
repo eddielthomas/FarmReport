@@ -20,6 +20,14 @@ import { withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { overLimit, refuseLimit } from '../platform/catalogue.mjs';
+
+// Thrown inside the transaction, so what went over the plan's limit is never saved.
+class OverLimit extends Error { constructor(over) { super('plan_limit_reached'); this.over = over; } }
+async function withinPlan(client, req) {
+  const over = await overLimit(client, req);
+  if (over) throw new OverLimit(over);
+}
 
 // Scalar farm_profile columns + boundaries rendered back as GeoJSON, the owning
 // supplier's name, and the latest rollup risk (if the worker has computed any).
@@ -138,6 +146,7 @@ export async function create(req, res) {
            RETURNING id`,
           [req.tenant.id, name, timezone, farmTypes, crops, geomJson, supplierId]);
         if (r.rows.length === 0) return { invalid: true };
+        await withinPlan(client, req);
         return { id: r.rows[0].id };
       }
       const r = await client.query(
@@ -146,6 +155,7 @@ export async function create(req, res) {
          VALUES ($1, $2, $3, $4::text[], $5::text[], $6)
          RETURNING id`,
         [req.tenant.id, name, timezone, farmTypes, crops, supplierId]);
+      await withinPlan(client, req);
       return { id: r.rows[0].id };
     });
 
@@ -161,6 +171,7 @@ export async function create(req, res) {
       resourceId: full.id, payload: { after: { name: full.name, farm_types: full.farm_types } } });
     return created(res, full);
   } catch (err) {
+    if (err instanceof OverLimit) return refuseLimit(res, err.over);
     if (isGeomError(err)) return send(res, 422, { success: false, error: 'invalid_geometry' });
     throw err;
   }
@@ -220,6 +231,7 @@ export async function update(req, res, id) {
       fields.push('updated_at = now()');
       await client.query(
         `UPDATE farm.farm_profile SET ${fields.join(', ')} WHERE id = $1 AND tenant_id = $2`, params);
+      if ('boundaries' in body) await withinPlan(client, req);
       const r = await client.query(
         `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1 AND fp.tenant_id = $2`,
       [id, req.tenant.id]);
@@ -235,6 +247,7 @@ export async function update(req, res, id) {
       resourceId: id, payload: { after: { name: outcome.after.name } } });
     return ok(res, outcome.after);
   } catch (err) {
+    if (err instanceof OverLimit) return refuseLimit(res, err.over);
     if (isGeomError(err)) return send(res, 422, { success: false, error: 'invalid_geometry' });
     throw err;
   }
@@ -321,6 +334,7 @@ export async function createParcel(req, res, farmId) {
       resourceId: row.id, payload: { farm_id: farmId, name } });
     return created(res, row);
   } catch (err) {
+    if (err instanceof OverLimit) return refuseLimit(res, err.over);
     if (isGeomError(err)) return send(res, 422, { success: false, error: 'invalid_geometry' });
     throw err;
   }
@@ -371,6 +385,7 @@ export async function createZone(req, res, farmId) {
          RETURNING ${ZONE_SELECT}`,
         [req.tenant.id, farmId, parcelId, name, geomJson, type,
          JSON.stringify(intent), tags, createdBy]);
+      if (r.rows.length) await withinPlan(client, req);
       return r.rows[0] ?? null;
     });
     if (!row) return send(res, 422, { success: false, error: 'invalid_geometry' });
@@ -378,6 +393,7 @@ export async function createZone(req, res, farmId) {
       resourceId: row.id, payload: { farm_id: farmId, name, type } });
     return created(res, row);
   } catch (err) {
+    if (err instanceof OverLimit) return refuseLimit(res, err.over);
     if (isGeomError(err)) return send(res, 422, { success: false, error: 'invalid_geometry' });
     throw err;
   }

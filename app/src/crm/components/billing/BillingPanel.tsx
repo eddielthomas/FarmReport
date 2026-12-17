@@ -10,10 +10,16 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { CreditCard, ExternalLink, Check, Loader2, ReceiptText, ShieldAlert } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
+import { planPrice } from '@crm/lib/plan-price';
 
 interface PlanDef {
-  key: string; name: string; blurb: string; features: string[];
-  featured: boolean; contactSales: boolean; purchasable: boolean;
+  key: string; name: string; audience: string; status: 'approved' | 'draft'; purchasable: boolean;
+  price: Record<string, unknown>; includes: { id: string; name: string }[];
+}
+interface Credits {
+  charging: boolean; available: number;
+  lots: { source: 'plan' | 'pack' | 'adjustment'; remaining: number; expires_at: string }[];
+  recent: { at: string; name: string; farm: string | null; used: number; charged: boolean; status: 'held' | 'settled' }[];
 }
 interface SubStatus {
   configured: boolean; hasCustomer: boolean; canManage: boolean;
@@ -45,6 +51,7 @@ export function BillingPanel() {
   const status = useQuery({ queryKey: ['billing', 'subscription'], queryFn: () => apiGet<SubStatus>('/billing/subscription') });
   const plansQ = useQuery({ queryKey: ['billing', 'plans'], queryFn: () => apiGet<{ configured: boolean; plans: PlanDef[] }>('/billing/plans') });
   const invoicesQ = useQuery({ queryKey: ['billing', 'invoices'], queryFn: () => apiGet<Invoice[]>('/billing/invoices') });
+  const creditsQ = useQuery({ queryKey: ['billing', 'credits'], queryFn: () => apiGet<Credits>('/billing/credits') });
 
   const checkout = useMutation({
     mutationFn: (plan_key: string) => apiPost<{ url: string }>('/billing/checkout', { plan_key }),
@@ -86,13 +93,8 @@ export function BillingPanel() {
             <div className="flex items-start gap-3">
               <ShieldAlert className="size-5 text-[var(--risk-stress)] shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-[15px]">Billing isn't connected yet</div>
-                <p className="text-[13px] text-[var(--fg-muted)] mt-1 max-w-[70ch]">
-                  Stripe hasn't been configured for this environment. Add your Stripe keys
-                  (<code className="font-mono text-[12px]">STRIPE_SECRET_KEY</code>, <code className="font-mono text-[12px]">STRIPE_PRICE_*</code>,
-                  <code className="font-mono text-[12px]"> STRIPE_WEBHOOK_SECRET</code>) and run <code className="font-mono text-[12px]">npm install stripe</code>.
-                  Plans below are shown for reference.
-                </p>
+                <div className="font-semibold text-[15px]">Payments aren't connected yet</div>
+                <p className="mt-1 max-w-[70ch] text-[13px] text-[var(--fg-muted)]">You can see the plans below, but you can't buy one yet.</p>
               </div>
             </div>
           </Card>
@@ -123,44 +125,46 @@ export function BillingPanel() {
           </Card>
         )}
 
-        {/* Plan catalog */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {(plansQ.data?.plans ?? []).map((p) => {
-            const isCurrent = active === p.key;
-            return (
-              <Card key={p.key} className={p.featured ? 'ring-1 ring-[var(--accent)]' : ''}>
-                <div className="flex items-center justify-between">
-                  <div className="text-[16px] font-semibold">{p.name}</div>
-                  {p.featured && <span className="text-[10px] font-mono uppercase tracking-wide text-[var(--accent)]">Popular</span>}
-                </div>
-                <p className="text-[12px] text-[var(--fg-muted)] mt-1 min-h-[32px]">{p.blurb}</p>
-                <ul className="mt-3 space-y-1.5">
-                  {p.features.map((f) => (
-                    <li key={f} className="flex items-start gap-1.5 text-[12px] text-[var(--fg)]">
-                      <Check className="size-3.5 text-[var(--risk-healthy)] mt-0.5 shrink-0" /> {f}
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-4">
-                  {isCurrent ? (
-                    <div className="w-full text-center rounded-[var(--radius-full)] bg-[var(--surface-sunken)] py-2 text-[13px] font-semibold text-[var(--fg-muted)]">Current plan</div>
-                  ) : p.contactSales ? (
-                    <a href="/contact.html" className="block w-full text-center rounded-[var(--radius-full)] border border-[var(--border-strong)] py-2 text-[13px] font-semibold hover:border-[var(--accent)] transition-colors">Contact sales</a>
-                  ) : (
-                    <button
-                      onClick={() => checkout.mutate(p.key)}
-                      disabled={!p.purchasable || !canManage || checkout.isPending}
-                      title={!canManage ? 'Requires a billing admin' : !p.purchasable ? 'Price not configured' : undefined}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-[var(--radius-full)] bg-[var(--accent)] text-[var(--fg-on-accent)] py-2 text-[13px] font-semibold shadow-[var(--shadow-accent)] hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {checkout.isPending && checkout.variables === p.key ? <Loader2 className="size-4 animate-spin" /> : null}
-                      {p.purchasable ? `Subscribe` : 'Unavailable'}
-                    </button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
+        {/* Credits */}
+        {creditsQ.data && <CreditsCard credits={creditsQ.data} />}
+
+        {/* Plans */}
+        <div>
+          <h2 className="text-[18px] font-semibold">Plans</h2>
+          {plansQ.data?.plans.some((p) => p.status === 'draft') && (
+            <p className="mt-1 text-[13px] text-[var(--fg-muted)]">These prices are a draft. Nothing is for sale or charged yet.</p>
+          )}
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {(plansQ.data?.plans ?? []).map((p) => {
+              const price = planPrice(p.price);
+              return (
+                <Card key={p.key} className="flex flex-col">
+                  <h3 className="text-[16px] font-semibold">{p.name}</h3>
+                  <p className="mt-0.5 text-[12px] text-[var(--fg-muted)]">{p.audience}</p>
+                  <p className="mt-3 text-[20px] font-semibold tabular-nums">{price.main}</p>
+                  {price.detail && <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">{price.detail}</p>}
+                  <ul className="mb-4 mt-3 space-y-1.5">
+                    {p.includes.map((f) => (
+                      <li key={f.id} className="flex items-start gap-1.5 text-[13px]"><Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[var(--risk-healthy)]" /> {f.name}</li>
+                    ))}
+                    {p.includes.length === 0 && <li className="text-[13px] text-[var(--fg-muted)]">Nothing is switched on in this plan yet.</li>}
+                  </ul>
+                  <div className="mt-auto">
+                    {active === p.key ? (
+                      <div className="rounded-[var(--radius-full)] bg-[var(--surface-sunken)] py-2 text-center text-[13px] font-semibold text-[var(--fg-muted)]">Current plan</div>
+                    ) : p.purchasable && canManage ? (
+                      <button
+                        onClick={() => checkout.mutate(p.key)} disabled={checkout.isPending}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-full)] bg-[var(--accent)] py-2 text-[13px] font-semibold text-[var(--fg-on-accent)] disabled:opacity-50"
+                      >
+                        {checkout.isPending && checkout.variables === p.key ? <Loader2 className="size-4 animate-spin" /> : null} Subscribe
+                      </button>
+                    ) : null}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
         </div>
         {checkout.isError && <div className="text-[12px] text-[var(--risk-critical)]">Couldn't start checkout. {(checkout.error as Error)?.message}</div>}
 
@@ -202,5 +206,38 @@ export function BillingPanel() {
         </Card>
       </div>
     </div>
+  );
+}
+
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+function CreditsCard({ credits }: { credits: Credits }) {
+  return (
+    <Card>
+      <h2 className="text-[18px] font-semibold">Credits</h2>
+      {credits.charging ? (
+        <>
+          <p className="mt-2 text-[26px] font-semibold tabular-nums">{credits.available.toLocaleString()} <span className="text-[13px] font-normal text-[var(--fg-muted)]">left</span></p>
+          <ul className="mt-1 text-[12px] tabular-nums text-[var(--fg-muted)]">
+            {credits.lots.slice(0, 4).map((l) => <li key={l.expires_at + l.source + l.remaining}>{l.remaining.toLocaleString()} {l.source === 'plan' ? 'from your plan' : 'bought or added'}, use by {day(l.expires_at)}</li>)}
+          </ul>
+        </>
+      ) : <p className="mt-1 text-[13px] text-[var(--fg-muted)]">Credits aren't being charged yet. Below is what your work would have used.</p>}
+      {credits.recent.length > 0 ? (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead><tr className="text-left text-[12px] text-[var(--fg-muted)]"><th className="py-1.5 pr-3 font-medium">Date</th><th className="py-1.5 pr-3 font-medium">Work</th><th className="py-1.5 pr-3 font-medium">Farm</th><th className="py-1.5 text-right font-medium">Credits</th></tr></thead>
+            <tbody>
+              {credits.recent.slice(0, 12).map((r) => (
+                <tr key={r.at + r.name} className="border-t border-[var(--border)]">
+                  <td className="whitespace-nowrap py-2 pr-3 text-[var(--fg-muted)]">{day(r.at)}</td><td className="py-2 pr-3">{r.name}</td><td className="py-2 pr-3">{r.farm ?? ''}</td>
+                  <td className="py-2 text-right tabular-nums">{r.status === 'held' ? 'Running' : r.used.toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="mt-3 text-[13px] text-[var(--fg-muted)]">No work yet.</p>}
+    </Card>
   );
 }

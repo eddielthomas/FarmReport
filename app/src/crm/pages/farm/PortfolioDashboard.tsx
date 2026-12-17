@@ -122,18 +122,16 @@ export function PortfolioDashboard() {
             tint="yellow"
             primary={{ label: 'Peak supplier risk', value: maxRisk != null ? Math.round(maxRisk) : 'n/a' }}
             secondary={{ label: 'Average', value: avgRisk != null ? Math.round(avgRisk) : 'n/a' }}
-            footnote={maxRisk == null ? 'Awaiting first satellite pass' : undefined}
+            footnote={maxRisk == null ? 'Coming soon' : undefined}
           />
           <KpiCard
             icon={<TrendingDown className="size-4" />} label="Yield at Risk"
-            value={maxRisk != null ? `${Math.round(maxRisk * 0.18)}` : '—'} unit={maxRisk != null ? '%' : undefined}
-            tint="orange"
-            footnote={maxRisk == null ? 'Modelled once observations land' : 'Estimated vs. baseline'}
+            value="—" tint="orange" footnote="Coming soon"
           />
           <KpiCard
             icon={<DollarSign className="size-4" />} label="Revenue at Risk"
             value={revAtRisk > 0 ? usd(revAtRisk) : '—'} tint="red"
-            footnote={revAtRisk > 0 ? 'Across flagged suppliers' : 'No exposure computed yet'}
+            footnote={revAtRisk > 0 ? 'Across flagged suppliers' : 'Coming soon'}
           />
         </div>
 
@@ -240,7 +238,7 @@ export function PortfolioDashboard() {
         </Panel>
 
         <p className="text-center text-[11px] text-[var(--fg-subtle)] pb-4">
-          Risk and yield figures populate as the AlphaGeo satellite connection ingests observations for each farm AOI.
+          Risk and yield figures are not calculated yet. Crop health is on each farm's page.
           Structure shown is live; signals begin with the first pass.
         </p>
       </div>

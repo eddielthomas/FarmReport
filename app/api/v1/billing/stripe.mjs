@@ -105,10 +105,15 @@ export async function syncSubscription(sub) {
     `INSERT INTO billing.subscription
        (tenant_id, stripe_customer_id, stripe_subscription_id, stripe_price_id, plan_key,
         status, quantity, current_period_start, current_period_end, cancel_at_period_end,
-        canceled_at, trial_end, metadata, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now())
+        canceled_at, trial_end, metadata, plan_version_id, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
+             (SELECT id FROM platform.plan_version WHERE plan_key = $5 AND status = 'approved'), now())
      ON CONFLICT (stripe_subscription_id) DO UPDATE SET
        stripe_price_id = EXCLUDED.stripe_price_id, plan_key = EXCLUDED.plan_key,
+       -- A customer keeps the version they bought until they change plan.
+       plan_version_id = CASE WHEN billing.subscription.plan_key IS DISTINCT FROM EXCLUDED.plan_key
+                                OR billing.subscription.plan_version_id IS NULL
+                              THEN EXCLUDED.plan_version_id ELSE billing.subscription.plan_version_id END,
        status = EXCLUDED.status, quantity = EXCLUDED.quantity,
        current_period_start = EXCLUDED.current_period_start,
        current_period_end = EXCLUDED.current_period_end,
