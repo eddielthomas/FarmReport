@@ -1,0 +1,187 @@
+// Crop health per zone: the newest trusted reading, how it moved over a month, and
+// the season so far. Every number comes from /farm/farms/:id/crop-health; a pass the
+// server does not trust yet is drawn hollow and kept out of the headline.
+import * as React from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2, RefreshCw } from 'lucide-react';
+import { ApiError, apiGet, apiPost } from '@crm/lib/api';
+import { useHasRole } from '@crm/lib/auth-store';
+
+interface Reading {
+  date: string; value: number; low: number | null; high: number | null;
+  cloud_pct: number | null; status: 'ok' | 'unconfirmed' | 'rejected';
+}
+interface ZoneHealth {
+  zone_id: string; name: string; readings: Reading[];
+  latest: Reading | null; change: number | null; since: string | null; unconfirmed: boolean;
+}
+interface CropHealth {
+  last_run: { status: 'running' | 'complete' | 'failed'; started_at: string } | null;
+  zones: ZoneHealth[];
+}
+
+const REFUSED: Record<string, string> = {
+  already_running: 'A check is already running.',
+  refreshed_recently: 'Checked within the last hour. New passes arrive every few days.',
+  no_zones: 'Draw a zone first. Crop health is measured per zone.',
+};
+const STATUS: Record<Reading['status'], string> = {
+  ok: '', unconfirmed: 'sharp drop, waiting for a second pass', rejected: 'ignored, likely haze',
+};
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+export function CropHealthPanel({ farmId }: { farmId: string }) {
+  const qc = useQueryClient();
+  const key = ['farm', 'crop-health', farmId];
+  const canRefresh = useHasRole('farm:onboard');
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => apiGet<CropHealth>(`/farm/farms/${farmId}/crop-health`),
+    refetchInterval: (query) => (query.state.data?.last_run?.status === 'running' ? 4000 : false),
+  });
+  const refresh = useMutation({
+    mutationFn: () => apiPost(`/farm/farms/${farmId}/crop-health/refresh`, {}),
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  });
+
+  const run = q.data?.last_run ?? null;
+  const running = run?.status === 'running' || refresh.isPending;
+  const zones = q.data?.zones ?? [];
+  const measured = zones.some((z) => z.readings.length > 0);
+
+  return (
+    <div className="space-y-4">
+      {q.isLoading ? <Note>Loading crop health…</Note>
+        : q.isError ? <Note>Couldn't load crop health. Reload the page to try again.</Note>
+        : zones.length === 0 ? <Note>{REFUSED.no_zones}</Note>
+        : !measured ? (
+          <Note>
+            {running ? 'Reading satellite passes for the last four months. This takes a few minutes.'
+              : run ? 'No clear satellite pass over these zones yet.'
+              : 'No satellite readings yet.'}
+          </Note>
+        ) : zones.map((z) => <ZoneRow key={z.zone_id} zone={z} />)}
+
+      {run?.status === 'failed' && !running && (
+        <p role="alert" className="text-[12px] text-[var(--risk-high)]">The last check on {day(run.started_at)} didn't finish, so newer passes may be missing.</p>
+      )}
+      {canRefresh && zones.length > 0 && (
+        <button
+          type="button"
+          onClick={() => refresh.mutate()}
+          disabled={running}
+          className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 h-8 text-[12px] font-medium text-[var(--fg)] hover:bg-[var(--surface-sunken)] transition-colors duration-[var(--duration-fast)] disabled:opacity-50"
+        >
+          {running ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          {running ? 'Checking passes…' : 'Check for new passes'}
+        </button>
+      )}
+      {refresh.isError && (
+        <p role="status" className="text-[12px] text-[var(--fg-muted)]">
+          {REFUSED[(refresh.error as ApiError).message] ?? 'The check could not start. Try again.'}
+        </p>
+      )}
+      {measured && (
+        <p className="text-[11px] leading-relaxed text-[var(--fg-subtle)]">
+          NDVI is a greenness index from free Sentinel-2 images, averaged over each zone; higher means more green cover.
+          It has not been checked against field measurements here.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-6 text-center text-[13px] text-[var(--fg-muted)]">
+      {children}
+    </div>
+  );
+}
+
+function ZoneRow({ zone }: { zone: ZoneHealth }) {
+  const { latest, change, since } = zone;
+  return (
+    <section aria-label={`Crop health for ${zone.name}`} className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="min-w-0 truncate text-[12px] font-semibold text-[var(--fg)]">{zone.name}</h3>
+        <span className="shrink-0 text-[18px] font-semibold tabular-nums font-[var(--font-display)] text-[var(--fg)]">
+          {latest ? latest.value.toFixed(2) : '—'}
+        </span>
+      </div>
+      <p className="mt-0.5 text-[11px] tabular-nums text-[var(--fg-muted)]">
+        {latest ? `NDVI on ${day(latest.date)}` : 'No clear pass yet'}
+        {latest && change !== null && since
+          ? `, ${change === 0 ? 'unchanged' : `${change > 0 ? 'up' : 'down'} ${Math.abs(change).toFixed(2)}`} since ${day(since)}` : ''}
+      </p>
+      {zone.unconfirmed && (
+        <p className="mt-1.5 text-[12px] text-[var(--fg)]">The newest pass shows a sharp drop. It will count once a second clear pass agrees.</p>
+      )}
+      {zone.readings.length > 1 && <Season readings={zone.readings} name={zone.name} />}
+      {zone.readings.length > 0 && (
+        <details className="mt-2 text-[11px] text-[var(--fg-muted)]">
+          <summary className="cursor-pointer">All {zone.readings.length} readings</summary>
+          <div className="mt-1.5 max-h-48 overflow-y-auto">
+            <table className="w-full tabular-nums">
+              <thead><tr className="text-left"><th className="font-medium">Date</th><th className="font-medium">NDVI</th><th className="font-medium">Note</th></tr></thead>
+              <tbody>
+                {[...zone.readings].reverse().map((r) => (
+                  <tr key={r.date}><td className="pr-3">{day(r.date)}</td><td className="pr-3">{r.value.toFixed(2)}</td><td>{STATUS[r.status]}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+const W = 280, H = 84, L = 22, B = 14, T = 5, R = 5;
+
+function Season({ readings, name }: { readings: Reading[]; name: string }) {
+  const [at, setAt] = React.useState<number | null>(null);
+  const t0 = Date.parse(readings[0].date), t1 = Date.parse(readings[readings.length - 1].date);
+  const x = (r: Reading) => L + ((Date.parse(r.date) - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const y = (v: number) => T + (1 - Math.min(1, Math.max(0, v))) * (H - T - B);
+  const trusted = readings.filter((r) => r.status === 'ok');
+  const hover = at === null ? null : readings[at];
+
+  const move = (e: React.PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - box.left) / box.width) * W;
+    let best = 0;
+    readings.forEach((r, i) => { if (Math.abs(x(r) - px) < Math.abs(x(readings[best]) - px)) best = i; });
+    setAt(best);
+  };
+
+  return (
+    <figure className="mt-2">
+      <svg
+        viewBox={`0 0 ${W} ${H}`} className="w-full h-auto touch-pan-y" role="img"
+        aria-label={`NDVI for ${name}, ${day(readings[0].date)} to ${day(readings[readings.length - 1].date)}. The table below lists every reading.`}
+        onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}
+      >
+        {[0, 0.5, 1].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth="1" />
+            <text x={L - 4} y={y(v) + 3} textAnchor="end" fontSize="8" fill="var(--fg-subtle)">{v}</text>
+          </g>
+        ))}
+        <text x={L} y={H - 3} fontSize="8" fill="var(--fg-subtle)">{day(readings[0].date)}</text>
+        <text x={W - R} y={H - 3} textAnchor="end" fontSize="8" fill="var(--fg-subtle)">{day(readings[readings.length - 1].date)}</text>
+        {hover && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--border-strong)" strokeWidth="1" />}
+        <polyline points={trusted.map((r) => `${x(r)},${y(r.value)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeLinejoin="round" />
+        {readings.map((r) => (
+          <circle
+            key={r.date} cx={x(r)} cy={y(r.value)} r={r === hover ? 3.2 : 2}
+            fill={r.status === 'ok' ? 'var(--accent)' : 'var(--surface)'} stroke={r.status === 'ok' ? 'var(--surface)' : 'var(--fg-subtle)'} strokeWidth={r.status === 'ok' ? 0.5 : 1}
+          />
+        ))}
+      </svg>
+      <figcaption className="h-4 text-[11px] tabular-nums text-[var(--fg-muted)]" aria-hidden>
+        {hover ? `${day(hover.date)}: ${hover.value.toFixed(2)}${STATUS[hover.status] ? ` (${STATUS[hover.status]})` : ''}` : ''}
+      </figcaption>
+    </figure>
+  );
+}

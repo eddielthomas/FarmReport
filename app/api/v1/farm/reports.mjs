@@ -16,6 +16,7 @@ import { withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { cropHealthByZone } from './crop-health.mjs';
 import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
 
 const REPORT_SELECT = `
@@ -26,7 +27,7 @@ const REPORT_SELECT = `
 const VALID_KINDS = new Set(['field', 'executive-monthly']);
 
 const NO_OBS_NOTE =
-  'No satellite observations ingested yet — monitoring begins with the AlphaGeo connection (P2).';
+  'No satellite readings for this period yet.';
 
 function parseTs(v, fallback) {
   if (v == null || v === '') return fallback;
@@ -102,7 +103,8 @@ async function gatherReportData(client, { tenantId, farmId, kind, periodStart, p
 
   const alertCounts = { open: 0, ack: 0, resolved: 0, suppressed: 0, total: 0 };
   for (const a of alertR.rows) { alertCounts[a.status] = a.n; alertCounts.total += a.n; }
-  return { farm, zones: zonesR.rows, parcels: parcelR.rows[0], obsByMeasurement: obsR.rows, alertCounts, portfolio, suppliers };
+  const cropHealth = await cropHealthByZone(client, { tenantId, farmId, from: periodStart, to: periodEnd });
+  return { farm, cropHealth, zones: zonesR.rows, parcels: parcelR.rows[0], obsByMeasurement: obsR.rows, alertCounts, portfolio, suppliers };
 }
 
 // --- REUSABLE CORE ----------------------------------------------------------
@@ -123,7 +125,7 @@ export async function buildAndStoreReport(req, { farmId, kind, period, generated
   const gathered = await withTenantConn(req, (client) =>
     gatherReportData(client, { tenantId, farmId, kind, periodStart, periodEnd }));
   if (!gathered) return null;
-  const { farm, zones, parcels, obsByMeasurement, alertCounts, portfolio, suppliers } = gathered;
+  const { farm, cropHealth, zones, parcels, obsByMeasurement, alertCounts, portfolio, suppliers } = gathered;
   const obsTotal = obsByMeasurement.reduce((a, r) => a + r.n, 0);
 
   const dataQuality = [];
@@ -141,8 +143,23 @@ export async function buildAndStoreReport(req, { farmId, kind, period, generated
   sections.push({ key: 'observations', title: 'Satellite Observations',
     data: { period: { start: periodStart, end: periodEnd }, total: obsTotal, by_measurement: Object.fromEntries(obsByMeasurement.map((o) => [o.measurement, o.n])) },
     data_quality: obsTotal === 0 ? [NO_OBS_NOTE] : [] });
+  if (cropHealth.some((z) => z.readings.length)) {
+    sections.push({ key: 'crop_health', title: 'Crop Health',
+      data: { zones: cropHealth.map((z) => ({
+        zone: z.name,
+        latest_ndvi: z.latest ? Number(z.latest.value.toFixed(2)) : null,
+        reading_date: z.latest ? z.latest.date.slice(0, 10) : null,
+        change: z.change === null ? null : Number(z.change.toFixed(2)),
+        compared_with: z.since ? z.since.slice(0, 10) : null,
+        readings_used: z.readings.filter((r) => r.status === 'ok').length,
+      })) },
+      notes: [
+        'NDVI is a greenness index from free Sentinel-2 satellite images, averaged over each zone. Higher means more green cover. It has not been checked against field measurements on this farm.',
+        ...cropHealth.filter((z) => z.unconfirmed).map((z) => `${z.name}: the newest pass shows a sharp drop that no second clear pass has confirmed yet, so it is not used here.`),
+      ] });
+  }
   sections.push({ key: 'alerts', title: 'Alerts', data: alertCounts,
-    notes: alertCounts.total === 0 ? ['No alerts — alerts derive from ingested observations (P2).'] : [] });
+    notes: alertCounts.total === 0 ? ['No alerts on record.'] : [] });
   if (kind === 'executive-monthly') {
     sections.push({ key: 'portfolio', title: 'Supply-Chain Portfolio',
       data: portfolio ?? { supplier_count: 0, region_count: 0, farm_count: 0, avg_risk_score: null, max_risk_score: null, revenue_at_risk_usd: 0 },

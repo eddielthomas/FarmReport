@@ -87,7 +87,7 @@ let leadsMod, notesMod, meetingsMod, messagesMod, filesMod, productsMod, opportu
     vendorContractsMod, vendorScopesMod, iamVendorsMod,
     fieldJobsMod, fieldLocationMod, fieldCheckinMod, fieldUploadsMod, fieldTasksMod,
     fieldNotesMod, fieldConversationMod, investigationsMod, reportsMod, orgRollupMod, orgDrilldownMod,
-    farmFarmsMod, farmObservationsMod, farmAlertsMod, farmPortfolioMod, farmReportsMod, farmGatewayMod;
+    farmFarmsMod, farmObservationsMod, farmAlertsMod, farmPortfolioMod, farmReportsMod, farmGatewayMod, farmCropHealthMod;
 async function lazy(mod) {
   if (mod === 'leads')             return leadsMod             ??= await import('./sales/leads.mjs');
   if (mod === 'notes')             return notesMod             ??= await import('./sales/notes.mjs');
@@ -157,6 +157,7 @@ async function lazy(mod) {
   if (mod === 'farm-alerts')          return farmAlertsMod          ??= await import('./farm/alerts.mjs');
   if (mod === 'farm-portfolio')       return farmPortfolioMod       ??= await import('./farm/portfolio.mjs');
   if (mod === 'farm-reports')         return farmReportsMod         ??= await import('./farm/reports.mjs');
+  if (mod === 'farm-crop-health')     return farmCropHealthMod      ??= await import('./farm/crop-health.mjs');
   // AlphaGeo gateway relay — thin byte-forwarder to /api/farm/* (twins, signals, scan, jobs, SSE).
   if (mod === 'farm-gateway')         return farmGatewayMod         ??= await import('./farm/gateway.mjs');
   return null;
@@ -1511,6 +1512,16 @@ export async function handleV1(req, res) {
           if (method === 'GET')  { farms ? await farms.listZones(req, res, fid)  : notImpl(res, 'farm.zones.list');   return true; }
           if (method === 'POST') { farms ? await farms.createZone(req, res, fid) : notImpl(res, 'farm.zones.create'); return true; }
         }
+      }
+
+      // /farm/farms/:id/crop-health  and  …/refresh
+      const mCrop = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/crop-health(\/refresh)?$/i);
+      if (mCrop && method === (mCrop[2] ? 'POST' : 'GET')) {
+        const ch = await tryLoad('farm-crop-health');
+        if (!ch) notImpl(res, 'farm.cropHealth');
+        else if (mCrop[2]) await ch.refresh(req, res, mCrop[1]);
+        else await ch.get(req, res, mCrop[1]);
+        return true;
       }
 
       // /farm/observations

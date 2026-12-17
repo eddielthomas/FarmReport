@@ -8,7 +8,7 @@
 //   • parcels   ← /farm/farms/:id/parcels
 //   • zones     ← /farm/farms/:id/zones
 //   • alerts    ← /farm/alerts?farm_id=:id   (acknowledge → POST /alerts/:id/ack)
-//   • signals   ← /farm/observations?farm_id=:id  (EMPTY until P2 — honest state)
+//   • crop      ← /farm/farms/:id/crop-health (measured NDVI per zone)
 //   • report    → POST /farm/reports/generate (field, last 30 days)
 //
 // Farm id comes from the URL query string (?farm=<uuid>); the dashboard links
@@ -30,7 +30,7 @@ import {
 } from '@crm/lib/farm-types';
 import { FarmMap, type Parcel, type Zone } from '@crm/components/farm/FarmMap';
 import { ZoneList } from '@crm/components/farm/ZoneList';
-import { SignalTimeline, type Observation } from '@crm/components/farm/SignalTimeline';
+import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
 
 // --- Local layout helpers (match PortfolioDashboard conventions) -----------
 function SectionHead({ icon, title, right }: { icon: React.ReactNode; title: string; right?: React.ReactNode }) {
@@ -98,11 +98,6 @@ export function FarmDetail() {
   const alerts = useQuery({
     queryKey: ['farm', 'farm-alerts', farmId],
     queryFn: () => apiGet<FarmAlert[]>(`/farm/alerts?farm_id=${farmId}`),
-    enabled,
-  });
-  const observations = useQuery({
-    queryKey: ['farm', 'observations', farmId],
-    queryFn: () => apiGet<Observation[]>(`/farm/observations?farm_id=${farmId}`),
     enabled,
   });
 
@@ -210,7 +205,7 @@ export function FarmDetail() {
           </div>
         </header>
 
-        {/* Zones · Map · Timeline */}
+        {/* Zones · Map · Crop health */}
         <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
           {/* Zones */}
           <Panel className="xl:col-span-1 order-2 xl:order-1">
@@ -233,11 +228,10 @@ export function FarmDetail() {
             </div>
           </div>
 
-          {/* Signal timeline */}
+          {/* Crop health */}
           <Panel className="xl:col-span-1 order-3">
-            <SectionHead icon={<Activity className="size-4" />} title="Signal Timeline" />
-            {observations.isLoading ? <EmptyNote>Loading signals…</EmptyNote>
-              : <SignalTimeline observations={observations.data ?? []} />}
+            <SectionHead icon={<Activity className="size-4" />} title="Crop Health" />
+            <CropHealthPanel farmId={farmId} />
           </Panel>
         </div>
 
@@ -250,8 +244,7 @@ export function FarmDetail() {
               <EmptyNote>Loading alerts…</EmptyNote>
             ) : (alerts.data?.length ?? 0) === 0 ? (
               <EmptyNote>
-                No alerts for this farm. Threshold crossings appear here automatically once satellite
-                passes are ingested.
+                No alerts on record. Automatic alerts are not switched on yet.
               </EmptyNote>
             ) : (
               <ul className="space-y-2.5">
@@ -328,8 +321,7 @@ export function FarmDetail() {
         </div>
 
         <p className="text-center text-[11px] text-[var(--fg-subtle)] pb-4">
-          Field geometry and zone intents are live. Risk scores and the change timeline populate once the
-          AlphaGeo satellite connection ingests observations for this farm's AOI.
+          Farm health scores are not calculated yet. Crop health above is measured from satellite passes.
         </p>
       </div>
 

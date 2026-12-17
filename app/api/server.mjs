@@ -1021,6 +1021,10 @@ server.listen(PORT, () => {
   import('./v1/farm/report-schedule.mjs')
     .then(({ startReportScheduler }) => startReportScheduler())
     .catch((e) => console.warn('[report-scheduler] start failed:', e?.message ?? e));
+  // Daily crop-health refresh (off unless CROP_HEALTH_WORKER=1).
+  import('./v1/farm/crop-health.mjs')
+    .then(({ startCropHealthWorker }) => startCropHealthWorker())
+    .catch((e) => console.warn('[crop-health] start failed:', e?.message ?? e));
   // S6A â€” attach socket.io to the live http server. attachSocketIo lazy-imports
   // the socket.io package so the server still boots when it is absent (CI
   // parity smoke / scripts that only exercise REST).
