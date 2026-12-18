@@ -229,7 +229,7 @@ export function makeTwinFromCatalog(item: CatalogItem, parcelId: string | null =
     parcelId,
     geom,
     specs: {},
-    status: { online: Math.random() > 0.15, readings: item.sampleReadings ?? [] },
+    status: { online: false, readings: [] },   // only what someone enters
     maintenance: [],
     docs: [],
     linkedTwinIds: [],

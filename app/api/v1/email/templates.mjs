@@ -248,3 +248,59 @@ export function chatAlert({ conversation_id, conversation_subject, message_excer
     cta: { label: 'Open conversation', href: `${BASE}/messages.html#convo-${conversation_id}` },
   });
 }
+
+// -----------------------------------------------------------------------------
+// Greenness and weather alerts. One email per farm and check.
+// -----------------------------------------------------------------------------
+export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = null }) {
+  const one = changes.length === 1; const weather = kind === 'weather';
+  const many = weather ? `${changes.length} weather warnings` : kind === 'greenness' ? `${changes.length} zones lost greenness` : `${changes.length} alerts`;
+  const closing = note ?? (weather ? 'From the National Weather Service forecast. Forecasts change, so check again before you act, and follow official warnings at weather.gov.'
+    : kind === 'greenness' ? 'If this was planned, close the alert and tell us so. You can also set a quiet period for the zone.' : null);
+  return renderEmail({
+    subject:   `${farm}: ${one ? changes[0].title : many}`,
+    preheader: one ? changes[0].summary : changes.map((x) => x.title).join('. '),
+    eyebrow:   farm,
+    title:     one ? changes[0].title : many,
+    accent:    BRAND.amber,
+    blocks: [
+      ...changes.flatMap((x) => [...(one ? [] : [{ kind: 'heading', text: x.title }]), { kind: 'paragraph', text: x.summary }]),
+      ...(closing ? [{ kind: 'paragraph', text: closing }] : []),
+    ],
+    cta: { label: 'Open the farm', href: `${(process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '')}/operations.html?farm=${farm_id}` },
+    footerNote: 'You get these because alert emails are on for you. Turn them off on any farm page, under Alerts.',
+  });
+}
+
+// A scheduled report is ready (farm/report-schedule.mjs).
+export function farmReport({ title, report_id, farm_id, start, end, points }) {
+  const day = (x) => new Date(x).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
+  return renderEmail({
+    subject:   `${title}, ${day(end)}`,
+    preheader: points[0] ?? `${day(start)} to ${day(end)}`,
+    eyebrow:   `${day(start)} to ${day(end)}`,
+    title, accent: BRAND.green,
+    blocks: points.length ? [{ kind: 'list', items: points }] : [{ kind: 'paragraph', text: 'Your report is ready.' }],
+    cta: { label: 'Read the report', href: `${base}/report.html?report=${report_id}` },
+    footerNote: `You get this because someone on your team put you on this report's list. To change or stop it, open the farm: ${base}/operations.html?farm=${farm_id}`,
+  });
+}
+
+export function accountClosed({ account, erase_on, by }) {
+  const day = new Date(erase_on).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
+  return renderEmail({
+    subject:   `Your Report.Farm account ${account} is closed`,
+    preheader: `Everything in it will be erased on ${day}.`,
+    eyebrow:   'Account closed',
+    title:     `${account} is closed`, accent: BRAND.green,
+    blocks: [
+      { kind: 'paragraph', text: `${by || 'An owner'} closed this account. Nobody can sign in to it any more.` },
+      { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good.` },
+      { kind: 'paragraph', text: 'If you did not mean to close it, reply to this email before then and we will open it again.' },
+    ],
+    cta: { label: 'Contact us', href: `${base}/contact.html` },
+    footerNote: 'You get this because you are an owner of this account.',
+  });
+}

@@ -7,7 +7,7 @@
 // Connection contract:
 //   - Client connects with `io({ auth: { token, tenant_id? } })`.
 //   - Token is verified through the same code path as requireAuth in
-//     api/v1/middleware/auth.mjs (JWKS when configured, HS256 fallback).
+//     api/v1/middleware/auth.mjs (session cookie; a token in development).
 //   - JTI revocation is consulted (same blocklist as REST).
 //   - Tenant is resolved from the token's `tenant_id` claim. Optional override
 //     header for platform admins acting cross-tenant.
@@ -28,16 +28,14 @@
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
-import { verifyHs256, JWT_SECRET } from '../middleware/auth.mjs';
-import { verifyJwks, jwksConfigured } from '../middleware/jwks.mjs';
+import { verifyDevToken } from '../middleware/auth.mjs';
+import { loadSession, sessionAlive, sessionUser } from '../middleware/session.mjs';
 import { q } from '../db/pool.mjs';
 import { recordAudit } from '../audit.mjs';
 import { publishChatEvent } from '../lib/chat-relay.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const HAS_JWKS_URL   = jwksConfigured();
-const FALLBACK_HS256 = process.env.AUTH_FALLBACK_HS256 === '1';
 
 // CORS allow-list — same as REST plus the canonical alphageo staging origin.
 function corsOrigins() {
@@ -54,12 +52,6 @@ function corsOrigins() {
     return Array.from(new Set([...defaults, ...explicit]));
   }
   return Array.from(new Set([...defaults, ...explicit]));
-}
-
-async function verifyToken(token) {
-  if (HAS_JWKS_URL && !FALLBACK_HS256) return await verifyJwks(token);
-  if (!JWT_SECRET) throw new Error('jwt_verify_unavailable');
-  return verifyHs256(token);
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -174,23 +166,20 @@ export async function attachSocketIo(httpServer) {
   // --- handshake middleware ------------------------------------------------
   io.use(async (socket, next) => {
     try {
-      const token =
-        socket.handshake.auth?.token ??
-        (socket.handshake.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      if (!token) return next(new Error('missing_token'));
-
       let claims;
-      try {
-        claims = await verifyToken(token);
-      } catch (_e) {
-        return next(new Error('invalid_token'));
+      const session = await loadSession({ headers: socket.handshake.headers });
+      if (session) claims = await sessionUser(session);
+      else {
+        const token = socket.handshake.auth?.token
+          ?? (socket.handshake.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        try { claims = verifyDevToken(token); } catch { return next(new Error('invalid_token')); }
       }
 
       if (await isRevoked(claims.jti)) return next(new Error('token_revoked'));
 
       // Tenant: prefer explicit auth.tenant_id override (platform admins), else
       // fall back to the token's tenant claim.
-      const tokenTenant = claims.tenant_id ?? claims.tenant ?? null;
+      const tokenTenant = claims.tenant_id;
       const headerTenant =
         socket.handshake.auth?.tenant_id ??
         socket.handshake.headers['x-tenant-id'] ??
@@ -202,7 +191,7 @@ export async function attachSocketIo(httpServer) {
         return next(new Error('tenant_suspended'));
       }
       const isAdmin = (claims.roles ?? []).includes('platform:admin');
-      if (tokenTenant && tenant.id !== tokenTenant && !isAdmin) {
+      if (tenant.id !== tokenTenant && !isAdmin) {
         return next(new Error('tenant_mismatch'));
       }
 
@@ -211,6 +200,7 @@ export async function attachSocketIo(httpServer) {
         email: claims.email ?? null,
         roles: claims.roles ?? [],
         jti:   claims.jti ?? null,
+        session_id: claims.session_id ?? null,
       };
       socket.data.tenant = { id: tenant.id, slug: tenant.slug };
       socket.data.correlationId =
@@ -226,6 +216,15 @@ export async function attachSocketIo(httpServer) {
   // --- per-connection handlers --------------------------------------------
   io.on('connection', (socket) => {
     const { tenant, user } = socket.data;
+
+    // A connection outlives the request that opened it, so keep checking.
+    if (user.session_id) {
+      const check = setInterval(async () => {
+        const alive = await sessionAlive(user.session_id).catch(() => true);
+        if (!alive) socket.disconnect(true);
+      }, 60_000);
+      socket.on('disconnect', () => clearInterval(check));
+    }
 
     // Auto-join the per-tenant bus so chat.conversation.created broadcasts
     // reach every connected member.

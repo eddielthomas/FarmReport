@@ -4,8 +4,12 @@
 //   GET  /field/jobs/:id/notes    list newest-first (field.job.read)
 //   POST /field/jobs/:id/notes    add a note (field.job.read; body required)
 //
-// Tenant scoping via withTenantConn (RLS deny-by-default + FORCE on
-// field.job_note). Every POST emits recordAudit (mandatory pattern).
+// TENANT ISOLATION: withTenantConn only binds the tenant GUC — the API's
+// Postgres role holds BYPASSRLS, so no policy on field.job / field.job_note is
+// ever evaluated. The `tenant_id = $2` predicates below ARE the control; without
+// them the parent-job guard passed for ANY tenant's job, exposing its notes and
+// letting a foreign operator append notes the job's real tenant then read.
+// Every POST emits recordAudit (mandatory pattern).
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
@@ -19,17 +23,19 @@ export async function listNotes(req, res, jobId) {
   if (!requirePermission(req, res, 'field.job.read')) return;
   if (!UUID_RE.test(jobId)) return badReq(res, 'invalid_job_id');
   const rows = await withTenantConn(req, async (client) => {
-    const guard = await client.query(`SELECT 1 FROM field.job WHERE id = $1`, [jobId]);
+    const guard = await client.query(
+      `SELECT 1 FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [jobId, req.tenant.id]);
     if (guard.rows.length === 0) return null;
     const r = await client.query(
       `SELECT n.id, n.job_id, n.body, n.author_id, n.created_at,
               p.display_name AS author_name, p.email AS author_email
          FROM field.job_note n
          LEFT JOIN iam.user_profile p ON p.id = n.author_id
-        WHERE n.job_id = $1
+        WHERE n.job_id = $1 AND n.tenant_id = $2
         ORDER BY n.created_at DESC
         LIMIT 500`,
-      [jobId],
+      [jobId, req.tenant.id],
     );
     return r.rows;
   });
@@ -47,7 +53,9 @@ export async function createNote(req, res, jobId) {
   const authorId = req.user?.sub && UUID_RE.test(req.user.sub) ? req.user.sub : null;
 
   const row = await withTenantConn(req, async (client) => {
-    const guard = await client.query(`SELECT 1 FROM field.job WHERE id = $1`, [jobId]);
+    const guard = await client.query(
+      `SELECT 1 FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [jobId, req.tenant.id]);
     if (guard.rows.length === 0) return null;
     const r = await client.query(
       `INSERT INTO field.job_note (tenant_id, job_id, body, author_id)

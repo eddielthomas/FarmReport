@@ -50,8 +50,9 @@ export async function requireTenant(req, res) {
     return null;
   }
 
-  // 3) if a token is present, the header tenant MUST match the token tenant
-  if (req.user?.tenant_id && req.user.tenant_id !== tenant.id) {
+  // 3) if a token is present, the header tenant MUST match the token tenant.
+  //    A token that names no tenant matches none; the header cannot supply one.
+  if (req.user && req.user.tenant_id !== tenant.id) {
     // Platform admins can act on any tenant.
     const isAdmin = (req.user.roles ?? []).includes('platform:admin');
     if (!isAdmin) { forbid(res, 'tenant_mismatch'); return null; }

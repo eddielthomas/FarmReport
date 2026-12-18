@@ -3,9 +3,11 @@
 // -----------------------------------------------------------------------------
 // The primary operations surface for a buyer monitoring a portfolio of supplier
 // farms. Wired to the live /api/v1/farm/* API:
-//   • KPI row        ← /farm/portfolio/rollup
+//   • KPI row        ← /farm/portfolio/rollup, and /farm/attention for the farms
+//                      at each attention level (features/attention). Yield and
+//                      revenue at risk stay "coming soon": we cannot calculate them.
 //   • Supplier table ← /farm/portfolio/suppliers   (RiskPill severity)
-//   • Disruption feed← /farm/alerts
+//   • Alerts         ← /farm/alerts (AlertList)
 //   • Farms panel    ← /farm/farms   (AOI + crops + latest risk)
 // Everything degrades to an honest empty-state: risk numbers are absent until
 // the AlphaGeo connection (P2) ingests real satellite observations — we never
@@ -14,16 +16,19 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
-  Building2, Gauge, TrendingDown, DollarSign, MapPinned,
+  Building2, TrendingDown, DollarSign, MapPinned,
   Radio, Layers, ExternalLink, Sprout, Plus, Boxes,
 } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
+import { AlertList } from '@crm/components/farm/AlertList';
+import { HomePanels } from '@crm/components/farm/Panel';
+import { AttentionKpi } from '@crm/features/attention/AttentionKpi';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
 import {
   scoreToBand, num,
-  type BuyerRollup, type SupplierRollup, type FarmProfile, type FarmAlert,
+  type BuyerRollup, type SupplierRollup, type FarmProfile,
 } from '@crm/lib/farm-types';
 
 const usd = (v: number) =>
@@ -62,7 +67,6 @@ export function PortfolioDashboard() {
   const rollup = useQuery({ queryKey: ['farm', 'rollup'], queryFn: () => apiGet<BuyerRollup>('/farm/portfolio/rollup') });
   const suppliers = useQuery({ queryKey: ['farm', 'suppliers'], queryFn: () => apiGet<SupplierRollup[]>('/farm/portfolio/suppliers') });
   const farms = useQuery({ queryKey: ['farm', 'farms'], queryFn: () => apiGet<FarmProfile[]>('/farm/farms') });
-  const alerts = useQuery({ queryKey: ['farm', 'alerts'], queryFn: () => apiGet<FarmAlert[]>('/farm/alerts') });
   // Only operator roles can register a farm (farm:onboard); hide the CTA from
   // watch-only roles so they aren't led into a form whose final step 403s.
   const canOnboard = useHasRole('farm:onboard');
@@ -71,8 +75,6 @@ export function PortfolioDashboard() {
   const supplierCount = num(r?.supplier_count);
   const farmCount = num(r?.farm_count);
   const regionCount = num(r?.region_count);
-  const maxRisk = r?.max_risk_score != null ? num(r.max_risk_score) : null;
-  const avgRisk = r?.avg_risk_score != null ? num(r.avg_risk_score) : null;
   const revAtRisk = num(r?.revenue_at_risk_usd);
 
   return (
@@ -116,24 +118,16 @@ export function PortfolioDashboard() {
             primary={{ label: 'Sourcing regions', value: regionCount }}
             secondary={{ label: 'Farms', value: farmCount }}
           />
-          <KpiCard
-            icon={<Gauge className="size-4" />} label="Portfolio Risk"
-            value={maxRisk != null ? Math.round(maxRisk) : '—'} unit={maxRisk != null ? '/100' : undefined}
-            tint="yellow"
-            primary={{ label: 'Peak supplier risk', value: maxRisk != null ? Math.round(maxRisk) : 'n/a' }}
-            secondary={{ label: 'Average', value: avgRisk != null ? Math.round(avgRisk) : 'n/a' }}
-            footnote={maxRisk == null ? 'Awaiting first satellite pass' : undefined}
-          />
+          {/* How many farms are at each attention level today: counts, not a score. */}
+          <AttentionKpi />
           <KpiCard
             icon={<TrendingDown className="size-4" />} label="Yield at Risk"
-            value={maxRisk != null ? `${Math.round(maxRisk * 0.18)}` : '—'} unit={maxRisk != null ? '%' : undefined}
-            tint="orange"
-            footnote={maxRisk == null ? 'Modelled once observations land' : 'Estimated vs. baseline'}
+            value="—" tint="orange" footnote="Coming soon"
           />
           <KpiCard
             icon={<DollarSign className="size-4" />} label="Revenue at Risk"
             value={revAtRisk > 0 ? usd(revAtRisk) : '—'} tint="red"
-            footnote={revAtRisk > 0 ? 'Across flagged suppliers' : 'No exposure computed yet'}
+            footnote={revAtRisk > 0 ? 'Across flagged suppliers' : 'Coming soon'}
           />
         </div>
 
@@ -177,29 +171,9 @@ export function PortfolioDashboard() {
             )}
           </Panel>
 
-          {/* Active disruptions feed */}
           <Panel>
-            <SectionHead icon={<Radio className="size-4" />} title="Active Disruptions" />
-            {alerts.isLoading ? (
-              <EmptyNote>Loading…</EmptyNote>
-            ) : (alerts.data?.length ?? 0) === 0 ? (
-              <EmptyNote>
-                No active disruptions. Alerts appear here automatically when a satellite pass
-                detects a threshold crossing across your suppliers.
-              </EmptyNote>
-            ) : (
-              <ul className="space-y-2.5">
-                {alerts.data!.map((a) => (
-                  <li key={a.id} className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-semibold">{a.title}</span>
-                      <RiskPill band={scoreToBand(num(a.confidence) * 100)} size="sm" />
-                    </div>
-                    {a.summary && <p className="mt-1 text-[12px] text-[var(--fg-muted)]">{a.summary}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <SectionHead icon={<Radio className="size-4" />} title="Alerts" />
+            <AlertList />
           </Panel>
         </div>
 
@@ -239,8 +213,10 @@ export function PortfolioDashboard() {
           )}
         </Panel>
 
+        <HomePanels />
+
         <p className="text-center text-[11px] text-[var(--fg-subtle)] pb-4">
-          Risk and yield figures populate as the AlphaGeo satellite connection ingests observations for each farm AOI.
+          Risk and yield figures are not calculated yet. Crop health is on each farm's page.
           Structure shown is live; signals begin with the first pass.
         </p>
       </div>

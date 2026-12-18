@@ -18,6 +18,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { dbConfig } from './config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL_DIR = join(HERE, 'sql');
@@ -36,10 +37,20 @@ async function loadApplied(client) {
   return new Set(rows.map((r) => r.filename));
 }
 
+// Is this file part of the run? Feature files are, unless a list of features leaves them out.
+export const wantedMigration = (file, only) => {
+  const m = /^\d+_feat_([a-z0-9-]+?)(?:__[^.]*)?\.sql$/.exec(file);
+  return !m || !only || only.includes(m[1]);
+};
+
 export async function runMigrations(pool, opts = {}) {
   const log = opts.log ?? ((...args) => console.log('[migrate]', ...args));
+  // A feature's migrations are named NNN_feat_<name>.sql (or …_feat_<name>__more.sql).
+  // With FARM_FEATURES_ONLY=<names>, those of other features are left out, so a test of
+  // one feature cannot be broken by another that is half written.
+  const only = process.env.FARM_FEATURES_ONLY?.split(',').map((x) => x.trim()).filter(Boolean) ?? null;
   const files = (await readdir(SQL_DIR))
-    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => f.endsWith('.sql') && wantedMigration(f, only))
     .sort();
 
   const client = await pool.connect();
@@ -72,11 +83,7 @@ export async function runMigrations(pool, opts = {}) {
 const argv1 = (process.argv[1] ?? '').replace(/\\/g, '/');
 if (argv1 && (import.meta.url === `file://${argv1}` || import.meta.url.endsWith(argv1))) {
   const cfg = {
-    host:     process.env.PGHOST     ?? 'localhost',
-    port:     Number(process.env.PGPORT ?? 5433),
-    user:     process.env.PGUSER     ?? 'rwr',
-    password: process.env.PGPASSWORD ?? 'rwr',
-    database: process.env.PGDATABASE ?? 'rwr',
+    ...dbConfig(),
   };
   const pool = new pg.Pool(cfg);
   try {

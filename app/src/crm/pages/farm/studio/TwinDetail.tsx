@@ -17,7 +17,7 @@ import {
 import { ParcelCutaway } from '@crm/components/farm/studio/ParcelCutaway';
 import {
   StudioHeader, GhostBtn, PrimaryBtn, Card, Field, Input, Textarea, Select,
-  StatusPill, MetricRing, MetricStat, EmptyState, timeAgo, sparklinePoints,
+  StatusPill, MetricRing, MetricStat, EmptyState, timeAgo,
 } from './studio-ui';
 
 type Tab = 'overview' | 'telemetry' | 'maintenance' | 'calendar' | 'docs';
@@ -115,7 +115,7 @@ export function TwinDetail({ twinId }: { twinId: string }) {
               </div>
             </div>
             <div className="flex gap-3">
-              <MetricRing label="Health" value={health} color={twin.color} />
+              <MetricRing label="Record" value={health} color={twin.color} />
               <MetricStat label="Readings" value={String(twin.status.readings.length)} />
               <MetricStat label="Logs" value={String(twin.maintenance.length)} />
               <MetricStat label="Docs" value={String(twin.docs.length)} />
@@ -172,7 +172,7 @@ function OverviewPanel({ twin, onSwitch }: { twin: Twin; onSwitch: (t: Tab) => v
             <EmptyState>No readings yet. Add sensor values in the Telemetry tab.</EmptyState>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {twin.status.readings.map((r, i) => <ReadingCard key={i} label={r.label} value={r.value} unit={r.unit} color={twin.color} seed={i + twin.id.length} />)}
+              {twin.status.readings.map((r, i) => <ReadingCard key={i} label={r.label} value={r.value} unit={r.unit} />)}
             </div>
           )}
         </Card>
@@ -221,16 +221,11 @@ function SummaryCell({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ReadingCard({ label, value, unit, color, seed }: { label: string; value: string; unit?: string; color: string; seed: number }) {
-  const points = React.useMemo(() => sparklinePoints(seed), [seed]);
+function ReadingCard({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
-      <div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{label}</div>
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
+      <div className="text-[11px] text-[var(--fg-muted)]">{label}</div>
       <div className="mt-0.5 flex items-baseline gap-1"><span className="text-lg font-semibold text-[var(--fg)] tabular-nums">{value}</span>{unit && <span className="text-[11px] text-[var(--fg-muted)]">{unit}</span>}</div>
-      <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-2 h-8 w-full">
-        <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points={`${points} 100,30 0,30`} fill={color} fillOpacity="0.15" />
-      </svg>
     </div>
   );
 }
@@ -243,9 +238,9 @@ function TelemetryPanel({ twin, onUpdate }: { twin: Twin; onUpdate: (p: Partial<
   return (
     <div className="space-y-4">
       <Card title="Connection" action={<StatusPill online={twin.status.online} onToggle={(v) => onUpdate({ status: { ...twin.status, online: v } })} />}>
-        <p className="text-xs text-[var(--fg-muted)]">Toggle the connection state to simulate the twin coming online or dropping off. Live readings render as sparkline cards for at-a-glance monitoring.</p>
+        <p className="text-xs text-[var(--fg-muted)]">Mark whether this is in service. It is not connected to any sensor.</p>
       </Card>
-      <Card title="Live readings" action={<span className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{twin.status.readings.length} channels</span>}>
+      <Card title="Readings you entered" action={<span className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{twin.status.readings.length} channels</span>}>
         {twin.status.readings.length === 0 ? (
           <EmptyState>No readings yet. Add your first channel below.</EmptyState>
         ) : (
@@ -255,9 +250,6 @@ function TelemetryPanel({ twin, onUpdate }: { twin: Twin; onUpdate: (p: Partial<
                 <button onClick={() => set(twin.status.readings.filter((_, j) => j !== i))} className="absolute right-2 top-2 text-xs text-[var(--fg-subtle)] hover:text-[var(--risk-critical)]"><X className="size-3" /></button>
                 <div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div>
                 <div className="mt-0.5 flex items-baseline gap-1"><span className="text-lg font-semibold text-[var(--fg)] tabular-nums">{r.value}</span>{r.unit && <span className="text-[11px] text-[var(--fg-muted)]">{r.unit}</span>}</div>
-                <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-2 h-8 w-full">
-                  <polyline points={sparklinePoints(i + twin.id.length)} fill="none" stroke={twin.color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
               </div>
             ))}
           </div>

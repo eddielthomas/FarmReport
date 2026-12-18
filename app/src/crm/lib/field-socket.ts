@@ -49,10 +49,10 @@ export interface FieldEventEnvelope<P = Record<string, unknown>> {
 
 // --- singleton -------------------------------------------------------------
 let _socket: Socket | null = null;
-let _currentToken: string | null = null;
+let _currentUser: string | null = null;
 let _currentTenant: string | null = null;
 
-function buildSocket(token: string, tenantId: string): Socket {
+function buildSocket(token: string | null, tenantId: string): Socket {
   const origin = typeof window === 'undefined'
     ? ''
     : `${window.location.protocol}//${window.location.host}`;
@@ -70,22 +70,22 @@ function buildSocket(token: string, tenantId: string): Socket {
 
 /**
  * getFieldSocket — returns the active socket.io client, creating one if the
- * auth tuple (token, tenant_id) has changed. Returns null when the user is
- * not authenticated yet (no token / no tenant).
+ * signed-in person or account has changed. Returns null when the user is
+ * not signed in yet.
  */
 export function getFieldSocket(): Socket | null {
-  const token  = useAuthStore.getState().token;
+  const { token, user } = useAuthStore.getState();
   const tenant = useTenantStore.getState().currentTenantId;
-  if (!token || !tenant) {
+  if (!user || !tenant) {
     disconnectFieldSocket();
     return null;
   }
-  if (_socket && _currentToken === token && _currentTenant === tenant) {
+  if (_socket && _currentUser === user.id && _currentTenant === tenant) {
     return _socket;
   }
   disconnectFieldSocket();
   _socket = buildSocket(token, tenant);
-  _currentToken = token;
+  _currentUser = user.id;
   _currentTenant = tenant;
   return _socket;
 }
@@ -95,7 +95,7 @@ export function disconnectFieldSocket(): void {
     try { _socket.removeAllListeners(); } catch { /* ignore */ }
     try { _socket.disconnect(); } catch { /* ignore */ }
     _socket = null;
-    _currentToken = null;
+    _currentUser = null;
     _currentTenant = null;
   }
 }

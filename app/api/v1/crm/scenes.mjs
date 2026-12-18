@@ -216,10 +216,10 @@ function validateSceneBody(body, { partial = false } = {}) {
   return { ok: true, value: out };
 }
 
-async function ensureProject(client, projectId) {
+async function ensureProject(client, projectId, tenantId) {
   const r = await client.query(
-    `SELECT id, classification, source_lead_id FROM crm.project WHERE id = $1`,
-    [projectId],
+    `SELECT id, classification, source_lead_id FROM crm.project WHERE id = $1 AND tenant_id = $2`,
+    [projectId, tenantId],
   );
   return r.rows[0] ?? null;
 }
@@ -230,7 +230,7 @@ export async function list(req, res, projectId) {
   if (!UUID_RE.test(projectId)) return badReq(res, 'invalid_project_id');
 
   const rows = await withTenantConn(req, async (client) => {
-    const proj = await ensureProject(client, projectId);
+    const proj = await ensureProject(client, projectId, req.tenant.id);
     if (!proj) return null;
     const r = await client.query(
       `SELECT ${COLS} FROM crm.project_scene
@@ -252,8 +252,8 @@ export async function get(req, res, projectId, sceneId) {
 
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2`,
-      [sceneId, projectId],
+      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2 AND tenant_id = $3`,
+      [sceneId, projectId, req.tenant.id],
     );
     return r.rows[0] ?? null;
   });
@@ -271,7 +271,7 @@ export async function create(req, res, projectId) {
   if (!v.ok) return validationFail(res, v.field, v.reason);
 
   const outcome = await withTenantConn(req, async (client) => {
-    const proj = await ensureProject(client, projectId);
+    const proj = await ensureProject(client, projectId, req.tenant.id);
     if (!proj) return { kind: 'not_found' };
 
     // If is_default=true requested, clear other defaults first inside this tx.
@@ -347,8 +347,8 @@ export async function update(req, res, projectId, sceneId) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const beforeRes = await client.query(
-      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2`,
-      [sceneId, projectId],
+      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2 AND tenant_id = $3`,
+      [sceneId, projectId, req.tenant.id],
     );
     if (beforeRes.rows.length === 0) return { kind: 'not_found' };
     const before = beforeRes.rows[0];
@@ -402,8 +402,8 @@ export async function remove(req, res, projectId, sceneId) {
 
   const before = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2`,
-      [sceneId, projectId],
+      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2 AND tenant_id = $3`,
+      [sceneId, projectId, req.tenant.id],
     );
     if (r.rows.length === 0) return null;
     await client.query(
@@ -432,8 +432,8 @@ export async function setDefault(req, res, projectId, sceneId) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const before = await client.query(
-      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2`,
-      [sceneId, projectId],
+      `SELECT ${COLS} FROM crm.project_scene WHERE id = $1 AND project_id = $2 AND tenant_id = $3`,
+      [sceneId, projectId, req.tenant.id],
     );
     if (before.rows.length === 0) return { kind: 'not_found' };
 

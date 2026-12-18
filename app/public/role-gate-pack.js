@@ -35,7 +35,11 @@ window.__RWR_ROLE_PACK = {
     ],
     [
       "farm.portfolio.view",
-      "sales.html"
+      "operations.html"
+    ],
+    [
+      "farm:view",
+      "operations.html"
     ],
     [
       "analytics:view",
@@ -43,10 +47,6 @@ window.__RWR_ROLE_PACK = {
     ],
     [
       "customer:view",
-      "customer.html"
-    ],
-    [
-      "farm:view",
       "customer.html"
     ],
     [
@@ -108,8 +108,13 @@ window.__RWR_ROLE_PACK = {
     [
       "farm.portfolio.view",
       [
-        "sales.html",
-        "analytics.html"
+        "operations.html"
+      ]
+    ],
+    [
+      "farm:view",
+      [
+        "operations.html"
       ]
     ],
     [
@@ -120,12 +125,6 @@ window.__RWR_ROLE_PACK = {
     ],
     [
       "customer:view",
-      [
-        "customer.html"
-      ]
-    ],
-    [
-      "farm:view",
       [
         "customer.html"
       ]

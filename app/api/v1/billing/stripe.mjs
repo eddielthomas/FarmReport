@@ -73,8 +73,8 @@ export async function createCheckoutSession(req, stripe, { priceId, planKey }) {
     customer: customerId,
     line_items: [{ price: priceId, quantity: 1 }],
     allow_promotion_codes: true,
-    success_url: (process.env.BILLING_SUCCESS_URL || `${APP_ORIGIN()}/tenants.html?billing=success&session_id={CHECKOUT_SESSION_ID}`),
-    cancel_url: (process.env.BILLING_CANCEL_URL || `${APP_ORIGIN()}/tenants.html?billing=cancelled`),
+    success_url: (process.env.BILLING_SUCCESS_URL || `${APP_ORIGIN()}/operations.html?billing=success&session_id={CHECKOUT_SESSION_ID}`),
+    cancel_url: (process.env.BILLING_CANCEL_URL || `${APP_ORIGIN()}/operations.html?billing=cancelled`),
     subscription_data: { metadata: { tenant_id: req.tenant.id, plan_key: planKey } },
     metadata: { tenant_id: req.tenant.id, plan_key: planKey },
   });
@@ -84,7 +84,7 @@ export async function createPortalSession(req, stripe) {
   const customerId = await ensureCustomer(req, stripe);
   return stripe.billingPortal.sessions.create({
     customer: customerId,
-    return_url: `${APP_ORIGIN()}/tenants.html?billing=portal`,
+    return_url: `${APP_ORIGIN()}/operations.html?billing=portal`,
   });
 }
 
@@ -105,10 +105,15 @@ export async function syncSubscription(sub) {
     `INSERT INTO billing.subscription
        (tenant_id, stripe_customer_id, stripe_subscription_id, stripe_price_id, plan_key,
         status, quantity, current_period_start, current_period_end, cancel_at_period_end,
-        canceled_at, trial_end, metadata, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now())
+        canceled_at, trial_end, metadata, plan_version_id, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
+             (SELECT id FROM platform.plan_version WHERE plan_key = $5 AND status = 'approved'), now())
      ON CONFLICT (stripe_subscription_id) DO UPDATE SET
        stripe_price_id = EXCLUDED.stripe_price_id, plan_key = EXCLUDED.plan_key,
+       -- A customer keeps the version they bought until they change plan.
+       plan_version_id = CASE WHEN billing.subscription.plan_key IS DISTINCT FROM EXCLUDED.plan_key
+                                OR billing.subscription.plan_version_id IS NULL
+                              THEN EXCLUDED.plan_version_id ELSE billing.subscription.plan_version_id END,
        status = EXCLUDED.status, quantity = EXCLUDED.quantity,
        current_period_start = EXCLUDED.current_period_start,
        current_period_end = EXCLUDED.current_period_end,

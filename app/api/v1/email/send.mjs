@@ -8,7 +8,8 @@
 // Transport modes:
 //   - production: hits Resend (requires RESEND_API_KEY)
 //   - mock:       EMAIL_RESEND_DISABLED=1   -> logs + returns ok:true (sent_mock)
-//   - dev:        no RESEND_API_KEY         -> logs + returns ok:true (dev)
+//   - dev:        no RESEND_API_KEY, NODE_ENV=development -> logs + returns ok:true (dev)
+//   - otherwise:  no RESEND_API_KEY         -> ok:false, so nothing is marked sent
 //
 // Inline retry classifies failures as:
 //   - transient (retry):  5xx, 408, 429, ECONN*, ETIMEDOUT, rate_limit_exceeded
@@ -74,6 +75,10 @@ async function _sendOnce({ to, subject, html, text, replyTo, tags, idempotencyKe
   if (RESEND_DISABLED) {
     console.log(`[email:mock] would send → ${Array.isArray(to) ? to.join(',') : to}  subject="${subject}"`);
     return { ok: true, mock: true };
+  }
+  if (!API_KEY && process.env.NODE_ENV !== 'development') {
+    // Saying "sent" here would lose the message without anyone knowing.
+    return { ok: false, error: 'email_not_configured', transient: true };
   }
   if (!API_KEY) {
     console.log(`[email:dev] would send → ${Array.isArray(to) ? to.join(',') : to}  subject="${subject}"`);

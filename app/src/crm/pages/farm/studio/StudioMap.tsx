@@ -15,10 +15,10 @@ import {
   Sprout, Activity, Loader2, Satellite, Waypoints, PenTool, Lock,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
-import { useHasFeature } from '@crm/lib/auth-store';
-import { UpsellPill } from '@crm/components/farm/FeatureGate';
-import { REPORTS, TOTAL_PLANNED, REPORT_FAMILIES, reportIsLive, type ReportDef } from '@crm/lib/report-catalog';
-import { fetchSurfaceMenu } from '@crm/lib/gateway-surface';
+import { popupLines } from '@crm/lib/map-popup';
+import { FeatureGate, InterestButton, StatusPill } from '@crm/components/farm/FeatureGate';
+import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
+import { creditPrice, useCapability, useCatalogue, type Item } from '@crm/lib/catalogue';
 import {
   useTwins, CATALOG, CATEGORY_LABEL, makeTwinFromCatalog, twinsToGeoJSON, circlePolygon,
   geomAreaAcres, healthScore, type TwinCategory, type CatalogItem, type Twin, type TwinGeom,
@@ -37,29 +37,20 @@ interface FarmProperty {
 }
 type Annotation = { id: string; lng: number; lat: number; label: string; kind: 'note' | 'issue' | 'task' };
 type Tool = 'select' | 'edit' | 'note' | 'issue' | 'task' | 'measure' | 'zone' | 'parcel' | 'place' | 'rect' | 'circle' | 'row' | 'freehand';
-type Layer = 'satellite' | 'ndvi' | 'moisture' | 'thermal';
-type Tab = 'twin' | 'reports' | 'analytics' | 'history';
+type Tab = 'twin' | 'reports' | 'health';
 
-const LAYER_PAINT: Record<Layer, Record<string, number>> = {
-  satellite: { 'raster-saturation': -0.05, 'raster-contrast': 0.1, 'raster-hue-rotate': 0, 'raster-brightness-min': 0, 'raster-brightness-max': 1 },
-  ndvi:      { 'raster-saturation': -1, 'raster-contrast': 0.55, 'raster-hue-rotate': 90, 'raster-brightness-min': 0.15, 'raster-brightness-max': 0.9 },
-  moisture:  { 'raster-saturation': -0.8, 'raster-contrast': 0.1, 'raster-hue-rotate': 200, 'raster-brightness-min': 0.1, 'raster-brightness-max': 0.75 },
-  thermal:   { 'raster-saturation': -0.5, 'raster-contrast': 0.6, 'raster-hue-rotate': -40, 'raster-brightness-min': 0.05, 'raster-brightness-max': 0.95 },
-};
+const BASE_PAINT = { 'raster-saturation': -0.05, 'raster-contrast': 0.1 };
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8, glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
   sources: { esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, attribution: 'Esri, Maxar, Earthstar Geographics' } },
-  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0a08' } }, { id: 'esri', type: 'raster', source: 'esri', paint: { ...LAYER_PAINT.satellite, 'raster-opacity': 1 } }],
+  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0a08' } }, { id: 'esri', type: 'raster', source: 'esri', paint: { ...BASE_PAINT, 'raster-opacity': 1 } }],
 };
 const CATS: TwinCategory[] = ['structure', 'equipment', 'crop', 'field', 'livestock', 'water', 'infra'];
 // Default object for a boundary drawn WITHOUT first picking a catalog type — so a
 // parcel/rect/circle/freehand draw always yields a Field twin the user can retype.
 const DEFAULT_FIELD = CATALOG.find((c) => c.kind === 'field') ?? CATALOG.find((c) => c.category === 'field') ?? CATALOG[0];
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-const LAYERS: Layer[] = ['satellite', 'ndvi', 'moisture', 'thermal'];
 const SCAN_OPTIONS: { id: ScanSignal; label: string }[] = [{ id: 'sar', label: 'SAR' }, { id: 'moisture', label: 'Moisture' }, { id: 'thermal', label: 'Thermal' }];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const NDVI_12 = [0.42, 0.48, 0.53, 0.58, 0.61, 0.65, 0.68, 0.71, 0.7, 0.72, 0.74, 0.72];
 
 type SignalsState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'unconfigured' } | { kind: 'error'; message: string } | { kind: 'ready'; features: SignalFeature[] };
 
@@ -281,11 +272,10 @@ export function StudioMap() {
   const [failed, setFailed] = React.useState(false);
 
   const [tool, setTool] = React.useState<Tool>('select');
-  const [layer, setLayer] = React.useState<Layer>('satellite');
   const [opacity, setOpacity] = React.useState(1);
   const [isolate, setIsolate] = React.useState(false);
   const [showLabels, setShowLabels] = React.useState(true);
-  const [timeIndex, setTimeIndex] = React.useState(11);
+  const liveScan = useCapability('gateway-scan').usable;
   const [cat, setCat] = React.useState<TwinCategory>('crop');
   const [pending, setPending] = React.useState<CatalogItem | null>(null);
   const [libraryOpen, setLibraryOpen] = React.useState(false);
@@ -625,7 +615,7 @@ export function StudioMap() {
     mSrc?.setData({ type: 'FeatureCollection', features: mids });
   }, [tool, sel, twins, ready]);
 
-  React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; for (const [k, v] of Object.entries(LAYER_PAINT[layer])) map.setPaintProperty('esri', k, v as number); map.setPaintProperty('esri', 'raster-opacity', opacity); }, [layer, opacity, ready]);
+  React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setPaintProperty('esri', 'raster-opacity', opacity); }, [opacity, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setLayoutProperty('twin-label', 'visibility', showLabels ? 'visible' : 'none'); }, [showLabels, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready) return; map.getCanvas().style.cursor = tool === 'select' ? '' : 'crosshair'; setVerts([]); if (tool !== 'measure') setMeasurePts([]); }, [tool, ready]);
 
@@ -634,17 +624,17 @@ export function StudioMap() {
   React.useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
     markersRef.current.forEach((m) => m.remove());
-    markersRef.current = annotations.map((a) => { const el = document.createElement('div'); const c = a.kind === 'issue' ? '#EF4444' : a.kind === 'task' ? '#F59E0B' : '#fff'; el.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};border:2px solid #1a1410;box-shadow:0 0 0 4px ${c}40`; el.title = a.label; return new maplibregl.Marker({ element: el }).setLngLat([a.lng, a.lat]).setPopup(new maplibregl.Popup({ offset: 12, closeButton: false }).setHTML(`<div style="font:12px system-ui;color:#111">${a.label}</div>`)).addTo(map); });
+    markersRef.current = annotations.map((a) => { const el = document.createElement('div'); const c = a.kind === 'issue' ? '#EF4444' : a.kind === 'task' ? '#F59E0B' : '#fff'; el.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};border:2px solid #1a1410;box-shadow:0 0 0 4px ${c}40`; el.title = a.label; return new maplibregl.Marker({ element: el }).setLngLat([a.lng, a.lat]).setPopup(new maplibregl.Popup({ offset: 12, closeButton: false }).setDOMContent(popupLines([[a.label, 'font:12px system-ui;color:#111']]))).addTo(map); });
   }, [annotations, ready]);
 
   // Live signals.
   React.useEffect(() => {
-    if (!bbox) { setSignals({ kind: 'idle' }); return; }
+    if (!bbox || !liveScan) { setSignals({ kind: 'idle' }); return; }
     let live = true; setSignals({ kind: 'loading' });
     fetchSignals(bbox).then((r) => { if (!live) return; if (!r.configured) { setSignals({ kind: 'unconfigured' }); return; } setSignals({ kind: 'ready', features: r.collection.features ?? [] }); }).catch((e) => { if (live) setSignals({ kind: 'error', message: (e as Error)?.message ?? 'fetch_failed' }); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bboxKey, refetchTick]);
+  }, [bboxKey, refetchTick, liveScan]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready) return; const hide = isolate && !!property?.boundaries; const feats = (!hide && signals.kind === 'ready') ? signals.features.filter((f) => f && f.geometry) : []; (map.getSource('signals') as maplibregl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: feats as unknown as GeoJSON.Feature[] }); }, [signals, ready, isolate, property]);
 
   const pickObject = (item: CatalogItem) => {
@@ -673,7 +663,6 @@ export function StudioMap() {
   };
 
   const canPlace = !!propertyId;
-  const canAdvancedLayers = useHasFeature('studio.layers.advanced'); // moisture/thermal → Pro
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--fg)]">
@@ -681,12 +670,6 @@ export function StudioMap() {
         crumbs={<><a href="/studio.html?view=explorer" className="hover:text-[var(--fg)]">Studio</a><span className="mx-2 opacity-40">/</span><span className="text-[var(--fg)]">Property Map</span></>}
         right={
           <>
-            <div className="hidden items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 text-[11px] md:flex">
-              {LAYERS.map((l) => {
-                const locked = (l === 'moisture' || l === 'thermal') && !canAdvancedLayers;
-                return <button key={l} disabled={locked} onClick={() => { if (!locked) setLayer(l); }} title={locked ? 'Moisture & thermal layers are a Pro feature' : undefined} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 capitalize transition ${locked ? 'cursor-not-allowed text-[var(--fg-subtle)] opacity-60' : layer === l ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{l}{locked && <Lock className="size-2.5" />}</button>;
-              })}
-            </div>
             <div className="relative">
               <button onClick={() => setPickerOpen((v) => !v)} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--fg)] hover:border-[var(--accent)]"><Sprout className="size-3.5 text-[var(--accent)]" /> {property ? property.name : farms === null ? 'Loading…' : 'Select property'} <ChevronDown className="size-3.5 opacity-60" /></button>
               {pickerOpen && (
@@ -704,13 +687,17 @@ export function StudioMap() {
       <div className="relative flex flex-1">
         <div className="relative flex-1">
           {failed ? <div className="grid h-full min-h-[74vh] place-items-center"><div className="text-center text-[var(--fg-muted)]"><MapPinned className="mx-auto size-6" /><p className="mt-2 text-sm">Map needs WebGL, which this browser couldn't start.</p></div></div>
-            : <div ref={containerRef} className="absolute inset-0" style={{ minHeight: '74vh' }} aria-label="Property placement map" />}
+            : <div ref={containerRef} style={{ position: 'absolute', inset: 0, minHeight: '74vh' }} aria-label="Property placement map" />}
 
           {/* Photoreal soil-strata cutaway overlay — drawn on the pitched map when
               a property is isolated, so the parcel reads as a lifted 3D earth block. */}
           {!failed && <canvas ref={strataCanvasRef} className="pointer-events-none absolute inset-0 z-[4]" style={{ width: '100%', height: '100%', display: isolate && property?.boundaries ? 'block' : 'none' }} aria-hidden />}
           {!failed && isolate && property?.boundaries && (
             <div className="pointer-events-none absolute inset-0 z-[3]" style={{ background: 'radial-gradient(ellipse at 50% 44%, transparent 52%, rgba(4,5,10,0.5) 100%)' }} aria-hidden />
+          )}
+
+          {!failed && isolate && property?.boundaries && (
+            <p className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center text-[12px] text-white/80">The soil layers are an illustration, not a survey of this farm.</p>
           )}
 
           {/* LEFT TOOL RAIL */}
@@ -739,8 +726,7 @@ export function StudioMap() {
               <TB active={isolate} onClick={() => setIsolate((v) => !v)} title="Isolate property" icon={EyeOff} />
               <TB active={showLabels} onClick={() => setShowLabels((v) => !v)} title="Toggle labels" icon={Tag} />
               <Div />
-              <TB active={tab === 'analytics'} onClick={() => setTab('analytics')} title="Analytics" icon={Sparkles} />
-              <TB active={tab === 'history'} onClick={() => setTab('history')} title="History" icon={Clock} />
+              <TB active={tab === 'health'} onClick={() => setTab('health')} title="Crop health" icon={Activity} />
               <TB active={tab === 'reports'} onClick={() => setTab('reports')} title="Reports" icon={FileText} />
             </div>
             {/* opacity slider */}
@@ -783,28 +769,29 @@ export function StudioMap() {
             </div>
           )}
 
-          {/* bottom: parcel strip + season timeline */}
+          {/* bottom: parcel strip */}
           <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 px-4 pb-3">
             {propertyTwins.length > 0 && (
               <div className="flex gap-2 overflow-x-auto pb-1">{propertyTwins.slice(0, 12).map((t) => <button key={t.id} onClick={() => { setSelected(t.id); setTab('twin'); mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs backdrop-blur-xl transition ${selected === t.id ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--surface)_90%,transparent)]' : 'border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)]'}`}><div className="flex items-center gap-2"><span>{t.icon}</span><span className="font-medium text-[var(--fg)]">{t.name}</span></div><div className="mt-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{t.kind}{geomAreaAcres(t.geom) != null ? ` · ${geomAreaAcres(t.geom)!.toFixed(1)} ac` : ''}</div></button>)}</div>
             )}
-            <div className="rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_84%,transparent)] px-4 py-2 backdrop-blur-xl">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[var(--accent)]"><span>Season timeline</span><span className="text-[var(--fg-muted)]">{MONTHS[timeIndex]} · NDVI {NDVI_12[timeIndex].toFixed(2)}</span></div>
-              <input type="range" min={0} max={11} value={timeIndex} onChange={(e) => setTimeIndex(Number(e.target.value))} className="mt-1.5 w-full accent-[var(--accent)]" />
-            </div>
           </div>
         </div>
 
         {/* RIGHT PANEL */}
         <aside className="flex w-[360px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" style={{ maxHeight: 'calc(100vh - 3.5rem)' }}>
           <nav className="flex gap-1 border-b border-[var(--border)] p-2 text-xs">
-            {(['twin', 'reports', 'analytics', 'history'] as Tab[]).map((k) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1.5 capitalize transition ${tab === k ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{k === 'twin' ? (sel ? 'Twin' : `Twins (${propertyTwins.length})`) : k}</button>)}
+            {(['twin', 'health', 'reports'] as Tab[]).map((k) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1.5 capitalize transition ${tab === k ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{k === 'twin' ? (sel ? 'Twin' : `Twins (${propertyTwins.length})`) : k === 'health' ? 'Crop health' : k}</button>)}
           </nav>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === 'twin' && <TwinInspector sel={sel} twins={propertyTwins} onSelect={(id) => setSelected(id)} onUpdate={updateTwin} onDelete={(id) => { removeTwin(id); setSelected(null); }} onDuplicate={duplicateTwin} onOpenLibrary={() => setLibraryOpen(true)} signals={signals} scanOpts={SCAN_OPTIONS} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} bbox={bbox} />}
             {tab === 'reports' && <ReportsPanel property={property} />}
-            {tab === 'analytics' && <AnalyticsPanel />}
-            {tab === 'history' && <HistoryPanel timeIndex={timeIndex} setTimeIndex={setTimeIndex} annotations={annotations} />}
+            {tab === 'health' && (
+              <div className="p-4">
+                <h3 className="mb-3 text-sm font-semibold text-[var(--fg)]">Crop health</h3>
+                {property ? <FeatureGate feature="crop-health" reading><CropHealthPanel farmId={property.id} /></FeatureGate>
+                  : <p className="text-[13px] text-[var(--fg-muted)]">Select a property first.</p>}
+              </div>
+            )}
           </div>
         </aside>
       </div>
@@ -848,111 +835,84 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
         <button onClick={() => onDelete(t.id)} className="rounded-md border border-[color-mix(in_oklch,var(--risk-critical)_40%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_40%,transparent)] px-2 py-1 text-[11px] text-[var(--risk-critical)]">Delete</button>
         <label className="flex items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)]"><input type="checkbox" checked={t.status.online} onChange={(e) => onUpdate(t.id, { status: { ...t.status, online: e.target.checked } })} /> Online</label>
       </div>
-      <div className="mb-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2.5"><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Health</div><div className="mt-1 h-1.5 w-full rounded-full bg-[var(--border)]"><div className="h-full rounded-full" style={{ width: `${healthScore(t)}%`, background: t.color }} /></div></div>
+      <div className="mb-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2.5"><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Record completeness</div><div className="mt-1 h-1.5 w-full rounded-full bg-[var(--border)]"><div className="h-full rounded-full" style={{ width: `${healthScore(t)}%`, background: t.color }} /></div></div>
       {g.type === 'rect' && <div className="mb-3 grid grid-cols-3 gap-2">{num('Width (m)', g.widthM, (v) => onUpdate(t.id, { geom: { ...g, widthM: v } }))}{num('Height (m)', g.heightM, (v) => onUpdate(t.id, { geom: { ...g, heightM: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
       {g.type === 'circle' && <div className="mb-3">{num('Radius (m)', g.radiusM, (v) => onUpdate(t.id, { geom: { ...g, radiusM: v } }))}</div>}
       {g.type === 'point' && <div className="mb-3 grid grid-cols-2 gap-2">{num('Scale', g.scale, (v) => onUpdate(t.id, { geom: { ...g, scale: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
-      {t.status.readings.length > 0 && <div className="mb-3"><div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Live readings</div><div className="grid grid-cols-2 gap-1">{t.status.readings.map((r, i) => <div key={i} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-xs"><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div><div className="text-[var(--fg)]">{r.value}{r.unit && <span className="ml-1 text-[var(--fg-muted)]">{r.unit}</span>}</div></div>)}</div></div>}
+      {t.status.readings.length > 0 && <div className="mb-3"><div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Readings you entered</div><div className="grid grid-cols-2 gap-1">{t.status.readings.map((r, i) => <div key={i} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-xs"><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div><div className="text-[var(--fg)]">{r.value}{r.unit && <span className="ml-1 text-[var(--fg-muted)]">{r.unit}</span>}</div></div>)}</div></div>}
       <a href={`/studio.html?twin=${t.id}`} className="block rounded-md bg-[var(--accent)] px-3 py-2 text-center text-xs font-semibold text-[var(--fg-on-accent)]">Edit specs · maintenance · docs →</a>
     </div>
   );
 }
 
-function SignalsCard({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg }: { signals: SignalsState; bbox: [number, number, number, number] | null; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: string | null }) {
+function SignalsCard(props: Parameters<typeof LiveSignals>[0]) {
+  return <FeatureGate feature="gateway-scan"><LiveSignals {...props} /></FeatureGate>;
+}
+function LiveSignals({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg }: { signals: SignalsState; bbox: [number, number, number, number] | null; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: string | null }) {
   const count = signals.kind === 'ready' ? signals.features.length : 0;
-  const canHd = useHasFeature('studio.scan.hd'); // on-demand HD EO scan → Pro
   return (
     <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
       <div className="flex items-center justify-between"><div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]"><Activity className="size-3.5 text-[var(--risk-healthy)]" /> Live signals</div>{signals.kind === 'loading' ? <Loader2 className="size-3.5 animate-spin text-[var(--fg-subtle)]" /> : signals.kind === 'ready' && <span className="rounded-full bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--risk-healthy)] tabular-nums">{count}</span>}</div>
       <div className="mt-1.5 text-[11px] text-[var(--fg-muted)]">{!bbox ? 'No AOI on this property.' : signals.kind === 'unconfigured' ? 'Connect the AlphaGeo gateway for live signals.' : signals.kind === 'error' ? `Error: ${signals.message}` : signals.kind === 'ready' && count === 0 ? 'No signals yet — run a scan.' : signals.kind === 'ready' ? `${count} signal(s) over this property.` : 'Loading…'}</div>
       <div className="mt-2 flex flex-wrap gap-1">{scanOpts.map((o) => { const on = scanPick.has(o.id); return <button key={o.id} onClick={() => setScanPick((p) => { const n = new Set(p); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n; })} className={`rounded-full border px-2 py-0.5 text-[11px] transition ${on ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--accent)_14%,transparent)] text-[var(--fg)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}>{o.label}</button>; })}</div>
-      {canHd
-        ? <button onClick={runScanNow} disabled={!bbox || scanBusy || scanPick.size === 0} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-on-accent)] hover:brightness-110 disabled:opacity-40">{scanBusy ? <><Loader2 className="size-3.5 animate-spin" /> Queuing…</> : <><Satellite className="size-3.5" /> Build HD twin</>}</button>
-        : <a href="/operations.html?view=billing" title="On-demand HD scans are a Pro feature" className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[color-mix(in_oklch,var(--accent)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent)_10%,transparent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg)] hover:brightness-110"><Satellite className="size-3.5 text-[var(--accent)]" /> Build HD twin <UpsellPill tier="Pro" /></a>}
+      <button onClick={runScanNow} disabled={!bbox || scanBusy || scanPick.size === 0} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-on-accent)] hover:brightness-110 disabled:opacity-40">{scanBusy ? <><Loader2 className="size-3.5 animate-spin" /> Queuing…</> : <><Satellite className="size-3.5" /> Build HD twin</>}</button>
       {scanMsg && <div className="mt-1.5 text-[10px] text-[var(--fg-subtle)]">{scanMsg}</div>}
     </div>
   );
 }
 
-// Portfolio-level families roll up as the executive-monthly report; the rest are
-// field reports. Both map onto the two kinds the /farm/reports/generate engine
-// supports today; richer per-recipe generation (Meridian render) wraps in later.
-function reportKind(r: ReportDef): 'field' | 'executive-monthly' {
-  return r.family === 'executive' || r.family === 'grocery-compliance' ? 'executive-monthly' : 'field';
-}
+// Reports with a generator today. Everything else in the catalogue shows its status.
+const REPORT_KIND: Record<string, 'field' | 'executive-monthly'> = { 'report.field': 'field', 'report.executive': 'executive-monthly' };
 
-function ReportRow({ r, liveCaps, farmId }: { r: ReportDef; liveCaps: Set<string>; farmId: string | null }) {
-  const unlocked = useHasFeature(r.feature);
-  const roadmap = !reportIsLive(r, liveCaps);
-  const [state, setState] = React.useState<'idle' | 'busy' | 'done' | 'scheduled' | 'error'>('idle');
-  const [msg, setMsg] = React.useState<string | null>(null);
-
-  const generate = async () => {
+function ReportRow({ item, farmId }: { item: Item; farmId: string | null }) {
+  const [state, setState] = React.useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const [msg, setMsg] = React.useState<React.ReactNode>(null);
+  const kind = REPORT_KIND[item.id];
+  const price = creditPrice(item);
+  const act = async (work: () => Promise<React.ReactNode>) => {
     if (!farmId) { setState('error'); setMsg('Select a property first.'); return; }
     setState('busy'); setMsg(null);
-    try {
-      const row = await apiPost<{ id: string; summary?: string }>('/farm/reports/generate', { farm_id: farmId, type: reportKind(r) });
-      setState('done'); setMsg(row.summary ? row.summary.slice(0, 120) : 'Report generated.');
-    } catch (e) { setState('error'); setMsg(e instanceof Error ? e.message : 'Generate failed.'); }
+    try { setMsg(await work()); setState('done'); }
+    catch (e) {
+      setState('error');
+      setMsg((e as Error).message === 'not_enough_credits' ? 'Not enough credits. See Billing for your balance.' : "That didn't work. Try again.");
+    }
   };
-  const schedule = async () => {
-    if (!farmId) { setState('error'); setMsg('Select a property first.'); return; }
-    try {
-      await apiPost('/farm/reports/schedule', { farm_id: farmId, report_type: reportKind(r), cadence: 'weekly' });
-      setState('scheduled'); setMsg('Scheduled weekly — runs automatically.');
-    } catch (e) { setState('error'); setMsg(e instanceof Error ? e.message : 'Schedule failed.'); }
-  };
-
+  const generate = () => act(async () => {
+    const row = await apiPost<{ id: string }>('/farm/reports/generate', { farm_id: farmId, type: kind });
+    return <a href={`/report.html?report=${row.id}`} className="text-[var(--accent)] hover:underline">Open the report</a>;
+  });
+  const schedule = () => act(async () => {
+    await apiPost('/farm/reports/schedule', { farm_id: farmId, report_type: kind, cadence: 'weekly' });
+    return 'Scheduled every week.';
+  });
   return (
-    <li className="flex flex-col gap-1.5 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-sm text-[var(--fg)]">{r.name}{r.tier !== 'Basic' && !unlocked && <UpsellPill tier={r.tier as 'Pro' | 'Business'} />}</div>
-          <div className="truncate text-[11px] text-[var(--fg-muted)]">{r.fear}</div>
+    <li className="flex flex-col gap-2 border-t border-[var(--border)] py-3 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-medium text-[var(--fg)]">{item.name}</span><StatusPill item={item} /></div>
+      <p className="text-[12px] text-[var(--fg-muted)]">{item.summary}</p>
+      {item.status === 'available' && kind && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={generate} disabled={state === 'busy'} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--fg-on-accent)] disabled:opacity-50">{state === 'busy' ? 'Working…' : 'Generate'}</button>
+          <button onClick={schedule} disabled={state === 'busy'} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)] disabled:opacity-50">Every week</button>
+          {price && <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{price}</span>}
         </div>
-        {roadmap
-          ? <span className="shrink-0 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wide text-[var(--fg-subtle)]" title={`Lights up when the ${r.buildability} capability lands`}>Soon</span>
-          : unlocked
-            ? <div className="flex shrink-0 items-center gap-1">
-                <button onClick={generate} disabled={state === 'busy'} className="rounded-full border border-[var(--accent)] bg-[color-mix(in_oklch,var(--accent)_10%,transparent)] px-3 py-1 text-[11px] text-[var(--fg)] hover:brightness-110 disabled:opacity-50">{state === 'busy' ? 'Generating…' : state === 'done' ? 'Regenerate' : 'Generate'}</button>
-                <button onClick={schedule} title="Schedule weekly" className="grid size-6 place-items-center rounded-full border border-[var(--border)] text-[var(--fg-muted)] hover:border-[var(--accent)] hover:text-[var(--fg)]"><Clock className="size-3" /></button>
-              </div>
-            : <a href="/operations.html?view=billing" className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1 text-[11px] text-[var(--fg-muted)]">Upgrade</a>}
-      </div>
-      {msg && <div className={`text-[10px] ${state === 'error' ? 'text-[var(--risk-critical)]' : state === 'done' || state === 'scheduled' ? 'text-[var(--risk-healthy)]' : 'text-[var(--fg-subtle)]'}`}>{state === 'done' ? '✓ ' : state === 'scheduled' ? '✓ ' : ''}{msg}</div>}
+      )}
+      <InterestButton item={item} />
+      {msg && <div role="status" className={`text-[12px] ${state === 'error' ? 'text-[var(--risk-high)]' : 'text-[var(--fg-muted)]'}`}>{msg}</div>}
     </li>
   );
 }
 
 function ReportsPanel({ property }: { property: FarmProperty | null }) {
-  // Auto-grow LIVE reports from the gateway's self-describing capability menu.
-  // Graceful: until the menu is reachable it returns empty and we show the static
-  // LIVE set (see gateway-surface.ts).
-  const [liveCaps, setLiveCaps] = React.useState<Set<string>>(() => new Set());
-  React.useEffect(() => {
-    let live = true;
-    fetchSurfaceMenu().then((m) => { if (live && m.available) setLiveCaps(m.capabilities); }).catch(() => { /* fall back to static */ });
-    return () => { live = false; };
-  }, []);
+  const q = useCatalogue();
+  const reports = (q.data ?? []).filter((i) => i.kind === 'report');
+  reports.sort((a, b) => Number(b.status === 'available') - Number(a.status === 'available'));
   return (
     <div className="p-4">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h3 className="text-sm font-semibold text-[var(--fg)]">Reports</h3>
-        <a href="/operations.html" className="text-xs text-[var(--accent)]">Farm detail →</a>
-      </div>
-      <ul className="space-y-2">{REPORTS.map((r) => <ReportRow key={r.id} r={r} liveCaps={liveCaps} farmId={property?.id ?? null} />)}</ul>
-      <div className="mt-4 rounded-[var(--radius-lg)] border border-dashed border-[var(--border)] p-3 text-[11px] text-[var(--fg-muted)]">
-        <span className="font-medium text-[var(--fg)]">{TOTAL_PLANNED} reports</span> across {REPORT_FAMILIES.length} intelligence families — executive, operations, crop, water, disease, supply-chain, grocery compliance, financial, risk & predictive — light up as each capability lands and by your plan tier.
-      </div>
+      <h3 className="text-sm font-semibold text-[var(--fg)]">Reports</h3>
+      {q.isLoading && <p className="mt-3 text-[13px] text-[var(--fg-muted)]">Loading…</p>}
+      {q.isError && <p role="alert" className="mt-3 text-[13px] text-[var(--risk-high)]">Couldn't load the reports. Reload the page to try again.</p>}
+      <ul className="mt-1">{reports.map((r) => <ReportRow key={r.id} item={r} farmId={property?.id ?? null} />)}</ul>
     </div>
   );
-}
-function AnalyticsPanel() {
-  const cards = [{ t: 'NDVI · 12mo', v: '0.66', d: '▲ 0.03', data: NDVI_12, tone: 'var(--risk-healthy)' }, { t: 'Moisture · 12mo', v: '22%', d: 'stable', data: [22, 24, 21, 19, 18, 20, 23, 25, 24, 22, 21, 22], tone: 'var(--accent)' }, { t: 'Yield idx · 12mo', v: '184', d: '▲ 3.2%', data: [155, 158, 162, 160, 164, 168, 172, 175, 178, 180, 182, 184], tone: 'var(--risk-stress)' }];
-  const spark = (data: number[], tone: string) => { const w = 200, h = 34, mn = Math.min(...data), mx = Math.max(...data); const pts = data.map((d, i) => `${(i / (data.length - 1)) * w},${h - ((d - mn) / (mx - mn || 1)) * h}`).join(' L '); return <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-8 w-full"><path d={`M ${pts}`} stroke={tone} strokeWidth="1.5" fill="none" /></svg>; };
-  return <div className="p-4"><h3 className="mb-3 text-sm font-semibold text-[var(--fg)]">Analytics</h3><div className="space-y-3">{cards.map((c) => <div key={c.t} className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3"><div className="flex items-baseline justify-between"><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{c.t}</div><div className="text-[11px] text-[var(--accent)]">{c.d}</div></div><div className="text-2xl font-semibold text-[var(--fg)]">{c.v}</div>{spark(c.data, c.tone)}</div>)}</div></div>;
-}
-function HistoryPanel({ timeIndex, setTimeIndex, annotations }: { timeIndex: number; setTimeIndex: (n: number) => void; annotations: Annotation[] }) {
-  const events = [{ m: 2, t: 'Planting', by: 'crew' }, { m: 4, t: 'Fertigation pass', by: 'plan' }, { m: 7, t: 'NDVI peak', by: 'system' }, { m: 9, t: 'Harvest window', by: 'copilot' }];
-  return <div className="p-4"><h3 className="mb-3 text-sm font-semibold text-[var(--fg)]">History</h3><div className="mb-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3"><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Season scrubber</div><input type="range" min={0} max={11} value={timeIndex} onChange={(e) => setTimeIndex(Number(e.target.value))} className="mt-2 w-full accent-[var(--accent)]" /><div className="mt-1 text-xs text-[var(--fg-muted)]">Viewing <span className="text-[var(--fg)]">{MONTHS[timeIndex]}</span></div></div><ol className="relative ml-2 border-l border-[var(--border)]">{events.map((e, i) => <li key={i} className="mb-4 ml-4"><span className={`absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-[var(--surface)] ${e.m <= timeIndex ? 'bg-[var(--accent)]' : 'bg-[var(--border)]'}`} /><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{MONTHS[e.m]}</div><div className="text-sm text-[var(--fg)]">{e.t}</div><div className="text-[11px] text-[var(--fg-muted)]">{e.by}</div></li>)}</ol><div className="mt-2 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Annotations ({annotations.length})</div><ul className="mt-1 space-y-1 text-sm">{annotations.map((a) => <li key={a.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] px-3 py-2"><span className="text-[var(--fg)]">{a.label}</span><span className="text-[10px] text-[var(--fg-subtle)]">{a.kind}</span></li>)}</ul></div>;
 }

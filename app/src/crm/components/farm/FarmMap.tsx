@@ -15,6 +15,7 @@
 import * as React from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { popupLines } from '@crm/lib/map-popup';
 import { MapPinned, Droplets, Waves, Home, Sprout, Hexagon } from 'lucide-react';
 
 // Keyless Esri World Imagery satellite raster — a true satellite canvas that
@@ -264,10 +265,10 @@ export function FarmMap({ boundary, parcels, zones, className = '' }: FarmMapPro
       const label = p.kind ? ZONE_KIND[p.kind as ZoneKind]?.label ?? 'Zone' : 'Zone';
       popup
         .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font:600 12px Inter,system-ui;color:#F5F3EE">${p.name ?? 'Zone'}</div>` +
-          `<div style="font:500 11px Inter,system-ui;color:#A8A39A">${label}</div>`,
-        )
+        .setDOMContent(popupLines([
+          [p.name ?? 'Zone', 'font:600 12px Inter,system-ui;color:#F5F3EE'],
+          [label, 'font:500 11px Inter,system-ui;color:#A8A39A'],
+        ]))
         .addTo(map);
     };
     const onLeave = () => { map.getCanvas().style.cursor = ''; popup.remove(); };

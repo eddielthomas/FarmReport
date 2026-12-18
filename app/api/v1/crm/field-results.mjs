@@ -38,8 +38,9 @@ export async function list(req, res, detectionId) {
   if (!UUID_RE.test(detectionId)) return badReq(res, 'invalid_detection_id');
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${FIELD_RESULT_COLS} FROM crm.field_result WHERE detection_id = $1
-        ORDER BY verified_at DESC LIMIT 500`, [detectionId]);
+      `SELECT ${FIELD_RESULT_COLS} FROM crm.field_result
+        WHERE detection_id = $1 AND tenant_id = $2
+        ORDER BY verified_at DESC LIMIT 500`, [detectionId, req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);
@@ -67,7 +68,8 @@ export async function create(req, res, detectionId) {
   // Load the detection to confirm it exists + grab its project_id.
   const detection = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT id, project_id FROM crm.detection WHERE id = $1`, [detectionId]);
+      `SELECT id, project_id FROM crm.detection WHERE id = $1 AND tenant_id = $2`,
+      [detectionId, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!detection) return notFound(res);
@@ -87,8 +89,9 @@ export async function create(req, res, detectionId) {
        JSON.stringify(measurements), notes, photoUrls, verifiedBy]);
 
     await client.query(
-      `UPDATE crm.detection SET status = $2, updated_at = now() WHERE id = $1`,
-      [detectionId, newStatus]);
+      `UPDATE crm.detection SET status = $2, updated_at = now()
+        WHERE id = $1 AND tenant_id = $3`,
+      [detectionId, newStatus, req.tenant.id]);
 
     return ins.rows[0];
   });

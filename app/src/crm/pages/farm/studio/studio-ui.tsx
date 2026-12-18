@@ -156,11 +156,3 @@ export function timeAgo(ts: number): string {
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
 }
-
-// Deterministic sparkline points for a reading card.
-export function sparklinePoints(seed: number): string {
-  let s = seed;
-  const rand = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  const n = 20;
-  return Array.from({ length: n }, (_, i) => `${((i / (n - 1)) * 100).toFixed(1)},${(5 + rand() * 20).toFixed(1)}`).join(' ');
-}

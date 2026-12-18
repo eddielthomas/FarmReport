@@ -6,6 +6,7 @@
   "description": "Report.Farm — autonomous farm + supply-chain intelligence SaaS, built on the AlphaGeo core (cloned/re-skinned from RWR/mvp)",
   "scripts": {
     "dev": "vite",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
     "gen:role-pack": "node scripts/gen-role-pack.mjs",
     "prebuild": "node scripts/gen-role-pack.mjs",
     "build": "vite build",

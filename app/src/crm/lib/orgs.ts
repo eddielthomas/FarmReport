@@ -24,15 +24,15 @@ export async function fetchMyOrgs(): Promise<MyOrg[]> {
 // rest of the app (every X-Tenant-Id header + bearer token) follows. Throws
 // (ApiError 403) when the caller is not a member of the target district.
 export async function switchTenant(tenantSlug: string): Promise<User> {
-  const data = await api<{ token: string; user: User }>('/auth/switch-tenant', {
+  const data = await api<{ token: string | null; user: User }>('/auth/switch-tenant', {
     method: 'POST',
     body: { tenant_slug: tenantSlug } as unknown as BodyInit,
     skipTenant: true,
   });
   // Update auth (new token + user, incl. the org claim) and the active tenant.
-  useAuthStore.getState().setSession(data.token, data.user);
+  useAuthStore.getState().setSession(data.token, data.user, useAuthStore.getState().accounts);
   useTenantStore
     .getState()
-    .setTenant(data.user.tenant_id, data.user.tenant_slug ?? tenantSlug, data.user.display_name);
+    .setTenant(data.user.tenant_id, data.user.tenant_slug ?? tenantSlug, data.user.tenant_name ?? tenantSlug);
   return data.user;
 }

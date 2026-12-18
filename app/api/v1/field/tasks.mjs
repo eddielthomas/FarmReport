@@ -8,6 +8,12 @@
 // AuthZ:
 //   create / delete → field.task.manage
 //   complete        → field.task.complete
+//
+// TENANT ISOLATION: withTenantConn only binds the tenant GUC — the API's
+// Postgres role holds BYPASSRLS, so no RLS policy on field.job / field.task is
+// evaluated. Every statement here carries an explicit `tenant_id` predicate;
+// without it the parent-job guard passed for ANY tenant's job and a foreign
+// manager could add/complete/delete checklist items on it.
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
@@ -26,7 +32,9 @@ export async function createTask(req, res, jobId) {
   if (!title) return badReq(res, 'title_required');
   const ordinal = Number.isFinite(Number(body.ordinal)) ? Math.round(Number(body.ordinal)) : 0;
   const row = await withTenantConn(req, async (client) => {
-    const guard = await client.query(`SELECT 1 FROM field.job WHERE id = $1`, [jobId]);
+    const guard = await client.query(
+      `SELECT 1 FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [jobId, req.tenant.id]);
     if (guard.rows.length === 0) return null;
     const r = await client.query(
       `INSERT INTO field.task (tenant_id, job_id, title, description, ordinal)
@@ -52,7 +60,8 @@ export async function completeTask(req, res, jobId, taskId) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const job = await client.query(
-      `SELECT id, assigned_to FROM field.job WHERE id = $1`, [jobId]);
+      `SELECT id, assigned_to FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [jobId, req.tenant.id]);
     if (job.rows.length === 0) return { kind: 'not_found' };
     // Tech can only complete tasks on jobs assigned to them; manager via
     // field.task.manage bypasses this — re-check perm.
@@ -63,9 +72,9 @@ export async function completeTask(req, res, jobId, taskId) {
     const r = await client.query(
       `UPDATE field.task
           SET completed = TRUE, completed_at = now(), completed_by = $3
-        WHERE id = $1 AND job_id = $2 AND completed = FALSE
+        WHERE id = $1 AND job_id = $2 AND tenant_id = $4 AND completed = FALSE
         RETURNING id, job_id, title, ordinal, completed, completed_at, completed_by`,
-      [taskId, jobId, userId],
+      [taskId, jobId, userId, req.tenant.id],
     );
     if (r.rows.length === 0) return { kind: 'already_done_or_missing' };
     return { kind: 'ok', row: r.rows[0] };
@@ -88,11 +97,12 @@ export async function removeTask(req, res, jobId, taskId) {
   const outcome = await withTenantConn(req, async (client) => {
     const beforeRes = await client.query(
       `SELECT id, job_id, title, ordinal, completed FROM field.task
-        WHERE id = $1 AND job_id = $2`, [taskId, jobId]);
+        WHERE id = $1 AND job_id = $2 AND tenant_id = $3`,
+      [taskId, jobId, req.tenant.id]);
     if (beforeRes.rows.length === 0) return null;
     await client.query(
-      `DELETE FROM field.task WHERE id = $1 AND job_id = $2`,
-      [taskId, jobId]);
+      `DELETE FROM field.task WHERE id = $1 AND job_id = $2 AND tenant_id = $3`,
+      [taskId, jobId, req.tenant.id]);
     return beforeRes.rows[0];
   });
   if (!outcome) return notFound(res);

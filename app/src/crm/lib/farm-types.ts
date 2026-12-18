@@ -64,13 +64,16 @@ export interface FarmProfile {
 export interface FarmAlert {
   id: string;
   farm_id: string;
+  farm_name: string;
   zone_id: string | null;
-  severity: string;
+  zone_name: string | null;
+  severity: 'high' | 'medium';
   category: string;
   title: string;
   summary: string | null;
-  confidence: number | string | null;
-  status: string;
+  status: 'open' | 'ack' | 'resolved' | 'suppressed';
+  close_reason: string | null;
+  close_note: string | null;
   created_at: string;
 }
 

@@ -1,32 +1,47 @@
 // =============================================================================
-// /api/v1/farm/reports — report generation over REAL twin data (Wave-2 Lane 2).
+// /api/v1/farm/reports: making, listing and reading reports.
 // -----------------------------------------------------------------------------
 //   POST /farm/reports/generate {farm_id, type, period{start,end}}
-//   GET  /farm/reports?farm_id
+//   GET  /farm/reports?farm_id      newest first, without their contents
 //   GET  /farm/reports/:id
 //
-// generate() builds farm.report.sections from what actually exists in the twin:
-// the farm profile, its zones + operator intents, observation/alert counts, and
-// (for executive-monthly) the buyer portfolio rollup. It NEVER fabricates
-// measurements — when farm.observation is empty (the case until P2 ingest), the
-// observations section carries an honest data-quality note instead of numbers.
+// 'field' is put together in report-field.mjs. 'executive-monthly' still has its first,
+// plainer form below. Neither invents a number: what is missing is said to be missing.
 // =============================================================================
 
-import { withTenantConn } from '../db/pool.mjs';
+import { randomUUID } from 'node:crypto';
+import { q, withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { access, requireCapability } from '../platform/catalogue.mjs';
+import { hold, settle } from '../billing/credits.mjs';
+import { cropHealthByZone } from './crop-readings.mjs';
 import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
+import * as fieldReport from './report-field.mjs';
+import { reportKinds } from './features.mjs';
+import { queueReportEmails } from './report-schedule.mjs';
 
 const REPORT_SELECT = `
   id, tenant_id, farm_id, type, title, period_start, period_end,
   status, summary, sections, artifact_url, artifact_urls, channels,
   generated_by, created_at, updated_at`;
 
-const VALID_KINDS = new Set(['field', 'executive-monthly']);
+// A report kind: its place in the catalogue (who may make it, and its price), whether it
+// is about one farm or the whole account, and what builds it. Features add their own
+// (features.mjs). build(req, { farmId, periodStart, periodEnd, trigger, input }) →
+// { title, summary, body } | { empty: true } | null (no such farm).
+export async function reportKind(kind) {
+  const own = { field: { capability: 'report.field', scope: 'farm', build: buildField, own: true },
+    'executive-monthly': { capability: 'report.executive', scope: 'farm', build: buildExecutive, own: true } };
+  if (typeof kind !== 'string') return null;
+  if (Object.hasOwn(own, kind)) return own[kind];
+  const more = await reportKinds();
+  return Object.hasOwn(more, kind) ? more[kind] : null;
+}
 
 const NO_OBS_NOTE =
-  'No satellite observations ingested yet — monitoring begins with the AlphaGeo connection (P2).';
+  'No satellite readings for this period yet.';
 
 function parseTs(v, fallback) {
   if (v == null || v === '') return fallback;
@@ -41,16 +56,10 @@ export async function list(req, res) {
   const farmId = qs.get('farm_id');
   if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
 
-  const params = [req.tenant.id];
-  let where = 'tenant_id = $1';
-  if (farmId) { params.push(farmId); where += ` AND farm_id = $${params.length}`; }
-
-  const rows = await withTenantConn(req, async (client) => {
-    const r = await client.query(
-      `SELECT ${REPORT_SELECT} FROM farm.report
-        WHERE ${where} ORDER BY created_at DESC LIMIT 500`, params);
-    return r.rows;
-  });
+  const { rows } = await withTenantConn(req, (client) => client.query(
+    `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at
+       FROM farm.report r LEFT JOIN farm.farm_profile f ON f.id = r.farm_id AND f.tenant_id = r.tenant_id
+      WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) ORDER BY r.created_at DESC LIMIT 200`, [req.tenant.id, farmId ?? null]));
   ok(res, rows);
 }
 
@@ -60,44 +69,32 @@ export async function get(req, res, id) {
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_report_id');
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${REPORT_SELECT} FROM farm.report WHERE id = $1`, [id]);
+      `SELECT ${REPORT_SELECT} FROM farm.report WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
   ok(res, row);
 }
 
-// --- REUSABLE CORE ----------------------------------------------------------
-// Gather + build + store, inside a caller-managed tenant connection so the HTTP
-// generate() and the report SCHEDULER worker share ONE generation path. Returns
-// the stored farm.report row (or null when the farm doesn't exist). `trigger`
-// sets the report type (on-demand|scheduled|urgent). NEVER fabricates numbers —
-// when farm.observation is empty the sections carry honest data-quality notes.
-export async function buildAndStoreReport(client, { tenantId, farmId, kind, period, generatedBy = null, trigger = 'on-demand' }) {
-  const nowIso = new Date().toISOString();
-  const defStart = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
-  const p = (period && typeof period === 'object') ? period : {};
-  const periodStart = parseTs(p.start, defStart);
-  const periodEnd   = parseTs(p.end, nowIso);
-
+// Everything a report reads from the database, in one short transaction.
+async function gatherReportData(client, { tenantId, farmId, kind, periodStart, periodEnd }) {
   const farmR = await client.query(
     `SELECT id, name, farm_types, crops, total_area_ha, timezone, currency,
             signal_source, aoi_west, aoi_south, aoi_east, aoi_north, status, supplier_id
-       FROM farm.farm_profile WHERE id = $1`, [farmId]);
+       FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2`, [farmId, tenantId]);
   if (farmR.rows.length === 0) return null;
   const farm = farmR.rows[0];
 
   const zonesR = await client.query(
-    `SELECT id, name, type, intent FROM farm.zone WHERE farm_id = $1 ORDER BY created_at`, [farmId]);
+    `SELECT id, name, type, intent FROM farm.zone WHERE farm_id = $1 AND tenant_id = $2 ORDER BY created_at`, [farmId, tenantId]);
   const parcelR = await client.query(
-    `SELECT count(*)::int AS n, COALESCE(sum(area_ha), 0) AS area_ha FROM farm.parcel WHERE farm_id = $1`, [farmId]);
+    `SELECT count(*)::int AS n, COALESCE(sum(area_ha), 0) AS area_ha FROM farm.parcel WHERE farm_id = $1 AND tenant_id = $2`, [farmId, tenantId]);
   const obsR = await client.query(
     `SELECT measurement, count(*)::int AS n FROM farm.observation
-      WHERE farm_id = $1 AND (acquired_at IS NULL OR acquired_at BETWEEN $2 AND $3)
-      GROUP BY measurement`, [farmId, periodStart, periodEnd]);
-  const obsTotal = obsR.rows.reduce((a, r) => a + r.n, 0);
+      WHERE farm_id = $1 AND tenant_id = $4 AND (acquired_at IS NULL OR acquired_at BETWEEN $2 AND $3)
+      GROUP BY measurement`, [farmId, periodStart, periodEnd, tenantId]);
   const alertR = await client.query(
-    `SELECT status, count(*)::int AS n FROM farm.alert WHERE farm_id = $1 GROUP BY status`, [farmId]);
+    `SELECT status, count(*)::int AS n FROM farm.alert WHERE farm_id = $1 AND tenant_id = $2 GROUP BY status`, [farmId, tenantId]);
 
   let portfolio = null; let suppliers = [];
   if (kind === 'executive-monthly') {
@@ -112,10 +109,21 @@ export async function buildAndStoreReport(client, { tenantId, farmId, kind, peri
     suppliers = sr.rows;
   }
 
-  const parcels = parcelR.rows[0];
-  const zones = zonesR.rows;
   const alertCounts = { open: 0, ack: 0, resolved: 0, suppressed: 0, total: 0 };
   for (const a of alertR.rows) { alertCounts[a.status] = a.n; alertCounts.total += a.n; }
+  const cropHealth = await cropHealthByZone(client, { tenantId, farmId, from: periodStart, to: periodEnd });
+  return { farm, cropHealth, zones: zonesR.rows, parcels: parcelR.rows[0], obsByMeasurement: obsR.rows, alertCounts, portfolio, suppliers };
+}
+
+// --- EXECUTIVE (first form) ---------------------------------------------------
+async function buildExecutive(req, { farmId, kind, periodStart, periodEnd, trigger }) {
+  const tenantId = req.tenant.id;
+  const gathered = await withTenantConn(req, (client) =>
+    gatherReportData(client, { tenantId, farmId, kind, periodStart, periodEnd }));
+  if (!gathered) return null;
+  const { farm, cropHealth, zones, parcels, obsByMeasurement, alertCounts, portfolio, suppliers } = gathered;
+  const obsTotal = obsByMeasurement.reduce((a, r) => a + r.n, 0);
+
   const dataQuality = [];
   if (obsTotal === 0) dataQuality.push(NO_OBS_NOTE);
 
@@ -129,10 +137,25 @@ export async function buildAndStoreReport(client, { tenantId, farmId, kind, peri
     data: { zone_count: zones.length, zones: zones.map((z) => ({ id: z.id, name: z.name, type: z.type, intent: z.intent })) },
     notes: zones.length === 0 ? ['No zones defined yet — add zones with intent to drive alerting.'] : [] });
   sections.push({ key: 'observations', title: 'Satellite Observations',
-    data: { period: { start: periodStart, end: periodEnd }, total: obsTotal, by_measurement: Object.fromEntries(obsR.rows.map((o) => [o.measurement, o.n])) },
+    data: { period: { start: periodStart, end: periodEnd }, total: obsTotal, by_measurement: Object.fromEntries(obsByMeasurement.map((o) => [o.measurement, o.n])) },
     data_quality: obsTotal === 0 ? [NO_OBS_NOTE] : [] });
+  if (cropHealth.some((z) => z.readings.length)) {
+    sections.push({ key: 'crop_health', title: 'Crop Health',
+      data: { zones: cropHealth.map((z) => ({
+        zone: z.name,
+        latest_ndvi: z.latest ? Number(z.latest.value.toFixed(2)) : null,
+        reading_date: z.latest ? z.latest.date.slice(0, 10) : null,
+        change: z.change === null ? null : Number(z.change.toFixed(2)),
+        compared_with: z.since ? z.since.slice(0, 10) : null,
+        readings_used: z.readings.filter((r) => r.status === 'ok').length,
+      })) },
+      notes: [
+        'NDVI is a greenness index from free Sentinel-2 satellite images, averaged over each zone. Higher means more green cover. It has not been checked against field measurements on this farm.',
+        ...cropHealth.filter((z) => z.unconfirmed).map((z) => `${z.name}: the newest pass shows a sharp drop that no second clear pass has confirmed yet, so it is not used here.`),
+      ] });
+  }
   sections.push({ key: 'alerts', title: 'Alerts', data: alertCounts,
-    notes: alertCounts.total === 0 ? ['No alerts — alerts derive from ingested observations (P2).'] : [] });
+    notes: alertCounts.total === 0 ? ['No alerts on record.'] : [] });
   if (kind === 'executive-monthly') {
     sections.push({ key: 'portfolio', title: 'Supply-Chain Portfolio',
       data: portfolio ?? { supplier_count: 0, region_count: 0, farm_count: 0, avg_risk_score: null, max_risk_score: null, revenue_at_risk_usd: 0 },
@@ -145,7 +168,7 @@ export async function buildAndStoreReport(client, { tenantId, farmId, kind, peri
   // period, then attach its findings/rasters + honest tier. Degrades to a "pending"
   // note when the farm has no boundary or the gateway is unconfigured/unreachable
   // (renderMeridianReport returns null) — the report still ships from local data.
-  const meridianAoi = aoiFromFarmBbox(farm);
+  const meridianAoi = (await access({ tenant: req.tenant }, 'gateway-scan', { farmId })) === 'ok' ? aoiFromFarmBbox(farm) : null;
   let meridian = null;
   if (meridianAoi) {
     meridian = await renderMeridianReport({
@@ -155,7 +178,7 @@ export async function buildAndStoreReport(client, { tenantId, farmId, kind, peri
       trigger,
     });
   }
-  if (meridian) {
+  if (meridian?.findings.length) {
     if (meridian.tier) dataQuality.push(`Meridian tier: ${meridian.tier}${meridian.tier === 'DRAFT-PENDING' ? ' (render pending real evidence)' : ''}.`);
     sections.push({ key: 'meridian', title: 'Meridian Intelligence',
       data: { report_id: meridian.report_id, tier: meridian.tier, status: meridian.status,
@@ -163,41 +186,79 @@ export async function buildAndStoreReport(client, { tenantId, farmId, kind, peri
         summary: meridian.summary },
       findings: meridian.findings, raster_links: meridian.raster_links,
       notes: meridian.findings.length === 0 ? ['Meridian returned no findings yet — tier carried verbatim; not fabricated.'] : [] });
-  } else {
-    sections.push({ key: 'meridian', title: 'Meridian Intelligence', data: { report_id: null, tier: null, status: 'pending' },
-      findings: [], raster_links: [],
-      notes: [meridianAoi
-        ? 'Meridian render pending — the AlphaGeo gateway relay is not reachable yet (host offline).'
-        : 'Meridian render skipped — this farm has no boundary/AOI yet.'] });
   }
 
-  const title = kind === 'executive-monthly' ? `Executive Monthly Report — ${farm.name}` : `Field Report — ${farm.name}`;
-  const summary = kind === 'executive-monthly'
-    ? `Executive supply-chain summary for ${farm.name}. ${obsTotal} observation(s) in period; ${alertCounts.total} alert(s).`
-    : `Field report for ${farm.name}. ${zones.length} zone(s), ${obsTotal} observation(s) in period.`;
+  return { title: `Executive Monthly Report — ${farm.name}`,
+    summary: `Executive supply-chain summary for ${farm.name}. ${obsTotal} observation(s) in period; ${alertCounts.total} alert(s).`,
+    body: { kind, trigger, data_quality: dataQuality, sections } };
+}
 
-  const r = await client.query(
-    `INSERT INTO farm.report
-       (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by)
-     VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8)
-     RETURNING ${REPORT_SELECT}`,
-    [tenantId, farmId, title, periodStart, periodEnd, summary,
-     JSON.stringify({ kind, trigger, data_quality: dataQuality, sections }), generatedBy, trigger]);
-  return r.rows[0];
+async function buildField(req, { farmId, periodStart, periodEnd }) {
+  const g = await fieldReport.gather(req, { farmId, start: periodStart, end: periodEnd });
+  if (!g) return null;
+  const body = fieldReport.compose(g);
+  return body ? { title: `Field report: ${g.farm.name}`, summary: body.highlights.join(' '), body } : { empty: true };
+}
+
+// --- MAKE AND STORE -------------------------------------------------------------
+// Used by the page and by the scheduler; `req` needs only `tenant.id`. No database
+// connection is held while waiting for maps or forecasts. Emails to `recipients` are
+// queued together with the report. → the row, null (no such farm) or { empty: true }
+export async function buildAndStoreReport(req, { farmId = null, kind, period, generatedBy = null, trigger = 'on-demand', recipients = [], input = null }) {
+  const def = await reportKind(kind);
+  if (!def) return null;
+  const p = (period && typeof period === 'object') ? period : {};
+  const periodEnd = parseTs(p.end, new Date().toISOString());
+  const periodStart = parseTs(p.start, new Date(Date.parse(periodEnd) - 30 * 86_400_000).toISOString());
+  const made = await def.build(req, { farmId, kind, periodStart, periodEnd, trigger, input });
+  if (!made || made.empty) return made;
+  // A feature's report is always in the form the report page and shared links can show.
+  const body = def.own ? made.body : { ...made.body, version: 2, kind };
+  return withTenantConn(req, async (c) => {
+    const { rows: [row] } = await c.query(
+      `INSERT INTO farm.report (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by)
+       VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8) RETURNING ${REPORT_SELECT}`,
+      [req.tenant.id, farmId, String(made.title).slice(0, 200), periodStart, periodEnd, made.summary ?? null, JSON.stringify(body), generatedBy, trigger]);
+    if (recipients.length) await queueReportEmails(c, req.tenant.id, row, recipients);
+    return row;
+  });
+}
+
+// The same, paid for: credits are set aside first, kept if the report is made and
+// returned if it is not. → { row } (null: no such farm), { empty } or { refused, needed, available }
+export async function buildPaidReport(req, opts) {
+  const capability = (await reportKind(opts.kind))?.capability;
+  if (!capability) return { row: null };
+  const { rows } = await q('SELECT platform.credits_for($1, $2) AS credits', [capability, req.tenant.id]);
+  const price = rows[0]?.credits ?? 0;
+  const held = await hold(req, { capability, farmId: opts.farmId, ref: `report:${randomUUID()}`, min: price, max: price });
+  if (held.refused) return { refused: true, needed: price, available: held.available };
+  let row = null;
+  try {
+    row = await buildAndStoreReport(req, opts);
+  } finally {
+    await settle(req, held.id, row && !row.empty ? price : 0);
+  }
+  return row?.empty ? { empty: true } : { row };
 }
 
 // --- GENERATE (HTTP) --------------------------------------------------------
 export async function generate(req, res) {
   if (!farmGate(req, res, 'farm.report.generate', 'report:generate')) return;
   const body = (await readBody(req)) || {};
-  const farmId = body.farm_id;
   const kind = body.type;
-  if (!UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
-  if (!VALID_KINDS.has(kind)) return badReq(res, 'invalid_type');
+  const def = await reportKind(kind);
+  if (!def) return badReq(res, 'invalid_type');
+  const farmId = def.scope === 'farm' ? body.farm_id : null;
+  if (def.scope === 'farm' && !UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
+  if (!(await requireCapability(req, res, def.capability, { farmId }))) return;
   const generatedBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
 
-  const row = await withTenantConn(req, (client) =>
-    buildAndStoreReport(client, { tenantId: req.tenant.id, farmId, kind, period: body.period, generatedBy, trigger: 'on-demand' }));
+  const from = Date.parse(body.period?.start ?? ''); const to = Date.parse(body.period?.end ?? '') || Date.now();
+  if (from && (from >= to || to - from > 400 * 86_400_000)) return badReq(res, 'invalid_period');
+  const { row, empty, refused, needed, available } = await buildPaidReport(req, { farmId, kind, period: body.period, generatedBy, trigger: 'on-demand', input: body.input ?? null });
+  if (refused) return send(res, 402, { success: false, error: 'not_enough_credits', needed, available });
+  if (empty) return send(res, 422, { success: false, error: 'nothing_to_report' });   // and nothing charged
   if (!row) return notFound(res);
 
   recordAudit({ req, action: 'farm.report.generate', resource: 'farm.report', resourceId: row.id, payload: { farm_id: farmId, kind } });

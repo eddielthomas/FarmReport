@@ -3,13 +3,13 @@
 // -----------------------------------------------------------------------------
 // A zone's `intent` JSON is the monitoring contract the buyer set at onboarding:
 // whether water flow is expected, whether standing water is allowed, how much
-// vegetation matters, and how sensitive alerting should be. We surface each as a
+// vegetation matters. (When to alert is ZoneRules.) We surface each as a
 // labeled chip (never color-alone) so an analyst reads the rule at a glance.
 // The kind dot/label reuse FarmMap's intent classification so map and list agree.
 // =============================================================================
 
 import * as React from 'react';
-import { Droplet, Waves, Leaf, BellRing, Layers } from 'lucide-react';
+import { Droplet, Waves, Leaf, Layers } from 'lucide-react';
 import { classifyZone, ZONE_KIND, type Zone } from './FarmMap';
 
 // Priority/sensitivity words carry a subtle weight tint — but always with text.
@@ -96,14 +96,6 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
                     label="Vegetation"
                     value={String(intent.vegetationPriority)}
                     tint={levelTint(String(intent.vegetationPriority))}
-                  />
-                )}
-                {intent.alertSensitivity != null && (
-                  <IntentChip
-                    icon={<BellRing className="size-3" />}
-                    label="Alerts"
-                    value={String(intent.alertSensitivity)}
-                    tint={levelTint(String(intent.alertSensitivity))}
                   />
                 )}
               </div>

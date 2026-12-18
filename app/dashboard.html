@@ -29,32 +29,11 @@
       document.documentElement.setAttribute('data-surface', 'light');
     }
   })();
-  // Two-tier guard:
-  //   1. Pilot passcode — S10B uses a server-set cookie `rwr.access_pass` as
-  //      the canonical signal; the legacy sessionStorage.rwr_gate_ok flag is
-  //      preserved as a fallback for users who already had a tab open before
-  //      the upgrade. Without either, bounce to /access.html.
-  //   2. Registered-account JWT (login.html → persists to localStorage.rwr.auth).
-  //      Without it, bounce to /login.html. Dashboards are NEVER reachable
-  //      without an actual account.
+  // Signed-in people only. The server checks every request again.
   (function dashboardAuthGuard() {
-    const hasPassCookie = document.cookie
-      .split(';')
-      .some((c) => c.trim().startsWith('rwr.access_pass='));
-    const hasLegacyFlag = sessionStorage.getItem('rwr_gate_ok') === '1';
-    if (!hasPassCookie && !hasLegacyFlag) {
-      location.replace('./access.html?next=' + encodeURIComponent('/dashboard.html'));
-      return;
-    }
-    try {
-      const raw = localStorage.getItem('rwr.auth');
-      const token = raw ? (JSON.parse(raw)?.state?.token ?? JSON.parse(raw)?.token) : null;
-      if (!token) {
-        location.replace('./login.html?next=' + encodeURIComponent('/dashboard.html'));
-      }
-    } catch {
-      location.replace('./login.html?next=' + encodeURIComponent('/dashboard.html'));
-    }
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem('rwr.auth'))?.state?.user; } catch { /* not signed in */ }
+    if (!user) location.replace('./login.html?next=' + encodeURIComponent('/dashboard.html'));
   })();
   // Mobile drawer wiring — hamburger buttons in the top nav slide the
   // left/right panels in/out at <=680px. Listeners are inert on desktop.

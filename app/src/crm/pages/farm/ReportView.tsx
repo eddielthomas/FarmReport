@@ -1,23 +1,24 @@
 // =============================================================================
-// ReportView — print-grade viewer for a generated farm.report.
+// ReportView: report.html, the page for one report.
 // -----------------------------------------------------------------------------
-// report.html mounts this. The report id arrives on the query string
-// (?report=<uuid>), set by FarmDetail's "Generate field report" → "View report"
-// link. Fetches GET /api/v1/farm/reports/:id and renders the stored `sections`
-// JSON (built server-side over REAL twin data) as a readable, printable page.
+//   /report.html?report=<id>       signed in
+//   /report.html#share=<token>     a shared link; no account needed. The part after the
+//                                  # is never sent to a server by the browser.
 //
-// The report row shape (see api/v1/farm/reports.mjs REPORT_SELECT):
-//   { id, farm_id, type, title, period_start, period_end, status, summary,
-//     sections: { kind, data_quality[], sections: [{key,title,data,notes?,
-//     data_quality?}] }, created_at, … }
+// Field reports are FieldReport.tsx. Below is the plainer form still used by executive
+// reports and by field reports made before 17 December 2026.
 // =============================================================================
 
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  FileText, ArrowLeft, Printer, Loader2, AlertTriangle, Sprout,
+  FileText, ArrowLeft, Link2, Printer, Loader2, AlertTriangle, Sprout,
 } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
+import { useHasRole } from '@crm/lib/auth-store';
+import { ShareReport } from '@crm/components/farm/ShareReport';
+import { FieldReport, type FieldReportRow } from './FieldReport';
+import { Guard, useFeatures, type StoredReport } from '@crm/features/registry';
 
 interface ReportSection {
   key: string;
@@ -29,7 +30,7 @@ interface ReportSection {
 }
 interface ReportRow {
   id: string;
-  farm_id: string;
+  farm_id: string | null;
   type: string;
   title: string;
   status: string;
@@ -163,8 +164,49 @@ function NoteList({ items, tone }: { items: string[]; tone: 'note' | 'quality' }
   );
 }
 
+// Reports in the current form. Field reports are drawn here; a feature draws its own kind.
+const isDoc = (r: { sections: unknown }): r is StoredReport => (r.sections as { version?: number } | null)?.version === 2;
+
+function Doc({ r }: { r: StoredReport }) {
+  const { ready, reports } = useFeatures();
+  if (r.sections.kind === 'field') return <FieldReport r={r as unknown as FieldReportRow} />;
+  if (!ready) return <p className="py-24 text-center text-[var(--fg-muted)]">Loading report…</p>;
+  const Report = reports.find((k) => k.kind === r.sections.kind)?.Report;
+  return Report ? <Guard><Report r={r} /></Guard>
+    : <p className="py-24 text-center text-[var(--fg-muted)]">This kind of report can't be shown here any more.</p>;
+}
+
 export function ReportView() {
+  const token = /^#share=([\w-]+)$/.exec(window.location.hash)?.[1];
+  return token ? <SharedReport token={token} /> : <OwnReport />;
+}
+
+function SharedReport({ token }: { token: string }) {
+  const q = useQuery({ queryKey: ['shared-report', token], retry: false, staleTime: Infinity, queryFn: async () => {
+    const r = await fetch('/api/v1/shared/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(String(r.status));
+    const d = (await r.json()).data;
+    return isDoc(d) ? d : null;
+  } });
+  return (
+    <Frame>
+      {q.isLoading ? <p className="py-24 text-center text-[var(--fg-muted)]">Loading report…</p>
+        : q.data ? <><div className="mb-6 flex justify-end print:hidden"><PrintButton /></div><Doc r={q.data} /></>
+        : <div className="py-24 text-center"><h1 className="text-[18px] font-semibold">{q.isError ? "We can't open the report right now" : 'This link no longer works'}</h1>
+            <p className="mt-1 text-[14px] text-[var(--fg-muted)]">{q.isError ? 'Try again in a few minutes.' : 'It may have expired or been stopped. Ask the person who sent it for a new one.'}</p></div>}
+    </Frame>
+  );
+}
+
+const PrintButton = () => (
+  <button onClick={() => window.print()} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium hover:bg-[var(--surface-sunken)]"><Printer size={15} /> Print or save as PDF</button>
+);
+
+function OwnReport() {
   const id = reportId();
+  const canShare = useHasRole('report:generate');
+  const [sharing, setSharing] = React.useState(false);
 
   const q = useQuery({
     queryKey: ['farm-report', id],
@@ -200,6 +242,21 @@ export function ReportView() {
   }
 
   const r = q.data;
+  if (isDoc(r)) return (
+    <Frame>
+      <div className="mb-6 space-y-4 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <a href={q.data.farm_id ? `/operations.html?farm=${q.data.farm_id}&tab=reports` : '/operations.html?view=reports'} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--fg-muted)] hover:text-[var(--fg)]"><ArrowLeft size={15} /> {q.data.farm_id ? 'Back to the farm' : 'All reports'}</a>
+          <div className="flex gap-2">
+            {canShare && <button aria-expanded={sharing} onClick={() => setSharing(!sharing)} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium hover:bg-[var(--surface-sunken)]"><Link2 size={15} /> Share</button>}
+            <PrintButton />
+          </div>
+        </div>
+        {sharing && <ShareReport reportId={q.data.id} />}
+      </div>
+      <Doc r={r} />
+    </Frame>
+  );
   const sections = r.sections?.sections ?? [];
   const topQuality = r.sections?.data_quality ?? [];
 
@@ -260,8 +317,8 @@ export function ReportView() {
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-[var(--bg,var(--surface-muted))]">
-      <div className="mx-auto max-w-[900px] px-6 py-10">
+    <div className="min-h-screen print:min-h-0 print:bg-white bg-[var(--bg,var(--surface-muted))]">
+      <div className="mx-auto max-w-[900px] px-5 py-8 sm:px-6 print:max-w-none print:p-0">
         <div className="mb-8 flex items-center gap-2 text-[15px] font-semibold text-[var(--fg)] print:mb-4">
           <Sprout size={18} className="text-[var(--accent)]" /> Report.Farm
         </div>
