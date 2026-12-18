@@ -55,6 +55,8 @@ export async function startFakeKeycloak(port) {
     const admin = url.pathname.replace('/admin/realms/report-farm', '');
     if (admin === '/users' && req.method === 'GET') return json(res, 200, [...kc.users.values()].filter((u) => u.email === url.searchParams.get('email')));
     if (admin === '/users' && req.method === 'POST') { kc.addUser(JSON.parse(text).email, { verified: false, password: false }); return json(res, 201); }
+    const del = req.method === 'DELETE' && admin.match(/^\/users\/([^/]+)$/);
+    if (del) return json(res, kc.users.delete(del[1]) ? 204 : 404);
     const m = admin.match(/^\/users\/([^/]+)\/(execute-actions-email|credentials)$/);
     const user = m && kc.users.get(m[1]);
     if (!user) return json(res, 404, {});

@@ -39,7 +39,7 @@ async function renderFromPayload(payload) {
   const vars = payload?.vars ?? {};
   try {
     const own = { leadCreated: T.leadCreated, leadStatusChanged: T.leadStatusChanged, meetingScheduled: T.meetingScheduled,
-      caseAssigned: T.caseAssigned, chatAlert: T.chatAlert, farmAlert: T.farmAlert, farmReport: T.farmReport };
+      caseAssigned: T.caseAssigned, chatAlert: T.chatAlert, farmAlert: T.farmAlert, farmReport: T.farmReport, accountClosed: T.accountClosed };
     const make = Object.hasOwn(own, key) ? own[key] : await emailTemplate(key);
     const out = typeof make === 'function' ? make(vars) : null;
     return out?.subject && (out.html || out.text) ? out : null;

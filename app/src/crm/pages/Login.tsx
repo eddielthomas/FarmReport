@@ -32,12 +32,13 @@ const ERRORS: Record<string, string> = {
   no_access: 'You signed in, but this email has no Report.Farm account. Ask the owner of your account to invite you.',
   try_again: 'Sign-in did not finish. Please try again.',
   not_configured: 'Sign-in is not set up on this server yet.',
+  closed: 'Your account is closed. Its data is kept for 30 days, then erased. If this was a mistake, contact us before then.',
 };
 
 export function LoginPage() {
   useSurfaceMode();
   const params = new URLSearchParams(window.location.search);
-  const [config, setConfig] = useState<{ sign_in: boolean; demo: boolean } | null>(null);
+  const [config, setConfig] = useState<{ sign_in: boolean; demo: boolean; sign_up?: boolean } | null>(null);
   const [state, setState] = useState<'checking' | 'ready' | 'no_page' | 'offline'>('checking');
   const [error, setError] = useState<string | null>(ERRORS[params.get('error') ?? ''] ?? null);
   const [demo, setDemo] = useState({ tenant: 'demo-buyer', email: '' });
@@ -105,7 +106,9 @@ export function LoginPage() {
                 </Button>
               )}
               {!config?.sign_in && !config?.demo && !error && <p className="text-[14px] text-[var(--fg-muted)]">{ERRORS.not_configured}</p>}
-              <p className="text-[13px] text-[var(--fg-muted)]">New here? Accounts are by invitation. <a className="underline underline-offset-2" href="/contact.html">Ask us for one</a>.</p>
+              {config?.sign_up
+                ? <p className="text-[13px] text-[var(--fg-muted)]">New here? <a className="underline underline-offset-2" href="/signup.html">Start a free trial</a>.</p>
+                : <p className="text-[13px] text-[var(--fg-muted)]">New here? Accounts are by invitation. <a className="underline underline-offset-2" href="/contact.html">Ask us for one</a>.</p>}
             </>}
           </CardContent></Card>
 

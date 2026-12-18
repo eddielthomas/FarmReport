@@ -1,0 +1,167 @@
+// =============================================================================
+// Closing an account, by its owner.
+// -----------------------------------------------------------------------------
+// POST /account/close { confirm }   owners only; `confirm` must be the account's name.
+//
+// Closing stops the account at once: everyone in it is signed out and nobody can sign in.
+// Its data is kept for GRACE_DAYS in case it was a mistake (staff can reopen it in that
+// time), then erased: every row in every table with a tenant_id, field uploads stored
+// under its prefix, and sign-in accounts that belong to nobody else. Append-only records
+// (the audit log, and a few inherited RWR tables) refuse deletes on purpose: those rows
+// are kept, with the account row they point to renamed "Erased account".
+//
+// Land a trial measured stays claimed (platform.trial_land has no link to the account):
+// closing and signing up again must not make the same land free a second time.
+// =============================================================================
+
+import { pool, q } from '../db/pool.mjs';
+import { readBody, ok, send } from '../http.mjs';
+import { recordAudit } from '../audit.mjs';
+import * as kc from './keycloak.mjs';
+import { invalidateTenantCache } from '../middleware/tenant.mjs';
+
+export const GRACE_DAYS = 30;
+
+// Spaces and letter case are forgiven; anything else must match.
+export const sameName = (typed, name) =>
+  typeof typed === 'string' && typed.trim().replace(/\s+/g, ' ').toLowerCase() === String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+
+export async function close(req, res) {
+  if (!(req.user?.roles ?? []).includes('account:owner')) return send(res, 403, { success: false, error: 'account_owner_required' });
+  const body = await readBody(req).catch(() => null);
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const { rows: [t] } = await c.query(
+      `SELECT id, display_name FROM iam.tenant WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [req.tenant.id]);
+    if (!t) { await c.query('ROLLBACK'); return send(res, 404, { success: false, error: 'not_found' }); }
+    if (!sameName(body?.confirm, t.display_name)) {
+      await c.query('ROLLBACK');
+      return send(res, 400, { success: false, error: 'name_does_not_match', message: `Type the account's name, ${t.display_name}, to close it.` });
+    }
+    const { rows: [when] } = await c.query(
+      `UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), updated_at = now() WHERE id = $1
+       RETURNING (deleted_at + make_interval(days => $2))::date AS erase_on`, [t.id, GRACE_DAYS]);
+    await c.query(`UPDATE iam.session SET revoked_at = now(), revoked_reason = 'account_closed' WHERE tenant_id = $1 AND revoked_at IS NULL`, [t.id]);
+    await c.query(
+      `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
+       SELECT $1, 'account', u.email, u.id, $2::jsonb FROM iam.user_profile u
+        WHERE u.tenant_id = $1 AND u.status = 'active' AND 'account:owner' = ANY(u.roles) AND NOT 'platform:admin' = ANY(u.roles)`,
+      [t.id, JSON.stringify({ template_key: 'accountClosed', vars: { account: t.display_name, erase_on: when.erase_on, by: req.user?.email ?? '' } })]);
+    await c.query('COMMIT');
+    invalidateTenantCache();
+    recordAudit({ req, action: 'account.close', resource: 'iam.tenant', resourceId: t.id, payload: { erase_on: when.erase_on } });
+    return ok(res, { closed: true, erase_on: when.erase_on });
+  } catch (err) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { c.release(); }
+}
+
+// Tables that hold an account's rows, read once. Trial land claims are left alone on purpose:
+// they must outlive the account (350_trial_land_and_signup.sql).
+let tablesCache = null;
+async function accountTables(c) {
+  tablesCache ??= (await c.query(
+    `SELECT format('%I.%I', c.table_schema, c.table_name) AS t FROM information_schema.columns c
+       JOIN information_schema.tables t USING (table_schema, table_name)
+      WHERE c.column_name = 'tenant_id' AND t.table_type = 'BASE TABLE'
+        AND c.table_schema NOT IN ('pg_catalog', 'information_schema')
+        AND (c.table_schema, c.table_name) NOT IN (('iam', 'tenant'), ('platform', 'trial_land'))
+      ORDER BY 1`)).rows.map((r) => r.t);
+  return tablesCache;
+}
+
+// Deletes every row the account owns, table by table. A table that must wait for another
+// (a link that does not cascade) is tried again on the next round. A table that refuses
+// deletes on purpose (the audit log and other append-only records) is kept, and so is the
+// account row they point to, with its name removed. → { erased, kept }
+export async function eraseAccountData(c, tenantId) {
+  await c.query(`SELECT set_config('rwr.tenant_id', $1, true), set_config('app.tenant_id', $1, true)`, [tenantId]);
+  let left = await accountTables(c);
+  const kept = [];
+  for (let round = 0; left.length && round < 8; round++) {
+    const waiting = [];
+    for (const t of left) {
+      await c.query('SAVEPOINT one');
+      try {
+        await c.query(`DELETE FROM ${t} WHERE tenant_id = $1`, [tenantId]);
+        await c.query('RELEASE SAVEPOINT one');
+      } catch (err) {
+        await c.query('ROLLBACK TO SAVEPOINT one');
+        if (err.code === '23503') waiting.push(t);          // another table first
+        else if (/immutable/.test(err.message)) kept.push(t); // refuses on purpose
+        else throw err;
+      }
+    }
+    if (waiting.length === left.length) throw new Error(`erase stuck on ${waiting.join(', ')}`);
+    left = waiting;
+  }
+  if (left.length) throw new Error(`erase did not finish: ${left.join(', ')}`);
+  const stillHeld = [];
+  for (const t of kept) {
+    if ((await c.query(`SELECT 1 FROM ${t} WHERE tenant_id = $1 LIMIT 1`, [tenantId])).rowCount) stillHeld.push(t);
+  }
+  if (stillHeld.length) {
+    await c.query(`UPDATE iam.tenant SET display_name = 'Erased account', slug = 'erased-' || replace(id::text, '-', ''),
+                     feature_flags = '{}', updated_at = now() WHERE id = $1`, [tenantId]);
+  } else {
+    await c.query('DELETE FROM iam.tenant WHERE id = $1', [tenantId]);
+  }
+  return { erased: true, kept: stillHeld };
+}
+
+// Erases accounts closed more than GRACE_DAYS ago. One at a time; a failure leaves that
+// account for the next run and moves on.
+export async function eraseClosed({ log = console } = {}) {
+  const { rows } = await q(
+    `SELECT id FROM iam.tenant WHERE status = 'suspended' AND deleted_at < now() - make_interval(days => $1)
+        AND slug NOT LIKE 'erased-%' ORDER BY deleted_at LIMIT 20`,
+    [GRACE_DAYS]);
+  let erased = 0;
+  for (const { id } of rows) {
+    try {
+      // Sign-in accounts used by nobody else, read before the rows go.
+      const { rows: people } = await q(
+        `SELECT DISTINCT u.keycloak_user_id AS kid FROM iam.user_profile u
+          WHERE u.tenant_id = $1 AND u.keycloak_user_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM iam.user_profile o JOIN iam.tenant t ON t.id = o.tenant_id
+                             WHERE o.keycloak_user_id = u.keycloak_user_id AND o.tenant_id <> $1 AND t.deleted_at IS NULL)`, [id]);
+      const c = await pool.connect();
+      let kept = [];
+      try {
+        await c.query('BEGIN');
+        // Reopened meanwhile? Then leave it.
+        const still = await c.query(
+          `SELECT 1 FROM iam.tenant WHERE id = $1 AND status = 'suspended' AND deleted_at < now() - make_interval(days => $2) FOR UPDATE`, [id, GRACE_DAYS]);
+        if (!still.rowCount) { await c.query('ROLLBACK'); continue; }
+        await c.query('DELETE FROM platform.signup WHERE tenant_id = $1', [id]);
+        ({ kept } = await eraseAccountData(c, id));
+        await c.query('COMMIT');
+      } catch (err) { await c.query('ROLLBACK').catch(() => {}); throw err; } finally { c.release(); }
+      erased++;
+      if (kept.length) log.warn?.('[close-account] erased', id, 'except append-only records in', kept.join(', '));
+      await removeUploads(id).catch((e) => log.warn?.('[close-account] uploads of', id, 'not removed:', e?.message ?? e));
+      if (kc.configured()) {
+        for (const p of people) await kc.deleteUser(p.kid).catch((e) => log.warn?.('[close-account] sign-in', p.kid, 'not deleted:', e?.message ?? e));
+      }
+    } catch (err) {
+      log.error?.('[close-account] could not erase', id, err?.message ?? err);
+    }
+  }
+  return erased;
+}
+
+async function removeUploads(tenantId) {
+  if (!process.env.MINIO_ENDPOINT) return;
+  const { removePrefix, getFieldBucketName } = await import('../lib/minio.mjs');
+  await removePrefix(getFieldBucketName(), `tenant=${tenantId}/`);
+}
+
+export function startEraser() {
+  if (process.env.ACCOUNT_ERASER === '0') return null;
+  const run = () => eraseClosed().catch((e) => console.error('[close-account]', e?.message ?? e));
+  const first = setTimeout(run, 60_000); first.unref?.();
+  const t = setInterval(run, 6 * 3600_000); t.unref?.();
+  return { stop() { clearTimeout(first); clearInterval(t); } };
+}

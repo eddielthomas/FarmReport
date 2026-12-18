@@ -286,3 +286,21 @@ export function farmReport({ title, report_id, farm_id, start, end, points }) {
     footerNote: `You get this because someone on your team put you on this report's list. To change or stop it, open the farm: ${base}/operations.html?farm=${farm_id}`,
   });
 }
+
+export function accountClosed({ account, erase_on, by }) {
+  const day = new Date(erase_on).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
+  return renderEmail({
+    subject:   `Your Report.Farm account ${account} is closed`,
+    preheader: `Everything in it will be erased on ${day}.`,
+    eyebrow:   'Account closed',
+    title:     `${account} is closed`, accent: BRAND.green,
+    blocks: [
+      { kind: 'paragraph', text: `${by || 'An owner'} closed this account. Nobody can sign in to it any more.` },
+      { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good.` },
+      { kind: 'paragraph', text: 'If you did not mean to close it, reply to this email before then and we will open it again.' },
+    ],
+    cta: { label: 'Contact us', href: `${base}/contact.html` },
+    footerNote: 'You get this because you are an owner of this account.',
+  });
+}

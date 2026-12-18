@@ -5,6 +5,8 @@ import { ChevronRight } from 'lucide-react';
 import { ApiError, apiDel, apiGet, apiPost, apiPut } from '@crm/lib/api';
 import { Button } from '@crm/components/ui/button';
 import { Input, Label } from '@crm/components/ui/input';
+import { CloseAccount } from '@crm/components/farm/CloseAccount';
+import { useAuthStore } from '@crm/lib/auth-store';
 
 type Role = 'owner' | 'manager' | 'viewer';
 interface Person {
@@ -69,6 +71,8 @@ export function TeamPage() {
   });
   const busy = invite.isPending || change.isPending || remove.isPending || resend.isPending;
   const t = q.data;
+  const accountName = useAuthStore((s) => s.user?.tenant_name);
+  const youAreOwner = !!t?.people.some((p) => p.id === t.you && p.role === 'owner');
 
   return (
     <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
@@ -144,6 +148,8 @@ export function TeamPage() {
             })}
           </ul>
         )}
+
+        {youAreOwner && accountName && <CloseAccount account={accountName} />}
       </div>
     </div>
   );

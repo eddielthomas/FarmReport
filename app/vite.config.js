@@ -51,7 +51,7 @@ function accessGatePlugin() {
 // keep them. Runs `order: 'post'` so it executes AFTER cesium() has injected.
 const CESIUM_FREE_ENTRIES = new Set([
   'index.html', 'solutions.html', 'industries.html', 'platform.html',
-  'company.html', 'contact.html', 'access.html', 'login.html', 'register.html',
+  'company.html', 'contact.html', 'access.html', 'login.html', 'register.html', 'signup.html',
 ]);
 function stripCesiumFromMarketing() {
   return {
@@ -151,6 +151,7 @@ export default defineConfig({
         customer:   resolve(__dirname, 'customer.html'),
         vendor:     resolve(__dirname, 'vendor.html'),
         login:      resolve(__dirname, 'login.html'),
+        signup:     resolve(__dirname, 'signup.html'),
         register:   resolve(__dirname, 'register.html'),
         field:      resolve(__dirname, 'field.html'),
       },

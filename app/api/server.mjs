@@ -1041,6 +1041,9 @@ server.listen(PORT, () => {
   import('./v1/platform/events.mjs')
     .then(({ startEvents }) => startEvents())
     .catch((e) => console.warn('[events] start failed:', e?.message ?? e));
+  import('./v1/iam/close-account.mjs')
+    .then(({ startEraser }) => startEraser())
+    .catch((e) => console.warn('[close-account] start failed:', e?.message ?? e));
   // S6A â€” attach socket.io to the live http server. attachSocketIo lazy-imports
   // the socket.io package so the server still boots when it is absent (CI
   // parity smoke / scripts that only exercise REST).

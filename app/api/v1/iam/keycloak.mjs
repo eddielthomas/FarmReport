@@ -129,3 +129,9 @@ export async function hasPassword(keycloakUserId) {
   if (!r.ok) throw new Error(`keycloak credentials ${r.status}`);
   return (await r.json()).some((c) => c.type === 'password');
 }
+
+// Deletes a sign-in. Only for people who belong to no account any more (close-account.mjs).
+export async function deleteUser(keycloakUserId) {
+  const r = await adminFetch(`/users/${encodeURIComponent(keycloakUserId)}`, { method: 'DELETE' });
+  if (!r.ok && r.status !== 404) throw new Error(`keycloak delete user ${r.status}`);
+}

@@ -239,6 +239,12 @@ export function OnboardingCopilot() {
         setStep(3);
         return;
       }
+      // What the plan allows: one free trial per piece of land, and the plan's own limits.
+      if (e.status === 402) {
+        setCreateError(e.message === 'trial_land_taken' && e.detail ? e.detail
+          : 'This would go over what your plan includes (farms, zones or acres). Remove something, or change your plan, and try again.');
+        return;
+      }
       // Permission / session problems return 403 (missing_permission:*) or 401.
       // The raw key is meaningless to a user — usually it means the signed-in
       // session predates a role change and no longer carries farm:onboard, or the

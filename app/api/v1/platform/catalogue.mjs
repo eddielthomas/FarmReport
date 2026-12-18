@@ -110,11 +110,18 @@ export async function overLimit(client, req) {
   }
   // Measuring more land than the plan covers is the same overrun by another door.
   if (L.farm_acres != null && n.zone_acres / slack > L.farm_acres) return { limit: 'farm_acres', allowed: L.farm_acres };
+  // One free trial per piece of land: refuses land another trial measured, claims the rest (350).
+  if (plan.plan_key === 'trial') {
+    const { rows: [taken] } = await client.query('SELECT kind, id, name, share FROM platform.trial_land_check($1)', [req.tenant.id]);
+    if (taken) return { limit: 'trial_land', allowed: 0, zone: taken.name };
+  }
   return null;
 }
 
-export const refuseLimit = (res, over) =>
-  send(res, 402, { success: false, error: 'plan_limit_reached', limit: over.limit, allowed: over.allowed });
+const TRIAL_LAND = 'This land has already had a free trial in the last year. Choose a paid plan to watch it, or tell us if you think this is a mistake.';
+export const refuseLimit = (res, over) => over.limit === 'trial_land'
+  ? send(res, 402, { success: false, error: 'trial_land_taken', limit: over.limit, allowed: 0, detail: TRIAL_LAND })
+  : send(res, 402, { success: false, error: 'plan_limit_reached', limit: over.limit, allowed: over.allowed });
 
 // --- what the customer sees -------------------------------------------------------
 const STATUS = { ok: 'available', paused: 'paused', not_in_plan: 'upgrade', not_released: 'coming_soon', check_failed: 'unavailable' };

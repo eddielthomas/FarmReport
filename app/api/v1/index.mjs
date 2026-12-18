@@ -235,6 +235,7 @@ export async function handleV1(req, res) {
       '/auth/session',
       '/auth/logout',
       '/auth/oidc/backchannel-logout',
+      '/auth/signup',            // anyone can start a free trial
       '/shared/report',          // a report opened by link; the token is the permission
       '/auth/registration-config', // public: does the Register UI show?
       '/auth/register-request',     // public: submit a self-registration
@@ -319,6 +320,7 @@ export async function handleV1(req, res) {
     if (path === '/auth/config' && method === 'GET')  { signIn.config(req, res); return true; }
     if (path === '/auth/session' && method === 'GET') { await signIn.session(req, res); return true; }
     if (path === '/auth/logout' && method === 'POST') { await signIn.logout(req, res); return true; }
+    if (path === '/auth/signup' && method === 'POST') { await (await import('./auth-signup.mjs')).signup(req, res); return true; }
     // Self-service registration (opt-in via ALLOW_SELF_REGISTRATION; the handlers
     // self-return 404 when the flag is off, so the route is invisible when disabled).
     if (path === '/auth/registration-config' && method === 'GET') {
@@ -544,6 +546,9 @@ export async function handleV1(req, res) {
         if (method === 'PATCH') { await emailPrefsMod.patchUser(req, res, m[1]); return true; }
       }
     }
+
+    // ---- closing the account, by its owner ---------------------------------
+    if (path === '/account/close' && method === 'POST') { await (await import('./iam/close-account.mjs')).close(req, res); return true; }
 
     // ---- team: the people in this account ----------------------------------
     if (path === '/team') {

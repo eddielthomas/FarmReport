@@ -17,6 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { q } from './db/pool.mjs';
 import { readBody, ok, send } from './http.mjs';
 import { recordAudit } from './audit.mjs';
+import { signupOn } from './auth-signup.mjs';
 import * as kc from './iam/keycloak.mjs';
 import { clearSessionCookie, endSessions, loadSession, readCookie, sessionUser, setCookie, startSession } from './middleware/session.mjs';
 
@@ -25,7 +26,10 @@ const FLOW_PATH = '/api/v1/auth/oidc';
 const b64 = (n) => randomBytes(n).toString('base64url');
 
 const devLoginOn = () => process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_LOGIN === '1';
-export const config = (_req, res) => ok(res, { sign_in: kc.configured(), demo: devLoginOn() });
+export const config = (_req, res) => ok(res, {
+  sign_in: kc.configured(), demo: devLoginOn(),
+  sign_up: signupOn(), bot_check_key: signupOn() ? process.env.TURNSTILE_SITE_KEY || null : null,
+});
 
 function go(res, url) {
   res.writeHead(302, { location: url, 'cache-control': 'no-store' });
