@@ -149,6 +149,32 @@ describe('report kinds from a feature', () => {
   });
 });
 
+test('the kit gives features what they need, for the right customer only', async () => {
+  const kit = await import('../../api/v1/farm/kit.mjs');
+  const me = { tenant: { id: ops.tenant } }; const them = { tenant: { id: rival.tenant } };
+  await kit.withTenantConn(me, async (c) => {
+    const f = await kit.farmOf(c, farm, ops.tenant);
+    assert.deepEqual([f.name, typeof f.acres, String(f.lat).split('.')[1]?.length <= 2, String(f.lon).split('.')[1]?.length <= 2], ['Demo Corn Farm', 'number', true, true]);
+    const zones = await kit.zonesOf(c, farm, ops.tenant); assert.equal(zones.length, 1); assert.ok(zones[0].acres > 0);
+    assert.equal((await kit.landOf(c, farm, ops.tenant)).length, 1);
+    assert.equal(await kit.forecastOf(c, farm, ops.tenant), null);
+    assert.equal((await kit.cropHealthByZone(c, { tenantId: ops.tenant, farmId: farm })).length, 1);
+    assert.equal(await kit.raiseAlerts(c, { tenantId: ops.tenant, farmId: farm }, [{ category: 'demo-note', severity: 'high', title: 'T', dedupKey: 'k1' }]), 1);
+    const { rows: [a] } = await c.query(`SELECT id FROM farm.alert WHERE dedup_key = 'k1'`);
+    assert.equal((await kit.closeAlert(c, { tenantId: ops.tenant, alertId: a.id })).rowCount, 1);
+    assert.equal((await kit.closeAlert(c, { tenantId: ops.tenant, alertId: a.id })).rowCount, 0);
+    assert.ok((await kit.queueEmail(c, ops.tenant, { template: 'demoHello', vars: {}, to: 'owners' })) >= 1);
+    assert.equal(await kit.queueEmail(c, ops.tenant, { template: 'demoHello', vars: {}, to: [rival.id] }), 0, 'never someone from another account');
+    await assert.rejects(kit.queueEmail(c, ops.tenant, { template: 'x', vars: {}, to: 'a@example.com' }));
+  });
+  await kit.withTenantConn(them, async (c) => {
+    assert.equal(await kit.farmOf(c, farm, rival.tenant), null);
+    assert.deepEqual(await kit.zonesOf(c, farm, rival.tenant), []);
+  });
+  assert.ok((await kit.farmsWith('demo')).some((f) => f.farmId === farm && f.tenantId === ops.tenant));
+  await state('planned'); assert.deepEqual(await kit.farmsWith('demo'), []);
+});
+
 test('one feature can be loaded on its own, with only its own migrations', async () => {
   const { wantedMigration } = await import('../../api/v1/db/migrate.mjs');
   assert.deepEqual(['347_field_report.sql', '410_feat_action-cards.sql', '411_feat_action-cards__more.sql', '420_feat_cards.sql'].map((f) => wantedMigration(f, ['action-cards'])), [true, true, true, false]);

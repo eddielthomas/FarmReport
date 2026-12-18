@@ -10,7 +10,7 @@ import { take } from './lock.mjs';
 
 const only = process.argv.slice(2).map((p) => p.replace(/\\/g, '/'));
 const known = new Set(readFileSync(new URL('./tsc-baseline.txt', import.meta.url), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean));
-const { release } = await take('typecheck', 1);
+const { release } = await take('typecheck', Number(process.env.DEV_TYPECHECK_PLACES ?? 3));
 const r = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit', '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 release();
 const errors = (r.stdout ?? '').split('\n').filter((l) => /error TS\d+/.test(l)).filter((l) => {
