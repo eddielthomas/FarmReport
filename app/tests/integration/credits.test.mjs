@@ -37,6 +37,7 @@ before(async () => {
   ops = await login('ops', 'demo-buyer');
   req = { tenant: { id: ops.tenant } };
   farm = (await one('SELECT id FROM farm.farm_profile WHERE tenant_id = $1', [ops.tenant])).id;
+  await harness.giveReading(farm);
 });
 after(async () => { await stop(); rmSync(MODE, { force: true }); });
 

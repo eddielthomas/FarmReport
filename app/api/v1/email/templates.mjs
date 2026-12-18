@@ -271,3 +271,18 @@ export function farmAlert({ farm, farm_id, changes, kind = 'greenness' }) {
     footerNote: 'You get these because alert emails are on for you. Turn them off on any farm page, under Alerts.',
   });
 }
+
+// A scheduled report is ready (farm/report-schedule.mjs).
+export function farmReport({ title, report_id, farm_id, start, end, points }) {
+  const day = (x) => new Date(x).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
+  return renderEmail({
+    subject:   `${title}, ${day(end)}`,
+    preheader: points[0] ?? `${day(start)} to ${day(end)}`,
+    eyebrow:   `${day(start)} to ${day(end)}`,
+    title, accent: BRAND.green,
+    blocks: points.length ? [{ kind: 'list', items: points }] : [{ kind: 'paragraph', text: 'Your report is ready.' }],
+    cta: { label: 'Read the report', href: `${base}/report.html?report=${report_id}` },
+    footerNote: `You get this because someone on your team put you on this report's list. To change or stop it, open the farm: ${base}/operations.html?farm=${farm_id}`,
+  });
+}

@@ -104,6 +104,11 @@ export async function login(persona, slug) {
   return { ...me, get: call('GET'), post: call('POST'), put: call('PUT'), patch: call('PATCH'), del: call('DELETE') };
 }
 
+// One clear satellite pass, so a farm has something to report.
+export const giveReading = (farmId) => db.query(
+  `INSERT INTO farm.observation (tenant_id, farm_id, zone_id, external_id, measurement, value, unit, source_type, acquired_at)
+   SELECT z.tenant_id, z.farm_id, z.id, 'given', 'ndvi', 0.6, 'index', 'satellite', now() - interval '3 days' FROM farm.zone z WHERE z.farm_id = $1 LIMIT 1 ON CONFLICT DO NOTHING`, [farmId]);
+
 export const square = (lon, lat, d = 0.002) => ({
   type: 'Polygon',
   coordinates: [[[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d], [lon, lat]]],

@@ -2,7 +2,7 @@
 // A = demo-buyer (the victim), B = acme-produce (the caller).
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { start, stop, login, db, square } from './harness.mjs';
+import { start, stop, login, db, giveReading, square } from './harness.mjs';
 
 let a, aAdmin, b, bAdmin, farmA, zoneA, parcelA, alertA, reportA, supplierA, farmB;
 const one = async (sql, params) => (await db.query(sql, params)).rows[0];
@@ -25,6 +25,8 @@ before(async () => {
   const made = await b.post('/farm/farms', { name: 'B farm', boundaries: square(-93.1, 42.1) });
   assert.equal(made.status, 201, made.text);
   farmB = made.data.id;
+  assert.equal((await b.post(`/farm/farms/${farmB}/zones`, { name: 'B zone', type: 'crop', geom: square(-93.1, 42.1) })).status, 201);
+  await giveReading(farmA); await giveReading(farmB);
 });
 after(stop);
 

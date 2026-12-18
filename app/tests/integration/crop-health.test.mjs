@@ -82,11 +82,9 @@ describe('crop health', () => {
     const period = { start: new Date(Date.now() - 40 * 86_400_000).toISOString(), end: new Date().toISOString() };
     const r = await admin.post('/farm/reports/generate', { farm_id: farmA, type: 'field', period });
     assert.equal(r.status, 201, r.text);
-    const sec = r.data.sections.sections.find((x) => x.key === 'crop_health');
-    assert.equal(sec.data.zones[0].latest_ndvi, 0.72);
-    assert.equal(sec.data.zones[0].change, 0.22);
-    assert.match(sec.notes.join(' '), /not been checked against field measurements/);
-    assert.match(sec.notes.join(' '), /not used here/);
+    const { crop } = r.data.sections.fields[0];
+    assert.deepEqual([crop.latest, crop.change, crop.unconfirmed], [0.72, 0.22, true]);
+    assert.match(r.data.sections.sources.join(' '), /has not been checked against measurements on this farm/);
   });
   for (const m of ['crash', 'cut-short']) {
     test(`a reader that ends badly (${m}) is a failed run`, async () => {

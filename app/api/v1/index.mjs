@@ -235,6 +235,7 @@ export async function handleV1(req, res) {
       '/auth/session',
       '/auth/logout',
       '/auth/oidc/backchannel-logout',
+      '/shared/report',          // a report opened by link; the token is the permission
       '/auth/registration-config', // public: does the Register UI show?
       '/auth/register-request',     // public: submit a self-registration
       '/auth/register/verify',      // public: email-verify link target
@@ -336,6 +337,7 @@ export async function handleV1(req, res) {
     }
     if (path === '/auth/oidc/login' && method === 'GET')    { signIn.login(req, res); return true; }
     if (path === '/auth/oidc/callback' && method === 'GET') { await signIn.callback(req, res); return true; }
+    if (path === '/shared/report' && method === 'POST') { await (await import('./farm/report-share.mjs')).open(req, res); return true; }
     if (path === '/auth/oidc/backchannel-logout' && method === 'POST') { await signIn.backchannelLogout(req, res); return true; }
 
     // ---- public marketing endpoints (no auth) ------------------------------
@@ -1584,6 +1586,12 @@ export async function handleV1(req, res) {
       if (path === '/farm/alert-emails' && (method === 'GET' || method === 'PUT')) {
         const ae = await import('./farm/alert-emails.mjs');
         await (method === 'GET' ? ae.getEmails : ae.setEmails)(req, res);
+        return true;
+      }
+      const mShare = path.match(/^\/farm\/reports\/(?:([0-9a-f-]{36})\/share|share\/([0-9a-f-]{36}))$/i);
+      if (mShare && (mShare[2] ? method === 'DELETE' : method === 'GET' || method === 'POST')) {
+        const sh = await import('./farm/report-share.mjs');
+        await (mShare[2] ? sh.stop(req, res, mShare[2]) : (method === 'POST' ? sh.share : sh.list)(req, res, mShare[1]));
         return true;
       }
       const mLand = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/land$/i);

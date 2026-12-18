@@ -81,6 +81,23 @@ export async function refreshFarm(tenantId, farmId) {
   return done;
 }
 
+// For reports: what we know now, per outline.
+export async function profiles(c, farmId, tenantId) {
+  return (await outlines(c, farmId, tenantId)).map((f) => ({ id: f.id, ...Object.fromEntries(PARTS.map((p) => [p, f.had_shape === f.shape ? f[p] : null])) }));
+}
+
+// Looks up what is missing and waits for it, also when someone else is already looking.
+export async function ready(tenantId, farmId, within) {
+  const until = Date.now() + within;
+  const first = refreshFarm(tenantId, farmId);
+  await Promise.race([first, new Promise((r) => { setTimeout(r, within).unref(); })]);
+  while (Date.now() < until) {
+    const rows = await withTenantConn({ tenant: { id: tenantId } }, (c) => outlines(c, farmId, tenantId));
+    if (!rows.some((f) => busy(f))) return;
+    await new Promise((r) => { setTimeout(r, 1000); });
+  }
+}
+
 export async function get(req, res, farmId) {
   if (!farmGate(req, res, 'farm.observation.read', 'farm:view')) return;
   const fields = await withTenantConn(req, async (c) => {

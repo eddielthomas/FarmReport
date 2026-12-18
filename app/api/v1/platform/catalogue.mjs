@@ -56,6 +56,8 @@ const ROUTES = [
   ['GET', `^/farm/farms/${UUID}/land$`, 'land-profile'],
   ['GET', `^/farm/portfolio/(?:rollup|suppliers|regions)$`, 'buyer-portfolio'],
   ['GET', `^/farm/reports(?:/[0-9a-f-]{36}|/schedules)?$`, 'reports', true],
+  ['*', `^/farm/reports/[0-9a-f-]{36}/share$`, 'reports', true],
+  ['DELETE', `^/farm/reports/share/[0-9a-f-]{36}$`, 'reports', true],     // so is closing a link
   ['DELETE', `^/farm/reports/schedule/[0-9a-f-]{36}$`, 'reports', true],   // stopping is always allowed
   ['POST', `^/farm/reports/(?:generate|schedule)$`, 'reports'],            // the handler also checks the report itself
   ['*', `^/farm/gw/(?:parcel|parcel-by-address|aoi/from-geom|vision/(?:segment|segment/refine|delineate))$`, 'auto-trace'],

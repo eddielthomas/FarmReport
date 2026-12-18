@@ -42,6 +42,7 @@ function renderFromPayload(payload) {
     if (key === 'meetingScheduled'    && typeof T.meetingScheduled === 'function')    return T.meetingScheduled(vars);
     if (key === 'caseAssigned'        && typeof T.caseAssigned === 'function')        return T.caseAssigned(vars);
     if (key === 'farmAlert') return T.farmAlert(vars);
+    if (key === 'farmReport') return T.farmReport(vars);
     if (key === 'chatAlert'           && typeof T.chatAlert === 'function')           return T.chatAlert(vars);
   } catch (e) {
     console.error('[email.drain] template_render_failed', key, e?.message ?? e);

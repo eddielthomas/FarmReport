@@ -79,3 +79,16 @@ Built 2026-12-17, not switched on. `scan.land` must be on before `land-profile` 
 - Each part stands alone. A failed one is retried after an hour and never hides the others or wipes what we had. A changed outline never shows the old one's facts.
 - **Accuracy:** USDA states about 91 to 92% for corn and 90 to 91% for soybeans in the 2025 map, less for most other crops. Years before 2024 have 30 m pixels. Soil is for planning, not for single spots.
 - `runReader()` gives a reader five seconds to leave after it says "done": the Python map library can hang on exit under Windows.
+
+## The field report
+
+Rebuilt 2026-12-17. `report.field` was already in testing; its state was not changed.
+
+- `farm/report-field.mjs` gathers and arranges it. The result is stored whole and never recalculated.
+- It holds only what the customer's features provide, also when staff make it for them. What is missing is listed in the report.
+- Outsiders read these: no ids, no people's names and no notes go into it.
+- A report with nothing in it is refused and costs nothing.
+- **Sharing** (`farm/report-share.mjs`): a link for 7, 30 or 90 days that opens one report without an account. Only a hash is stored. The token sits after the `#`, so it stays out of server logs. It can be stopped at any time, and it stops if the customer is suspended.
+- **Schedules:** one per farm and report. Emails go only to people in the account, so this cannot be used to mail strangers. A report that could not be made says why on the farm page.
+- The executive report still uses its older, plainer form, and cannot be shared.
+- PDF comes from the browser's print dialog. Nothing is attached to emails.

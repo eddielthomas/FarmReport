@@ -8,7 +8,7 @@ import { ApiError, apiGet, apiPost } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 
-interface Reading {
+export interface Reading {
   date: string; value: number; low: number | null; high: number | null;
   cloud_pct: number | null; status: 'ok' | 'unconfirmed' | 'rejected';
 }
@@ -147,7 +147,7 @@ function ZoneRow({ zone }: { zone: ZoneHealth }) {
 
 const W = 280, H = 84, L = 22, B = 14, T = 5, R = 5;
 
-function Season({ readings, name }: { readings: Reading[]; name: string }) {
+export function Season({ readings, name }: { readings: Reading[]; name: string }) {
   const [at, setAt] = React.useState<number | null>(null);
   const t0 = Date.parse(readings[0].date), t1 = Date.parse(readings[readings.length - 1].date);
   const x = (r: Reading) => L + ((Date.parse(r.date) - t0) / Math.max(1, t1 - t0)) * (W - L - R);

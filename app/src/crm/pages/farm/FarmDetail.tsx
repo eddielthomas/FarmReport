@@ -9,7 +9,7 @@
 //   • zones     ← /farm/farms/:id/zones
 //   • alerts    ← /farm/alerts?farm_id=:id   (AlertList)
 //   • crop      ← /farm/farms/:id/crop-health (measured NDVI per zone)
-//   • report    → POST /farm/reports/generate (field, last 30 days)
+//   • report    → ReportPanel
 //
 // Farm id comes from the URL query string (?farm=<uuid>); the dashboard links
 // its farm cards to farm-detail.html?farm=:id. No fabricated signals — risk and
@@ -17,12 +17,11 @@
 // =============================================================================
 
 import * as React from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
-  ChevronRight, MapPinned, Layers, Activity, Radio, FileText,
-  CheckCheck, CloudSun, Mountain, Sprout, ExternalLink, Building2, Gauge, Ruler, Loader2, X,
+  ChevronRight, MapPinned, Layers, Activity, Radio, FileText, CloudSun, Mountain, Sprout, Building2, Gauge, Ruler,
 } from 'lucide-react';
-import { apiGet, apiPost } from '@crm/lib/api';
+import { apiGet } from '@crm/lib/api';
 import { RiskPill } from '@crm/components/farm/RiskPill';
 import {
   scoreToBand, num,
@@ -34,9 +33,9 @@ import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
 import { AlertList, useAlertFeatures, useAlerts } from '@crm/components/farm/AlertList';
 import { ZoneRules } from '@crm/components/farm/ZoneRules';
 import { LandPanel } from '@crm/components/farm/LandPanel';
+import { ReportPanel } from '@crm/components/farm/ReportPanel';
 import { WeatherPanel } from '@crm/components/farm/WeatherPanel';
 import { FeatureGate } from '@crm/components/farm/FeatureGate';
-import { creditPrice, useCapability } from '@crm/lib/catalogue';
 
 // --- Local layout helpers (match PortfolioDashboard conventions) -----------
 function SectionHead({ icon, title, right }: { icon: React.ReactNode; title: string; right?: React.ReactNode }) {
@@ -71,11 +70,9 @@ function readFarmId(): string | null {
 
 export function FarmDetail() {
   const farmId = React.useMemo(readFarmId, []);
-  const [toast, setToast] = React.useState<{ msg: string; reportId?: string } | null>(null);
 
   const enabled = !!farmId;
   const alerting = useAlertFeatures().readable;
-  const report = useCapability('report.field');
   const farm = useQuery({
     queryKey: ['farm', 'profile', farmId],
     queryFn: () => apiGet<FarmProfile>(`/farm/farms/${farmId}`),
@@ -92,28 +89,6 @@ export function FarmDetail() {
     enabled,
   });
   const alerts = useAlerts(farmId ?? undefined);
-
-  const genReport = useMutation({
-    mutationFn: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 30 * 86_400_000);
-      return apiPost<{ id: string }>('/farm/reports/generate', {
-        farm_id: farmId,
-        type: 'field',
-        period: { start: start.toISOString(), end: end.toISOString() },
-      });
-    },
-    onSuccess: (r) => setToast({ msg: 'Field report generated for the last 30 days.', reportId: r?.id }),
-    onError: (e) => setToast({ msg: (e as Error).message === 'not_enough_credits'
-      ? 'Not enough credits for this report. See Billing for your balance.' : 'Report generation failed. Try again.' }),
-  });
-
-  // Auto-dismiss toast.
-  React.useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 6000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   // --- No farm selected ---------------------------------------------------
   if (!farmId) {
@@ -231,29 +206,7 @@ export function FarmDetail() {
           {/* Field report */}
           <Panel className="xl:row-span-3 xl:self-start">
             <SectionHead icon={<FileText className="size-4" />} title="Field Report" />
-            <FeatureGate feature="report.field">
-            <p className="text-[12px] text-[var(--fg-muted)]">
-              Generate a print-grade field report for this farm covering the last 30 days —
-              crop health, zones, and any alerts on record.{report.item && creditPrice(report.item) ? ` ${creditPrice(report.item)}.` : ''}
-            </p>
-            <button
-              type="button"
-              onClick={() => genReport.mutate()}
-              disabled={genReport.isPending}
-              className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--accent)] text-[var(--fg-on-accent)] h-9 text-[13px] font-medium shadow-[var(--shadow-accent)] hover:bg-[var(--accent-strong)] transition-colors duration-[var(--duration-fast)] disabled:opacity-60"
-            >
-              {genReport.isPending ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
-              {genReport.isPending ? 'Generating…' : 'Generate field report'}
-            </button>
-            {genReport.data?.id && (
-              <a
-                href={`/report.html?report=${genReport.data.id}`}
-                className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] text-[var(--accent)] hover:text-[var(--accent-strong)]"
-              >
-                View generated report <ExternalLink className="size-3.5" />
-              </a>
-            )}
-            </FeatureGate>
+            <FeatureGate feature="report.field" reading><ReportPanel farmId={farmId} /></FeatureGate>
           </Panel>
 
           <Panel className="xl:col-span-2">
@@ -272,27 +225,6 @@ export function FarmDetail() {
         </p>
       </div>
 
-      {/* Toast */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--surface-elevated)] shadow-[var(--shadow-overlay)] px-4 py-3 text-[13px] text-[var(--fg)] max-w-[360px]"
-          style={{ animation: 'var(--duration-normal) ease-out' }}
-        >
-          <CheckCheck className="size-4 text-[var(--accent)] shrink-0" />
-          <div className="min-w-0">
-            <div>{toast.msg}</div>
-            {toast.reportId && (
-              <a href={`/report.html?report=${toast.reportId}`} className="text-[var(--accent)] hover:text-[var(--accent-strong)] inline-flex items-center gap-1 mt-0.5">
-                Open report <ExternalLink className="size-3" />
-              </a>
-            )}
-          </div>
-          <button type="button" aria-label="Dismiss" onClick={() => setToast(null)} className="ml-auto text-[var(--fg-subtle)] hover:text-[var(--fg)]">
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
     </div>
   );
 }

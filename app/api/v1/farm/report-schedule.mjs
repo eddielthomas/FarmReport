@@ -1,24 +1,17 @@
 // =============================================================================
-// /api/v1/farm/reports/schedule — automated report runs (the automation layer).
+// /api/v1/farm/reports/schedule: reports that make and email themselves.
 // -----------------------------------------------------------------------------
-//   POST   /farm/reports/schedule   {farm_id?, report_type, cadence, recipients[]}
+//   POST   /farm/reports/schedule   {farm_id, report_type, cadence, recipients[]}
 //   GET    /farm/reports/schedules
 //   DELETE /farm/reports/schedule/:id
 //
-// startReportScheduler() runs an in-process worker (mirrors startAlphaGeoIngest):
-// each interval it finds due active schedules and GENERATES the report through
-// the SAME path as the on-demand endpoint (reports.mjs buildAndStoreReport), then
-// advances next_run_at by cadence. This is Report.Farm's "watch the farm, ship
-// scheduled reports on its own" thesis — the render mechanism can later delegate
-// to Meridian Studio without changing the schedule/trigger surface.
-//
-// Delivery: the generated report lands in farm.report (visible via GET
-// /farm/reports). Wiring the recipients to the email outbox is the last mile
-// (marked below) — generation-on-schedule is the automation core.
+// One schedule per farm and report; saving again changes it. Reports go only to people
+// in the account, who sign in to read them, so this cannot be used to mail strangers.
+// Someone outside is shown a report with a link (report-share.mjs).
 // =============================================================================
 
 import { pool, withTenantConn } from '../db/pool.mjs';
-import { readBody, ok, created, badReq, notFound } from '../http.mjs';
+import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { buildPaidReport, REPORT_CAPABILITY } from './reports.mjs';
@@ -40,23 +33,30 @@ export async function create(req, res) {
   if (!CADENCES.has(cadence)) return badReq(res, 'invalid_cadence');
   if (farmId && !UUID_RE.test(String(farmId))) return badReq(res, 'invalid_farm_id');
   if (!(await requireCapability(req, res, REPORT_CAPABILITY[kind], { farmId }))) return;
-  const recipients = Array.isArray(body.recipients)
-    ? body.recipients.filter((x) => typeof x === 'string' && x.includes('@')).slice(0, 50) : [];
+  if (!farmId) return badReq(res, 'farm_id_required');
   const createdBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
+  const asked = body.recipients ?? (req.user?.email ? [req.user.email] : []);
+  if (!Array.isArray(asked) || asked.length > 50 || asked.some((x) => typeof x !== 'string')) return badReq(res, 'invalid_recipients');
+  const recipients = [...new Set(asked.map((x) => x.trim().toLowerCase()))];
 
   const row = await withTenantConn(req, async (c) => {
-    if (farmId) {
-      const f = await c.query('SELECT 1 FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]);
-      if (f.rows.length === 0) return null;
-    }
+    const f = await c.query('SELECT 1 FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]);
+    if (f.rows.length === 0) return null;
+    const known = await c.query(`SELECT lower(email) AS email FROM iam.user_profile WHERE tenant_id = $1 AND status = 'active' AND lower(email) = ANY($2)`, [req.tenant.id, recipients]);
+    const strangers = recipients.filter((x) => !known.rows.some((k) => k.email === x));
+    // Staff setting one up for a customer are not in the account themselves.
+    if (strangers.length && body.recipients) return { strangers };
+    const to = recipients.filter((x) => !strangers.includes(x));
     const r = await c.query(
-      `INSERT INTO farm.report_schedule
-         (tenant_id, farm_id, report_type, cadence, recipients, created_by, next_run_at)
+      `INSERT INTO farm.report_schedule AS s (tenant_id, farm_id, report_type, cadence, recipients, created_by, next_run_at)
        VALUES ($1, $2, $3, $4, $5, $6, now())
-       RETURNING ${SCHED_SELECT}`,
-      [req.tenant.id, farmId, kind, cadence, recipients, createdBy]);
+       ON CONFLICT (tenant_id, farm_id, report_type) WHERE active DO UPDATE SET cadence = EXCLUDED.cadence, recipients = EXCLUDED.recipients,
+         next_run_at = CASE WHEN s.cadence = EXCLUDED.cadence OR s.last_run_at IS NULL THEN s.next_run_at
+           ELSE s.last_run_at + CASE EXCLUDED.cadence WHEN 'weekly' THEN interval '7 days' WHEN 'monthly' THEN interval '1 month' ELSE interval '1 day' END END
+       RETURNING ${SCHED_SELECT}`, [req.tenant.id, farmId, kind, cadence, to, createdBy]);
     return r.rows[0];
   });
+  if (row?.strangers) return send(res, 400, { success: false, error: 'not_on_the_team', emails: row.strangers });
   if (!row) return notFound(res);
   recordAudit({ req, action: 'farm.report.schedule.create', resource: 'farm.report_schedule', resourceId: row.id, payload: { kind, cadence } });
   created(res, row);
@@ -68,7 +68,7 @@ export async function list(req, res) {
   const rows = await withTenantConn(req, async (c) => {
     const r = await c.query(
       `SELECT ${SCHED_SELECT} FROM farm.report_schedule
-        WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 200`, [req.tenant.id]);
+        WHERE tenant_id = $1 AND active ORDER BY created_at DESC LIMIT 200`, [req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);
@@ -86,6 +86,15 @@ export async function remove(req, res, id) {
   recordAudit({ req, action: 'farm.report.schedule.delete', resource: 'farm.report_schedule', resourceId: id });
   ok(res, { deleted: true });
 }
+
+// Called in the transaction that stores the report. People who left since get nothing.
+export const queueReportEmails = (c, tenantId, report, recipients) => c.query(
+  `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
+   SELECT $1, 'farm_report', u.email, u.id, $2::jsonb FROM iam.user_profile u WHERE u.tenant_id = $1 AND u.status = 'active' AND lower(u.email) = ANY($3)`,
+  [tenantId, JSON.stringify({ template_key: 'farmReport', vars: { title: report.title, report_id: report.id, farm_id: report.farm_id, start: report.period_start, end: report.period_end,
+    points: report.sections?.highlights ?? [report.summary] } }), recipients.map((x) => x.toLowerCase())]);
+
+const COVERS = { daily: 7, weekly: 7, monthly: 30 };   // days; a daily report looks back a week, or most would be empty
 
 // ---- WORKER ----------------------------------------------------------------
 // Walks the customers one at a time. Each runs through withTenantConn with its
@@ -129,13 +138,16 @@ export async function runDueSchedules() {
             const allowed = await access(req, REPORT_CAPABILITY[s.report_type], { farmId: s.farm_id });
             if (allowed === 'check_failed') throw new Error('access check failed');
             if (allowed !== 'ok') skipped = allowed;
-            else if ((await buildPaidReport(req, { farmId: s.farm_id, kind: s.report_type, period: null, trigger: 'scheduled' })).refused) skipped = 'not_enough_credits';
+            else {
+              const end = new Date(); const start = new Date(end - COVERS[s.cadence] * 86_400_000);
+              const made = await buildPaidReport(req, { farmId: s.farm_id, kind: s.report_type, period: { start: start.toISOString(), end: end.toISOString() }, trigger: 'scheduled', recipients: s.recipients });
+              if (made.refused) skipped = 'not_enough_credits'; else if (made.empty) skipped = 'nothing_to_report';
+            }
           } catch (e) {
             failed = true;
             console.warn('[report-scheduler] generate failed', s.id, e?.message ?? e);
           }
         }
-        // TODO(delivery): enqueue `s.recipients` to the email outbox (131_email_outbox).
         await withTenantConn(req, (c) => c.query(
           failed
             ? `UPDATE farm.report_schedule SET next_run_at = now() + interval '${RETRY}' WHERE id = $1 AND tenant_id = $2`
