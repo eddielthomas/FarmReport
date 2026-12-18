@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { AlertList, useAlertFeatures } from '@crm/components/farm/AlertList';
+import { HomePanels } from '@crm/components/farm/Panel';
 import { RiskPill } from '@crm/components/farm/RiskPill';
 import { Button } from '@crm/components/ui/button';
 import type { FarmProfile } from '@crm/lib/farm-types';
@@ -52,6 +53,7 @@ export function MyFarms() {
         {alerts && !!q.data?.length && (
           <section className="mt-8"><h2 className="mb-3 text-[18px] font-semibold">Alerts</h2><AlertList /></section>
         )}
+        <div className="mt-8"><HomePanels /></div>
       </div>
     </div>
   );

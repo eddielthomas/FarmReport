@@ -5,6 +5,7 @@ import { apiGet, apiPost, apiPut } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { FeatureGate } from '@crm/components/farm/FeatureGate';
+import { useFeatures, useMaySee } from '@crm/features/registry';
 import type { FarmAlert } from '@crm/lib/farm-types';
 import { Button } from '@crm/components/ui/button';
 
@@ -13,17 +14,23 @@ const GREEN: [string, string][] = [
   ['false_alarm', 'Nothing was wrong'], ['other', 'Something else'],
 ];
 const WEATHER: [string, string][] = [['dealt_with', 'We prepared for it'], ['false_alarm', "It didn't happen"], ['other', 'Something else']];
-const KINDS = ['frost', 'heat', 'wind', 'rain'];
-const isWeather = (a: FarmAlert) => KINDS.includes(a.category);
+const OTHER: [string, string][] = [['dealt_with', 'We dealt with it'], ['false_alarm', 'Nothing was wrong'], ['other', 'Something else']];
+const isWeather = (a: FarmAlert) => ['frost', 'heat', 'wind', 'rain'].includes(a.category);
+const isGreenness = (a: FarmAlert) => ['greenness-drop', 'below-minimum'].includes(a.category);
+// What closing an alert can mean depends on what raised it. Features' alerts get the plain list.
+const reasons = (a: FarmAlert) => (isGreenness(a) ? GREEN : isWeather(a) ? WEATHER : OTHER);
 const AUTO: Record<string, string> = { recovered: 'Closed by itself: greenness came back', passed: 'Over', forecast_changed: 'Withdrawn: the forecast changed' };
-const closed = (a: FarmAlert) => AUTO[a.close_reason ?? ''] ?? (isWeather(a) ? WEATHER : GREEN).find(([k]) => k === a.close_reason)?.[1] ?? 'Closed';
+const closed = (a: FarmAlert) => AUTO[a.close_reason ?? ''] ?? reasons(a).find(([k]) => k === a.close_reason)?.[1] ?? 'Closed';
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const live = (a: FarmAlert) => a.status === 'open' || a.status === 'ack';
 
 // Two features make alerts. Either one is enough to show the list.
 export function useAlertFeatures() {
   const green = useCapability('change-alerts'); const weather = useCapability('weather-alerts');
-  return { green, weather, readable: green.readable || weather.readable };
+  const { farmPanels, homePanels } = useFeatures(); const maySee = useMaySee();
+  // A feature may raise alerts of its own; its panel being visible means its alerts are too.
+  const other = [...farmPanels, ...homePanels].some((p) => maySee(p));
+  return { green, weather, readable: green.readable || weather.readable || other };
 }
 
 export function useAlerts(farmId?: string) {
@@ -73,7 +80,7 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
   const qc = useQueryClient();
   const canAct = useHasRole('alert:manage');
   const [closing, setClosing] = React.useState(false);
-  const [form, setForm] = React.useState({ reason: (isWeather(a) ? WEATHER : GREEN)[0][0], note: '' });
+  const [form, setForm] = React.useState({ reason: reasons(a)[0][0], note: '' });
   const refresh = () => qc.invalidateQueries({ queryKey: ['farm', 'alerts'] });
   const ack = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/ack`), onSettled: refresh });
   const close = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/resolve`, form), onSuccess: refresh });
@@ -84,7 +91,7 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
         <h3 className="text-[13px] font-semibold">
           {showFarm ? <a className="underline-offset-2 hover:underline" href={`/operations.html?farm=${a.farm_id}`}>{a.farm_name}: {a.title}</a> : a.title}
         </h3>
-        <span className="text-[12px] text-[var(--fg-muted)]">{a.severity === 'high' ? (isWeather(a) ? 'Serious, ' : 'Big drop, ') : ''}{day(a.created_at)}{a.status === 'ack' ? ', seen' : ''}</span>
+        <span className="text-[12px] text-[var(--fg-muted)]">{a.severity === 'high' ? (isGreenness(a) ? 'Big drop, ' : 'Serious, ') : ''}{day(a.created_at)}{a.status === 'ack' ? ', seen' : ''}</span>
       </div>
       {a.summary && <p className="mt-1 max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{a.summary}</p>}
       {canAct && !closing && (
@@ -95,10 +102,10 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
       )}
       {closing && (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); close.mutate(); }}>
-          <label className="block text-[12px]">{isWeather(a) ? 'What happened?' : 'What was it?'}
+          <label className="block text-[12px]">{isGreenness(a) ? 'What was it?' : 'What happened?'}
             <select autoFocus value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })}
               className="mt-1 block h-9 w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px] sm:w-80">
-              {(isWeather(a) ? WEATHER : GREEN).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              {reasons(a).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
           <label className="block text-[12px]">Note (optional)

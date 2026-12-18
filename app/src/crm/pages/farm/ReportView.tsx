@@ -18,6 +18,7 @@ import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { ShareReport } from '@crm/components/farm/ShareReport';
 import { FieldReport, type FieldReportRow } from './FieldReport';
+import { Guard, useFeatures, type StoredReport } from '@crm/features/registry';
 
 interface ReportSection {
   key: string;
@@ -29,7 +30,7 @@ interface ReportSection {
 }
 interface ReportRow {
   id: string;
-  farm_id: string;
+  farm_id: string | null;
   type: string;
   title: string;
   status: string;
@@ -163,7 +164,17 @@ function NoteList({ items, tone }: { items: string[]; tone: 'note' | 'quality' }
   );
 }
 
-const isField = (r: { sections: unknown }): r is FieldReportRow => (r.sections as { version?: number } | null)?.version === 2;
+// Reports in the current form. Field reports are drawn here; a feature draws its own kind.
+const isDoc = (r: { sections: unknown }): r is StoredReport => (r.sections as { version?: number } | null)?.version === 2;
+
+function Doc({ r }: { r: StoredReport }) {
+  const { ready, reports } = useFeatures();
+  if (r.sections.kind === 'field') return <FieldReport r={r as unknown as FieldReportRow} />;
+  if (!ready) return <p className="py-24 text-center text-[var(--fg-muted)]">Loading report…</p>;
+  const Report = reports.find((k) => k.kind === r.sections.kind)?.Report;
+  return Report ? <Guard><Report r={r} /></Guard>
+    : <p className="py-24 text-center text-[var(--fg-muted)]">This kind of report can't be shown here any more.</p>;
+}
 
 export function ReportView() {
   const token = /^#share=([\w-]+)$/.exec(window.location.hash)?.[1];
@@ -175,12 +186,13 @@ function SharedReport({ token }: { token: string }) {
     const r = await fetch('/api/v1/shared/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(String(r.status));
-    return (await r.json()).data as FieldReportRow;
+    const d = (await r.json()).data;
+    return isDoc(d) ? d : null;
   } });
   return (
     <Frame>
       {q.isLoading ? <p className="py-24 text-center text-[var(--fg-muted)]">Loading report…</p>
-        : q.data ? <><div className="mb-6 flex justify-end print:hidden"><PrintButton /></div><FieldReport r={q.data} /></>
+        : q.data ? <><div className="mb-6 flex justify-end print:hidden"><PrintButton /></div><Doc r={q.data} /></>
         : <div className="py-24 text-center"><h1 className="text-[18px] font-semibold">{q.isError ? "We can't open the report right now" : 'This link no longer works'}</h1>
             <p className="mt-1 text-[14px] text-[var(--fg-muted)]">{q.isError ? 'Try again in a few minutes.' : 'It may have expired or been stopped. Ask the person who sent it for a new one.'}</p></div>}
     </Frame>
@@ -230,11 +242,11 @@ function OwnReport() {
   }
 
   const r = q.data;
-  if (isField(r)) return (
+  if (isDoc(r)) return (
     <Frame>
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <a href={`/operations.html?farm=${q.data.farm_id}`} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--fg-muted)] hover:text-[var(--fg)]"><ArrowLeft size={15} /> Back to the farm</a>
+          <a href={q.data.farm_id ? `/operations.html?farm=${q.data.farm_id}&tab=reports` : '/operations.html?view=reports'} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--fg-muted)] hover:text-[var(--fg)]"><ArrowLeft size={15} /> {q.data.farm_id ? 'Back to the farm' : 'All reports'}</a>
           <div className="flex gap-2">
             {canShare && <button aria-expanded={sharing} onClick={() => setSharing(!sharing)} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium hover:bg-[var(--surface-sunken)]"><Link2 size={15} /> Share</button>}
             <PrintButton />
@@ -242,7 +254,7 @@ function OwnReport() {
         </div>
         {sharing && <ShareReport reportId={q.data.id} />}
       </div>
-      <FieldReport r={r} />
+      <Doc r={r} />
     </Frame>
   );
   const sections = r.sections?.sections ?? [];

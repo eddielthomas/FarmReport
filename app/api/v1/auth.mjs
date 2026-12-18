@@ -73,6 +73,10 @@ const DEFAULT_ROLES = [];
 // the dot-perms are hydrated. Keys match the Login demo picker (admin/buyer/
 // ops/grower) plus the surface aliases still routed by the SolutionPack.
 const DEMO_ROLE_BUNDLES = {
+  // The three roles real customers have (iam/team.mjs).
+  'owner':    ['account:owner','farm:view','farm.portfolio.view','farm:onboard','alert:manage','report:generate'],
+  'manager':  ['farm:view','farm.portfolio.view','farm:onboard','alert:manage','report:generate'],
+  'viewer':   ['farm:view','farm.portfolio.view'],
   'admin':    ['platform:admin','ops:manage','analytics:view','dashboard:view','farm:view','farm:onboard','farm.portfolio.view','report:generate','alert:manage'],
   'buyer':    ['farm:view','farm.portfolio.view','report:generate','dashboard:view'],
   'ops':      ['ops:manage','dashboard:view','farm:view','farm:onboard','alert:manage'],

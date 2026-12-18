@@ -15,11 +15,12 @@ import { signOut } from '@crm/lib/session';
 import { TenantSwitcher } from './TenantSwitcher';
 import { DistrictSwitcher } from './DistrictSwitcher';
 import { cn } from '@crm/lib/utils';
+import { useFeatures, useMaySee } from '@crm/features/registry';
 import { BrandMark } from '@crm/components/ui/brand-mark';
 import { SurfaceModeToggle } from '@crm/components/ui/surface-mode-toggle';
 import {
   Globe2, Users2, ClipboardCheck, BarChart3, Building,
-  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard,
+  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard, FileText,
 } from 'lucide-react';
 
 interface NavLink {
@@ -32,6 +33,8 @@ interface NavLink {
   surface: string;
   /** Only for people who manage the account. */
   owner?: boolean;
+  /** Only while the customer has this capability. */
+  capability?: string;
 }
 
 // Sprint 12 — link visibility is now driven by the canonical
@@ -50,6 +53,7 @@ const LINKS: NavLink[] = [
   { href: '/pm.html',         label: 'Programs',   icon: <ClipboardCheck className="size-3.5" />, key: 'pm',         surface: 'pm.html' },
   { href: '/analytics.html',  label: 'Analytics',  icon: <BarChart3 className="size-3.5" />,      key: 'analytics',  surface: 'analytics.html' },
   { href: '/operations.html?view=features', label: 'Features', icon: <ListChecks className="size-3.5" />, key: 'features', surface: 'operations.html' },
+  { href: '/operations.html?view=reports', label: 'Reports', icon: <FileText className="size-3.5" />, key: 'reports', surface: 'operations.html', capability: 'reports' },
   { href: '/operations.html?view=team', label: 'Team', icon: <UsersRound className="size-3.5" />, key: 'team', surface: 'operations.html', owner: true },
   { href: '/operations.html?view=billing', label: 'Billing', icon: <CreditCard className="size-3.5" />, key: 'billing', surface: 'operations.html', owner: true },
   { href: '/staff.html',      label: 'Staff',      icon: <UserCog className="size-3.5" />,        key: 'staff',      surface: 'staff.html' },
@@ -62,7 +66,16 @@ function VisibleLinks() {
   const userRoles = useAuthStore((s) => s.user?.roles) ?? [];
   const allowed = allowedSurfacesForRoles(userRoles);
   const owner = useHasAnyRole('account:owner');
-  return LINKS.filter((l) => allowed.has(l.surface) && (!l.owner || owner));
+  const { views } = useFeatures();
+  const maySee = useMaySee();
+  const own = LINKS.filter((l) => allowed.has(l.surface) && (!l.owner || owner) && (!l.capability || maySee({ capability: l.capability, reading: true })));
+  if (!allowed.has('operations.html')) return own;
+  // Pages that features added, after the platform's own.
+  const more = views.filter((v) => v.nav && maySee(v)).sort((a, b) => a.nav!.order - b.nav!.order).map((v): NavLink => {
+    const Icon = v.nav!.icon;
+    return { href: `/operations.html?view=${v.view}`, label: v.nav!.label, icon: <Icon className="size-3.5" />, key: `view:${v.view}`, surface: 'operations.html' };
+  });
+  return [...own, ...more];
 }
 
 export function TopNav({ active }: { active: string }) {

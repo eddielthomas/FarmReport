@@ -33,6 +33,8 @@ How a feature, scan or report gets from an idea to something customers use. Deci
 
 ## Adding a feature
 
+New features plug in without editing shared files: see `docs/14_BUILDING_FEATURES.md`. The older way, still used by the platform's own parts:
+
 1. Build it. List its routes in `ROUTES`. Wrap its screen in `<FeatureGate feature="…">`.
 2. In a migration, set `built = true`.
 3. Switch it on from the control page.

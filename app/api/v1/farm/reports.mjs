@@ -19,6 +19,7 @@ import { hold, settle } from '../billing/credits.mjs';
 import { cropHealthByZone } from './crop-readings.mjs';
 import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
 import * as fieldReport from './report-field.mjs';
+import { reportKinds } from './features.mjs';
 import { queueReportEmails } from './report-schedule.mjs';
 
 const REPORT_SELECT = `
@@ -26,8 +27,18 @@ const REPORT_SELECT = `
   status, summary, sections, artifact_url, artifact_urls, channels,
   generated_by, created_at, updated_at`;
 
-// Report kind → its place in the catalogue, which sets who may run it and its price.
-export const REPORT_CAPABILITY = { field: 'report.field', 'executive-monthly': 'report.executive' };
+// A report kind: its place in the catalogue (who may make it, and its price), whether it
+// is about one farm or the whole account, and what builds it. Features add their own
+// (features.mjs). build(req, { farmId, periodStart, periodEnd, trigger, input }) →
+// { title, summary, body } | { empty: true } | null (no such farm).
+export async function reportKind(kind) {
+  const own = { field: { capability: 'report.field', scope: 'farm', build: buildField, own: true },
+    'executive-monthly': { capability: 'report.executive', scope: 'farm', build: buildExecutive, own: true } };
+  if (typeof kind !== 'string') return null;
+  if (Object.hasOwn(own, kind)) return own[kind];
+  const more = await reportKinds();
+  return Object.hasOwn(more, kind) ? more[kind] : null;
+}
 
 const NO_OBS_NOTE =
   'No satellite readings for this period yet.';
@@ -45,16 +56,10 @@ export async function list(req, res) {
   const farmId = qs.get('farm_id');
   if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
 
-  const params = [req.tenant.id];
-  let where = 'tenant_id = $1';
-  if (farmId) { params.push(farmId); where += ` AND farm_id = $${params.length}`; }
-
-  const rows = await withTenantConn(req, async (client) => {
-    const r = await client.query(
-      `SELECT id, farm_id, type, title, period_start, period_end, status, summary, sections->>'kind' AS kind, created_at FROM farm.report
-        WHERE ${where} ORDER BY created_at DESC LIMIT 200`, params);
-    return r.rows;
-  });
+  const { rows } = await withTenantConn(req, (client) => client.query(
+    `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at
+       FROM farm.report r LEFT JOIN farm.farm_profile f ON f.id = r.farm_id AND f.tenant_id = r.tenant_id
+      WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) ORDER BY r.created_at DESC LIMIT 200`, [req.tenant.id, farmId ?? null]));
   ok(res, rows);
 }
 
@@ -199,17 +204,21 @@ async function buildField(req, { farmId, periodStart, periodEnd }) {
 // Used by the page and by the scheduler; `req` needs only `tenant.id`. No database
 // connection is held while waiting for maps or forecasts. Emails to `recipients` are
 // queued together with the report. → the row, null (no such farm) or { empty: true }
-export async function buildAndStoreReport(req, { farmId, kind, period, generatedBy = null, trigger = 'on-demand', recipients = [] }) {
+export async function buildAndStoreReport(req, { farmId = null, kind, period, generatedBy = null, trigger = 'on-demand', recipients = [], input = null }) {
+  const def = await reportKind(kind);
+  if (!def) return null;
   const p = (period && typeof period === 'object') ? period : {};
   const periodEnd = parseTs(p.end, new Date().toISOString());
   const periodStart = parseTs(p.start, new Date(Date.parse(periodEnd) - 30 * 86_400_000).toISOString());
-  const made = await (kind === 'field' ? buildField : buildExecutive)(req, { farmId, kind, periodStart, periodEnd, trigger });
+  const made = await def.build(req, { farmId, kind, periodStart, periodEnd, trigger, input });
   if (!made || made.empty) return made;
+  // A feature's report is always in the form the report page and shared links can show.
+  const body = def.own ? made.body : { ...made.body, version: 2, kind };
   return withTenantConn(req, async (c) => {
     const { rows: [row] } = await c.query(
       `INSERT INTO farm.report (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by)
        VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8) RETURNING ${REPORT_SELECT}`,
-      [req.tenant.id, farmId, made.title, periodStart, periodEnd, made.summary, JSON.stringify(made.body), generatedBy, trigger]);
+      [req.tenant.id, farmId, String(made.title).slice(0, 200), periodStart, periodEnd, made.summary ?? null, JSON.stringify(body), generatedBy, trigger]);
     if (recipients.length) await queueReportEmails(c, req.tenant.id, row, recipients);
     return row;
   });
@@ -218,7 +227,8 @@ export async function buildAndStoreReport(req, { farmId, kind, period, generated
 // The same, paid for: credits are set aside first, kept if the report is made and
 // returned if it is not. → { row } (null: no such farm), { empty } or { refused, needed, available }
 export async function buildPaidReport(req, opts) {
-  const capability = REPORT_CAPABILITY[opts.kind];
+  const capability = (await reportKind(opts.kind))?.capability;
+  if (!capability) return { row: null };
   const { rows } = await q('SELECT platform.credits_for($1, $2) AS credits', [capability, req.tenant.id]);
   const price = rows[0]?.credits ?? 0;
   const held = await hold(req, { capability, farmId: opts.farmId, ref: `report:${randomUUID()}`, min: price, max: price });
@@ -236,16 +246,17 @@ export async function buildPaidReport(req, opts) {
 export async function generate(req, res) {
   if (!farmGate(req, res, 'farm.report.generate', 'report:generate')) return;
   const body = (await readBody(req)) || {};
-  const farmId = body.farm_id;
   const kind = body.type;
-  if (!UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
-  if (!Object.hasOwn(REPORT_CAPABILITY, kind)) return badReq(res, 'invalid_type');
-  if (!(await requireCapability(req, res, REPORT_CAPABILITY[kind], { farmId }))) return;
+  const def = await reportKind(kind);
+  if (!def) return badReq(res, 'invalid_type');
+  const farmId = def.scope === 'farm' ? body.farm_id : null;
+  if (def.scope === 'farm' && !UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
+  if (!(await requireCapability(req, res, def.capability, { farmId }))) return;
   const generatedBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
 
   const from = Date.parse(body.period?.start ?? ''); const to = Date.parse(body.period?.end ?? '') || Date.now();
   if (from && (from >= to || to - from > 400 * 86_400_000)) return badReq(res, 'invalid_period');
-  const { row, empty, refused, needed, available } = await buildPaidReport(req, { farmId, kind, period: body.period, generatedBy, trigger: 'on-demand' });
+  const { row, empty, refused, needed, available } = await buildPaidReport(req, { farmId, kind, period: body.period, generatedBy, trigger: 'on-demand', input: body.input ?? null });
   if (refused) return send(res, 402, { success: false, error: 'not_enough_credits', needed, available });
   if (empty) return send(res, 422, { success: false, error: 'nothing_to_report' });   // and nothing charged
   if (!row) return notFound(res);

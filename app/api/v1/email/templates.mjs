@@ -252,9 +252,11 @@ export function chatAlert({ conversation_id, conversation_subject, message_excer
 // -----------------------------------------------------------------------------
 // Greenness and weather alerts. One email per farm and check.
 // -----------------------------------------------------------------------------
-export function farmAlert({ farm, farm_id, changes, kind = 'greenness' }) {
+export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = null }) {
   const one = changes.length === 1; const weather = kind === 'weather';
-  const many = weather ? `${changes.length} weather warnings` : `${changes.length} zones lost greenness`;
+  const many = weather ? `${changes.length} weather warnings` : kind === 'greenness' ? `${changes.length} zones lost greenness` : `${changes.length} alerts`;
+  const closing = note ?? (weather ? 'From the National Weather Service forecast. Forecasts change, so check again before you act, and follow official warnings at weather.gov.'
+    : kind === 'greenness' ? 'If this was planned, close the alert and tell us so. You can also set a quiet period for the zone.' : null);
   return renderEmail({
     subject:   `${farm}: ${one ? changes[0].title : many}`,
     preheader: one ? changes[0].summary : changes.map((x) => x.title).join('. '),
@@ -263,9 +265,7 @@ export function farmAlert({ farm, farm_id, changes, kind = 'greenness' }) {
     accent:    BRAND.amber,
     blocks: [
       ...changes.flatMap((x) => [...(one ? [] : [{ kind: 'heading', text: x.title }]), { kind: 'paragraph', text: x.summary }]),
-      { kind: 'paragraph', text: weather
-        ? 'From the National Weather Service forecast. Forecasts change, so check again before you act, and follow official warnings at weather.gov.'
-        : 'If this was planned, close the alert and tell us so. You can also set a quiet period for the zone.' },
+      ...(closing ? [{ kind: 'paragraph', text: closing }] : []),
     ],
     cta: { label: 'Open the farm', href: `${(process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '')}/operations.html?farm=${farm_id}` },
     footerNote: 'You get these because alert emails are on for you. Turn them off on any farm page, under Alerts.',

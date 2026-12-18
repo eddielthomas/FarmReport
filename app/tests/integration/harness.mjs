@@ -28,6 +28,7 @@ const ENV = {
   JWT_SECRET: 'integration-test-secret', RWR_VERTICAL: 'farm', REPORT_SCHEDULER_ENABLED: '0',
   ALPHAGEO_HARVEST_BASE: 'http://127.0.0.1:9/api/harvest', ALPHAGEO_HARVEST_TOKEN: 'none',
   ALPHAGEO_GATEWAY_ORIGIN: 'http://127.0.0.1:9', ALPHAGEO_AUTO_INGEST: '0', ASTERRA_AUTO_INGEST: '0',
+  EVENT_DISPATCH: '0',   // tests hand events over themselves: dispatch() in platform/events.mjs
 };
 // In-process imports (scheduler, pool, token minting) must see the same settings.
 Object.assign(process.env, ENV);
@@ -73,6 +74,9 @@ export async function stop() {
 }
 
 export const serverLog = () => log;
+
+// A port for a stand-in service. scripts/dev/test.mjs gives each run its own range.
+export const fakePort = (k) => Number(process.env.TEST_PORT_BASE ?? 5600) + k;
 
 export async function passToken() {
   const { mintPassToken } = await import('../../api/v1/middleware/accessGate.mjs');

@@ -20,6 +20,7 @@ import {
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { AlertList } from '@crm/components/farm/AlertList';
+import { HomePanels } from '@crm/components/farm/Panel';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
 import {
@@ -216,6 +217,8 @@ export function PortfolioDashboard() {
             </div>
           )}
         </Panel>
+
+        <HomePanels />
 
         <p className="text-center text-[11px] text-[var(--fg-subtle)] pb-4">
           Risk and yield figures are not calculated yet. Crop health is on each farm's page.

@@ -14,17 +14,24 @@ import { readBody, ok, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { access, requireCapability } from '../platform/catalogue.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { alertKinds } from './features.mjs';
 
 const VALID_STATUS = new Set(['open', 'ack', 'resolved', 'suppressed']);
 export const CLOSE_REASONS = new Set(['harvest', 'dealt_with', 'false_alarm', 'other']);
 
-const SOURCES = { 'change-alerts': ['greenness-drop', 'below-minimum'], 'weather-alerts': ['frost', 'heat', 'wind', 'rain'] };
-const featureOf = (category) => Object.keys(SOURCES).find((k) => SOURCES[k].includes(category)) ?? 'change-alerts';
+const BUILT_IN = { 'change-alerts': ['greenness-drop', 'below-minimum'], 'weather-alerts': ['frost', 'heat', 'wind', 'rain'] };
+// capability → the alert categories it makes, including those of features (features.mjs)
+async function sources() {
+  const out = { ...BUILT_IN };
+  for (const [cap, kinds] of Object.entries(await alertKinds())) out[cap] = [...(out[cap] ?? []), ...kinds];
+  return out;
+}
+const featureOf = async (category) => { const s = await sources(); return Object.keys(s).find((k) => s[k].includes(category)) ?? 'change-alerts'; };
 
 // The kinds this customer may read. When there are none, answers with the reason.
 async function readable(req, res) {
   const kinds = [];
-  for (const [feature, list] of Object.entries(SOURCES)) if (await access(req, feature, { reading: true }) === 'ok') kinds.push(...list);
+  for (const [feature, list] of Object.entries(await sources())) if (await access(req, feature, { reading: true }) === 'ok') kinds.push(...list);
   if (kinds.length) return kinds;
   await requireCapability(req, res, 'change-alerts', { reading: true });
   return null;
@@ -55,7 +62,7 @@ async function move(req, res, id, to, set, params, payload) {
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_alert_id');
   const { rows: [found] } = await withTenantConn(req, (c) => c.query('SELECT category FROM farm.alert WHERE id = $1 AND tenant_id = $2', [id, req.tenant.id]));
   if (!found) return notFound(res);
-  if (!(await requireCapability(req, res, featureOf(found.category), { reading: true }))) return;   // closing old ones is always allowed
+  if (!(await requireCapability(req, res, await featureOf(found.category), { reading: true }))) return;   // closing old ones is always allowed
   const out = await withTenantConn(req, async (c) => {
     const { rows: [before] } = await c.query('SELECT status FROM farm.alert WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, req.tenant.id]);
     if (!before || (before.status !== 'open' && before.status !== 'ack')) return { before };

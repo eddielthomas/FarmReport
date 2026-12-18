@@ -1466,6 +1466,12 @@ export async function handleV1(req, res) {
     if (path.startsWith('/farm/')) {
       // One gate for the whole farm surface: is it switched on, and in this plan?
       const cat = await import('./platform/catalogue.mjs');
+      // A feature's route (farm/features.mjs), unless the platform has that route itself.
+      if (!cat.routeCapability(method, path)) {
+        const features = await import('./farm/features.mjs');
+        const hit = await features.find(method, path);
+        if (hit) { await features.run(req, res, hit); return true; }
+      }
       if (!(await cat.gateFarmRoute(req, res, method, path))) return true;
       if (path === '/farm/catalogue' && method === 'GET') { await cat.list(req, res); return true; }
       const mInt = path.match(/^\/farm\/catalogue\/([a-z0-9.-]{1,64})\/interest$/);

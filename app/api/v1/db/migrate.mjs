@@ -37,10 +37,20 @@ async function loadApplied(client) {
   return new Set(rows.map((r) => r.filename));
 }
 
+// Is this file part of the run? Feature files are, unless a list of features leaves them out.
+export const wantedMigration = (file, only) => {
+  const m = /^\d+_feat_([a-z0-9-]+?)(?:__[^.]*)?\.sql$/.exec(file);
+  return !m || !only || only.includes(m[1]);
+};
+
 export async function runMigrations(pool, opts = {}) {
   const log = opts.log ?? ((...args) => console.log('[migrate]', ...args));
+  // A feature's migrations are named NNN_feat_<name>.sql (or …_feat_<name>__more.sql).
+  // With FARM_FEATURES_ONLY=<names>, those of other features are left out, so a test of
+  // one feature cannot be broken by another that is half written.
+  const only = process.env.FARM_FEATURES_ONLY?.split(',').map((x) => x.trim()).filter(Boolean) ?? null;
   const files = (await readdir(SQL_DIR))
-    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => f.endsWith('.sql') && wantedMigration(f, only))
     .sort();
 
   const client = await pool.connect();

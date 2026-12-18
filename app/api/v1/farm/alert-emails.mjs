@@ -15,11 +15,12 @@ const FROM = `iam.user_profile u LEFT JOIN iam.user_email_pref p ON p.tenant_id 
 
 // Call it in the transaction that saves the alert, so neither exists without the other.
 // alerts: [{ title, summary }], about one farm
-export const queueAlertEmails = (c, tenantId, { farm, farmId, alerts, kind }) => c.query(
+// kind: 'greenness' | 'weather' | 'other'. note: a closing line, for kind 'other'.
+export const queueAlertEmails = (c, tenantId, { farm, farmId, alerts, kind, note = null }) => c.query(
   `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
    SELECT $1, 'farm_alert', u.email, u.id, $2::jsonb FROM ${FROM} WHERE u.tenant_id = $1 AND u.status = 'active' AND ${WANTS}`,
   [tenantId, JSON.stringify({ template_key: 'farmAlert',
-    vars: { farm, farm_id: farmId, kind, changes: alerts.map(({ title, summary }) => ({ title, summary })) } })]);
+    vars: { farm, farm_id: farmId, kind, note, changes: alerts.map(({ title, summary }) => ({ title, summary })) } })]);
 
 export async function getEmails(req, res) {
   if (!farmGate(req, res, 'farm.alert.read', 'farm:view')) return;
