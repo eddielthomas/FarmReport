@@ -17,6 +17,8 @@ export { q, withTenantConn };
 export { UUID_RE };
 export { readBody, ok, created, badReq, notFound, forbid, send } from '../http.mjs';
 export { recordAudit } from '../audit.mjs';
+// Clears the cached account rows, so a status change (suspend, reopen) takes effect at once.
+export { invalidateTenantCache } from '../middleware/tenant.mjs';
 export { access, isOperator, planFor } from '../platform/catalogue.mjs';
 export { hold, settle } from '../billing/credits.mjs';
 export { cropHealthByZone } from './crop-readings.mjs';

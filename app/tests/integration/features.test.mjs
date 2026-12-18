@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const dir = (n) => fileURLToPath(new URL(`../fixtures/features/${n}`, import.meta.url));
 process.env.FARM_FEATURES_EXTRA = ['demo', 'broken', 'shadow'].map(dir).join(',');
+// Only the test features: real ones also listen to events and would change the counts here.
+process.env.FARM_FEATURES_ONLY = 'demo,broken,shadow';
 const harness = await import('./harness.mjs');
 const { start, stop, login } = harness;
 const db = { query: (...a) => harness.db.query(...a) };

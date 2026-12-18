@@ -3,7 +3,9 @@
 // -----------------------------------------------------------------------------
 // The primary operations surface for a buyer monitoring a portfolio of supplier
 // farms. Wired to the live /api/v1/farm/* API:
-//   • KPI row        ← /farm/portfolio/rollup
+//   • KPI row        ← /farm/portfolio/rollup, and /farm/attention for the farms
+//                      at each attention level (features/attention). Yield and
+//                      revenue at risk stay "coming soon": we cannot calculate them.
 //   • Supplier table ← /farm/portfolio/suppliers   (RiskPill severity)
 //   • Alerts         ← /farm/alerts (AlertList)
 //   • Farms panel    ← /farm/farms   (AOI + crops + latest risk)
@@ -14,13 +16,14 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
-  Building2, Gauge, TrendingDown, DollarSign, MapPinned,
+  Building2, TrendingDown, DollarSign, MapPinned,
   Radio, Layers, ExternalLink, Sprout, Plus, Boxes,
 } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { AlertList } from '@crm/components/farm/AlertList';
 import { HomePanels } from '@crm/components/farm/Panel';
+import { AttentionKpi } from '@crm/features/attention/AttentionKpi';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
 import {
@@ -72,8 +75,6 @@ export function PortfolioDashboard() {
   const supplierCount = num(r?.supplier_count);
   const farmCount = num(r?.farm_count);
   const regionCount = num(r?.region_count);
-  const maxRisk = r?.max_risk_score != null ? num(r.max_risk_score) : null;
-  const avgRisk = r?.avg_risk_score != null ? num(r.avg_risk_score) : null;
   const revAtRisk = num(r?.revenue_at_risk_usd);
 
   return (
@@ -117,14 +118,8 @@ export function PortfolioDashboard() {
             primary={{ label: 'Sourcing regions', value: regionCount }}
             secondary={{ label: 'Farms', value: farmCount }}
           />
-          <KpiCard
-            icon={<Gauge className="size-4" />} label="Portfolio Risk"
-            value={maxRisk != null ? Math.round(maxRisk) : '—'} unit={maxRisk != null ? '/100' : undefined}
-            tint="yellow"
-            primary={{ label: 'Peak supplier risk', value: maxRisk != null ? Math.round(maxRisk) : 'n/a' }}
-            secondary={{ label: 'Average', value: avgRisk != null ? Math.round(avgRisk) : 'n/a' }}
-            footnote={maxRisk == null ? 'Coming soon' : undefined}
-          />
+          {/* How many farms are at each attention level today: counts, not a score. */}
+          <AttentionKpi />
           <KpiCard
             icon={<TrendingDown className="size-4" />} label="Yield at Risk"
             value="—" tint="orange" footnote="Coming soon"
