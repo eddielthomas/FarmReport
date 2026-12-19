@@ -32,7 +32,7 @@ export async function list(req, res) {
   if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
 
   const params = [req.tenant.id];
-  let where = 'tenant_id = $1';
+  let where = 'tenant_id = $1 AND (acquired_at IS NULL OR acquired_at >= (SELECT platform.history_from($1)))';   // the plan's history_years
   if (farmId)      { params.push(farmId);      where += ` AND farm_id = $${params.length}`; }
   if (measurement) { params.push(measurement); where += ` AND measurement = $${params.length}`; }
 

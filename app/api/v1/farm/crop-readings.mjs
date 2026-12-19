@@ -1,5 +1,7 @@
 // Checked greenness readings and a headline for every zone of one farm. Used by the
 // farm page, reports and alerts. `client` is already bound to the customer.
+// Readings older than the customer's plan shows (history_years, 370_history.sql) are
+// left out here, so everything built on this follows the plan.
 import { checkSeries, summarize } from './crop-series.mjs';
 
 export async function cropHealthByZone(client, { tenantId, farmId, from = null, to = null }) {
@@ -10,6 +12,7 @@ export async function cropHealthByZone(client, { tenantId, farmId, from = null, 
        LEFT JOIN farm.observation o
          ON o.zone_id = z.id AND o.tenant_id = z.tenant_id AND o.measurement = 'ndvi'
         AND ($3::timestamptz IS NULL OR o.acquired_at >= $3) AND ($4::timestamptz IS NULL OR o.acquired_at <= $4)
+        AND o.acquired_at >= (SELECT platform.history_from($2))
       WHERE z.farm_id = $1 AND z.tenant_id = $2
       ORDER BY z.created_at, z.id, o.acquired_at`, [farmId, tenantId, from, to]);
   const zones = new Map();

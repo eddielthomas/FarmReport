@@ -1,7 +1,8 @@
 // =============================================================================
 // /api/v1/farm/farms/:id/crop-health: measured crop health per zone.
 // -----------------------------------------------------------------------------
-//   GET   …/crop-health           checked readings and a headline for each zone
+//   GET   …/crop-health           checked readings and a headline for each zone, and how
+//                                   far back they go (history.mjs)
 //   POST  …/crop-health/refresh   start a run in the background (202)
 //
 // The readings come from the 'scan.optical' scan (scans/engine.mjs). This module
@@ -14,6 +15,7 @@ import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { cropHealthByZone } from './crop-readings.mjs';
 import { startScan, MAX_DAYS } from './scans/engine.mjs';
+import { progressOf } from './history.mjs';
 
 const SCAN = 'scan.optical';
 const COOL_DOWN = '1 hour';
@@ -27,7 +29,8 @@ export async function get(req, res, farmId) {
     const run = await c.query(
       `SELECT status, error, started_at, completed_at, result_summary FROM farm.scan
         WHERE farm_id = $1 AND tenant_id = $2 AND source = $3 ORDER BY started_at DESC LIMIT 1`, [farmId, req.tenant.id, SCAN]);
-    return { last_run: run.rows[0] ?? null, zones: await cropHealthByZone(c, { tenantId: req.tenant.id, farmId }) };
+    return { last_run: run.rows[0] ?? null, zones: await cropHealthByZone(c, { tenantId: req.tenant.id, farmId }),
+      history: await progressOf(c, req.tenant.id, farmId) };
   });
   if (!out) return notFound(res);
   ok(res, out);

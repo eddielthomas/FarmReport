@@ -30,8 +30,17 @@ export const creditsForPass = (cap, acres) =>
   (cap.unit === 'per_50_acres_pass' && cap.credits ? cap.credits * Math.ceil(Math.max(acres, 0.01) / 50) : 0);
 
 // One scan at a time per API process: each can hold several images in memory.
+// Reading past seasons (history.mjs) uses the same line, but only starts when it is
+// empty (scanIdle), so a customer's scan waits behind at most one small history job.
 let queue = Promise.resolve();
-const enqueue = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
+let inLine = 0;   // runs waiting or running
+export const enqueue = (fn) => {
+  inLine++;
+  const p = queue.then(fn).finally(() => { inLine--; });
+  queue = p.catch(() => {});
+  return p;
+};
+export const scanIdle = () => inLine === 0;
 
 // → { state, … }. 'started' carries `done`, a promise for how the run ended.
 //   not_available | not_found | no_zones | running | too_soon | not_enough_credits | started
@@ -105,6 +114,35 @@ const finish = (req, runId, status, error, summary) => withTenantConn(req, (c) =
   `UPDATE farm.scan SET status = $3, error = $4, result_summary = $5::jsonb, completed_at = now(), updated_at = now()
     WHERE id = $1 AND tenant_id = $2`, [runId, req.tenant.id, status, error, JSON.stringify(summary)]));
 
+// Stores one reading row for a zone of the farm, in the customer's own transaction.
+// runId is the farm.scan row, or null when past seasons are read (history.mjs), which
+// keeps the scan a reading first came from. → true when any value was new.
+export async function storeReading(req, { adapterId, runId, farmId, row }) {
+  const t = req.tenant.id;
+  let isNew = false;
+  await withTenantConn(req, async (c) => {
+    for (const v of row.values) {
+      if (!Number.isFinite(v.value)) throw new Error(`${v.measurement} is not a number`);
+      const saved = await c.query(
+        `INSERT INTO farm.observation
+           (tenant_id, scan_id, farm_id, zone_id, external_id, measurement, value, unit, cloud_pct,
+            source_type, provider, collection, scene_id, acquired_at, props)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'satellite',$10,$11,$12,$13,$14::jsonb)
+         ON CONFLICT (farm_id, external_id) DO UPDATE
+           SET value = EXCLUDED.value, cloud_pct = EXCLUDED.cloud_pct, scene_id = EXCLUDED.scene_id,
+               acquired_at = EXCLUDED.acquired_at, props = EXCLUDED.props, scan_id = COALESCE(EXCLUDED.scan_id, farm.observation.scan_id), updated_at = now()
+         WHERE farm.observation.tenant_id = EXCLUDED.tenant_id
+         RETURNING (xmax = 0) AS inserted`,
+        [t, runId, farmId, row.zone_id, `${v.measurement}:${row.zone_id}:${row.date}`, v.measurement, v.value, v.unit,
+         row.clear_fraction == null ? null : Number((100 * (1 - row.clear_fraction)).toFixed(1)),
+         row.provider ?? null, row.collection ?? null, row.scene_id ?? null, row.acquired_at,
+         JSON.stringify({ ...v.detail, clear_fraction: row.clear_fraction ?? null, scan: adapterId })]);
+      if (saved.rows[0]?.inserted) isNew = true;
+    }
+  });
+  return isNew;
+}
+
 async function run(req, adapter, farmId, runId, job, { zones, cap, holdId }) {
   const t = req.tenant.id;
   const byId = new Map(zones.map((z) => [z.id, z]));
@@ -119,28 +157,8 @@ async function run(req, adapter, farmId, runId, job, { zones, cap, holdId }) {
       if (!zone) throw new Error('reading for a zone that was not asked for');
       if (row.type === 'withheld') { count.withheld++; return; }
       if (row.type !== 'reading') { count.errors++; firstError ??= row.message; return; }
-      let isNew = false;   // a pass seen before is updated, never charged again
-      await withTenantConn(req, async (c) => {
-        for (const v of row.values) {
-          if (!Number.isFinite(v.value)) throw new Error(`${v.measurement} is not a number`);
-          signals.add(v.measurement);
-          const saved = await c.query(
-            `INSERT INTO farm.observation
-               (tenant_id, scan_id, farm_id, zone_id, external_id, measurement, value, unit, cloud_pct,
-                source_type, provider, collection, scene_id, acquired_at, props)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'satellite',$10,$11,$12,$13,$14::jsonb)
-             ON CONFLICT (farm_id, external_id) DO UPDATE
-               SET value = EXCLUDED.value, cloud_pct = EXCLUDED.cloud_pct, scene_id = EXCLUDED.scene_id,
-                   acquired_at = EXCLUDED.acquired_at, props = EXCLUDED.props, scan_id = EXCLUDED.scan_id, updated_at = now()
-             WHERE farm.observation.tenant_id = EXCLUDED.tenant_id
-             RETURNING (xmax = 0) AS inserted`,
-            [t, runId, farmId, row.zone_id, `${v.measurement}:${row.zone_id}:${row.date}`, v.measurement, v.value, v.unit,
-             row.clear_fraction == null ? null : Number((100 * (1 - row.clear_fraction)).toFixed(1)),
-             row.provider ?? null, row.collection ?? null, row.scene_id ?? null, row.acquired_at,
-             JSON.stringify({ ...v.detail, clear_fraction: row.clear_fraction ?? null, scan: adapter.id })]);
-          if (saved.rows[0]?.inserted) isNew = true;
-        }
-      });
+      for (const v of row.values) signals.add(v.measurement);
+      const isNew = await storeReading(req, { adapterId: adapter.id, runId, farmId, row });   // a pass seen before is updated, never charged again
       count.readings++;
       if (isNew && zone.last && Date.parse(row.acquired_at) > zone.last.getTime()) {
         newAcres.set(row.date, (newAcres.get(row.date) ?? 0) + zone.acres);

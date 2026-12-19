@@ -66,7 +66,8 @@ async function show(req, res, { farmId }) {
       `SELECT EXTRACT(YEAR FROM min(acquired_at) AT TIME ZONE 'UTC')::int AS first_year,
               EXISTS (SELECT 1 FROM farm.stewardship_window w
                        WHERE w.farm_id = $1 AND w.tenant_id = $2 AND w.season = $3 AND w.cash_off < $4::date) AS begun
-         FROM farm.observation WHERE farm_id = $1 AND tenant_id = $2 AND measurement = 'ndvi'`, [farmId, tenantId, year, day]);
+         FROM farm.observation WHERE farm_id = $1 AND tenant_id = $2 AND measurement = 'ndvi'
+          AND acquired_at >= (SELECT platform.history_from($2))`, [farmId, tenantId, year, day]);
     // Shown first: this year's season once a zone's cash crop is off, else the latest by the default dates.
     const use = season ?? (o.begun ? year : rules.seasonAt(day));
     return { season: use, seasons: rules.seasonChoices(year, o.first_year), today: day, green_line: rules.GREEN,

@@ -16,9 +16,33 @@ interface ZoneHealth {
   zone_id: string; name: string; readings: Reading[];
   latest: Reading | null; change: number | null; since: string | null; unconfirmed: boolean;
 }
+// How far back the readings go: past seasons are read in the background (farm/history.mjs).
+interface History {
+  read_from: number | null; read_to: number | null; some_from?: number | null; some_to?: number | null;
+  in_progress: number | null; waiting: number; failed: number[];
+  partial?: number[]; no_clear?: number[]; hidden_through: number | null;
+}
 interface CropHealth {
   last_run: { status: 'running' | 'complete' | 'failed' | 'skipped'; error: string | null; started_at: string } | null;
   zones: ZoneHealth[];
+  history?: History | null;
+}
+
+export function historyLine(h: History): string {
+  const parts: string[] = [];
+  const span = (from: number, to: number) => (from === to ? `${to}` : `${from} to ${to}`);
+  const someFrom = h.some_from ?? null; const someTo = h.some_to ?? null;
+  if (h.read_from !== null && h.read_to !== null) {
+    parts.push(`${span(h.read_from, h.read_to)} read`
+      + (someFrom !== null && someFrom < h.read_from ? ` (back to ${someFrom} for some fields)` : ''));
+  } else if (someFrom !== null && someTo !== null) parts.push(`${span(someFrom, someTo)} read for some fields`);
+  if (h.in_progress !== null) parts.push(`${h.in_progress} in progress`);
+  else if (h.waiting > 0) parts.push(`${h.waiting === 1 ? 'one season' : `${h.waiting} seasons`} waiting their turn`);
+  if (h.failed.length) parts.push(`${h.failed.join(', ')} could not be read`);
+  if (h.partial?.length) parts.push(`some passes in ${h.partial.join(', ')} could not be read`);
+  if (h.no_clear?.length) parts.push(`no clear pass in ${h.no_clear.join(', ')}`);
+  const hidden = h.hidden_through !== null ? ` ${h.hidden_through} and earlier are not in your plan.` : '';
+  return parts.length ? `History: ${parts.join(', ')}.${hidden}` : hidden.trim();
 }
 
 const REFUSED: Record<string, string> = {
@@ -41,7 +65,12 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
   const q = useQuery({
     queryKey: key,
     queryFn: () => apiGet<CropHealth>(`/farm/farms/${farmId}/crop-health`),
-    refetchInterval: (query) => (query.state.data?.last_run?.status === 'running' ? 4000 : false),
+    // Fast while a check runs; every two minutes while past seasons are still being read.
+    refetchInterval: (query) => {
+      const d = query.state.data;
+      if (d?.last_run?.status === 'running') return 4000;
+      return d?.history && (d.history.in_progress !== null || d.history.waiting > 0) ? 120_000 : false;
+    },
   });
   const refresh = useMutation({
     mutationFn: () => apiPost(`/farm/farms/${farmId}/crop-health/refresh`, {}),
@@ -71,6 +100,9 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
       )}
       {run?.status === 'skipped' && !running && (
         <p role="alert" className="text-[12px] text-[var(--risk-high)]">New passes aren't being checked: not enough credits.</p>
+      )}
+      {measured && q.data?.history && historyLine(q.data.history) && (
+        <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">{historyLine(q.data.history)}</p>
       )}
       {!live && <p className="text-[12px] text-[var(--fg-muted)]">{REFUSED.feature_not_available}</p>}
       {canRefresh && zones.length > 0 && (

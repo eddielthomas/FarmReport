@@ -64,7 +64,7 @@ export default {
 
 ### `kit.mjs`
 
-Import from `../../kit.mjs` and your own folder only. It has the database (`withTenantConn`, `q`), answers, `recordAudit`, `access`, `farmOf`, `zonesOf`, `cropHealthByZone` (checked greenness readings per zone), `landOf` (soil, crop history, slope), `forecastOf` (hourly forecast), `farmsWith`, `raiseAlerts`, `closeAlert`, `queueEmail`, `renderEmail`, `hold`/`settle` (credits) and `actor(req)`. Read the comments in `app/api/v1/farm/kit.mjs`: they give each shape.
+Import from `../../kit.mjs` and your own folder only. It has the database (`withTenantConn`, `q`), answers, `recordAudit`, `access`, `farmOf`, `zonesOf`, `cropHealthByZone` (checked greenness readings per zone, only as far back as the customer's plan shows), `historyFrom` (the earliest date the plan shows: a feature that reads `farm.observation` itself must leave older readings out), `landOf` (soil, crop history, slope), `forecastOf` (hourly forecast), `farmsWith`, `raiseAlerts`, `closeAlert`, `queueEmail`, `renderEmail`, `hold`/`settle` (credits) and `actor(req)`. Read the comments in `app/api/v1/farm/kit.mjs`: they give each shape.
 
 If the kit lacks something, do not reach into the platform's files. Write what you need in your own folder, or ask for it in your report.
 

@@ -92,6 +92,7 @@ async function gatherReportData(client, { tenantId, farmId, kind, periodStart, p
   const obsR = await client.query(
     `SELECT measurement, count(*)::int AS n FROM farm.observation
       WHERE farm_id = $1 AND tenant_id = $4 AND (acquired_at IS NULL OR acquired_at BETWEEN $2 AND $3)
+        AND (acquired_at IS NULL OR acquired_at >= (SELECT platform.history_from($4)))
       GROUP BY measurement`, [farmId, periodStart, periodEnd, tenantId]);
   const alertR = await client.query(
     `SELECT status, count(*)::int AS n FROM farm.alert WHERE farm_id = $1 AND tenant_id = $2 GROUP BY status`, [farmId, tenantId]);

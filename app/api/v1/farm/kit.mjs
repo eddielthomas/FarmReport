@@ -52,6 +52,19 @@ export async function zonesOf(c, farmId, tenantId) {
   return rows;
 }
 
+// The earliest date the customer's plan lets them see readings from (its history_years),
+// as 'YYYY-MM-DD', or null when the plan shows everything. cropHealthByZone already
+// leaves older readings out. A feature that reads farm.observation itself must leave
+// them out too: add `AND acquired_at >= (SELECT platform.history_from($n))` with $n the
+// tenant id, or drop what is older than this. Older readings are kept, not deleted:
+// a larger plan shows them again.
+export async function historyFrom(c, tenantId) {
+  const { rows: [h] } = await c.query(
+    `SELECT CASE WHEN f = '-infinity' THEN NULL ELSE to_char(f AT TIME ZONE 'UTC', 'YYYY-MM-DD') END AS d
+       FROM platform.history_from($1) f`, [tenantId]);
+  return h?.d ?? null;
+}
+
 // Soil, crop history and slope per outline: [{ id, soil, crops, terrain }], each part
 // { data } | { none } | { failed } | null. Shapes are in land/sources.mjs.
 export const landOf = (c, farmId, tenantId) => land.profiles(c, farmId, tenantId);
