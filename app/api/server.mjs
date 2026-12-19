@@ -1029,6 +1029,10 @@ server.listen(PORT, () => {
   import('./v1/farm/scans/engine.mjs')
     .then(({ startScanWorker }) => startScanWorker())
     .catch((e) => console.warn('[scans] start failed:', e?.message ?? e));
+  // Past seasons for newly measured zones, a bounded amount an hour (off unless SCAN_WORKER=1).
+  import('./v1/farm/history.mjs')
+    .then(({ startHistoryWorker }) => startHistoryWorker())
+    .catch((e) => console.warn('[history] start failed:', e?.message ?? e));
   import('./v1/farm/weather/weather.mjs')
     .then(({ startWeatherWorker }) => startWeatherWorker())
     .catch((e) => console.warn('[weather] start failed:', e?.message ?? e));

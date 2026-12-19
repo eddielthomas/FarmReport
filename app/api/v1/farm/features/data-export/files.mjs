@@ -63,13 +63,15 @@ const READ = {
   // oldest first inside a zone, which is what withChecks() needs.
   [READINGS]: {
     count: `SELECT count(*)::int AS n FROM farm.observation
-             WHERE tenant_id = $1 AND measurement = 'ndvi' AND zone_id IS NOT NULL AND acquired_at IS NOT NULL`,
+             WHERE tenant_id = $1 AND measurement = 'ndvi' AND zone_id IS NOT NULL AND acquired_at IS NOT NULL
+               AND acquired_at >= (SELECT platform.history_from($1))`,
     rows: `SELECT f.name AS farm, z.name AS zone, o.acquired_at, o.value::float8 AS value, o.props->'p10' AS low, o.props->'p90' AS high,
                   o.cloud_pct::float8 AS cloud_pct, o.collection, o.scene_id, z.farm_id, o.zone_id
              FROM farm.observation o
              JOIN farm.zone z ON z.id = o.zone_id AND z.tenant_id = o.tenant_id
              JOIN farm.farm_profile f ON f.id = z.farm_id AND f.tenant_id = z.tenant_id
             WHERE o.tenant_id = $1 AND o.measurement = 'ndvi' AND o.acquired_at IS NOT NULL
+              AND o.acquired_at >= (SELECT platform.history_from($1))   -- the plan's history_years
             ORDER BY f.created_at, f.id, z.created_at, z.id, o.acquired_at, o.id`,
     batch: MANY, weigh: (r) => tableRow(READINGS)(r) + 40,   // the check is not known yet: room for its longest wording
     run: (r) => r.zone_id,   // a reading is judged with the passes before it in its zone

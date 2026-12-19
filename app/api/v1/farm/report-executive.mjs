@@ -77,6 +77,7 @@ async function zoneReadings(c, tenantId, farmIds, from, to) {
        FROM farm.zone z
        LEFT JOIN farm.observation o ON o.zone_id = z.id AND o.tenant_id = z.tenant_id AND o.measurement = 'ndvi'
         AND o.acquired_at >= $3 AND o.acquired_at <= $4
+        AND o.acquired_at >= (SELECT platform.history_from($1))   -- the plan's years of history (370)
       WHERE z.tenant_id = $1 AND z.farm_id = ANY($2::uuid[])
       ORDER BY z.farm_id, z.created_at, z.id, o.acquired_at`, [tenantId, farmIds, from, to]);
   const zones = new Map();
