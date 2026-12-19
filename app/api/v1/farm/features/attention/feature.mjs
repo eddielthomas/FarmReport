@@ -21,7 +21,8 @@ import { compose, summaryOf } from './report.mjs';
 // The start page asks all three at once. They share one reading instead of three.
 const underway = new Map();
 function levels(req) {
-  const key = req.tenant.id;
+  // Someone limited to one supplier reads only that supplier's farms: never share theirs.
+  const key = `${req.tenant.id}:${req.tenant.supplier_id ?? ''}`;
   if (!underway.has(key)) underway.set(key, gather({ tenant: req.tenant }).finally(() => underway.delete(key)));
   return underway.get(key);
 }

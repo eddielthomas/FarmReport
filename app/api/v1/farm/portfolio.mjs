@@ -13,12 +13,21 @@
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
-import { ok } from '../http.mjs';
+import { ok, send } from '../http.mjs';
 import { farmGate } from './gate.mjs';
+import { accountView, scopeOf } from './supplier-scope.mjs';
+
+// A person limited to one supplier: their part would read as the buyer's whole.
+function wholeAccountOnly(req, res, view) {
+  if (accountView(view, scopeOf(req)) !== 'refuse') return false;
+  send(res, 403, { success: false, error: 'whole_account_only' });
+  return true;
+}
 
 // GET /farm/portfolio/rollup — one buyer row for the current tenant.
 export async function rollup(req, res) {
   if (!farmGate(req, res, 'farm.portfolio.view', 'farm:view')) return;
+  if (wholeAccountOnly(req, res, 'portfolio.rollup')) return;
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT tenant_id, buyer_slug, buyer_name,
@@ -36,7 +45,8 @@ export async function rollup(req, res) {
   });
 }
 
-// GET /farm/portfolio/suppliers — supplier rollup rows + owning region name.
+// GET /farm/portfolio/suppliers — supplier rollup rows + owning region name. A person
+// limited to one supplier gets that supplier's row only (row security does it).
 export async function suppliers(req, res) {
   if (!farmGate(req, res, 'farm.portfolio.view', 'farm:view')) return;
   const rows = await withTenantConn(req, async (client) => {
@@ -57,6 +67,7 @@ export async function suppliers(req, res) {
 // GET /farm/portfolio/regions — region rollup rows.
 export async function regions(req, res) {
   if (!farmGate(req, res, 'farm.portfolio.view', 'farm:view')) return;
+  if (wholeAccountOnly(req, res, 'portfolio.regions')) return;
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT sourcing_region_id, region_name,

@@ -19,8 +19,9 @@ import {
   Building2, TrendingDown, DollarSign, MapPinned,
   Radio, Layers, ExternalLink, Sprout, Plus, Boxes,
 } from 'lucide-react';
-import { apiGet } from '@crm/lib/api';
-import { useHasRole } from '@crm/lib/auth-store';
+import { ApiError, apiGet } from '@crm/lib/api';
+import { useAuthStore, useHasRole } from '@crm/lib/auth-store';
+import { useTenantStore } from '@crm/lib/tenant-store';
 import { AlertList } from '@crm/components/farm/AlertList';
 import { HomePanels } from '@crm/components/farm/Panel';
 import { AttentionKpi } from '@crm/features/attention/AttentionKpi';
@@ -64,7 +65,12 @@ function EmptyNote({ children }: { children: React.ReactNode }) {
 }
 
 export function PortfolioDashboard() {
-  const rollup = useQuery({ queryKey: ['farm', 'rollup'], queryFn: () => apiGet<BuyerRollup>('/farm/portfolio/rollup') });
+  // Someone who sees one supplier's farms is not shown the buyer's totals: their part would
+  // read as the whole. The server refuses them (whole_account_only); not asked, not retried.
+  const tenantId = useTenantStore((s) => s.currentTenantId);
+  const limited = useAuthStore((s) => !!s.user?.supplier_id && s.user.tenant_id === tenantId);
+  const rollup = useQuery({ queryKey: ['farm', 'rollup'], enabled: !limited, queryFn: () => apiGet<BuyerRollup>('/farm/portfolio/rollup'),
+    retry: (n, e) => !(e instanceof ApiError && e.message === 'whole_account_only') && n < 1 });
   const suppliers = useQuery({ queryKey: ['farm', 'suppliers'], queryFn: () => apiGet<SupplierRollup[]>('/farm/portfolio/suppliers') });
   const farms = useQuery({ queryKey: ['farm', 'farms'], queryFn: () => apiGet<FarmProfile[]>('/farm/farms') });
   // Only operator roles can register a farm (farm:onboard); hide the CTA from
@@ -72,9 +78,13 @@ export function PortfolioDashboard() {
   const canOnboard = useHasRole('farm:onboard');
 
   const r = rollup.data;
-  const supplierCount = num(r?.supplier_count);
-  const farmCount = num(r?.farm_count);
-  const regionCount = num(r?.region_count);
+  const partOnly = limited || (rollup.error instanceof ApiError && rollup.error.message === 'whole_account_only');
+  const wholeOnly = 'Shown to people who see every supplier';
+  // No figure until the rollup has answered: a 0 would be a number we do not have.
+  const known = (v: Parameters<typeof num>[0]) => (r ? num(v) : '—');
+  const supplierCount = known(r?.supplier_count);
+  const farmCount = known(r?.farm_count);
+  const regionCount = known(r?.region_count);
   const revAtRisk = num(r?.revenue_at_risk_usd);
 
   return (
@@ -88,7 +98,7 @@ export function PortfolioDashboard() {
               Supply-Chain Intelligence
             </div>
             <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-[var(--tracking-tight)] font-[var(--font-display)]">
-              {r?.buyer_name ?? 'Portfolio'} — Global Portfolio
+              {partOnly ? 'Your farms' : r ? `${r.buyer_name ?? 'Portfolio'} — Global Portfolio` : 'Portfolio'}
             </h1>
           </div>
           <div className="flex items-center gap-4">
@@ -114,9 +124,11 @@ export function PortfolioDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiCard
             icon={<Building2 className="size-4" />} label="Suppliers Monitored"
-            value={supplierCount} tint="accent"
-            primary={{ label: 'Sourcing regions', value: regionCount }}
-            secondary={{ label: 'Farms', value: farmCount }}
+            value={partOnly ? '—' : supplierCount} tint="accent"
+            {...(partOnly ? { footnote: wholeOnly } : {
+              primary: { label: 'Sourcing regions', value: regionCount },
+              secondary: { label: 'Farms', value: farmCount },
+            })}
           />
           {/* How many farms are at each attention level today: counts, not a score. */}
           <AttentionKpi />
@@ -127,7 +139,7 @@ export function PortfolioDashboard() {
           <KpiCard
             icon={<DollarSign className="size-4" />} label="Revenue at Risk"
             value={revAtRisk > 0 ? usd(revAtRisk) : '—'} tint="red"
-            footnote={revAtRisk > 0 ? 'Across flagged suppliers' : 'Coming soon'}
+            footnote={partOnly ? wholeOnly : revAtRisk > 0 ? 'Across flagged suppliers' : 'Coming soon'}
           />
         </div>
 

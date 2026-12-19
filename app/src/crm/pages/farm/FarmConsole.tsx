@@ -5,7 +5,7 @@
 // URL query string so all farm screens live under one surface without new HTML
 // entries:
 //   /operations.html                 → Portfolio, or My farms on plans without one
-//   /operations.html?view=team       → People in this account (owners)
+//   /operations.html?view=team       → People in this account (owners and managers)
 //   /operations.html?view=reports    → Every report, and reports about the whole account
 //   /operations.html?view=<other>    → A page added by a feature (features/registry.tsx)
 //   /operations.html?view=billing    → Plan, credits and invoices (owners)

@@ -8,12 +8,15 @@
 // itself. A worker or event handler has no request: use { tenant: { id } }.
 // =============================================================================
 
-import { q, withTenantConn } from '../db/pool.mjs';
+import { acrossAccount, q, withTenantConn } from '../db/pool.mjs';
 import { UUID_RE } from './gate.mjs';
 import { queueAlertEmails } from './alert-emails.mjs';
 import * as land from './land/land.mjs';
 
 export { q, withTenantConn };
+// Inside withTenantConn: acrossAccount(c, () => c.query(...)) counts every farm of the account,
+// also for someone who sees one supplier's. For allowances and limits only: return counts, never rows.
+export { acrossAccount };
 export { UUID_RE };
 export { readBody, ok, created, badReq, notFound, forbid, send } from '../http.mjs';
 export { recordAudit } from '../audit.mjs';
@@ -25,6 +28,10 @@ export { cropHealthByZone } from './crop-readings.mjs';
 export { checkSeries, summarize } from './crop-series.mjs';
 // For a feature's `emails`: renderEmail({ subject, preheader, eyebrow, title, blocks, cta, footerNote }) → { subject, html, text }
 export { renderEmail } from '../email/template.mjs';
+
+// The supplier this request is limited to, or null for the whole account. The database
+// already hides other suppliers' farms; use it to refuse what would mislead (supplier-scope.mjs).
+export { scopeOf } from './supplier-scope.mjs';
 
 export const ACRES_PER_HA = 2.4710538;
 
@@ -104,8 +111,10 @@ export const closeAlert = (c, { tenantId, alertId, reason = 'passed' }) => c.que
 
 // Queues an email to people in the account, in the caller's transaction. `to` is
 // 'owners', 'managers' (managers and owners) or a list of user ids. `template` is a key
-// of the feature's `emails`. Outside addresses are never mailed. → how many were queued
-export async function queueEmail(c, tenantId, { template, vars, to }) {
+// of the feature's `emails`. Outside addresses are never mailed. An email about one farm
+// passes its `farmId`: people limited to another supplier's farms are then left out.
+// → how many were queued
+export async function queueEmail(c, tenantId, { template, vars, to, farmId = null }) {
   const who = Array.isArray(to) ? 'u.id = ANY($3::uuid[])'
     : to === 'owners' ? `'account:owner' = ANY(u.roles) AND $3::text IS NULL`
     : to === 'managers' ? `u.roles && ARRAY['account:owner','alert:manage'] AND $3::text IS NULL` : null;
@@ -113,7 +122,9 @@ export async function queueEmail(c, tenantId, { template, vars, to }) {
   const { rowCount } = await c.query(
     `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
      SELECT $1, 'feature', u.email, u.id, $2::jsonb FROM iam.user_profile u
-      WHERE u.tenant_id = $1 AND u.status = 'active' AND NOT 'platform:admin' = ANY(u.roles) AND ${who}`,
-    [tenantId, JSON.stringify({ template_key: template, vars }), Array.isArray(to) ? to : null]);
+      WHERE u.tenant_id = $1 AND u.status = 'active' AND NOT 'platform:admin' = ANY(u.roles) AND ${who}
+        AND ($4::uuid IS NULL OR u.supplier_id IS NULL
+             OR u.supplier_id = (SELECT f.supplier_id FROM farm.farm_profile f WHERE f.id = $4::uuid AND f.tenant_id = $1))`,
+    [tenantId, JSON.stringify({ template_key: template, vars }), Array.isArray(to) ? to : null, farmId]);
   return rowCount;
 }

@@ -59,7 +59,7 @@ export async function loadSession(req) {
   const token = readCookie(req, cookieName());
   if (!token) return null;
   const { rows: [s] } = await q(
-    `SELECT s.id, s.user_id, s.tenant_id, s.id_token, s.last_seen_at, u.email, u.display_name, u.roles, u.keycloak_user_id,
+    `SELECT s.id, s.user_id, s.tenant_id, s.id_token, s.last_seen_at, u.email, u.display_name, u.roles, u.keycloak_user_id, u.supplier_id,
             t.slug AS tenant_slug, t.display_name AS tenant_name
        FROM iam.session s
        JOIN iam.user_profile u ON u.id = s.user_id AND u.tenant_id = s.tenant_id AND u.status = 'active'

@@ -9,8 +9,11 @@ import { creditPrice, useCatalogue } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { Guard, useFeatures, type ReportKind } from '@crm/features/registry';
 
-interface Row { id: string; kind: string | null; title: string; farm_name: string | null; period_start: string; period_end: string; created_at: string }
-interface Schedule { id: string; farm_id: string | null; report_type: string; cadence: 'daily' | 'weekly' | 'monthly'; recipients: string[]; next_run_at: string; last_skip_reason: string | null }
+interface Row { id: string; kind: string | null; title: string; farm_name: string | null; period_start: string; period_end: string; created_at: string; supplier_id?: string | null; supplier_name?: string | null }
+interface Schedule { id: string; farm_id: string | null; report_type: string; cadence: 'daily' | 'weekly' | 'monthly'; recipients: string[]; next_run_at: string; last_skip_reason: string | null; supplier_id?: string | null; supplier_name?: string | null }
+// An account report or schedule made by someone who sees one supplier's farms covers only those.
+const partOf = (x: { supplier_id?: string | null; supplier_name?: string | null }) => (x.supplier_id ? `only ${x.supplier_name ?? 'one supplier'}'s farms` : null);
+const every = (c: Schedule['cadence']) => (c === 'weekly' ? 'week' : c === 'monthly' ? 'month' : 'day');
 type Kind = Pick<ReportKind, 'kind' | 'label' | 'about' | 'scope' | 'capability' | 'Make'>;
 
 const FIELD: Kind = { kind: 'field', label: 'Field report', about: 'Crop health, alerts, weather, soil and crop history for every field.', scope: 'farm', capability: 'report.field' };
@@ -18,6 +21,7 @@ const OLD_LABELS: Record<string, string> = { 'executive-monthly': 'Executive sum
 const WHY: Record<string, string> = {
   not_enough_credits: 'Not enough credits for this report. See Billing for your balance.',
   nothing_to_report: 'There is nothing to report yet, so you were not charged.',
+  whole_account_only: 'This report covers every supplier, so only people who see every farm can make it.',
 };
 const SKIPPED: Record<string, string> = { not_enough_credits: 'not enough credits', nothing_to_report: 'there was nothing to report', paused: 'reports are paused', not_in_plan: 'it is not in your plan' };
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -71,7 +75,7 @@ export function ReportPanel({ farmId }: { farmId?: string }) {
       {!!list.data?.length && (
         <ul>{list.data.slice(0, farmId ? 5 : 50).map((r) => (
           <li key={r.id} className="border-t border-[var(--border)] py-1.5">
-            <a className="underline-offset-2 hover:underline" href={`/report.html?report=${r.id}`}>{label(r.kind)}{!farmId && r.farm_name ? `, ${r.farm_name}` : ''}</a>
+            <a className="underline-offset-2 hover:underline" href={`/report.html?report=${r.id}`}>{label(r.kind)}{!farmId && r.farm_name ? `, ${r.farm_name}` : ''}{partOf(r) ? `, ${partOf(r)}` : ''}</a>
             <span className="text-[var(--fg-muted)]">, {day(r.period_start)} to {day(r.period_end)}, made {day(r.created_at)}</span>
           </li>))}</ul>
       )}
@@ -85,11 +89,15 @@ function Plan({ farmId, kind, price }: { farmId?: string; kind: Kind; price: str
   const me = useAuthStore((s) => s.user); const owner = useHasRole('account:owner');
   const q = useQuery({ queryKey: key, queryFn: () => apiGet<Schedule[]>('/farm/reports/schedules') });
   const team = useQuery({ queryKey: ['team'], enabled: owner, queryFn: () => apiGet<{ people: { email: string; name: string }[] }>('/team') });
-  const s = q.data?.find((x) => (x.farm_id ?? undefined) === farmId && x.report_type === kind.kind);
+  // One schedule per farm (or account) and kind; beside it, account schedules that people limited to one supplier set up for their part.
+  const same = q.data?.filter((x) => (x.farm_id ?? undefined) === farmId && x.report_type === kind.kind) ?? [];
+  // Saving makes or changes the schedule of the person's own scope (report-schedule.mjs), so that is the one shown as theirs.
+  const s = same.find((x) => (x.supplier_id ?? null) === (farmId ? null : me?.supplier_id ?? null));
+  const parts = same.filter((x) => x !== s);
   const [form, setForm] = React.useState<{ cadence: 'weekly' | 'monthly'; to: string[] } | null>(null);
   const done = () => { setForm(null); void qc.invalidateQueries({ queryKey: key }); };
   const save = useMutation({ mutationFn: () => apiPost('/farm/reports/schedule', { farm_id: farmId, report_type: kind.kind, cadence: form!.cadence, recipients: form!.to }), onSuccess: done });
-  const stop = useMutation({ mutationFn: () => apiDel(`/farm/reports/schedule/${s!.id}`), onSuccess: done });
+  const stop = useMutation({ mutationFn: (id: string) => apiDel(`/farm/reports/schedule/${id}`), onSuccess: done });
   React.useEffect(() => setForm(null), [kind.kind]);
   if (!q.data) return null;
   const mine = me?.email.toLowerCase() ?? '';
@@ -99,12 +107,15 @@ function Plan({ farmId, kind, price }: { farmId?: string; kind: Kind; price: str
     <section className="border-t border-[var(--border)] pt-3">
       <h3 className="font-semibold">Regular {kind.label.toLowerCase()}</h3>
       {!form && <>
-        <p className="mt-0.5 text-[var(--fg-muted)]">{s ? <>Every {s.cadence === 'weekly' ? 'week' : s.cadence === 'monthly' ? 'month' : 'day'}, {s.recipients.length ? `emailed to ${s.recipients.join(', ')}` : 'not emailed to anyone'}. Next on {day(s.next_run_at)}.
+        <p className="mt-0.5 text-[var(--fg-muted)]">{s ? <>Every {every(s.cadence)}{partOf(s) ? `, ${partOf(s)}` : ''}, {s.recipients.length ? `emailed to ${s.recipients.join(', ')}` : 'not emailed to anyone'}. Next on {day(s.next_run_at)}.
           {s.last_skip_reason && <span role="alert" className="block text-[var(--risk-high)]">The last one was not made: {SKIPPED[s.last_skip_reason] ?? 'it could not be made'}.</span>}</> : 'Off.'}</p>
         <div className="mt-2 flex gap-2">
           <Button size="sm" variant="outline" onClick={() => { save.reset(); setForm({ cadence: s?.cadence === 'monthly' ? 'monthly' : 'weekly', to: s?.recipients ?? [mine] }); }}>{s ? 'Change' : 'Set up'}</Button>
-          {s && <Button size="sm" variant="ghost" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</Button>}
+          {s && <Button size="sm" variant="ghost" disabled={stop.isPending} onClick={() => stop.mutate(s.id)}>Stop</Button>}
         </div>
+        {parts.length > 0 && <ul className="mt-2 text-[var(--fg-muted)]">{parts.map((x) => (
+          <li key={x.id} className="flex flex-wrap items-center gap-x-2">Also every {every(x.cadence)}, {partOf(x)}, {x.recipients.length ? `emailed to ${x.recipients.join(', ')}` : 'not emailed to anyone'}.
+            <Button size="sm" variant="ghost" disabled={stop.isPending} onClick={() => stop.mutate(x.id)}>Stop</Button></li>))}</ul>}
       </>}
       {form && (
         <form className="mt-2 space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -115,7 +126,9 @@ function Plan({ farmId, kind, price }: { farmId?: string; kind: Kind; price: str
           </fieldset>
           <p className="text-[12px] text-[var(--fg-muted)]">{!s && 'The first one is made right away. '}{price && price !== 'Free' ? `${price} for each report.` : ''}</p>
           <div className="flex gap-2"><Button size="sm" type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button><Button size="sm" type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
-          {save.isError && <p role="alert" className="text-[var(--risk-high)]">{(save.error as ApiError).message === 'not_on_the_team' ? 'Someone on this list is no longer on the team. Untick them and save again.' : "That didn't save. Try again."}</p>}
+          {save.isError && <p role="alert" className="text-[var(--risk-high)]">{(save.error as ApiError).message === 'not_on_the_team' ? 'Someone on this list is no longer on the team. Untick them and save again.'
+            : (save.error as ApiError).message === 'cannot_see_this_report' ? 'Someone on this list sees only another supplier\'s farms, so they cannot get this report. Untick them and save again.'
+            : "That didn't save. Try again."}</p>}
         </form>
       )}
     </section>

@@ -82,6 +82,11 @@ export async function withTenantConn(req, fn) {
   const reqId     = (typeof req?.requestId === 'string' && req.requestId.length > 0 && req.requestId.length < 256)
     ? req.requestId
     : randomUUID();
+  // A person limited to one supplier sees only its farms (380_supplier_scope.sql). The
+  // request may name the supplier (req.tenant.supplier_id: index.mjs, the report
+  // scheduler); otherwise the signed-in person's own membership row decides, so a request
+  // object that lost it still cannot see more.
+  const supplier  = UUID_RE.test(String(req?.tenant?.supplier_id ?? '')) ? String(req.tenant.supplier_id) : '';
 
   // Route to the per-tenant pool for isolation_mode='dedicated'; otherwise this
   // returns the shared pool (default path — byte-identical to the prior
@@ -108,8 +113,10 @@ export async function withTenantConn(req, fn) {
          set_config('app.actor_id',   $2, true),
          set_config('app.clearance',  $3, true),
          set_config('app.request_id', $4, true),
+         set_config('rwr.supplier_id', COALESCE(NULLIF($5, ''),
+           (SELECT u.supplier_id::text FROM iam.user_profile u WHERE u.id = NULLIF($2, '')::uuid AND u.tenant_id = $1::uuid), ''), true),
          set_config('role', 'farm_app', true)`,
-      [String(tid), actorId, clearance, reqId],
+      [String(tid), actorId, clearance, reqId, supplier],
     );
     const out = await fn(client);
     await client.query('COMMIT');
@@ -120,4 +127,14 @@ export async function withTenantConn(req, fn) {
   } finally {
     client.release();
   }
+}
+
+// Inside withTenantConn: runs fn() with any supplier limit lifted, for sums that must count
+// the whole account's farms (plan limits, plan credits), whoever asks. Return only such sums
+// from it, never rows, to someone limited to one supplier (380_supplier_scope.sql).
+export async function acrossAccount(client, fn) {
+  const { rows: [was] } = await client.query(`SELECT current_setting('rwr.supplier_id', true) AS s, set_config('rwr.supplier_id', '', true)`);
+  const out = await fn();   // on failure the transaction is rolled back, limit and all
+  await client.query(`SELECT set_config('rwr.supplier_id', $1, true)`, [was.s ?? '']);
+  return out;
 }

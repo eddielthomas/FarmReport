@@ -7,6 +7,7 @@ import { invalidateTenantCache } from './middleware/tenant.mjs';
 import { readBody, ok, created, badReq, notFound } from './http.mjs';
 import { requireRole } from './middleware/auth.mjs';
 import { recordAudit } from './audit.mjs';
+import { scopeOf } from './farm/supplier-scope.mjs';
 
 const COLS = 'id, slug, display_name, status, plan, created_at, updated_at';
 
@@ -52,13 +53,16 @@ export async function getTenant(req, res, id) {
 // Lists active user profiles for the caller's current tenant. Used by the
 // Project Manager assignment dropdown — no platform:admin role required, just
 // a valid bearer token + tenant header (X-Tenant-Id resolves req.tenant).
+// Someone limited to one supplier's farms sees the people of the whole account and of
+// their own supplier, not those of other suppliers (docs/core/suppliers.md).
 export async function listTenantUsers(req, res) {
   const { rows } = await q(
     `SELECT id, email, display_name, roles
        FROM iam.user_profile
       WHERE tenant_id = $1 AND status = 'active'
+        AND ($2::uuid IS NULL OR supplier_id IS NULL OR supplier_id = $2::uuid)
       ORDER BY display_name`,
-    [req.tenant.id],
+    [req.tenant.id, scopeOf(req)],
   );
   ok(res, rows);
 }

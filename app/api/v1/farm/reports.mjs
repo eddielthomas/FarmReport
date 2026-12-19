@@ -21,11 +21,12 @@ import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
 import * as fieldReport from './report-field.mjs';
 import { reportKinds } from './features.mjs';
 import { queueReportEmails } from './report-schedule.mjs';
+import { labelPart, reportPlacement, scopeOf } from './supplier-scope.mjs';
 
 const REPORT_SELECT = `
   id, tenant_id, farm_id, type, title, period_start, period_end,
   status, summary, sections, artifact_url, artifact_urls, channels,
-  generated_by, created_at, updated_at`;
+  generated_by, created_at, updated_at, whole_account, supplier_id`;
 
 // A report kind: its place in the catalogue (who may make it, and its price), whether it
 // is about one farm or the whole account, and what builds it. Features add their own
@@ -57,8 +58,10 @@ export async function list(req, res) {
   if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
 
   const { rows } = await withTenantConn(req, (client) => client.query(
-    `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at
+    `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at,
+            r.whole_account, r.supplier_id, s.name AS supplier_name
        FROM farm.report r LEFT JOIN farm.farm_profile f ON f.id = r.farm_id AND f.tenant_id = r.tenant_id
+       LEFT JOIN farm.supplier s ON s.id = r.supplier_id AND s.tenant_id = r.tenant_id
       WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) ORDER BY r.created_at DESC LIMIT 200`, [req.tenant.id, farmId ?? null]));
   ok(res, rows);
 }
@@ -207,18 +210,27 @@ async function buildField(req, { farmId, periodStart, periodEnd }) {
 export async function buildAndStoreReport(req, { farmId = null, kind, period, generatedBy = null, trigger = 'on-demand', recipients = [], input = null }) {
   const def = await reportKind(kind);
   if (!def) return null;
+  // Whose it is: the whole account's, or one supplier's part (380_supplier_scope.sql).
+  const placed = reportPlacement({ scope: scopeOf(req), reportScope: def.scope, kind });
+  if (placed.refused) return null;
   const p = (period && typeof period === 'object') ? period : {};
   const periodEnd = parseTs(p.end, new Date().toISOString());
   const periodStart = parseTs(p.start, new Date(Date.parse(periodEnd) - 30 * 86_400_000).toISOString());
-  const made = await def.build(req, { farmId, kind, periodStart, periodEnd, trigger, input });
+  let made = await def.build(req, { farmId, kind, periodStart, periodEnd, trigger, input });
   if (!made || made.empty) return made;
+  // One supplier's part says so, so nobody reads it as the whole account's (docs/core/suppliers.md).
+  if (placed.supplierId) {
+    const { rows: [s] } = await withTenantConn(req, (c) => c.query('SELECT name FROM farm.supplier WHERE id = $1 AND tenant_id = $2', [placed.supplierId, req.tenant.id]));
+    made = labelPart(made, kind, s?.name ?? null);
+  }
   // A feature's report is always in the form the report page and shared links can show.
   const body = def.own ? made.body : { ...made.body, version: 2, kind };
   return withTenantConn(req, async (c) => {
     const { rows: [row] } = await c.query(
-      `INSERT INTO farm.report (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by)
-       VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8) RETURNING ${REPORT_SELECT}`,
-      [req.tenant.id, farmId, String(made.title).slice(0, 200), periodStart, periodEnd, made.summary ?? null, JSON.stringify(body), generatedBy, trigger]);
+      `INSERT INTO farm.report (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by, whole_account, supplier_id)
+       VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8, $10, $11) RETURNING ${REPORT_SELECT}`,
+      [req.tenant.id, farmId, String(made.title).slice(0, 200), periodStart, periodEnd, made.summary ?? null, JSON.stringify(body), generatedBy, trigger,
+        placed.wholeAccount, placed.supplierId]);
     if (recipients.length) await queueReportEmails(c, req.tenant.id, row, recipients);
     return row;
   });
@@ -251,7 +263,11 @@ export async function generate(req, res) {
   if (!def) return badReq(res, 'invalid_type');
   const farmId = def.scope === 'farm' ? body.farm_id : null;
   if (def.scope === 'farm' && !UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
+  // The executive summary holds every supplier's figures: not for someone who sees one.
+  if (reportPlacement({ scope: scopeOf(req), reportScope: def.scope, kind }).refused) return send(res, 403, { success: false, error: 'whole_account_only' });
   if (!(await requireCapability(req, res, def.capability, { farmId }))) return;
+  // A farm this person cannot see is not found, before anything is charged or looked up.
+  if (farmId && !(await withTenantConn(req, (c) => c.query('SELECT 1 FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]))).rows.length) return notFound(res);
   const generatedBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
 
   const from = Date.parse(body.period?.start ?? ''); const to = Date.parse(body.period?.end ?? '') || Date.now();

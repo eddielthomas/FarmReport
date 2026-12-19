@@ -13,7 +13,8 @@
 // charged = false, which shows what the work would have cost.
 // =============================================================================
 
-import { q, withTenantConn } from '../db/pool.mjs';
+import { acrossAccount, q, withTenantConn } from '../db/pool.mjs';
+import { scopeOf } from '../farm/supplier-scope.mjs';
 import { ok } from '../http.mjs';
 import { planFor } from '../platform/catalogue.mjs';
 
@@ -24,7 +25,10 @@ const band = (bands, acres) => (bands.find((b) => acres <= b.up_to) ?? bands.at(
 
 // The credits that come with the plan, added the first time they are needed in each
 // period. Monthly credits last until the end of the following month.
-async function ensurePlanCredits(c, tenantId, plan) {
+// Plan credits follow the whole account's farms, also when someone limited to one supplier
+// is the first to ask this month.
+const ensurePlanCredits = (c, tenantId, plan) => acrossAccount(c, () => grantPlanCredits(c, tenantId, plan));
+async function grantPlanCredits(c, tenantId, plan) {
   const k = plan.credits ?? {};
   const month = new Date().toISOString().slice(0, 7);
   const grant = (ref, credits, expires) => credits > 0 && c.query(
@@ -140,7 +144,8 @@ export async function balance(req, res) {
       `SELECT h.created_at AS at, k.name, f.name AS farm, h.used, h.charged, h.status
          FROM billing.credit_hold h JOIN platform.capability k ON k.id = h.capability_id
          LEFT JOIN farm.farm_profile f ON f.id = h.farm_id AND f.tenant_id = h.tenant_id
-        WHERE h.tenant_id = $1 ORDER BY h.created_at DESC LIMIT 50`, [t]);
+        WHERE h.tenant_id = $1 AND ($2::boolean OR h.farm_id IS NULL OR f.id IS NOT NULL)   -- one supplier's: not the others' farms
+        ORDER BY h.created_at DESC LIMIT 50`, [t, !scopeOf(req)]);
     return { charging, available: lots.rows.reduce((a, l) => a + l.remaining, 0), lots: lots.rows, recent: recent.rows };
   }));
 }

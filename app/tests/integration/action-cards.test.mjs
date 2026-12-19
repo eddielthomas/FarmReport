@@ -363,7 +363,7 @@ test('the migration ships it built, worded honestly, and not switched on', async
   await db.query(src);   // safe to run twice
   for (const t of TABLES) {
     const [{ rls, policies }] = await all(
-      `SELECT c.relrowsecurity AS rls, (SELECT count(*)::int FROM pg_policy p WHERE p.polrelid = c.oid) AS policies FROM pg_class c WHERE c.oid = $1::regclass`, [t]);
+      `SELECT c.relrowsecurity AS rls, (SELECT count(*)::int FROM pg_policy p WHERE p.polrelid = c.oid AND p.polpermissive) AS policies FROM pg_class c WHERE c.oid = $1::regclass`, [t]);
     assert.deepEqual([rls, policies], [true, 1], t);
   }
 });
