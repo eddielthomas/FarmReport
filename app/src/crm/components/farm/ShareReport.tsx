@@ -7,7 +7,8 @@ import { Button } from '@crm/components/ui/button';
 interface Link { id: string; expires_at: string; views: number; last_viewed_at: string | null }
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-export function ShareReport({ reportId }: { reportId: string }) {
+// note: anything else the reader of this kind of report should know before sharing it.
+export function ShareReport({ reportId, note }: { reportId: string; note?: string }) {
   const qc = useQueryClient(); const key = ['report-share', reportId];
   const [days, setDays] = React.useState(30);
   const [copied, setCopied] = React.useState<'yes' | 'by hand' | null>(null);
@@ -20,6 +21,7 @@ export function ShareReport({ reportId }: { reportId: string }) {
     <section className="rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--surface)] p-4 text-[13px]">
       <h2 className="text-[14px] font-semibold">Share this report</h2>
       <p className="mt-1 text-[var(--fg-muted)]">Anyone with the link can read this one report without signing in. Your notes are not in it.</p>
+      {note && <p className="mt-1 text-[var(--fg-muted)]">{note}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label>Works for <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2">
           <option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label>

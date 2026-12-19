@@ -5,8 +5,9 @@
 //   /report.html#share=<token>     a shared link; no account needed. The part after the
 //                                  # is never sent to a server by the browser.
 //
-// Field reports are FieldReport.tsx. Below is the plainer form still used by executive
-// reports and by field reports made before 17 December 2026.
+// Field reports are FieldReport.tsx, executive summaries ExecutiveReport.tsx. Below is the
+// plainer form still used by field reports made before 17 December 2026 and executive
+// summaries made before 19 December 2026.
 // =============================================================================
 
 import * as React from 'react';
@@ -18,6 +19,7 @@ import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { ShareReport } from '@crm/components/farm/ShareReport';
 import { FieldReport, type FieldReportRow } from './FieldReport';
+import { ExecutiveReport } from './ExecutiveReport';
 import { Guard, useFeatures, type StoredReport } from '@crm/features/registry';
 
 interface ReportSection {
@@ -170,6 +172,7 @@ const isDoc = (r: { sections: unknown }): r is StoredReport => (r.sections as { 
 function Doc({ r }: { r: StoredReport }) {
   const { ready, reports } = useFeatures();
   if (r.sections.kind === 'field') return <FieldReport r={r as unknown as FieldReportRow} />;
+  if (r.sections.kind === 'executive-monthly') return <ExecutiveReport r={r} />;
   if (!ready) return <p className="py-24 text-center text-[var(--fg-muted)]">Loading report…</p>;
   const Report = reports.find((k) => k.kind === r.sections.kind)?.Report;
   return Report ? <Guard><Report r={r} /></Guard>
@@ -252,7 +255,7 @@ function OwnReport() {
             <PrintButton />
           </div>
         </div>
-        {sharing && <ShareReport reportId={q.data.id} />}
+        {sharing && <ShareReport reportId={q.data.id} note={r.sections.kind === 'executive-monthly' ? 'It also shows how many of your other farms grow the same crops, how many of them have an open crop alert, and where this farm ranks among them. No other farm is named.' : undefined} />}
       </div>
       <Doc r={r} />
     </Frame>
