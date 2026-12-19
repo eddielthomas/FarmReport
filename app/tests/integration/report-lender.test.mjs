@@ -98,7 +98,7 @@ describe('what is in it', () => {
     assert.deepEqual(b.alerts.map((a) => [a.title, a.outcome]), [['Greenness fell', 'Closed by the account holder as harvest, mowing or planned work']]);
     assert.deepEqual(b.checking.length > 0, true, 'how to check a copy is sealed in');
     for (const word of ['valuation', 'yield', 'credit opinion', 'inspection']) assert.ok(b.not.some((s) => s.includes(word)), word);
-    assert.match(b.reference, /^[0-9a-f-]{36}$/); assert.ok(Math.abs(Date.parse(b.made_at) - Date.parse(r.data.created_at)) < 60_000);
+    assert.match(b.reference, /^LR-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/); assert.notEqual(b.reference, r.data.id); assert.ok(Math.abs(Date.parse(b.made_at) - Date.parse(r.data.created_at)) < 60_000);
     assert.equal(r.data.summary, b.highlights.join(' '));
     // The fingerprint checks against the content as it was stored and read back.
     assert.match(b.seal.sha256, /^[0-9a-f]{64}$/); assert.ok(verify(b)); assert.equal(fingerprint(b), b.seal.sha256);

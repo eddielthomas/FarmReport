@@ -106,7 +106,9 @@ async function season(req, res, { farmId }) {
     if (!farm) return null;
     const { rows } = await c.query(
       `SELECT DISTINCT extract(year FROM acquired_at)::int AS y FROM farm.observation
-        WHERE farm_id = $1 AND tenant_id = $2 AND measurement = 'ndvi' ORDER BY y DESC LIMIT 20`, [farmId, req.tenant.id]);
+        WHERE farm_id = $1 AND tenant_id = $2 AND measurement = 'ndvi'
+          AND acquired_at >= (SELECT platform.history_from($2))   -- the plan's years of history (370)
+        ORDER BY y DESC LIMIT 20`, [farmId, req.tenant.id]);
     return { farm, years: rows.map((r) => r.y) };
   });
   if (!got) return notFound(res);

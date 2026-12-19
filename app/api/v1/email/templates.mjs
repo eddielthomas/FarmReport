@@ -276,14 +276,19 @@ export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = n
 export function farmReport({ title, report_id, farm_id, start, end, points }) {
   const day = (x) => new Date(x).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
+  // A report about the whole account describes things as they are now, not a period.
+  const whole = !farm_id;
+  const when = whole ? `As of ${day(end)}` : `${day(start)} to ${day(end)}`;
   return renderEmail({
     subject:   `${title}, ${day(end)}`,
-    preheader: points[0] ?? `${day(start)} to ${day(end)}`,
-    eyebrow:   `${day(start)} to ${day(end)}`,
+    preheader: points[0] ?? when,
+    eyebrow:   when,
     title, accent: BRAND.green,
     blocks: points.length ? [{ kind: 'list', items: points }] : [{ kind: 'paragraph', text: 'Your report is ready.' }],
     cta: { label: 'Read the report', href: `${base}/report.html?report=${report_id}` },
-    footerNote: `You get this because someone on your team put you on this report's list. To change or stop it, open the farm: ${base}/operations.html?farm=${farm_id}`,
+    footerNote: whole
+      ? `You get this because someone on your team put you on this report's list. To change or stop it, open Reports: ${base}/operations.html?view=reports`
+      : `You get this because someone on your team put you on this report's list. To change or stop it, open the farm: ${base}/operations.html?farm=${farm_id}`,
   });
 }
 

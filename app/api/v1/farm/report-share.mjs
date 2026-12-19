@@ -71,5 +71,7 @@ export async function open(req, res) {
   if (!r || (await access({ tenant: { id: r.tenant_id } }, 'reports', { farmId: r.farm_id, reading: true })) !== 'ok') return gone();
   q('UPDATE farm.report_share SET views = views + 1, last_viewed_at = now() WHERE id = $1', [r.share_id]).catch(() => {});
   res.setHeader('cache-control', 'no-store');
-  ok(res, { title: r.title, period_start: r.period_start, period_end: r.period_end, created_at: r.created_at, sections: r.sections });
+  // farm_id only as null, for a report about the whole account (shown "as of"); a farm's id is not given out.
+  ok(res, { title: r.title, period_start: r.period_start, period_end: r.period_end, created_at: r.created_at, sections: r.sections,
+    ...(r.farm_id === null ? { farm_id: null } : {}) });
 }

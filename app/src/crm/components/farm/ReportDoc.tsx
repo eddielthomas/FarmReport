@@ -24,7 +24,8 @@ export function ReportDoc({ r, heading, kind, facts = [], missing = [], sources,
     <article className="text-[14px] leading-relaxed text-[var(--fg)]">
       <header className="border-b-2 border-[var(--fg)] pb-5">
         <h1 className="text-balance font-[var(--font-display)] text-[30px] font-semibold leading-tight tracking-[var(--tracking-tight)]">{heading}</h1>
-        <p className="mt-1 text-[15px]">{kind}, {reportDay(r.period_start, true)} to {reportDay(r.period_end, true)}</p>
+        {/* About the whole account: it describes things as they were when made, not a period. */}
+        <p className="mt-1 text-[15px]">{kind}, {r.farm_id === null ? `as of ${reportDay(r.period_end, true)}` : `${reportDay(r.period_start, true)} to ${reportDay(r.period_end, true)}`}</p>
         <p className="mt-2 text-[13px] text-[var(--fg-muted)]">{[...facts.filter(Boolean), `made ${reportDay(r.created_at, true)}`].join(' · ')}</p>
       </header>
       {children}

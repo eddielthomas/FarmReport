@@ -53,6 +53,7 @@ async function build(req, { farmId, input }) {
     const readings = can.greenness ? (await c.query(
       `SELECT acquired_at AS date, value::float8 AS value FROM farm.observation
         WHERE tenant_id = $1 AND zone_id = $2 AND measurement = 'ndvi' AND acquired_at IS NOT NULL AND value IS NOT NULL AND acquired_at <= $3
+          AND acquired_at >= (SELECT platform.history_from($1))   -- the plan's years of history (370)
         ORDER BY acquired_at LIMIT 5000`, [tenantId, zoneId, asOf])).rows.map((r) => ({ date: r.date.toISOString(), value: r.value })) : [];
     const alerts = can.alerts ? (await c.query(
       `SELECT title, summary, status, close_reason, created_at, closed_at FROM farm.alert

@@ -50,6 +50,7 @@ async function build(req, { farmId, periodEnd, input }) {
       const { rows } = await c.query(
         `SELECT value::float8 AS value, acquired_at FROM farm.observation
           WHERE zone_id = $1 AND tenant_id = $2 AND measurement = 'ndvi' AND value IS NOT NULL AND acquired_at >= $3 AND acquired_at <= $4
+            AND acquired_at >= (SELECT platform.history_from($2))   -- the plan's years of history (370)
           ORDER BY acquired_at DESC LIMIT ${MAX_READINGS + 1}`, [zone.id, tenantId, from, season.end]);
       readingsCut = rows.length > MAX_READINGS;
       readings = checkSeries(rows.slice(0, MAX_READINGS).reverse().map((r) => ({ date: r.acquired_at.toISOString(), value: r.value })));
@@ -70,7 +71,9 @@ async function build(req, { farmId, periodEnd, input }) {
   if (!g) return null;
   if (g.refuse) return { empty: true };
 
-  const body = compose({ ...g, reference: randomUUID(), madeAt });
+  // A number for this document, not the database id (that is made only when it is stored).
+  const reference = `LR-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1-')}`;
+  const body = compose({ ...g, reference, madeAt });
   if (!body) return { empty: true };
   return { title: `Lender field report: ${g.zone.name}`.slice(0, 200), summary: body.highlights.join(' ') || null, body };
 }

@@ -116,11 +116,12 @@ describe('the plan limit hides older readings', () => {
       assert.equal(r.status, 201, r.text);
       const series = r.data.sections.fields[0].crop.series.map((x) => x.date.slice(0, 4));
       assert.deepEqual(series, [String(YEAR)]);
-      // The executive report counts readings itself (reports.mjs), not through the shared path.
+      // The executive report reads readings itself (report-executive.mjs), not through the shared path.
       const e = await admin.post('/farm/reports/generate', { farm_id: farm, type: 'executive-monthly', period });
       assert.equal(e.status, 201, e.text);
-      const counts = e.data.sections.sections.find((x) => x.key === 'observations').data;
-      assert.deepEqual([counts.total, counts.by_measurement.ndvi], [1, 1]);
+      const stored = JSON.stringify(e.data.sections);
+      assert.ok(!stored.includes(`${YEAR - 1}-12-20`), 'the hidden reading is not in the executive report');
+      assert.ok(stored.includes(String(YEAR)), "this year's reading is");
     } finally {
       await db.query(`UPDATE platform.plan_version SET limits = limits || '{"history_years":2}' WHERE plan_key = 'starter'`);
     }
