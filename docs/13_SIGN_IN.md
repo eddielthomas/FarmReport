@@ -30,6 +30,11 @@ demo sign-in tokens are refused.
 | Manager | Also add farms, handle alerts, make reports |
 | Owner | Also manage people and billing |
 
+A manager or viewer can also be limited to one supplier's farms; the database then hides
+every other farm from them (`docs/core/suppliers.md`). Owners are never limited.
+`GET /auth/session` gives their `supplier_id` (null when they see every farm), so the menu
+can hide what they cannot use.
+
 Owners manage people at `/operations.html?view=team`. The plan's `users` limit is enforced,
 and an account always keeps at least one owner. The bundles are `TEAM_ROLES` in
 `api/v1/iam/team.mjs`.

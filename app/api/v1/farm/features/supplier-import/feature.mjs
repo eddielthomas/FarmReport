@@ -24,7 +24,12 @@ import * as store from './store.mjs';
 import { handlers } from './handlers.mjs';
 
 const CAPABILITY = 'buyer-portfolio';
-const { check, commit } = handlers({ kit, store, overLimit, refuseLimit });
+const steps = handlers({ kit, store, overLimit, refuseLimit });
+// Adding suppliers is for people who see the whole account (docs/core/suppliers.md).
+const wholeAccount = (step) => (req, res, params) => (kit.scopeOf(req)
+  ? kit.send(res, 403, { success: false, error: 'whole_account_only' }) : step(req, res, params));
+const check = wholeAccount(steps.check);
+const commit = wholeAccount(steps.commit);
 
 export default {
   name: 'supplier-import',

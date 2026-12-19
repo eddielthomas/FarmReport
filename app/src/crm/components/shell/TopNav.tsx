@@ -33,6 +33,8 @@ interface NavLink {
   surface: string;
   /** Only for people who manage the account. */
   owner?: boolean;
+  /** Only for owners and managers who see every farm (they choose which supplier's farms people see). */
+  managers?: boolean;
   /** Only while the customer has this capability. */
   capability?: string;
 }
@@ -54,7 +56,7 @@ const LINKS: NavLink[] = [
   { href: '/analytics.html',  label: 'Analytics',  icon: <BarChart3 className="size-3.5" />,      key: 'analytics',  surface: 'analytics.html' },
   { href: '/operations.html?view=features', label: 'Features', icon: <ListChecks className="size-3.5" />, key: 'features', surface: 'operations.html' },
   { href: '/operations.html?view=reports', label: 'Reports', icon: <FileText className="size-3.5" />, key: 'reports', surface: 'operations.html', capability: 'reports' },
-  { href: '/operations.html?view=team', label: 'Team', icon: <UsersRound className="size-3.5" />, key: 'team', surface: 'operations.html', owner: true },
+  { href: '/operations.html?view=team', label: 'Team', icon: <UsersRound className="size-3.5" />, key: 'team', surface: 'operations.html', managers: true },
   { href: '/operations.html?view=billing', label: 'Billing', icon: <CreditCard className="size-3.5" />, key: 'billing', surface: 'operations.html', owner: true },
   { href: '/staff.html',      label: 'Staff',      icon: <UserCog className="size-3.5" />,        key: 'staff',      surface: 'staff.html' },
   { href: '/tenants.html',    label: 'Tenants',    icon: <Building className="size-3.5" />,       key: 'tenants',    surface: 'tenants.html' },
@@ -66,9 +68,13 @@ function VisibleLinks() {
   const userRoles = useAuthStore((s) => s.user?.roles) ?? [];
   const allowed = allowedSurfacesForRoles(userRoles);
   const owner = useHasAnyRole('account:owner');
+  // Someone who sees one supplier's farms manages nobody; on another account (staff) it does not apply.
+  const tenantId = useTenantStore((s) => s.currentTenantId);
+  const limited = useAuthStore((s) => !!s.user?.supplier_id && s.user.tenant_id === tenantId);
+  const manager = useHasAnyRole('account:owner', 'farm:onboard') && !limited;
   const { views } = useFeatures();
   const maySee = useMaySee();
-  const own = LINKS.filter((l) => allowed.has(l.surface) && (!l.owner || owner) && (!l.capability || maySee({ capability: l.capability, reading: true })));
+  const own = LINKS.filter((l) => allowed.has(l.surface) && (!l.owner || owner) && (!l.managers || manager) && (!l.capability || maySee({ capability: l.capability, reading: true })));
   if (!allowed.has('operations.html')) return own;
   // Pages that features added, after the platform's own.
   const more = views.filter((v) => v.nav && maySee(v)).sort((a, b) => a.nav!.order - b.nav!.order).map((v): NavLink => {

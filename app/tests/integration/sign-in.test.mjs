@@ -214,7 +214,9 @@ describe('the team', () => {
     const b = new Browser();
     assert.equal(await b.signIn(u), '/login.html');
     assert.equal((await b.post('/farm/farms', { name: 'By manager' })).status, 201);
-    assert.equal((await b.get('/team')).status, 403, 'managers cannot manage people');
+    // Managers read the team to choose which supplier's farms people see; managing people stays with owners.
+    assert.equal((await b.get('/team')).data.can_manage, false);
+    assert.equal((await b.post('/team', { email: 'x@example.com', name: 'X', role: 'viewer' })).status, 403, 'managers cannot manage people');
     assert.deepEqual([(await owner.get('/billing/invoices')).status, (await b.get('/billing/invoices')).status], [200, 403], 'invoices are for owners');
   });
   test('someone who already has a sign-in is added without another email', async () => {

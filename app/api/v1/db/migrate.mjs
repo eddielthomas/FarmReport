@@ -74,6 +74,11 @@ export async function runMigrations(pool, opts = {}) {
         throw err;
       }
     }
+    // People limited to one supplier: tables added by later migrations get the same
+    // policy as the rest (380_supplier_scope.sql). Safe to run every time.
+    await client.query(`DO $$ BEGIN
+      IF to_regprocedure('farm.apply_supplier_scope()') IS NOT NULL THEN PERFORM farm.apply_supplier_scope(); END IF;
+    END $$`);
   } finally {
     client.release();
   }

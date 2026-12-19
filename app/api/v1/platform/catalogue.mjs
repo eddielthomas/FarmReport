@@ -11,7 +11,7 @@
 // asked, the answer is no.
 // =============================================================================
 
-import { q, withTenantConn } from '../db/pool.mjs';
+import { acrossAccount, q, withTenantConn } from '../db/pool.mjs';
 import { ok, notFound, send } from '../http.mjs';
 
 export const isOperator = (req) =>
@@ -96,12 +96,13 @@ export async function overLimit(client, req) {
   await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('limits:' || $1, 0))`, [req.tenant.id]);
   const plan = await planFor(client, req.tenant.id);
   if (!plan) return { limit: 'plan', allowed: 0 };
-  const { rows: [n] } = await client.query(
+  // Limits are the whole account's, also when the person sees only one supplier's farms.
+  const { rows: [n] } = await acrossAccount(client, () => client.query(
     `SELECT (SELECT count(*)::int FROM farm.farm_profile WHERE tenant_id = $1) AS farms,
             (SELECT COALESCE(sum(total_area_ha), 0) * 2.4710538 FROM farm.farm_profile WHERE tenant_id = $1)::float8 AS farm_acres,
             (SELECT count(*)::int FROM farm.zone WHERE tenant_id = $1) AS zones,
             (SELECT COALESCE(sum(ST_Area(geom)), 0) / 4046.8564 FROM farm.zone WHERE tenant_id = $1)::float8 AS zone_acres`,
-    [req.tenant.id]);
+    [req.tenant.id]));
   const L = plan.limits ?? {};
   const slack = 1.02; // outlines are drawn by hand; do not refuse 25.1 acres
   for (const [limit, used] of [['farms', n.farms], ['zones', n.zones], ['farm_acres', n.farm_acres / slack],

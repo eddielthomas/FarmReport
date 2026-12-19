@@ -10,7 +10,7 @@
 // Notes for people: docs/features/assistant.md.
 // =============================================================================
 
-import { withTenantConn, readBody, ok, created, badReq, notFound, send, farmOf, recordAudit, actor, isOperator } from '../../kit.mjs';
+import { withTenantConn, acrossAccount, readBody, ok, created, badReq, notFound, send, farmOf, recordAudit, actor, isOperator } from '../../kit.mjs';
 import { calendar, checkQuestion, entryOut, settings } from './rules.mjs';
 import { converse } from './claude.mjs';
 import * as tools from './tools.mjs';
@@ -28,6 +28,9 @@ const ASKED_TODAY = `SELECT count(*)::int AS n FROM farm.assistant_question
 const MAX_AT_ONCE = 2;
 const WAITING = `SELECT count(*)::int AS n FROM farm.assistant_question
   WHERE tenant_id = $1 AND status = 'asking' AND created_at > now() - make_interval(secs => $2::float8 / 1000)`;
+// Both are the whole account's, also for someone who sees one supplier's farms: the row
+// security on assistant_question would otherwise count only that supplier's questions.
+const countAll = (c, sql, params) => acrossAccount(c, async () => (await c.query(sql, params)).rows[0].n);
 
 async function show(req, res, { farmId }) {
   const cfg = settings();
@@ -35,7 +38,7 @@ async function show(req, res, { farmId }) {
     if (!(await farmOf(c, farmId, req.tenant.id))) return null;
     const { rows } = await c.query(
       `SELECT ${COLS} FROM farm.assistant_question WHERE farm_id = $1 AND tenant_id = $2 ORDER BY created_at DESC, id LIMIT $3`, [farmId, req.tenant.id, LOG_SIZE]);
-    const { rows: [{ n }] } = await c.query(ASKED_TODAY, [req.tenant.id]);
+    const n = await countAll(c, ASKED_TODAY, [req.tenant.id]);
     return { rows, n };
   });
   if (!found) return notFound(res);
@@ -61,9 +64,9 @@ async function ask(req, res, { farmId }) {
   // Count and write down the question in one step, so two at once cannot both take the last place.
   const row = await withTenantConn(req, async (c) => {
     await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('assistant:' || $1, 0))`, [req.tenant.id]);
-    const { rows: [{ n }] } = await c.query(ASKED_TODAY, [req.tenant.id]);
+    const n = await countAll(c, ASKED_TODAY, [req.tenant.id]);
     if (n >= cfg.perDay) return { refused: 'daily_limit_reached' };
-    const { rows: [{ n: waiting }] } = await c.query(WAITING, [req.tenant.id, cfg.timeoutMs + 60_000]);
+    const waiting = await countAll(c, WAITING, [req.tenant.id, cfg.timeoutMs + 60_000]);
     if (waiting >= MAX_AT_ONCE) return { refused: 'still_answering' };
     const { rows: [r] } = await c.query(
       `INSERT INTO farm.assistant_question (tenant_id, farm_id, asked_by, question) VALUES ($1, $2, $3, $4) RETURNING id`, [req.tenant.id, farmId, actor(req), question]);

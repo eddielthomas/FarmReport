@@ -132,6 +132,8 @@ export interface User {
   tenant_name?: string;
   roles: string[];
   org?: UserOrgClaim | null;
+  /** Set when this person sees only one supplier's farms in their own account. */
+  supplier_id?: string | null;
 }
 
 /** A customer account this person belongs to. */

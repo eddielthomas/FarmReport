@@ -13,6 +13,7 @@ import { requireAuth } from './middleware/auth.mjs';
 import { requireTenant } from './middleware/tenant.mjs';
 import { checkRevocation } from './middleware/revocation.mjs';
 import { hydrateFlags } from './middleware/flags.mjs';
+import { q as query } from './db/pool.mjs';
 import { hydratePermissions, bustAllPermissions } from './middleware/policy.mjs';
 import { requireVendorScope } from './middleware/vendorScope.mjs';
 import { devLogin, whoami, switchTenant } from './auth.mjs';
@@ -524,6 +525,14 @@ export async function handleV1(req, res) {
     // property existing.
     await hydrateFlags(req);
 
+    // ---- a person limited to one supplier (380_supplier_scope.sql) ----------
+    // req.tenant is a shared cached row, so the limited get their own copy. Staff in
+    // another customer's account are never limited. withTenantConn binds it.
+    if (req.user?.tenant_id === tenant.id && /^[0-9a-f-]{36}$/i.test(String(req.user.sub ?? ''))) {
+      const { rows: [me] } = await query('SELECT supplier_id FROM iam.user_profile WHERE id = $1 AND tenant_id = $2', [req.user.sub, tenant.id]);
+      if (me?.supplier_id) req.tenant = { ...req.tenant, supplier_id: me.supplier_id };
+    }
+
     // ---- tenant-scoped user directory (assignment dropdowns, mentions) -----
     if (path === '/tenants/me/users' && method === 'GET') {
       await tenants.listTenantUsers(req, res);
@@ -555,9 +564,10 @@ export async function handleV1(req, res) {
       if (method === 'GET')  { await team.list(req, res); return true; }
       if (method === 'POST') { await team.invite(req, res); return true; }
     }
-    const mTeam = path.match(/^\/team\/([0-9a-f-]{36})(\/resend)?$/i);
+    const mTeam = path.match(/^\/team\/([0-9a-f-]{36})(\/resend|\/supplier)?$/i);
     if (mTeam) {
-      if (mTeam[2] && method === 'POST')    { await team.resend(req, res, mTeam[1]); return true; }
+      if (mTeam[2] === '/supplier' && method === 'PUT') { await team.setSupplier(req, res, mTeam[1]); return true; }
+      if (mTeam[2] === '/resend' && method === 'POST')  { await team.resend(req, res, mTeam[1]); return true; }
       if (!mTeam[2] && method === 'PUT')    { await team.setRole(req, res, mTeam[1]); return true; }
       if (!mTeam[2] && method === 'DELETE') { await team.remove(req, res, mTeam[1]); return true; }
     }

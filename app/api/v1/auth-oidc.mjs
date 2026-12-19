@@ -92,7 +92,9 @@ export async function session(req, res) {
   ok(res, {
     authenticated: true,
     user: { id: s.user_id, email: s.email, display_name: s.display_name, roles: s.roles ?? [],
-      tenant_id: s.tenant_id, tenant_slug: s.tenant_slug, tenant_name: s.tenant_name, org: (await sessionUser(s)).org },
+      tenant_id: s.tenant_id, tenant_slug: s.tenant_slug, tenant_name: s.tenant_name, org: (await sessionUser(s)).org,
+      // Set when they see only one supplier's farms (docs/core/suppliers.md); the menu hides what they cannot use.
+      supplier_id: s.supplier_id ?? null },
     accounts,
   });
 }

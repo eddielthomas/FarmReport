@@ -16,10 +16,11 @@ import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { buildPaidReport, reportKind } from './reports.mjs';
 import { access, requireCapability } from '../platform/catalogue.mjs';
+import { personSees, reportPlacement, scopeOf } from './supplier-scope.mjs';
 
 const CADENCES = new Set(['daily', 'weekly', 'monthly']);
 const SCHED_SELECT =
-  'id, farm_id, report_type, cadence, recipients, active, next_run_at, last_run_at, last_skip_reason, created_at';
+  'id, farm_id, report_type, cadence, recipients, active, next_run_at, last_run_at, last_skip_reason, created_at, supplier_id';
 
 // POST /farm/reports/schedule
 export async function create(req, res) {
@@ -34,6 +35,9 @@ export async function create(req, res) {
   // A report about one farm needs the farm; one about the whole account has none.
   if ((def.scope === 'farm') !== !!farmId) return badReq(res, def.scope === 'farm' ? 'farm_id_required' : 'no_farm_for_this_report');
   if (farmId && !UUID_RE.test(String(farmId))) return badReq(res, 'invalid_farm_id');
+  // A limited person's account report covers their supplier; the executive summary is refused.
+  const placed = reportPlacement({ scope: scopeOf(req), reportScope: def.scope, kind });
+  if (placed.refused) return send(res, 403, { success: false, error: placed.refused });
   if (!(await requireCapability(req, res, def.capability, { farmId }))) return;
   const createdBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
   const asked = body.recipients ?? (req.user?.email ? [req.user.email] : []);
@@ -41,23 +45,29 @@ export async function create(req, res) {
   const recipients = [...new Set(asked.map((x) => x.trim().toLowerCase()))];
 
   const row = await withTenantConn(req, async (c) => {
-    const f = farmId ? await c.query('SELECT 1 FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]) : { rows: [1] };
+    const f = farmId ? await c.query('SELECT supplier_id FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]) : { rows: [{ supplier_id: placed.supplierId }] };
     if (f.rows.length === 0) return null;
-    const known = await c.query(`SELECT lower(email) AS email FROM iam.user_profile WHERE tenant_id = $1 AND status = 'active' AND lower(email) = ANY($2)`, [req.tenant.id, recipients]);
+    const known = await c.query(`SELECT lower(email) AS email, supplier_id FROM iam.user_profile WHERE tenant_id = $1 AND status = 'active' AND lower(email) = ANY($2)`, [req.tenant.id, recipients]);
     const strangers = recipients.filter((x) => !known.rows.some((k) => k.email === x));
     // Staff setting one up for a customer are not in the account themselves.
     if (strangers.length && body.recipients) return { strangers };
+    // Nobody is sent a report they could not open themselves.
+    const report = { wholeAccount: placed.wholeAccount, supplierId: f.rows[0].supplier_id };
+    const unseen = known.rows.filter((k) => !personSees(k.supplier_id, report)).map((k) => k.email);
+    if (unseen.length) return { unseen };
     const to = recipients.filter((x) => !strangers.includes(x));
     const r = await c.query(
-      `INSERT INTO farm.report_schedule AS s (tenant_id, farm_id, report_type, cadence, recipients, created_by, next_run_at)
-       VALUES ($1, $2, $3, $4, $5, $6, now())
-       ON CONFLICT (tenant_id, COALESCE(farm_id, '00000000-0000-0000-0000-000000000000'::uuid), report_type) WHERE active DO UPDATE SET cadence = EXCLUDED.cadence, recipients = EXCLUDED.recipients,
+      `INSERT INTO farm.report_schedule AS s (tenant_id, farm_id, report_type, cadence, recipients, created_by, next_run_at, whole_account, supplier_id)
+       VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)
+       ON CONFLICT (tenant_id, COALESCE(farm_id, '00000000-0000-0000-0000-000000000000'::uuid), report_type, COALESCE(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE active
+       DO UPDATE SET cadence = EXCLUDED.cadence, recipients = EXCLUDED.recipients,
          next_run_at = CASE WHEN s.cadence = EXCLUDED.cadence OR s.last_run_at IS NULL THEN s.next_run_at
            ELSE s.last_run_at + CASE EXCLUDED.cadence WHEN 'weekly' THEN interval '7 days' WHEN 'monthly' THEN interval '1 month' ELSE interval '1 day' END END
-       RETURNING ${SCHED_SELECT}`, [req.tenant.id, farmId, kind, cadence, to, createdBy]);
+       RETURNING ${SCHED_SELECT}`, [req.tenant.id, farmId, kind, cadence, to, createdBy, placed.wholeAccount, placed.supplierId]);
     return r.rows[0];
   });
   if (row?.strangers) return send(res, 400, { success: false, error: 'not_on_the_team', emails: row.strangers });
+  if (row?.unseen) return send(res, 400, { success: false, error: 'cannot_see_this_report', emails: row.unseen });
   if (!row) return notFound(res);
   recordAudit({ req, action: 'farm.report.schedule.create', resource: 'farm.report_schedule', resourceId: row.id, payload: { kind, cadence } });
   created(res, row);
@@ -68,8 +78,8 @@ export async function list(req, res) {
   if (!farmGate(req, res, 'farm.report.read', 'farm:view')) return;
   const rows = await withTenantConn(req, async (c) => {
     const r = await c.query(
-      `SELECT ${SCHED_SELECT} FROM farm.report_schedule
-        WHERE tenant_id = $1 AND active ORDER BY created_at DESC LIMIT 200`, [req.tenant.id]);
+      `SELECT ${SCHED_SELECT}, (SELECT s.name FROM farm.supplier s WHERE s.id = r.supplier_id AND s.tenant_id = r.tenant_id) AS supplier_name
+         FROM farm.report_schedule r WHERE tenant_id = $1 AND active ORDER BY created_at DESC LIMIT 200`, [req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);
@@ -88,12 +98,16 @@ export async function remove(req, res, id) {
   ok(res, { deleted: true });
 }
 
-// Called in the transaction that stores the report. People who left since get nothing.
+// Called in the transaction that stores the report. People who left since get nothing, nor
+// does anyone who could not open it (limited to another supplier: personSees in supplier-scope.mjs).
 export const queueReportEmails = (c, tenantId, report, recipients) => c.query(
   `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
-   SELECT $1, 'farm_report', u.email, u.id, $2::jsonb FROM iam.user_profile u WHERE u.tenant_id = $1 AND u.status = 'active' AND lower(u.email) = ANY($3)`,
+   SELECT $1, 'farm_report', u.email, u.id, $2::jsonb FROM iam.user_profile u WHERE u.tenant_id = $1 AND u.status = 'active' AND lower(u.email) = ANY($3)
+     AND (u.supplier_id IS NULL OR (NOT $4::boolean AND u.supplier_id =
+          COALESCE((SELECT f.supplier_id FROM farm.farm_profile f WHERE f.id = $5::uuid AND f.tenant_id = $1), $6::uuid)))`,
   [tenantId, JSON.stringify({ template_key: 'farmReport', vars: { title: report.title, report_id: report.id, farm_id: report.farm_id, start: report.period_start, end: report.period_end,
-    points: report.sections?.highlights ?? [report.summary] } }), recipients.map((x) => x.toLowerCase())]);
+    points: report.sections?.highlights ?? [report.summary] } }), recipients.map((x) => x.toLowerCase()),
+  !!report.whole_account, report.farm_id ?? null, report.supplier_id ?? null]);
 
 const COVERS = { daily: 7, weekly: 7, monthly: 30 };   // days; a daily report looks back a week, or most would be empty
 
@@ -118,9 +132,9 @@ export async function runDueSchedules() {
   }
   let processed = 0;
   for (const tenant of tenants) {
-    const req = { tenant };
+    const all = { tenant };
     try {
-      const due = await withTenantConn(req, async (c) => (await c.query(
+      const due = await withTenantConn(all, async (c) => (await c.query(
         `UPDATE farm.report_schedule s
             SET next_run_at = now() + CASE s.cadence
                   WHEN 'weekly' THEN interval '7 days'
@@ -132,6 +146,8 @@ export async function runDueSchedules() {
                  ORDER BY next_run_at LIMIT 25 FOR UPDATE SKIP LOCKED)
          RETURNING ${SCHED_SELECT}`, [tenant.id])).rows);
       for (const s of due) {
+        // An account report scheduled by someone limited to one supplier covers only that supplier.
+        const req = s.supplier_id ? { tenant: { ...tenant, supplier_id: s.supplier_id } } : all;
         let failed = false; let skipped = null;
         try {
           const def = await reportKind(s.report_type);
@@ -148,7 +164,7 @@ export async function runDueSchedules() {
           failed = true;
           console.warn('[report-scheduler] generate failed', s.id, e?.message ?? e);
         }
-        await withTenantConn(req, (c) => c.query(
+        await withTenantConn(all, (c) => c.query(
           failed
             ? `UPDATE farm.report_schedule SET next_run_at = now() + interval '${RETRY}' WHERE id = $1 AND tenant_id = $2`
             : `UPDATE farm.report_schedule SET last_skip_reason = $3::text,

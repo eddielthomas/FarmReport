@@ -76,6 +76,7 @@ These are not style. Each exists because breaking it harms a customer.
 - Every query runs inside `withTenantConn(req, …)` and has `tenant_id = $n` in it.
 - An id from the address or the body is checked to belong to the customer before use (`farmOf` returns null otherwise). Answer 404, not 403, so ids cannot be probed.
 - Never take a tenant id from the request body. In workers and event handlers use `{ tenant: { id } }`.
+- Some people see only one supplier's farms (`docs/core/suppliers.md`). On a request, pass `req` or `{ tenant: req.tenant }` to `withTenantConn`, never `{ tenant: { id } }`, or they would see every farm. `scopeOf(req)` from the kit says whether they are limited: refuse what would read as the whole account. A count that is an allowance or limit for the whole account (questions a day, things at once) must be counted with the kit's `acrossAccount(c, () => c.query(...))`, or each supplier's people would get an allowance of their own; return only the number from it. An account report kind (`scope: 'account'`) is refused to a limited person until it has a `report.<kind>` line in `ACCOUNT_VIEWS` (`app/api/v1/farm/supplier-scope.mjs`).
 - Build SQL with parameters only. Look up by key with `Object.hasOwn`, never `obj[input]` alone.
 
 **Nothing is invented.**
@@ -97,7 +98,7 @@ These are not style. Each exists because breaking it harms a customer.
 **Alerts and emails.**
 - Raise alerts with `raiseAlerts`, with a `dedupKey` that is the same every time the same thing is seen. Declare the categories in `alertKinds`. Close them with `closeAlert` when the cause is over.
 - One alert per event, not per check. Nobody should get the same news twice.
-- Email only people in the account, through `raiseAlerts` or `queueEmail`. Never an address typed by a user.
+- Email only people in the account, through `raiseAlerts` or `queueEmail`. Never an address typed by a user. An email about one farm passes `farmId` to `queueEmail`, so people limited to another supplier's farms are left out.
 
 **Money.** If the catalogue gives your capability a credit price, set the credits aside with `hold`, do the work, and `settle` with what was used: nothing when it failed or was empty. Reports do this for you.
 

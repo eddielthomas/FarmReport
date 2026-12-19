@@ -21,6 +21,7 @@ import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { overLimit, refuseLimit } from '../platform/catalogue.mjs';
+import { scopeOf, supplierForNewFarm, supplierChangeRefusal } from './supplier-scope.mjs';
 
 // Thrown inside the transaction, so what went over the plan's limit is never saved.
 class OverLimit extends Error { constructor(over) { super('plan_limit_reached'); this.over = over; } }
@@ -115,7 +116,10 @@ export async function create(req, res) {
   const farmTypes = strArray(body.farmTypes ?? body.farm_types);
   const crops     = strArray(body.crops);
   const timezone  = strOrNull(body.timezone, 64) ?? 'UTC';
-  const supplierId = UUID_RE.test(String(body.supplier_id ?? '')) ? body.supplier_id : null;
+  // A person limited to one supplier adds farms only to it.
+  const placed = supplierForNewFarm(scopeOf(req), UUID_RE.test(String(body.supplier_id ?? '')) ? body.supplier_id : null);
+  if (placed.error) return send(res, 403, { success: false, error: placed.error });
+  const supplierId = placed.supplierId;
 
   if (supplierId && !(await ownedBy(req, 'supplier', supplierId))) return badReq(res, 'unknown_supplier');
 
@@ -182,6 +186,9 @@ export async function update(req, res, id) {
   if (!farmGate(req, res, 'farm.profile.write', 'farm:onboard')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_farm_id');
   const body = (await readBody(req)) || {};
+  if (typeof body !== 'object' || Array.isArray(body)) return badReq(res, 'invalid_body');
+  const moving = Object.hasOwn(body, 'supplier_id') ? supplierChangeRefusal(scopeOf(req), body.supplier_id ?? null) : null;
+  if (moving) return send(res, 403, { success: false, error: moving });
   if (UUID_RE.test(String(body.supplier_id ?? '')) && !(await ownedBy(req, 'supplier', body.supplier_id))) {
     return badReq(res, 'unknown_supplier');
   }
