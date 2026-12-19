@@ -5,8 +5,9 @@
 //   GET  /farm/reports?farm_id      newest first, without their contents
 //   GET  /farm/reports/:id
 //
-// 'field' is put together in report-field.mjs. 'executive-monthly' still has its first,
-// plainer form below. Neither invents a number: what is missing is said to be missing.
+// 'field' is put together in report-field.mjs, 'executive-monthly' in report-executive.mjs.
+// Neither invents a number: what is missing is said to be missing. Executive reports made
+// before 19 December 2026 keep their first form (no `version`) and are shown as they were.
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
@@ -14,11 +15,11 @@ import { q, withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
-import { access, requireCapability } from '../platform/catalogue.mjs';
+import { requireCapability } from '../platform/catalogue.mjs';
 import { hold, settle } from '../billing/credits.mjs';
-import { cropHealthByZone } from './crop-readings.mjs';
-import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
 import * as fieldReport from './report-field.mjs';
+import * as executiveReport from './report-executive.mjs';
+import { compose } from './report-executive-rules.mjs';
 import { reportKinds } from './features.mjs';
 import { queueReportEmails } from './report-schedule.mjs';
 
@@ -39,9 +40,6 @@ export async function reportKind(kind) {
   const more = await reportKinds();
   return Object.hasOwn(more, kind) ? more[kind] : null;
 }
-
-const NO_OBS_NOTE =
-  'No satellite readings for this period yet.';
 
 function parseTs(v, fallback) {
   if (v == null || v === '') return fallback;
@@ -76,121 +74,11 @@ export async function get(req, res, id) {
   ok(res, row);
 }
 
-// Everything a report reads from the database, in one short transaction.
-async function gatherReportData(client, { tenantId, farmId, kind, periodStart, periodEnd }) {
-  const farmR = await client.query(
-    `SELECT id, name, farm_types, crops, total_area_ha, timezone, currency,
-            signal_source, aoi_west, aoi_south, aoi_east, aoi_north, status, supplier_id
-       FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2`, [farmId, tenantId]);
-  if (farmR.rows.length === 0) return null;
-  const farm = farmR.rows[0];
-
-  const zonesR = await client.query(
-    `SELECT id, name, type, intent FROM farm.zone WHERE farm_id = $1 AND tenant_id = $2 ORDER BY created_at`, [farmId, tenantId]);
-  const parcelR = await client.query(
-    `SELECT count(*)::int AS n, COALESCE(sum(area_ha), 0) AS area_ha FROM farm.parcel WHERE farm_id = $1 AND tenant_id = $2`, [farmId, tenantId]);
-  const obsR = await client.query(
-    `SELECT measurement, count(*)::int AS n FROM farm.observation
-      WHERE farm_id = $1 AND tenant_id = $4 AND (acquired_at IS NULL OR acquired_at BETWEEN $2 AND $3)
-      GROUP BY measurement`, [farmId, periodStart, periodEnd, tenantId]);
-  const alertR = await client.query(
-    `SELECT status, count(*)::int AS n FROM farm.alert WHERE farm_id = $1 AND tenant_id = $2 GROUP BY status`, [farmId, tenantId]);
-
-  let portfolio = null; let suppliers = [];
-  if (kind === 'executive-monthly') {
-    const pr = await client.query(
-      `SELECT supplier_count, region_count, farm_count, avg_risk_score, max_risk_score, revenue_at_risk_usd
-         FROM farm.v_buyer_rollup WHERE tenant_id = $1`, [tenantId]);
-    portfolio = pr.rows[0] ?? null;
-    const sr = await client.query(
-      `SELECT supplier_name, farm_count, avg_risk_score, max_risk_score, revenue_at_risk_usd
-         FROM farm.v_supplier_rollup WHERE tenant_id = $1
-        ORDER BY max_risk_score DESC NULLS LAST, supplier_name`, [tenantId]);
-    suppliers = sr.rows;
-  }
-
-  const alertCounts = { open: 0, ack: 0, resolved: 0, suppressed: 0, total: 0 };
-  for (const a of alertR.rows) { alertCounts[a.status] = a.n; alertCounts.total += a.n; }
-  const cropHealth = await cropHealthByZone(client, { tenantId, farmId, from: periodStart, to: periodEnd });
-  return { farm, cropHealth, zones: zonesR.rows, parcels: parcelR.rows[0], obsByMeasurement: obsR.rows, alertCounts, portfolio, suppliers };
-}
-
-// --- EXECUTIVE (first form) ---------------------------------------------------
-async function buildExecutive(req, { farmId, kind, periodStart, periodEnd, trigger }) {
-  const tenantId = req.tenant.id;
-  const gathered = await withTenantConn(req, (client) =>
-    gatherReportData(client, { tenantId, farmId, kind, periodStart, periodEnd }));
-  if (!gathered) return null;
-  const { farm, cropHealth, zones, parcels, obsByMeasurement, alertCounts, portfolio, suppliers } = gathered;
-  const obsTotal = obsByMeasurement.reduce((a, r) => a + r.n, 0);
-
-  const dataQuality = [];
-  if (obsTotal === 0) dataQuality.push(NO_OBS_NOTE);
-
-  const sections = [];
-  sections.push({ key: 'overview', title: 'Farm Overview', data: {
-    name: farm.name, status: farm.status, farm_types: farm.farm_types, crops: farm.crops,
-    total_area_ha: farm.total_area_ha, parcels: parcels.n, parcel_area_ha: parcels.area_ha,
-    timezone: farm.timezone, currency: farm.currency, signal_source: farm.signal_source,
-    aoi: { west: farm.aoi_west, south: farm.aoi_south, east: farm.aoi_east, north: farm.aoi_north } } });
-  sections.push({ key: 'zones', title: 'Zones & Operator Intent',
-    data: { zone_count: zones.length, zones: zones.map((z) => ({ id: z.id, name: z.name, type: z.type, intent: z.intent })) },
-    notes: zones.length === 0 ? ['No zones defined yet — add zones with intent to drive alerting.'] : [] });
-  sections.push({ key: 'observations', title: 'Satellite Observations',
-    data: { period: { start: periodStart, end: periodEnd }, total: obsTotal, by_measurement: Object.fromEntries(obsByMeasurement.map((o) => [o.measurement, o.n])) },
-    data_quality: obsTotal === 0 ? [NO_OBS_NOTE] : [] });
-  if (cropHealth.some((z) => z.readings.length)) {
-    sections.push({ key: 'crop_health', title: 'Crop Health',
-      data: { zones: cropHealth.map((z) => ({
-        zone: z.name,
-        latest_ndvi: z.latest ? Number(z.latest.value.toFixed(2)) : null,
-        reading_date: z.latest ? z.latest.date.slice(0, 10) : null,
-        change: z.change === null ? null : Number(z.change.toFixed(2)),
-        compared_with: z.since ? z.since.slice(0, 10) : null,
-        readings_used: z.readings.filter((r) => r.status === 'ok').length,
-      })) },
-      notes: [
-        'NDVI is a greenness index from free Sentinel-2 satellite images, averaged over each zone. Higher means more green cover. It has not been checked against field measurements on this farm.',
-        ...cropHealth.filter((z) => z.unconfirmed).map((z) => `${z.name}: the newest pass shows a sharp drop that no second clear pass has confirmed yet, so it is not used here.`),
-      ] });
-  }
-  sections.push({ key: 'alerts', title: 'Alerts', data: alertCounts,
-    notes: alertCounts.total === 0 ? ['No alerts on record.'] : [] });
-  if (kind === 'executive-monthly') {
-    sections.push({ key: 'portfolio', title: 'Supply-Chain Portfolio',
-      data: portfolio ?? { supplier_count: 0, region_count: 0, farm_count: 0, avg_risk_score: null, max_risk_score: null, revenue_at_risk_usd: 0 },
-      suppliers: suppliers.map((s) => ({ supplier_name: s.supplier_name, farm_count: s.farm_count, avg_risk_score: s.avg_risk_score, max_risk_score: s.max_risk_score, revenue_at_risk_usd: s.revenue_at_risk_usd })),
-      data_quality: (portfolio && Number(portfolio.avg_risk_score) > 0) ? [] : ['Risk scores are 0/absent until the rollup worker computes from real observations (P3.5).'] });
-  }
-
-  // --- Meridian intelligence (gateway meridian_render, graceful) -------------
-  // Wrap the AlphaGeo Meridian render engine: trigger a render for the farm AOI +
-  // period, then attach its findings/rasters + honest tier. Degrades to a "pending"
-  // note when the farm has no boundary or the gateway is unconfigured/unreachable
-  // (renderMeridianReport returns null) — the report still ships from local data.
-  const meridianAoi = (await access({ tenant: req.tenant }, 'gateway-scan', { farmId })) === 'ok' ? aoiFromFarmBbox(farm) : null;
-  let meridian = null;
-  if (meridianAoi) {
-    meridian = await renderMeridianReport({
-      aoi: meridianAoi,
-      period: { start: periodStart, end: periodEnd },
-      title: `${farm.name} — ${kind === 'executive-monthly' ? 'Executive' : 'Field'}`,
-      trigger,
-    });
-  }
-  if (meridian?.findings.length) {
-    if (meridian.tier) dataQuality.push(`Meridian tier: ${meridian.tier}${meridian.tier === 'DRAFT-PENDING' ? ' (render pending real evidence)' : ''}.`);
-    sections.push({ key: 'meridian', title: 'Meridian Intelligence',
-      data: { report_id: meridian.report_id, tier: meridian.tier, status: meridian.status,
-        finding_count: meridian.findings.length, raster_count: meridian.raster_links.length,
-        summary: meridian.summary },
-      findings: meridian.findings, raster_links: meridian.raster_links,
-      notes: meridian.findings.length === 0 ? ['Meridian returned no findings yet — tier carried verbatim; not fabricated.'] : [] });
-  }
-
-  return { title: `Executive Monthly Report — ${farm.name}`,
-    summary: `Executive supply-chain summary for ${farm.name}. ${obsTotal} observation(s) in period; ${alertCounts.total} alert(s).`,
-    body: { kind, trigger, data_quality: dataQuality, sections } };
+async function buildExecutive(req, { farmId, periodStart, periodEnd }) {
+  const g = await executiveReport.gather(req, { farmId, start: periodStart, end: periodEnd });
+  if (!g) return null;
+  const body = compose(g);
+  return body ? { title: `Executive summary: ${g.farm.name}`, summary: body.highlights.join(' '), body } : { empty: true };
 }
 
 async function buildField(req, { farmId, periodStart, periodEnd }) {

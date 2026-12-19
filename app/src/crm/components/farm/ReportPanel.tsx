@@ -14,7 +14,7 @@ interface Schedule { id: string; farm_id: string | null; report_type: string; ca
 type Kind = Pick<ReportKind, 'kind' | 'label' | 'about' | 'scope' | 'capability' | 'Make'>;
 
 const FIELD: Kind = { kind: 'field', label: 'Field report', about: 'Crop health, alerts, weather, soil and crop history for every field.', scope: 'farm', capability: 'report.field' };
-const OLD_LABELS: Record<string, string> = { 'executive-monthly': 'Executive summary' };
+const EXECUTIVE: Kind = { kind: 'executive-monthly', label: 'Executive summary', about: 'Open alerts, weather warnings and the change in greenness of each field, and how this farm compares with your other farms that grow the same crop. No risk scores.', scope: 'farm', capability: 'report.executive' };
 const WHY: Record<string, string> = {
   not_enough_credits: 'Not enough credits for this report. See Billing for your balance.',
   nothing_to_report: 'There is nothing to report yet, so you were not charged.',
@@ -31,7 +31,7 @@ export function ReportPanel({ farmId }: { farmId?: string }) {
   const { reports } = useFeatures();
   const scope = farmId ? 'farm' : 'account';
   const item = (id: string) => catalogue.data?.find((c) => c.id === id);
-  const kinds = [...(farmId ? [FIELD] : []), ...reports.filter((k) => k.scope === scope)].filter((k) => item(k.capability)?.status === 'available');
+  const kinds = [...(farmId ? [FIELD, EXECUTIVE] : []), ...reports.filter((k) => k.scope === scope)].filter((k) => item(k.capability)?.status === 'available');
   const [chosen, choose] = React.useState<string | null>(null);
   const kind = kinds.find((k) => k.kind === chosen) ?? kinds[0];
   const [days, setDays] = React.useState(30);
@@ -42,7 +42,7 @@ export function ReportPanel({ farmId }: { farmId?: string }) {
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: key }); open(r.id); },
   });
   const price = kind && item(kind.capability) ? creditPrice(item(kind.capability)!) : null;
-  const label = (k: string | null) => [FIELD, ...reports].find((x) => x.kind === k)?.label ?? OLD_LABELS[k ?? ''] ?? 'Report';
+  const label = (k: string | null) => [FIELD, EXECUTIVE, ...reports].find((x) => x.kind === k)?.label ?? 'Report';
 
   return (
     <div className="space-y-4 text-[13px]">

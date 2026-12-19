@@ -92,5 +92,5 @@ Rebuilt 2026-12-17. `report.field` was already in testing; its state was not cha
 - A report with nothing in it is refused and costs nothing.
 - **Sharing** (`farm/report-share.mjs`): a link for 7, 30 or 90 days that opens one report without an account. Only a hash is stored. The token sits after the `#`, so it stays out of server logs. It can be stopped at any time, and it stops if the customer is suspended.
 - **Schedules:** one per farm and report. Emails go only to people in the account, so this cannot be used to mail strangers. A report that could not be made says why on the farm page.
-- The executive report still uses its older, plainer form, and cannot be shared.
+- The executive summary was rebuilt in the same form on 2026-12-19 (`farm/report-executive.mjs`); see `docs/core/executive.md`. Ones made before then keep their old form and cannot be shared.
 - PDF comes from the browser's print dialog. Nothing is attached to emails.
