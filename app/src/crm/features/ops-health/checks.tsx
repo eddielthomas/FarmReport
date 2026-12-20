@@ -55,7 +55,7 @@ const said = (error: string | null | undefined) => error ?? 'no reason was recor
 const pick = (words: Record<string, string>, key: string | null | undefined) => (key && Object.hasOwn(words, key) ? words[key] : key ?? NOT_RECORDED);
 
 const SCAN_ERRORS: Record<string, string> = {
-  abandoned: 'it stopped without finishing', not_enough_credits: 'not enough credits', 'credit check failed': 'the credit check failed', 'every image failed': 'every image failed',
+  abandoned: 'it stopped without finishing', interrupted: 'the server stopped while it ran; its credits were given back', not_enough_credits: 'not enough credits', 'credit check failed': 'the credit check failed', 'every image failed': 'every image failed',
 };
 const LAND_PARTS: Record<string, string> = { soil: 'soil', crops: 'crop history', terrain: 'slope' };
 const EMAIL_KINDS: Record<string, string> = {

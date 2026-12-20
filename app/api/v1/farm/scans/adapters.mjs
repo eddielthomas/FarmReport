@@ -32,11 +32,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const RUN_LIMIT_MS = 45 * 60_000;
 const EXIT_GRACE_MS = 5_000;   // a reader that has said it is done has no reason to stay
 
+// Reader programs running now. stopReaders() ends them when the API stops (scans/engine.mjs).
+const children = new Set();
+export function stopReaders() {
+  for (const child of children) child.kill();
+  return children.size;
+}
+
 // Runs a reader script that takes the job on stdin and prints one JSON row per line,
 // ending with {"type":"done"}.
 export function runReader(command, args, job, onRow) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    children.add(child);
     let errText = ''; let finished = false; let lingering = null; let letGo = false; let work = Promise.resolve(); let failure = null;
     const timer = setTimeout(() => { failure = new Error('reader_timed_out'); child.kill(); }, RUN_LIMIT_MS);
     child.on('error', (e) => { failure ??= e; });
@@ -50,6 +58,7 @@ export function runReader(command, args, job, onRow) {
       work = work.then(() => (failure ? null : onRow(row))).catch((e) => { failure ??= e; child.kill(); });
     });
     child.on('close', async (code) => {
+      children.delete(child);
       clearTimeout(timer); clearTimeout(lingering);
       await drained;
       await work;

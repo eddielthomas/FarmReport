@@ -29,6 +29,7 @@
 //   PORT=5180
 // =============================================================================
 
+import './v1/lib/log-console.mjs';   // first: every later log line is JSON (lib/log.mjs)
 import http from 'node:http';
 import { readFile, stat as fsStat } from 'node:fs/promises';
 import { dirname, join, resolve as resolvePath } from 'node:path';
@@ -48,6 +49,11 @@ import { startupProblems, corsOrigin, securityHeaders, publicBody, isDevelopment
 import { startAlphaGeoIngest } from './ingest-alphageo.mjs';
 import { startAsterraIngest } from './ingest-asterra.mjs';
 import { attachSocketIo } from './v1/chat/socket.mjs';
+import { pool as v1Pool } from './v1/db/pool.mjs';
+import { guardPool, closeDedicatedPools } from './v1/db/resolve-datasource.mjs';
+import { readiness } from './v1/ops/health.mjs';
+import { onStop, repeat, shutdown } from './v1/ops/lifecycle.mjs';
+import { newRequestId, upstreamIdFrom, trackRequest, withRequest } from './v1/lib/log.mjs';
 import {
   requireAccessGate,
   PASS_COOKIE_NAME,
@@ -71,6 +77,7 @@ const ORIGIN = corsOrigin(process.env);
 const SECURITY_HEADERS = securityHeaders(process.env);
 
 const pool = new pg.Pool(cfg);
+guardPool(pool);   // a database restart breaks connections: log, never crash
 
 // ---- helpers ---------------------------------------------------------------
 const json = (res, code, body) => {
@@ -951,12 +958,9 @@ async function handle(req, res) {
 
   if (path === '/healthz') return json(res, 200, { ok: true });
   if (path === '/readyz') {
-    try {
-      await pool.query('SELECT 1');
-      return json(res, 200, { ok: true, db: 'up' });
-    } catch (err) {
-      return json(res, 503, { ok: false, db: 'down', detail: String(err?.message ?? err) });
-    }
+    // Database reachable and every migration applied; detail only with the health token.
+    const r = await readiness(req);
+    return json(res, r.status, r.body);
   }
   if (path === '/api/leaks/by-bbox') return getLeaksByBbox(res, url);
   if (path === '/api/sub-projects') return listSubProjects(res);
@@ -1010,15 +1014,29 @@ const server = http.createServer((req, res) => {
   // ioRef is null until attachSocketIo finishes; publishChatEvent is a no-op in
   // that window so REST keeps working.
   req.io = ioRef;
-  handle(req, res).catch((err) => serverErr(res, err));
+  // One id per request, made here (audit rows and app.request_id carry it). It is on
+  // every log line written while serving it, on the access line, and in the reply; the
+  // caller's own plain X-Request-Id rides along as `up` (lib/log.mjs).
+  req.requestId = newRequestId();
+  req.upstreamRequestId = upstreamIdFrom(req.headers['x-request-id']);
+  res.setHeader('x-request-id', req.requestId);
+  trackRequest(req, res);
+  withRequest(req.requestId, () => handle(req, res), req.upstreamRequestId).catch((err) => serverErr(res, err));
 });
 
-// Run /api/v1 migrations on boot. Failures log and continue â€” the legacy
-// /api/* routes don't depend on the v1 schemas so the server can still come
-// up if Postgres rejects the migration (e.g. missing pgcrypto privileges).
-runMigrations(pool).catch((err) => {
-  console.warn('[api/v1] migrations failed:', err?.message ?? err);
-});
+// Migrations run before the server takes a request, and a failure stops it: half a
+// schema would answer wrongly. Two processes starting at once take turns (an advisory
+// lock in migrate.mjs). MIGRATE_ON_BOOT=0 leaves them to a one-off `npm run migrate`,
+// as production should (docs/core/lifecycle.md); until then /readyz answers 503.
+if (process.env.MIGRATE_ON_BOOT !== '0') {
+  try {
+    await runMigrations(pool);
+  } catch (err) {
+    console.error('[api] migrations failed; not starting:', err?.message ?? err);
+    await pool.end().catch(() => {});
+    process.exit(1);
+  }
+}
 
 server.listen(PORT, () => {
   console.log(`[api] listening http://localhost:${PORT}`);
@@ -1033,7 +1051,7 @@ server.listen(PORT, () => {
   import('./v1/farm/report-schedule.mjs')
     .then(({ startReportScheduler }) => startReportScheduler())
     .catch((e) => console.warn('[report-scheduler] start failed:', e?.message ?? e));
-  setInterval(() => purgeSessions().catch(() => {}), 24 * 3600_000).unref();
+  repeat('sessions', () => purgeSessions().catch(() => {}), 24 * 3600_000, { firstInMs: null });
   // Daily scans for every farm that may use them (off unless SCAN_WORKER=1).
   import('./v1/farm/scans/engine.mjs')
     .then(({ startScanWorker }) => startScanWorker())
@@ -1064,6 +1082,7 @@ server.listen(PORT, () => {
     .then((io) => {
       if (io) {
         ioRef = io;
+        onStop('chat', () => { io.close(); });   // drops the open sockets; clients reconnect elsewhere
         console.log('[api/chat] socket.io attached (path=/socket.io/)');
       } else {
         console.warn('[api/chat] socket.io not attached (module missing)');
@@ -1074,11 +1093,23 @@ server.listen(PORT, () => {
     });
 });
 
-const shutdown = async (sig) => {
-  console.log(`[api] ${sig} â€” shutting down`);
-  server.close(() => { /* noop */ });
-  await pool.end().catch(() => {});
-  process.exit(0);
+// Stopping (ops/lifecycle.mjs): no new connections, requests under way finish, every
+// background loop stops, scans this process was running are closed as interrupted and
+// their credits given back, reader programs end; then the pools close and it exits.
+// A second signal exits at once.
+let stopping = false;
+const stop = (why, code = 0) => {
+  if (stopping) { if (why !== 'uncaughtException') process.exit(code || 1); return; }
+  stopping = true;
+  console.log(`[api] ${why}: shutting down`);
+  shutdown({ server, closers: [() => pool.end(), () => v1Pool.end(), closeDedicatedPools] })
+    .catch((e) => console.error('[api] shutdown failed:', e?.message ?? e))
+    .finally(() => process.exit(code));
 };
-process.on('SIGINT',  () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT',  () => stop('SIGINT'));
+process.on('SIGTERM', () => stop('SIGTERM'));
+// A promise nobody waited for is logged and the API keeps serving. An exception nobody
+// caught leaves the process in an unknown state: it stops cleanly, and the container
+// is restarted.
+process.on('unhandledRejection', (e) => console.error('[api] unhandled rejection:', e?.stack ?? e));
+process.on('uncaughtException', (e) => { console.error('[api] uncaught exception:', e?.stack ?? e); stop('uncaughtException', 1); });

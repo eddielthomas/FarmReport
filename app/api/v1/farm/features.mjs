@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { forbid } from '../http.mjs';
 import { isOperator, requireCapability } from '../platform/catalogue.mjs';
 import { farmGate } from './gate.mjs';
+import { repeat } from '../ops/lifecycle.mjs';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), 'features');
 
@@ -77,6 +78,8 @@ function check(name, f) {
 }
 
 let loading = null;
+// Names of the features that failed to load, for the operator's readiness detail (ops/health.mjs).
+export const leftOut = new Set();
 // → the features that loaded. FARM_FEATURES_ONLY=a,b loads only those (tests of one
 // feature should not depend on another that is half written).
 export function load() {
@@ -91,7 +94,7 @@ export function load() {
       const name = dir.split(/[\\/]/).at(-1);
       if (only && !only.includes(name)) continue;
       try { out.push(check(name, (await import(pathToFileURL(join(dir, 'feature.mjs')).href)).default)); }
-      catch (e) { console.error(`[features] ${name} was left out:`, e?.message ?? e); }
+      catch (e) { leftOut.add(name); console.error(`[features] ${name} was left out:`, e?.message ?? e); }
     }
     const seen = new Map();
     for (const f of out) for (const kind of Object.keys(f.reports ?? {})) {
@@ -153,7 +156,6 @@ export async function startWorkers() {
       busy = true;
       try { await w.run(); } catch (e) { console.warn(`[features] ${f.name}/${w.name} failed:`, e?.message ?? e); } finally { busy = false; }
     };
-    setInterval(go, w.everyMs).unref();
-    go();
+    repeat(`feature:${f.name}/${w.name}`, go, w.everyMs);
   }
 }

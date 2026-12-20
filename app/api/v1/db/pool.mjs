@@ -27,7 +27,7 @@
 
 import pg from 'pg';
 import { randomUUID } from 'node:crypto';
-import { resolvePool } from './resolve-datasource.mjs';
+import { resolvePool, guardPool } from './resolve-datasource.mjs';
 import { dbConfig } from './config.mjs';
 
 const cfg = {
@@ -36,6 +36,7 @@ const cfg = {
 };
 
 export const pool = new pg.Pool(cfg);
+guardPool(pool);   // a database restart breaks connections: log, never crash
 
 export async function q(text, params) {
   return pool.query(text, params);

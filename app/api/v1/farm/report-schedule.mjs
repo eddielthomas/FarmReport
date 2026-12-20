@@ -17,6 +17,7 @@ import { farmGate, UUID_RE } from './gate.mjs';
 import { buildPaidReport, reportKind } from './reports.mjs';
 import { access, requireCapability } from '../platform/catalogue.mjs';
 import { personSees, reportPlacement, scopeOf } from './supplier-scope.mjs';
+import { repeat } from '../ops/lifecycle.mjs';
 
 const CADENCES = new Set(['daily', 'weekly', 'monthly']);
 const SCHED_SELECT =
@@ -216,7 +217,6 @@ export async function runDueSchedules() {
   return processed;
 }
 
-let timer = null;
 export function startReportScheduler() {
   if (process.env.REPORT_SCHEDULER_ENABLED === '0') { console.log('[report-scheduler] disabled (REPORT_SCHEDULER_ENABLED=0)'); return; }
   const everyMs = Math.max(15000, Number(process.env.REPORT_SCHEDULER_INTERVAL_MS || 60000));
@@ -224,7 +224,6 @@ export function startReportScheduler() {
     try { const n = await runDueSchedules(); if (n) console.log(`[report-scheduler] ran ${n} due schedule(s)`); }
     catch (e) { console.warn('[report-scheduler] tick failed', e?.message ?? e); }
   };
-  timer = setInterval(tick, everyMs);
-  if (timer.unref) timer.unref(); // never hold the process open
+  repeat('report-scheduler', tick, everyMs, { firstInMs: null });   // never holds the process open
   console.log(`[report-scheduler] started (every ${Math.round(everyMs / 1000)}s)`);
 }

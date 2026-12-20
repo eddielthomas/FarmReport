@@ -19,6 +19,7 @@
 import { q, withTx, withTenantConn } from '../db/pool.mjs';
 import { adapterFor } from './scans/adapters.mjs';
 import { enqueue, scanIdle, storeReading } from './scans/engine.mjs';
+import { repeat } from '../ops/lifecycle.mjs';
 import { EARLIEST_YEAR, firstReadYear, seasonsToRead, budgetLeft, progress } from './history-rules.mjs';
 
 const SCAN = 'scan.optical';
@@ -232,7 +233,6 @@ export function startHistoryWorker() {
     catch (e) { console.warn('[history] tick failed', e?.message ?? e); }
     finally { busy = false; }
   };
-  setInterval(go, 5 * 60_000).unref();
-  setTimeout(go, 60_000).unref();   // after the daily scan has had its first turn
+  repeat('history', go, 5 * 60_000, { firstInMs: 60_000 });   // after the daily scan has had its first turn
   console.log(`[history] worker on: ${perHour()} zone-season(s) an hour`);
 }
