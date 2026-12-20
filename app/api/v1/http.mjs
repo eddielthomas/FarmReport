@@ -5,11 +5,15 @@
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
+import { corsOrigin, publicBody, isDevelopment } from './lib/hardening.mjs';
 
-const ORIGIN = process.env.CORS_ORIGIN ?? '*';
+const ORIGIN = corsOrigin(process.env);
 
 export function send(res, code, body) {
-  const payload = JSON.stringify(body);
+  // Outside development a 5xx answer carries no internal `detail`; it goes to the log instead.
+  const pub = publicBody(code, body);
+  if (pub.withheld) console.error(`[api/v1] ${code} ${body?.error ?? ''} request=${res.req?.requestId ?? '-'} withheld:`, pub.withheld);
+  const payload = JSON.stringify(pub.body);
   res.writeHead(code, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload),
@@ -31,8 +35,10 @@ export const unauth = (res, error='unauthorized') => send(res, 401, { success: f
 export const forbid = (res, error='forbidden')    => send(res, 403, { success: false, error });
 export const notFound = (res, error='not_found') => send(res, 404, { success: false, error });
 export const serverErr = (res, err) => {
-  console.error('[api/v1] error:', err);
-  send(res, 500, { success: false, error: 'internal_error', detail: String(err?.message ?? err) });
+  console.error(`[api/v1] error request=${res.req?.requestId ?? '-'}:`, err);
+  send(res, 500, isDevelopment()
+    ? { success: false, error: 'internal_error', detail: String(err?.message ?? err) }
+    : { success: false, error: 'internal_error' });
 };
 
 const TEXT_TYPES = /^(application\/json|application\/x-www-form-urlencoded|text\/)/i;

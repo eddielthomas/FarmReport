@@ -9,6 +9,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { q } from '../db/pool.mjs';
 import { resolveOrgContextForTenant } from '../iam/orgs.mjs';
+import { clientIp as callerIp } from '../lib/hardening.mjs';
 
 const DAY = 86_400;
 const MAX_AGE = 7 * DAY;     // signed out after a week, however active
@@ -38,11 +39,8 @@ export function setCookie(res, name, value, { maxAge, path = '/' }) {
 export const hasSessionCookie = (req) => !!readCookie(req, cookieName());
 export const clearSessionCookie = (res) => setCookie(res, cookieName(), '', { maxAge: 0 });
 
-export function clientIp(req) {
-  // Only trust the proxy's header when told there is one; otherwise anyone can set it.
-  const fwd = process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
-  return fwd || req.socket?.remoteAddress || null;
-}
+// Only trust the proxy's header when told there is one; otherwise anyone can set it.
+export const clientIp = (req) => callerIp(req);
 
 export async function startSession(req, res, { userId, tenantId, sid = null, idToken = null }) {
   const token = randomBytes(32).toString('base64url');

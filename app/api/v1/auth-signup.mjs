@@ -21,10 +21,14 @@ import { readBody, ok, send } from './http.mjs';
 import { recordAudit } from './audit.mjs';
 import { TEAM_ROLES } from './iam/team.mjs';
 import * as kc from './iam/keycloak.mjs';
+import { clientIp, isProduction as productionEnv, TURNSTILE_VERIFY } from './lib/hardening.mjs';
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
-export const LIMITS = { perAddressHour: 3, perAddressDay: 10, perDay: 300 };
-const isProduction = () => process.env.NODE_ENV === 'production';
+// perAddress* count real attempts (created or already registered). Failed bot checks have
+// their own, higher limit, so they cannot use up an address's sign-ups (N5); perDay counts
+// only accounts made.
+export const LIMITS = { perAddressHour: 3, perAddressDay: 10, refusedPerAddressHour: 30, perDay: 300 };
+const isProduction = () => productionEnv(process.env); // anything but development or test
 
 // On when people can be signed in, and, on a public server, when the bot check is set up.
 export function signupOn() {
@@ -57,9 +61,8 @@ export function slugFor(company, random = randomBytes(4)) {
 }
 
 export function clientAddress(req) {
-  // Behind a proxy that sets it; otherwise the socket. Only used to slow down repeats.
-  const fwd = process.env.TRUST_PROXY === '1' ? req.headers['x-forwarded-for'] : null;
-  const ip = typeof fwd === 'string' && fwd ? fwd.split(',')[0].trim() : req.socket?.remoteAddress ?? 'unknown';
+  // Behind a proxy that sets it (TRUST_PROXY=1); otherwise the socket. Only used to slow down repeats.
+  const ip = clientIp(req) ?? 'unknown';
   return createHash('sha256').update(`signup:${ip}`).digest('hex');
 }
 
@@ -69,7 +72,7 @@ async function humanCheck(token) {
   if (!secret) return !isProduction(); // development only; signupOn() is false in production without it
   if (typeof token !== 'string' || !token || token.length > 2048) return false;
   try {
-    const r = await fetch(process.env.TURNSTILE_VERIFY_URL ?? 'https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    const r = await fetch(process.env.TURNSTILE_VERIFY_URL ?? TURNSTILE_VERIFY, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ secret, response: token }).toString(), signal: AbortSignal.timeout(8000),
     });
@@ -82,11 +85,13 @@ async function humanCheck(token) {
 
 async function tooMany(ipHash) {
   const { rows: [n] } = await q(
-    `SELECT count(*) FILTER (WHERE ip_hash = $1 AND created_at > now() - interval '1 hour')::int AS hour,
-            count(*) FILTER (WHERE ip_hash = $1)::int AS day,
-            count(*)::int AS all_day
+    `SELECT count(*) FILTER (WHERE ip_hash = $1 AND outcome <> 'refused' AND created_at > now() - interval '1 hour')::int AS hour,
+            count(*) FILTER (WHERE ip_hash = $1 AND outcome <> 'refused')::int AS day,
+            count(*) FILTER (WHERE ip_hash = $1 AND outcome = 'refused' AND created_at > now() - interval '1 hour')::int AS refused,
+            count(*) FILTER (WHERE outcome = 'created')::int AS all_day
        FROM platform.signup WHERE created_at > now() - interval '1 day'`, [ipHash]);
-  return n.hour >= LIMITS.perAddressHour || n.day >= LIMITS.perAddressDay || n.all_day >= LIMITS.perDay;
+  return n.hour >= LIMITS.perAddressHour || n.day >= LIMITS.perAddressDay || n.refused >= LIMITS.refusedPerAddressHour
+    || n.all_day >= LIMITS.perDay;
 }
 
 const SENT = 'If that address can be used, a link to choose your password is on its way. It works for 72 hours.';

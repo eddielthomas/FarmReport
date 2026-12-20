@@ -44,6 +44,7 @@ import { requireAuth, requireRole } from './v1/middleware/auth.mjs';
 import { checkRevocation } from './v1/middleware/revocation.mjs';
 import { purgeSessions } from './v1/middleware/session.mjs';
 import { configured as signInConfigured } from './v1/iam/keycloak.mjs';
+import { startupProblems, corsOrigin, securityHeaders, publicBody, isDevelopment } from './v1/lib/hardening.mjs';
 import { startAlphaGeoIngest } from './ingest-alphageo.mjs';
 import { startAsterraIngest } from './ingest-asterra.mjs';
 import { attachSocketIo } from './v1/chat/socket.mjs';
@@ -59,19 +60,25 @@ const HARVEST = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data
 const readHarvest = async (name) => JSON.parse(await readFile(join(HARVEST, name), 'utf8'));
 
 const cfg = dbConfig();
-if (process.env.NODE_ENV !== 'development') {
-  if (!signInConfigured()) throw new Error('sign-in is not configured: set OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and APP_ORIGIN');
-  if (!/^https:/.test(process.env.APP_ORIGIN) || !/^https:/.test(process.env.OIDC_ISSUER_URL)) throw new Error('APP_ORIGIN and OIDC_ISSUER_URL must use https outside development');
-}
+// Outside development: sign-in over https, no development-only settings, and (in
+// production) no CORS * and the farm product. See api/v1/lib/hardening.mjs.
+const boot = startupProblems(process.env, { signInConfigured: signInConfigured() });
+for (const w of boot.warnings) console.warn('[api] warning:', w);
+if (boot.errors.length) throw new Error(`refusing to start: ${boot.errors.join('; ')}`);
 
 const PORT = Number(process.env.PORT ?? 5180);
-const ORIGIN = process.env.CORS_ORIGIN ?? '*';
+const ORIGIN = corsOrigin(process.env);
+const SECURITY_HEADERS = securityHeaders(process.env);
 
 const pool = new pg.Pool(cfg);
 
 // ---- helpers ---------------------------------------------------------------
 const json = (res, code, body) => {
-  const payload = JSON.stringify(body);
+  // Outside development a 5xx answer carries no internal text; it goes to the log instead.
+  const pub = publicBody(code, body, process.env, ['detail', 'message']);
+  // The older routes have no request id; the path is what finds the line.
+  if (pub.withheld) console.error(`[api] ${code} ${body?.error ?? ''} ${res.req?.method ?? ''} ${String(res.req?.url ?? '').split('?')[0]} withheld:`, pub.withheld);
+  const payload = JSON.stringify(pub.body);
   res.writeHead(code, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload),
@@ -85,8 +92,8 @@ const json = (res, code, body) => {
 
 const notFound = (res) => json(res, 404, { error: 'not_found' });
 const serverErr = (res, err) => {
-  console.error('[api] error:', err);
-  json(res, 500, { error: 'internal_error', detail: String(err?.message ?? err) });
+  console.error(`[api] error ${res.req?.method ?? ''} ${String(res.req?.url ?? '').split('?')[0]}:`, err);
+  json(res, 500, isDevelopment() ? { error: 'internal_error', detail: String(err?.message ?? err) } : { error: 'internal_error' });
 };
 
 // ---- route handlers --------------------------------------------------------
@@ -897,6 +904,8 @@ function isPublicStaticPath(path) {
 }
 
 async function handle(req, res) {
+  // On every answer, API and pages alike (writeHead adds to these, it does not replace them).
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'access-control-allow-origin': ORIGIN,

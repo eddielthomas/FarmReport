@@ -33,12 +33,15 @@ import { loadSession, sessionAlive, sessionUser } from '../middleware/session.mj
 import { q } from '../db/pool.mjs';
 import { recordAudit } from '../audit.mjs';
 import { publishChatEvent } from '../lib/chat-relay.mjs';
+import { corsOrigin, isProduction } from '../lib/hardening.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 
-// CORS allow-list — same as REST plus the canonical alphageo staging origin.
+// CORS allow-list. In production only the one origin REST allows (APP_ORIGIN, or
+// CORS_ORIGIN), never localhost; elsewhere the old development list as before.
 function corsOrigins() {
+  if (isProduction()) return [corsOrigin(process.env)].filter((o) => o && o !== '*');
   const env = process.env.CORS_ORIGIN ?? '';
   const explicit = env.split(',').map((s) => s.trim()).filter(Boolean);
   const defaults = [

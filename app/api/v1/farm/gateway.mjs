@@ -28,8 +28,9 @@
 
 import { readBody, send } from '../http.mjs';
 import { farmGate } from './gate.mjs';
+import { corsOrigin, isDevelopment } from '../lib/hardening.mjs';
 
-const ORIGIN = process.env.CORS_ORIGIN ?? '*';
+const ORIGIN = corsOrigin(process.env);
 
 // GATEWAY_ORIGIN derivation mirrors server.mjs L233-258: prefer an explicit
 // ALPHAGEO_GATEWAY_ORIGIN, else strip the trailing /api/harvest off the harvest
@@ -84,11 +85,13 @@ async function gatewayFetch(gwPath, { method = 'GET', body = null } = {}) {
 async function relay(res, upstream, label) {
   const text = await upstream.text();
   if (!upstream.ok) {
+    // The gateway's own text (field paths, internal names) is for the log outside development.
+    if (!isDevelopment()) console.error(`[farm/gateway] ${label} ${upstream.status} request=${res.req?.requestId ?? '-'}:`, text.slice(0, 300));
     return send(res, upstream.status === 422 ? 422 : 502, {
       success: false,
       error: `${label}_gateway_error`,
       status: upstream.status,
-      detail: text.slice(0, 300),
+      ...(isDevelopment() ? { detail: text.slice(0, 300) } : {}),
     });
   }
   res.writeHead(200, {
