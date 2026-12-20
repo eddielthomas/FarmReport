@@ -208,7 +208,10 @@ describe('plans', () => {
   test('a customer keeps the version they bought', async () => {
     const v1 = await one(`SELECT id FROM platform.plan_version WHERE plan_key = 'starter' AND status = 'approved'`);
     const { syncSubscription } = await import('../../api/v1/billing/stripe.mjs');
-    const sub = { id: 'sub_keep', customer: 'cus', status: 'active', metadata: { tenant_id: basic.tenant, plan_key: 'starter' } };
+    // The account is found from its Stripe customer and the plan from the price.
+    process.env.STRIPE_PRICE_STARTER = 'price_starter';
+    await db.query(`INSERT INTO billing.customer (tenant_id, stripe_customer_id) VALUES ($1, 'cus') ON CONFLICT DO NOTHING`, [basic.tenant]);
+    const sub = { id: 'sub_keep', customer: 'cus', status: 'active', metadata: {}, items: { data: [{ price: { id: 'price_starter' } }] } };
     await syncSubscription(sub);
     const d = await admin.post(`/platform/plans/${v1.id}/draft`);
     assert.equal(d.status, 201, d.text);

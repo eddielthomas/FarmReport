@@ -6,8 +6,8 @@
 //   GET  /billing/invoices        the tenant's invoices (mirrored from Stripe)
 //   POST /billing/checkout        {plan_key} → hosted Stripe Checkout URL
 //   POST /billing/portal          → hosted Stripe Customer Portal URL
-// Reads: any authenticated tenant user. Mutations (checkout/portal): the tenant
-// owner — gated on platform:admin OR the billing.manage permission.
+// Reads: any authenticated tenant user. Mutations (checkout/portal): an owner of
+// this account (account:owner or billing.manage). Staff never pay for a customer.
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
@@ -16,13 +16,9 @@ import { recordAudit } from '../audit.mjs';
 import { priceIdFor } from './plans.mjs';
 import { sellablePlans } from '../platform/catalogue.mjs';
 import { getStripe, stripeConfigured, createCheckoutSession, createPortalSession } from './stripe.mjs';
+import { mayPay, blocksNewCheckout } from './rules.mjs';
 
-function canManageBilling(req) {
-  const roles = req.user?.roles ?? [];
-  if (roles.includes('platform:admin') || roles.includes('account:owner')) return true;
-  const perms = req.user?.permissions;
-  return !!(perms && (perms.has('platform.admin.all') || perms.has('billing.manage')));
-}
+const canManageBilling = (req) => mayPay(req.user, req.tenant?.id);
 const notConfigured = (res) =>
   send(res, 503, { success: false, error: 'stripe_not_configured',
     detail: 'Set STRIPE_SECRET_KEY (and STRIPE_PRICE_* + STRIPE_WEBHOOK_SECRET) and run `npm install stripe`.' });
@@ -42,9 +38,15 @@ export async function current(req, res) {
               cancel_at_period_end, canceled_at, trial_end, stripe_subscription_id
          FROM billing.subscription
         WHERE tenant_id = $1
-        ORDER BY created_at DESC LIMIT 1`, [req.tenant.id]);
+        -- The live one first (as plan_for); then one that still exists at Stripe and
+        -- blocks checkout (unpaid, paused), so the screen explains it; then the newest.
+        ORDER BY (status IN ('active','trialing','past_due')) DESC,
+                 (status NOT IN ('canceled','incomplete','incomplete_expired')) DESC,
+                 created_at DESC LIMIT 1`, [req.tenant.id]);
     const cust = await c.query('SELECT stripe_customer_id, email FROM billing.customer WHERE tenant_id = $1', [req.tenant.id]);
-    return { subscription: sub.rows[0] ?? null, customer: cust.rows[0] ?? null };
+    const all = await c.query('SELECT status FROM billing.subscription WHERE tenant_id = $1', [req.tenant.id]);
+    return { subscription: sub.rows[0] ?? null, customer: cust.rows[0] ?? null,
+      blocksCheckout: all.rows.some((r) => blocksNewCheckout(r.status)) };
   });
   const active = data.subscription && ['active', 'trialing', 'past_due'].includes(data.subscription.status);
   ok(res, {
@@ -52,6 +54,10 @@ export async function current(req, res) {
     hasCustomer: !!data.customer,
     subscription: data.subscription,
     activePlanKey: active ? data.subscription.plan_key : null,
+    // The same rule checkout uses: true while a subscription still exists at Stripe
+    // (including unpaid or paused ones, which give no plan). The screen then offers
+    // Manage billing, not Subscribe.
+    blocksCheckout: data.blocksCheckout,
     canManage: canManageBilling(req),
   });
 }
@@ -78,20 +84,33 @@ export async function checkout(req, res) {
   if (!stripe) return notConfigured(res);
 
   const body = (await readBody(req)) || {};
-  const planKey = String(body.plan_key ?? '').trim();
+  if (typeof body.plan_key !== 'string' || body.plan_key.length > 40) return badReq(res, 'plan_key_invalid');
+  const planKey = body.plan_key.trim();
   // Only an approved plan can be sold.
   const plan = (await sellablePlans()).find((p) => p.key === planKey);
   if (!plan) return badReq(res, 'plan_not_for_sale');
   const priceId = priceIdFor(planKey);
   if (!priceId) return send(res, 503, { success: false, error: 'plan_price_not_configured' });
+  // One subscription per account: a second would bill twice. Plan changes go
+  // through the billing portal. This is the quick check on what we already know;
+  // createCheckoutSession asks Stripe too, which knows of subscriptions whose
+  // webhook has not arrived (or failed).
+  const subs = await withTenantConn(req, (c) => c.query(
+    'SELECT status FROM billing.subscription WHERE tenant_id = $1', [req.tenant.id]));
+  if (subs.rows.some((r) => blocksNewCheckout(r.status))) {
+    return send(res, 409, { success: false, error: 'already_subscribed' });
+  }
 
   try {
-    const session = await createCheckoutSession(req, stripe, { priceId, planKey });
+    const made = await createCheckoutSession(req, stripe, { priceId, planKey });
+    if (made.blocked) return send(res, 409, { success: false, error: 'already_subscribed' });
+    const { session } = made;
     recordAudit({ req, action: 'billing.checkout.start', resource: 'billing.subscription', resourceId: null, payload: { plan_key: planKey } });
     ok(res, { url: session.url, id: session.id });
   } catch (err) {
+    // Stripe's own message stays in the server log; the screen words 'stripe_error' itself.
     console.error('[billing] checkout error:', err?.message ?? err);
-    send(res, 502, { success: false, error: 'stripe_error', detail: String(err?.message ?? err) });
+    send(res, 502, { success: false, error: 'stripe_error' });
   }
 }
 
@@ -107,6 +126,6 @@ export async function portal(req, res) {
     ok(res, { url: session.url });
   } catch (err) {
     console.error('[billing] portal error:', err?.message ?? err);
-    send(res, 502, { success: false, error: 'stripe_error', detail: String(err?.message ?? err) });
+    send(res, 502, { success: false, error: 'stripe_error' });
   }
 }

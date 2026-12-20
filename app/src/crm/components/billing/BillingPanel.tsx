@@ -9,7 +9,7 @@
 
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { CreditCard, ExternalLink, Check, Loader2, ReceiptText, ShieldAlert } from 'lucide-react';
-import { apiGet, apiPost } from '@crm/lib/api';
+import { apiGet, apiPost, ApiError } from '@crm/lib/api';
 import { planPrice } from '@crm/lib/plan-price';
 
 interface PlanDef {
@@ -24,6 +24,7 @@ interface Credits {
 interface SubStatus {
   configured: boolean; hasCustomer: boolean; canManage: boolean;
   activePlanKey: string | null;
+  blocksCheckout?: boolean;
   subscription: null | {
     plan_key: string | null; status: string; current_period_end: string | null;
     cancel_at_period_end: boolean;
@@ -35,8 +36,29 @@ interface Invoice {
   hosted_invoice_url: string | null; invoice_pdf: string | null; created_at: string;
 }
 
+// Words for what the server refuses, said to the account owner.
+const CHECKOUT_ERRORS: Record<string, string> = {
+  already_subscribed: 'This account already has a subscription. Use Manage billing to change or restart it.',
+  plan_key_invalid: "This plan isn't for sale yet.",
+  billing_admin_required: 'Only an owner of this account can buy a plan.',
+  plan_not_for_sale: "This plan isn't for sale yet.",
+  plan_price_not_configured: "This plan can't be bought yet. Please try again later.",
+  stripe_not_configured: "Payments aren't connected yet.",
+};
+const checkoutError = (e: unknown) =>
+  (e instanceof ApiError && Object.hasOwn(CHECKOUT_ERRORS, e.message) ? CHECKOUT_ERRORS[e.message]
+    : "Couldn't start checkout. Please try again in a minute.");
+
 const money = (minor: number | null, cur = 'usd') =>
   minor == null ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: cur.toUpperCase() }).format(minor / 100);
+// A subscription that still exists at Stripe but gives no plan: say why, and what to do.
+const STUCK: Record<string, string> = {
+  unpaid: "Your last payment didn't go through, so your plan is on hold.",
+  paused: 'Your subscription is paused.',
+};
+const stuckLine = (status: string) =>
+  (Object.hasOwn(STUCK, status) ? STUCK[status] : 'Your subscription is not active.');
+
 const statusTint = (s: string | null | undefined) =>
   s === 'active' || s === 'trialing' || s === 'paid' ? 'var(--risk-healthy)'
   : s === 'past_due' || s === 'open' ? 'var(--risk-stress)'
@@ -66,6 +88,9 @@ export function BillingPanel() {
   const configured = s?.configured ?? plansQ.data?.configured ?? false;
   const active = s?.activePlanKey ?? null;
   const canManage = s?.canManage ?? false;
+  // A subscription that is not live but still exists (unpaid, paused): no plan, and no
+  // Subscribe either, because checkout would refuse it. Manage billing sorts it out.
+  const stuck = !active && !!s?.blocksCheckout;
 
   return (
     <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
@@ -108,10 +133,17 @@ export function BillingPanel() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-[20px] font-semibold capitalize">{s.subscription.plan_key ?? 'Subscription'}</div>
-                  <div className="text-[12px] text-[var(--fg-muted)] mt-0.5">
-                    {s.subscription.cancel_at_period_end ? 'Cancels' : 'Renews'}{' '}
-                    {s.subscription.current_period_end ? new Date(s.subscription.current_period_end).toLocaleDateString() : '—'}
-                  </div>
+                  {stuck ? (
+                    <div className="text-[12px] text-[var(--fg-muted)] mt-0.5 max-w-[60ch]">
+                      {stuckLine(s.subscription.status)}{' '}
+                      {canManage ? 'Use Manage billing to update your card or restart it.' : 'An owner of this account can sort this out in Manage billing.'}
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-[var(--fg-muted)] mt-0.5">
+                      {s.subscription.cancel_at_period_end ? 'Cancels' : 'Renews'}{' '}
+                      {s.subscription.current_period_end ? new Date(s.subscription.current_period_end).toLocaleDateString() : '—'}
+                    </div>
+                  )}
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] px-3 py-1 text-[12px] font-semibold"
                   style={{ color: statusTint(s.subscription.status), background: `color-mix(in oklch, ${statusTint(s.subscription.status)} 15%, transparent)` }}>
@@ -152,6 +184,8 @@ export function BillingPanel() {
                   <div className="mt-auto">
                     {active === p.key ? (
                       <div className="rounded-[var(--radius-full)] bg-[var(--surface-sunken)] py-2 text-center text-[13px] font-semibold text-[var(--fg-muted)]">Current plan</div>
+                    ) : (active || stuck) && p.purchasable && canManage ? (
+                      <p className="text-center text-[12px] text-[var(--fg-muted)]">To change plans, open Manage billing. If this plan isn't offered there, contact us.</p>
                     ) : p.purchasable && canManage ? (
                       <button
                         onClick={() => checkout.mutate(p.key)} disabled={checkout.isPending}
@@ -166,7 +200,7 @@ export function BillingPanel() {
             })}
           </div>
         </div>
-        {checkout.isError && <div className="text-[12px] text-[var(--risk-critical)]">Couldn't start checkout. {(checkout.error as Error)?.message}</div>}
+        {checkout.isError && <p role="alert" className="text-[13px] text-[var(--risk-high)]">{checkoutError(checkout.error)}</p>}
 
         {/* Invoices */}
         <Card>
