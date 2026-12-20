@@ -756,7 +756,7 @@ export async function handleV1(req, res) {
       // does the granular requirePermission check per-endpoint.
       // Everyone may read their own plan and credits; checkout and the billing portal
       // check for the account owner themselves.
-      const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|portal)$/.test(path);
+      const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|portal|packs|packs\/checkout|trial\/card)$/.test(path);
       const ownInvoices = path === '/billing/invoices' && (req.user.roles ?? []).includes('account:owner');
       if (path.startsWith('/billing/') && !ownPlan && !ownInvoices) {
         if (!hasAnyPerm(req, 'crm.revenue.read','crm.revenue.write')) {
@@ -1691,6 +1691,14 @@ export async function handleV1(req, res) {
       if (path === '/billing/invoices'     && method === 'GET')  { await subs.invoices(req, res);  return true; }
       if (path === '/billing/checkout'     && method === 'POST') { await subs.checkout(req, res);  return true; }
       if (path === '/billing/portal'       && method === 'POST') { await subs.portal(req, res);    return true; }
+      // Not built yet (501): their modules are filled in without editing this file.
+      if (path === '/billing/packs' && method === 'GET') { await (await import('./billing/packs.mjs')).list(req, res); return true; }
+      if (path === '/billing/packs/checkout' && method === 'POST') { await (await import('./billing/packs.mjs')).checkout(req, res); return true; }
+      if (path === '/billing/trial/card') {
+        const tc = await import('./billing/trial-card.mjs');
+        if (method === 'GET')  { await tc.status(req, res); return true; }
+        if (method === 'POST') { await tc.start(req, res);  return true; }
+      }
     }
 
     notFound(res);
