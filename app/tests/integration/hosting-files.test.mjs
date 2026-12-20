@@ -195,6 +195,8 @@ describe('the API logged in as farm_api', () => {
       ...process.env, PGHOST: SERVER.host, PGPORT: String(SERVER.port), PGUSER: ROLE.api, PGPASSWORD: PW.api, PGDATABASE: NAME,
       PORT: String(PORT), NODE_ENV: 'development', ALLOW_DEV_LOGIN: '1', RWR_VERTICAL: 'farm', REPORT_SCHEDULER_ENABLED: '0',
       EVENT_DISPATCH: '0', EMAIL_DRAIN_DISABLED: '1', ACCOUNT_ERASER: '0', SCAN_WORKER: '0', ALPHAGEO_AUTO_INGEST: '0', ASTERRA_AUTO_INGEST: '0',
+      // Production migrates in a separate step as the owner login (docs/core/lifecycle.md).
+      MIGRATE_ON_BOOT: '0',
     };
     server = spawn(process.execPath, ['api/server.mjs'], { cwd: APP, env, stdio: ['ignore', 'pipe', 'pipe'] });
     server.stdout.on('data', (d) => { log += d; }); server.stderr.on('data', (d) => { log += d; });
@@ -206,13 +208,12 @@ describe('the API logged in as farm_api', () => {
     throw new Error(`API did not become ready:\n${log.slice(-3000)}`);
   });
 
-  test('starts, answers /readyz, and its start-up migration check cannot change anything', async (t) => {
+  test('starts with migrations left to the owner, answers /readyz, and owns nothing', async () => {
     const r = await fetch(`http://127.0.0.1:${PORT}/readyz`);
     assert.equal(r.status, 200);
-    // server.mjs runs the migrator at boot. As farm_api it can only fail, and the server carries on.
-    await new Promise((res) => setTimeout(res, 1500));
-    assert.match(log, /\[api\/v1\] migrations failed:/);
-    t.diagnostic(log.split('\n').find((l) => l.includes('migrations failed')) ?? '');
+    // MIGRATE_ON_BOOT=0: the API never tries to change the schema as farm_api.
+    await new Promise((res) => setTimeout(res, 500));
+    assert.doesNotMatch(log, /migrations failed|applying /);
     const { rows: [n] } = await owner.query(`SELECT count(*)::int AS n FROM pg_tables WHERE tableowner = $1`, [ROLE.api]);
     assert.equal(n.n, 0, 'farm_api owns nothing');
   });

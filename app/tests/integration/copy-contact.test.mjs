@@ -66,8 +66,8 @@ test('a farm answer is filed under its farm code, and the internal email reads i
   const r = await submit(body);
   assert.equal(r.status, 201, r.text);
   assert.deepEqual(await row(body.email), { industry: 'buyer', mission_line: 'crop_health', timeline: 'within_30', status: 'new' });
-  assert.ok(await logged(/would send → [^\n]*subject="\[Contact\] Ann Bee · Bee Farms · Crop health"/), serverLog().slice(-2000));
-  assert.ok(await logged(/would send → ann\d+@bee-farms\.example\s+subject="We received your request — Report\.Farm"/));
+  assert.ok(await logged(/would send → [^\n]*subject=\\?"\[Contact\] Ann Bee · Bee Farms · Crop health\\?"/), serverLog().slice(-2000));
+  assert.ok(await logged(/would send → ann\d+@bee-farms\.example\s+subject=\\?"We received your request — Report\.Farm\\?"/));
   assert.doesNotMatch(serverLog(), /leak loss|leak_loss/);
   assert.equal(seen.at(-1).secret, 'stand-in-secret');
 });
@@ -153,7 +153,7 @@ test('a line break in a name cannot split the email subject', async () => {
   const body = form({ last_name: 'B\r\nBcc: victim@example.com' });
   const r = await submit(body);
   assert.equal(r.status, 201, r.text);
-  assert.ok(await logged(/subject="\[Contact\] Ann B +Bcc: victim@example\.com · Bee Farms · Crop health"/), serverLog().slice(-2000));
+  assert.ok(await logged(/subject=\\?"\[Contact\] Ann B +Bcc: victim@example\.com · Bee Farms · Crop health\\?"/), serverLog().slice(-2000));
   const { rows } = await db.query('SELECT last_name FROM public.contact_submission WHERE email = $1', [body.email]);
   assert.doesNotMatch(rows[0].last_name, /[\r\n]/);
 });

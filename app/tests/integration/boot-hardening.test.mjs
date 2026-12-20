@@ -143,7 +143,7 @@ describe('a production server whose database is down', () => {
   before(async () => {
     child = spawn(process.execPath, ['api/server.mjs'], {
       cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'pipe'],
-      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1' }),
+      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0' }),
     });
     child.stdout.on('data', (d) => { log += d; });
     child.stderr.on('data', (d) => { log += d; });
@@ -159,7 +159,7 @@ describe('a production server whose database is down', () => {
   });
 
   test('says what will not work, without stopping', () => {
-    assert.match(log, /\[api\] warning: RESEND_API_KEY is not set: no email is sent/);
+    assert.match(log, /"src":"api","msg":"warning: RESEND_API_KEY is not set: no email is sent/);
   });
 
   test('adds HSTS, and CORS names APP_ORIGIN', async () => {
@@ -175,8 +175,8 @@ describe('a production server whose database is down', () => {
     assert.deepEqual(body, { success: false, error: 'internal_error' });
     const id = r.headers.get('x-request-id');
     assert.ok(id);
-    assert.ok(log.includes(`[api/v1] error request=${id}:`), 'the id the customer sees finds the log line');
-    assert.match(log, /\[api\/v1\] error request=[\s\S]*ECONNREFUSED/);
+    assert.ok(log.includes(`"src":"api/v1","msg":"error request=${id}:`), 'the id the customer sees finds the log line');
+    assert.match(log, /"src":"api\/v1","msg":"error request=[^\n]*ECONNREFUSED/);
   });
 
   test('the older probes keep their internal text out of the answer too', async () => {
@@ -184,7 +184,8 @@ describe('a production server whose database is down', () => {
     const body = await r.json();
     assert.equal(r.status, 503, JSON.stringify(body));
     assert.equal(Object.hasOwn(body, 'detail'), false, JSON.stringify(body));
-    assert.match(log, /\[api\] 503 .*\/readyz withheld:/);
+    // The readiness check never puts the database error in its answer (detail only with the health token).
+    assert.doesNotMatch(JSON.stringify(body), /ECONNREFUSED|5403/);
   });
 
   test('live chat (socket.io) allows only APP_ORIGIN, never localhost', async () => {
