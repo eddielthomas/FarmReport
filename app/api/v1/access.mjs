@@ -25,6 +25,7 @@
 import { createHash } from 'node:crypto';
 import { q } from './db/pool.mjs';
 import { readBody, send, ok } from './http.mjs';
+import { clientIp } from './lib/hardening.mjs';
 import {
   mintPassToken,
   buildPassCookie,
@@ -44,12 +45,6 @@ function logFailedAttempt({ ip, reason, hash }) {
   // Truncate hash to 12 chars so logs don't echo the full forge-target value.
   const short = typeof hash === 'string' ? hash.slice(0, 12) : '';
   console.warn(`[access.verify.fail] reason=${reason} ip=${ip ?? 'unknown'} hash_prefix=${short}`);
-}
-
-function clientIp(req) {
-  const fwd = req.headers?.['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
-  return req.socket?.remoteAddress ?? null;
 }
 
 // POST /api/v1/access/verify

@@ -48,6 +48,8 @@ test('sign-up is off on a public server without the bot check, and off when aske
     delete process.env.TURNSTILE_SECRET_KEY; delete process.env.SELF_SIGNUP;
     process.env.NODE_ENV = 'development'; assert.equal(signupOn(), true);
     process.env.NODE_ENV = 'production'; assert.equal(signupOn(), false);
+    process.env.NODE_ENV = 'staging'; assert.equal(signupOn(), false, 'any server not in development or test is public');
+    delete process.env.NODE_ENV; assert.equal(signupOn(), false, 'unset is public too');
     process.env.TURNSTILE_SECRET_KEY = 'x'; assert.equal(signupOn(), true);
     process.env.SELF_SIGNUP = '0'; assert.equal(signupOn(), false);
     delete process.env.SELF_SIGNUP; delete process.env.OIDC_CLIENT_SECRET; assert.equal(signupOn(), false);

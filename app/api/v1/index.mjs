@@ -9,6 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { send, ok, notFound, serverErr, readBody } from './http.mjs';
+import { corsOrigin } from './lib/hardening.mjs';
 import { requireAuth } from './middleware/auth.mjs';
 import { requireTenant } from './middleware/tenant.mjs';
 import { checkRevocation } from './middleware/revocation.mjs';
@@ -213,7 +214,7 @@ export async function handleV1(req, res) {
   // CORS preflight
   if (method === 'OPTIONS') {
     res.writeHead(204, {
-      'access-control-allow-origin':  process.env.CORS_ORIGIN ?? '*',
+      'access-control-allow-origin':  corsOrigin(process.env),
       'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'access-control-allow-headers': 'content-type, authorization, x-tenant-id',
     });

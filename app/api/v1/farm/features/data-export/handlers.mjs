@@ -8,10 +8,11 @@
 import JSZip from 'jszip';
 import { FILES, GUIDE, MOST_PARTS, TYPES, ZIP, askedPart, downloadHeaders, downloadName, megabytes, readme } from './rules.mjs';
 import { build, claim, counts } from './files.mjs';
+import { corsOrigin } from '../../../lib/hardening.mjs';
 
 // The same origin rule as every other answer (http.mjs), so the page can read the headers.
 const CORS = {
-  'access-control-allow-origin': process.env.CORS_ORIGIN ?? '*',
+  'access-control-allow-origin': corsOrigin(process.env),
   'access-control-expose-headers': 'content-disposition, x-export-contents, x-request-id',
 };
 

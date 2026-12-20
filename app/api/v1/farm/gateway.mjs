@@ -47,8 +47,9 @@ import {
   unreachableAnswer, validId, withoutTenant, withoutTenantQuery,
 } from './gateway/rules.mjs';
 import { owns, remember } from './gateway/owners.mjs';
+import { corsOrigin, isDevelopment } from '../lib/hardening.mjs';
 
-const ORIGIN = process.env.CORS_ORIGIN ?? '*';
+const ORIGIN = corsOrigin(process.env);
 
 // GATEWAY_ORIGIN derivation mirrors server.mjs L233-258: prefer an explicit
 // ALPHAGEO_GATEWAY_ORIGIN, else strip the trailing /api/harvest off the harvest
