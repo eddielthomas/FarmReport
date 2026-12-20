@@ -10,7 +10,8 @@
 import * as React from 'react';
 import { Sprout, Leaf, TriangleAlert, Flame, OctagonAlert, CircleDashed } from 'lucide-react';
 import { cn } from '@crm/lib/utils';
-import type { RiskBand } from '@crm/lib/farm-types';
+import { scoreToBand, type RiskBand } from '@crm/lib/farm-types';
+import { NO_RISK_SCORE, drawableBand } from './farm-words';
 
 interface BandMeta {
   label: string;
@@ -33,13 +34,16 @@ export function RiskPill({
   className,
   size = 'md',
 }: {
-  band: RiskBand | null;
+  // A band from the server may be one the pill cannot draw (the schema allows low|medium|...).
+  band: RiskBand | string | null;
   score?: number | null;
   className?: string;
   size?: 'sm' | 'md';
 }) {
-  // No band yet → honest "unmonitored" state, never a fake healthy green.
-  if (!band) {
+  // A band we cannot draw falls back to the score; with neither, there is no score to show.
+  const shown: RiskBand | null = drawableBand(band) ?? scoreToBand(score);
+  // No score yet: say so, never a fake healthy green. (A farm can have crop health without a risk score.)
+  if (!shown) {
     return (
       <span
         className={cn(
@@ -50,12 +54,12 @@ export function RiskPill({
         )}
       >
         <CircleDashed className="size-3.5" />
-        Unmonitored
+        {NO_RISK_SCORE}
       </span>
     );
   }
 
-  const m = BAND[band];
+  const m = BAND[shown];
   return (
     <span
       className={cn(

@@ -1,0 +1,83 @@
+# =============================================================================
+# Report.Farm proxy: the only thing the internet reaches (ports 80 and 443).
+# Caddy gets and renews the certificates for both names by itself.
+#
+#   APP_DOMAIN   the screens, /api/ and /socket.io/ on one host name. The sign-in
+#                cookie is __Host- prefixed, so screens and API must share it.
+#   AUTH_DOMAIN  Keycloak's sign-in pages for the report-farm realm only. Its admin
+#                console is not served here (docs/15_DEPLOYMENT.md says how to reach it).
+#
+# Caddy replaces any X-Forwarded-For a client sends with the address it sees, so the
+# API's TRUST_PROXY=1 reads a value the client cannot forge.
+# =============================================================================
+{
+	email {$ACME_EMAIL}
+}
+
+(common_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		-Server
+	}
+}
+
+{$APP_DOMAIN} {
+	import common_headers
+	encode
+
+	# The API and live updates. Server-sent events are passed on as they are written
+	# (Caddy flushes text/event-stream at once); websockets are upgraded by default.
+	handle /api/* {
+		reverse_proxy web:4100
+	}
+	handle /socket.io/* {
+		reverse_proxy web:4100
+	}
+
+	# Everything else is the built screens. Hashed files never change; pages always
+	# come fresh so a deploy shows at once.
+	handle {
+		root * /srv/site
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@pages path / *.html
+		header @pages Cache-Control "no-cache"
+		file_server
+	}
+}
+
+{$AUTH_DOMAIN} {
+	import common_headers
+
+	# Keycloak's user-management API for the realm, and its client registration, answer
+	# only the Report.Farm web and worker processes. They reach this proxy from inside the
+	# stack at fixed addresses (deploy/compose.yml, network "edge"); every other caller,
+	# including the Docker gateway any internet client could appear as, gets 404. So a
+	# leaked OIDC_CLIENT_SECRET alone cannot manage sign-in accounts from outside.
+	@internal_only {
+		path /admin/realms/report-farm /admin/realms/report-farm/* /realms/report-farm/clients-registrations /realms/report-farm/clients-registrations/*
+		not remote_ip 172.30.10.10 172.30.10.11
+	}
+	handle @internal_only {
+		respond 404
+	}
+	# Path parameters (";") and dot segments never appear in a real sign-in address.
+	@odd path_regexp [;]|[.][.]
+	handle @odd {
+		respond 404
+	}
+
+	# Only the report-farm realm is served: its sign-in pages, the files they use, and the
+	# user-management API the Report.Farm server calls with its own token
+	# (api/v1/iam/keycloak.mjs). The admin consoles and the master realm are not.
+	@realm path /realms/report-farm /realms/report-farm/* /resources/* /admin/realms/report-farm /admin/realms/report-farm/*
+	handle @realm {
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		respond 404
+	}
+}

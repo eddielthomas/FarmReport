@@ -2,7 +2,7 @@
 // /api/v1/farm/reports: making, listing and reading reports.
 // -----------------------------------------------------------------------------
 //   POST /farm/reports/generate {farm_id, type, period{start,end}}
-//   GET  /farm/reports?farm_id      newest first, without their contents
+//   GET  /farm/reports?farm_id&kind&before&limit   newest first, without their contents
 //   GET  /farm/reports/:id
 //
 // 'field' is put together in report-field.mjs, 'executive-monthly' in report-executive.mjs.
@@ -49,18 +49,41 @@ function parseTs(v, fallback) {
 }
 
 // --- LIST -------------------------------------------------------------------
+// The report library (docs/core/report-library.md). Filters: one farm, one kind. Paging:
+// `before` is the id of the last report already shown; the next page starts after it.
+// Ask for one more than you show to learn whether there is another page. Rows hidden from
+// the person (another customer, another supplier) are never counted or used as a cursor.
+export const LIST_MAX = 200;
+const KIND_RE = /^[a-z0-9][a-z0-9.-]{0,59}$/;
+const KNOWN = new Set(['farm_id', 'kind', 'before', 'limit']);
+// searchParams → { farmId, kind, before, limit } | { error }. Pure, tested on its own.
+// Anything else is refused, so a misspelt filter (farmId, farm_id[]) never comes back
+// as an unfiltered list that looks filtered.
+export function libraryQuery(qs) {
+  for (const k of qs.keys()) if (!KNOWN.has(k)) return { error: 'unknown_parameter' };
+  const one = (k) => { const v = qs.getAll(k); return v.length > 1 ? undefined : (v[0] ?? ''); };
+  const farmId = one('farm_id'); const kind = one('kind'); const before = one('before'); const limit = one('limit');
+  if (farmId === undefined || (farmId && !UUID_RE.test(farmId))) return { error: 'invalid_farm_id' };
+  if (kind === undefined || (kind && !KIND_RE.test(kind))) return { error: 'invalid_kind' };
+  if (before === undefined || (before && !UUID_RE.test(before))) return { error: 'invalid_before' };
+  if (limit === undefined || (limit && !/^[0-9]{1,3}$/.test(limit)) || (limit && (Number(limit) < 1 || Number(limit) > LIST_MAX))) return { error: 'invalid_limit' };
+  return { farmId: farmId || null, kind: kind || null, before: before ? before.toLowerCase() : null, limit: limit ? Number(limit) : LIST_MAX };
+}
+
 export async function list(req, res) {
   if (!farmGate(req, res, 'farm.report.read', 'farm:view')) return;
-  const qs = new URL(req.url, 'http://x').searchParams;
-  const farmId = qs.get('farm_id');
-  if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
+  const asked = libraryQuery(new URL(req.url, 'http://x').searchParams);
+  if (asked.error) return badReq(res, asked.error);
+  const { farmId, kind, before, limit } = asked;
 
   const { rows } = await withTenantConn(req, (client) => client.query(
     `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at,
             r.whole_account, r.supplier_id, s.name AS supplier_name
        FROM farm.report r LEFT JOIN farm.farm_profile f ON f.id = r.farm_id AND f.tenant_id = r.tenant_id
        LEFT JOIN farm.supplier s ON s.id = r.supplier_id AND s.tenant_id = r.tenant_id
-      WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) ORDER BY r.created_at DESC LIMIT 200`, [req.tenant.id, farmId ?? null]));
+      WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) AND ($3::text IS NULL OR r.sections->>'kind' = $3)
+        AND ($4::uuid IS NULL OR (r.created_at, r.id) < (SELECT b.created_at, b.id FROM farm.report b WHERE b.id = $4 AND b.tenant_id = $1))
+      ORDER BY r.created_at DESC, r.id DESC LIMIT $5`, [req.tenant.id, farmId, kind, before, limit]));
   ok(res, rows);
 }
 

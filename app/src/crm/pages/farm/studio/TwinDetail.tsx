@@ -1,7 +1,7 @@
 // =============================================================================
 // TwinDetail — the per-twin workspace (dossier). Ported from the concept
 // prototype's studio.twins.$twinId, re-skinned to Report.Farm tokens. Core tabs
-// shipped: Overview, Telemetry, Maintenance, Docs, Calendar. (Advanced tabs —
+// shipped: Overview, Readings, Maintenance, Docs, Calendar. (Advanced tabs —
 // yields, treatments, predictions, sensor fusion, supply — land next.)
 // =============================================================================
 
@@ -11,19 +11,20 @@ import {
   Plus, X, Check, LayoutGrid,
 } from 'lucide-react';
 import {
-  useTwins, healthScore, CATEGORY_LABEL,
+  useTwins, CATEGORY_LABEL,
   type Twin, type MaintenanceEntry, type TwinDoc, type CalendarEvent,
 } from '@crm/lib/twins-store';
+import { recordDetails, buildDateWords } from '@crm/lib/studio-record';
 import { ParcelCutaway } from '@crm/components/farm/studio/ParcelCutaway';
 import {
   StudioHeader, GhostBtn, PrimaryBtn, Card, Field, Input, Textarea, Select,
-  StatusPill, MetricRing, MetricStat, EmptyState, timeAgo,
+  StatusPill, MetricStat, EmptyState, timeAgo, BrowserOnlyNote,
 } from './studio-ui';
 
 type Tab = 'overview' | 'telemetry' | 'maintenance' | 'calendar' | 'docs';
 const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
-  { id: 'telemetry', label: 'Telemetry', icon: Activity },
+  { id: 'telemetry', label: 'Readings', icon: Activity },
   { id: 'maintenance', label: 'Maintenance', icon: Wrench },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'docs', label: 'Docs', icon: FileText },
@@ -34,6 +35,8 @@ export function TwinDetail({ twinId }: { twinId: string }) {
   const twin = React.useMemo(() => twins.find((t) => t.id === twinId), [twins, twinId]);
   const [tab, setTab] = React.useState<Tab>('overview');
   const [saving, setSaving] = React.useState<null | 'saving' | 'saved'>(null);
+  // Deleting asks first, in the page (docs/14): there is no undo once the page is left.
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const saveTimer = React.useRef<number | null>(null);
 
   const patch = (p: Partial<Twin>) => {
@@ -50,14 +53,14 @@ export function TwinDetail({ twinId }: { twinId: string }) {
         <div className="max-w-md text-center">
           <Layers3 className="mx-auto size-8 text-[var(--fg-subtle)]" />
           <div className="mt-3 text-lg font-medium">Twin not found</div>
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">Twins are stored in this browser's studio library. Open it where you created it, or head back to the explorer.</p>
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">Twins are saved only in the browser they were made in, for the person who made them, and are removed on sign-out or when the sign-in runs out. Head back to the explorer to see the ones here.</p>
           <a href="/studio.html" className="mt-4 inline-block rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--accent)] hover:border-[var(--accent)]">Back to Studio</a>
         </div>
       </div>
     );
   }
 
-  const health = healthScore(twin);
+  const details = recordDetails(twin);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)]">
@@ -70,7 +73,7 @@ export function TwinDetail({ twinId }: { twinId: string }) {
             {saving && (
               <span className="ml-3 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">
                 <span className={`h-1.5 w-1.5 rounded-full ${saving === 'saving' ? 'animate-pulse bg-[var(--accent)]' : 'bg-[var(--risk-healthy)]'}`} />
-                {saving === 'saving' ? 'Saving' : 'Saved'}
+                {saving === 'saving' ? 'Saving' : 'Saved in this browser'}
               </span>
             )}
           </>
@@ -80,7 +83,8 @@ export function TwinDetail({ twinId }: { twinId: string }) {
             <a href="/studio.html" className="inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--accent)]"><ArrowLeft className="size-3.5" /> Explorer</a>
             <GhostBtn onClick={() => duplicateTwin(twin.id)}><Copy className="size-3.5" /> Duplicate</GhostBtn>
             <button
-              onClick={() => { if (confirm(`Delete "${twin.name}"?`)) { removeTwin(twin.id); window.location.href = '/studio.html'; } }}
+              onClick={() => setConfirmDelete(true)}
+              disabled={confirmDelete}
               className="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklch,var(--risk-critical)_50%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_50%,transparent)] px-3 py-1.5 text-xs text-[var(--risk-critical)] hover:brightness-110"
             >
               <Trash2 className="size-3.5" /> Delete
@@ -90,6 +94,15 @@ export function TwinDetail({ twinId }: { twinId: string }) {
       />
 
       <main className="mx-auto max-w-6xl px-6 py-8">
+        {confirmDelete && (
+          <div role="group" aria-label="Delete this twin?" className="mb-4 rounded-[var(--radius-lg)] border border-[color-mix(in_oklch,var(--risk-critical)_50%,transparent)] bg-[var(--surface)] p-3 text-[13px] text-[var(--fg)]">
+            <p>Delete "{twin.name}"? Its readings, maintenance log, documents and calendar go with it. This cannot be undone.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button onClick={() => { removeTwin(twin.id); window.location.href = '/studio.html?view=explorer&deleted=1'; }} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--risk-critical)] px-3 text-[12px] font-semibold text-white">Delete it</button>
+              <button onClick={() => setConfirmDelete(false)} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)]">Keep it</button>
+            </div>
+          </div>
+        )}
         {/* Hero */}
         <section className="relative overflow-hidden rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
           <div className="absolute inset-0 opacity-30" style={{ background: `radial-gradient(600px circle at 15% 0%, ${twin.color}44, transparent 60%)` }} />
@@ -100,8 +113,7 @@ export function TwinDetail({ twinId }: { twinId: string }) {
             <div className="flex-1">
               <div className="flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.24em] text-[var(--fg-subtle)]">
                 <span>{CATEGORY_LABEL[twin.category]}</span><span className="opacity-30">·</span>
-                <span>{twin.kind}</span><span className="opacity-30">·</span>
-                <span>ID {twin.id.slice(-6)}</span>
+                <span>{twin.kind}</span>
               </div>
               <input
                 value={twin.name}
@@ -115,13 +127,14 @@ export function TwinDetail({ twinId }: { twinId: string }) {
               </div>
             </div>
             <div className="flex gap-3">
-              <MetricRing label="Record" value={health} color={twin.color} />
+              <MetricStat label="Details filled in" value={`${details.filled}/${details.total}`} />
               <MetricStat label="Readings" value={String(twin.status.readings.length)} />
               <MetricStat label="Logs" value={String(twin.maintenance.length)} />
               <MetricStat label="Docs" value={String(twin.docs.length)} />
             </div>
           </div>
         </section>
+        <BrowserOnlyNote className="mt-2" />
 
         {/* Tabs */}
         <div className="mt-6 flex flex-wrap gap-1 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] p-1 text-xs">
@@ -160,6 +173,7 @@ function OverviewPanel({ twin, onSwitch }: { twin: Twin; onSwitch: (t: Tab) => v
           <p className="text-sm leading-relaxed text-[var(--fg)]/80">
             {twin.specs.notes || <span className="italic text-[var(--fg-muted)]">No description yet. Add operating notes below to document what this {twin.kind} is for and who maintains it.</span>}
           </p>
+          {twin.specs.builtAt && <p className="mt-1 text-[12px] text-[var(--fg-muted)]">Outline and some readings came from a satellite build on {buildDateWords(twin.specs.builtAt)}.</p>}
           <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             <SummaryCell label="Vendor" value={twin.specs.vendor || '—'} />
             <SummaryCell label="Installed" value={twin.specs.installDate || '—'} />
@@ -167,9 +181,10 @@ function OverviewPanel({ twin, onSwitch }: { twin: Twin; onSwitch: (t: Tab) => v
             <SummaryCell label="Cost" value={twin.specs.costUsd ? `$${twin.specs.costUsd.toLocaleString()}` : '—'} />
           </div>
         </Card>
-        <Card title="Live telemetry" action={<button onClick={() => onSwitch('telemetry')} className="text-[11px] text-[var(--accent)] hover:underline">Manage →</button>}>
+        <Card title="Readings" action={<button onClick={() => onSwitch('telemetry')} className="text-[11px] text-[var(--accent)] hover:underline">Manage →</button>}>
+          <p className="mb-2 text-[12px] text-[var(--fg-muted)]">Typed in by hand, or copied from a satellite build on the date shown. Nothing here is live.</p>
           {twin.status.readings.length === 0 ? (
-            <EmptyState>No readings yet. Add sensor values in the Telemetry tab.</EmptyState>
+            <EmptyState>No readings yet. Add one in the Readings tab.</EmptyState>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {twin.status.readings.map((r, i) => <ReadingCard key={i} label={r.label} value={r.value} unit={r.unit} />)}
@@ -193,18 +208,15 @@ function OverviewPanel({ twin, onSwitch }: { twin: Twin; onSwitch: (t: Tab) => v
       </div>
 
       <div className="space-y-4">
-        <Card title="Parcel cutaway">
+        <Card title="Illustration">
           <ParcelCutaway twin={twin} height={240} />
-          <div className="mt-3 text-[11px] text-[var(--fg-muted)]">
-            <div><span className="font-[var(--font-mono)]">{twin.geom.type}</span> geometry</div>
-          </div>
         </Card>
         <Card title="Geometry">
           <div className="space-y-1.5 text-[11px] text-[var(--fg-muted)]">
             <div className="flex items-center justify-between"><span className="text-[var(--fg-subtle)]">Type</span><span className="font-[var(--font-mono)] text-[var(--fg)]">{twin.geom.type}</span></div>
             {twin.geom.type === 'circle' && <div className="flex items-center justify-between"><span className="text-[var(--fg-subtle)]">Radius</span><span className="font-[var(--font-mono)] text-[var(--fg)]">{twin.geom.radiusM.toFixed(0)} m</span></div>}
             {twin.geom.type === 'rect' && <div className="flex items-center justify-between"><span className="text-[var(--fg-subtle)]">Size</span><span className="font-[var(--font-mono)] text-[var(--fg)]">{twin.geom.widthM.toFixed(0)} × {twin.geom.heightM.toFixed(0)} m</span></div>}
-            <div className="flex items-center justify-between"><span className="text-[var(--fg-subtle)]">Parcel</span><span className="font-[var(--font-mono)] text-[var(--fg)]">{twin.parcelId ? twin.parcelId.slice(0, 8) : 'unassigned'}</span></div>
+            <div className="flex items-center justify-between"><span className="text-[var(--fg-subtle)]">Farm</span><span className="text-[var(--fg)]">{twin.parcelId ? 'Placed on a farm' : 'Not on a farm'}</span></div>
           </div>
         </Card>
       </div>
@@ -237,10 +249,10 @@ function TelemetryPanel({ twin, onUpdate }: { twin: Twin; onUpdate: (p: Partial<
   const set = (readings: Twin['status']['readings']) => onUpdate({ status: { ...twin.status, readings } });
   return (
     <div className="space-y-4">
-      <Card title="Connection" action={<StatusPill online={twin.status.online} onToggle={(v) => onUpdate({ status: { ...twin.status, online: v } })} />}>
+      <Card title="In service" action={<StatusPill online={twin.status.online} onToggle={(v) => onUpdate({ status: { ...twin.status, online: v } })} />}>
         <p className="text-xs text-[var(--fg-muted)]">Mark whether this is in service. It is not connected to any sensor.</p>
       </Card>
-      <Card title="Readings you entered" action={<span className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{twin.status.readings.length} channels</span>}>
+      <Card title="Readings" action={<span className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{twin.status.readings.length} channels</span>}>
         {twin.status.readings.length === 0 ? (
           <EmptyState>No readings yet. Add your first channel below.</EmptyState>
         ) : (

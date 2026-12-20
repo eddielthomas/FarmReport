@@ -5,7 +5,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Report.Farm · Access</title>
-<meta name="description" content="Restricted preview. Enter your invite passcode to access the Report.Farm intelligence console." />
+<meta name="description" content="Restricted preview. Enter your invite passcode to open Report.Farm." />
 <meta name="theme-color" content="#F0F1F3" />
 <meta name="color-scheme" content="light" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,7 +32,7 @@
     </div>
     <div class="br">Report.Farm · Pilot Access</div>
     <h1>Restricted Preview.</h1>
-    <p class="sb">The Report.Farm intelligence console is in private pilot. Enter the passcode from your invite to continue. Sessions are scoped to this browser and reset when you close the tab.</p>
+    <p class="sb">Report.Farm is in private pilot. Enter the passcode from your invite to continue. Sessions are scoped to this browser and reset when you close the tab.</p>
 
     <!--
       S10B — the form posts to /api/v1/access/verify. The server validates the
@@ -53,11 +53,9 @@
 
     <div class="meta-row">
       <div class="meta"><b>v0.9</b><span>Pilot build</span></div>
-      <div class="meta"><b>SOC2</b><span>In progress</span></div>
-      <div class="meta"><b>24 / 7</b><span>Mission desk</span></div>
     </div>
 
-    <div class="ft">No public release · Issued under NDA</div>
+    <div class="ft">Private pilot · Not yet publicly released</div>
   </div>
 </div>
 
@@ -74,10 +72,28 @@
   // We DELIBERATELY keep the legacy `sessionStorage.rwr_gate_ok` flag in
   // sync so older dashboard.html guards (which still consult sessionStorage)
   // don't bounce a user who just passed the server-side gate.
+  // ---- safeNext: where to go after the gate (tests/unit/copy-contact.test.mjs reads this) ----
+  // Only an address on this site. The value must start with one '/', and may hold no
+  // space, tab, line break, other control character or backslash: browsers drop tabs
+  // and line breaks, so '/<tab>/evil.example' would become '//evil.example'. It is
+  // then resolved, and kept only if it lands on this site; the full address is
+  // returned, so a path such as '/.//evil.example' cannot become '//evil.example'.
+  function safeNext(asked, origin) {
+    const fallback = './login.html';
+    if (typeof asked !== 'string' || !asked.startsWith('/') || /[\u0000-\u0020\u007f\\]/.test(asked)) return fallback;
+    try {
+      const u = new URL(asked, origin);
+      return u.origin === origin ? u.href : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  // ---- end safeNext ----
+
   (function () {
     const PASS_COOKIE = 'rwr.access_pass';
     const params = new URLSearchParams(location.search);
-    const next = params.get('next') || './login.html';
+    const next = safeNext(params.get('next'), location.origin);
 
     function hasPassCookie() {
       return document.cookie.split(';').some((c) => c.trim().startsWith(PASS_COOKIE + '='));
@@ -134,7 +150,7 @@
         // Success — cookie is set server-side. Keep the legacy sessionStorage
         // flag in sync for guards that still consult it.
         sessionStorage.setItem('rwr_gate_ok', '1');
-        btn.textContent = 'GRANTED · BOOTING…';
+        btn.textContent = 'Opening…';
         setTimeout(() => location.replace(next), 250);
       } catch (e) {
         err.textContent = 'Network error — check your connection.';

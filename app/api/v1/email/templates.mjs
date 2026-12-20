@@ -12,28 +12,34 @@ const BASE = process.env.PUBLIC_BASE_URL ?? process.env.APP_ORIGIN ?? 'https://r
 // -----------------------------------------------------------------------------
 // 1. Contact form — confirmation to the submitter
 // -----------------------------------------------------------------------------
-export function contactConfirmation({ first_name, mission_line, message }) {
+// contact.mjs passes readable labels in `mission_line` and `industry`, never codes.
+export const CONTACT_REPLY_TIME = '5 business days';
+
+// Visitor text on one line: no control characters (a line break could split a
+// subject or a log line), and no longer than `max`.
+const contactLine = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+
+// The visitor's address has not been checked, so this email repeats nothing they
+// wrote except their first name: it cannot carry someone else's text to a stranger.
+export function contactConfirmation({ first_name, mission_line }) {
   return renderEmail({
-    subject:   'We received your farm plan request — Report.Farm',
-    preheader: `Your ${mission_line.replace('_', ' ')} request is in queue. Response within 5 business days.`,
-    eyebrow:   'PLAN REQUEST RECEIVED',
-    title:     `Thank you, ${first_name}.`,
+    subject:   'We received your request — Report.Farm',
+    preheader: `Thank you for writing to us. We reply within ${CONTACT_REPLY_TIME}.`,
+    eyebrow:   'REQUEST RECEIVED',
+    title:     `Thank you, ${contactLine(first_name, 60)}.`,
     accent:    BRAND.cyan,
     blocks: [
-      { kind: 'paragraph', text: 'Your request is in the queue with our farm intelligence desk. We respond to every inbound within 5 business days — usually faster.' },
+      { kind: 'paragraph', text: `We have your request and will reply within ${CONTACT_REPLY_TIME}.` },
       { kind: 'kpi', rows: [
-        { label: 'Focus area', value: mission_line.replace(/_/g, ' ') },
-        { label: 'Status',     value: 'Queued for review' },
-        { label: 'SLA',        value: '5 business days' },
+        { label: 'You asked about', value: mission_line || 'Not given' },
+        { label: 'Reply within',    value: CONTACT_REPLY_TIME },
       ]},
       { kind: 'heading',   text: 'What happens next' },
       { kind: 'list', items: [
-        'A farm lead reviews your context and routes it to the right specialist.',
-        'We come back with a scoped Report.Farm plan — fields, signals, cadence, and reports.',
-        'If you flagged NDA-required, we send a mutual NDA before continuing.',
+        'We read your request and reply by email.',
+        'If you asked for an NDA, we settle it before you share anything sensitive.',
       ]},
-      { kind: 'panel', text: `Your submission: "${message.slice(0, 280)}${message.length > 280 ? '…' : ''}"` },
-      { kind: 'paragraph', text: 'Reply directly to this email for anything urgent. If your situation is active and time-sensitive, the 24/7 farm ops line is ops@report.farm.' },
+      { kind: 'paragraph', text: 'To add anything, reply to this email.' },
     ],
     cta: { label: 'See the platform', href: `${BASE}/platform.html` },
     footerNote: 'You received this email because you submitted the contact form on report.farm/contact.html.',
@@ -41,22 +47,23 @@ export function contactConfirmation({ first_name, mission_line, message }) {
 }
 
 // -----------------------------------------------------------------------------
-// 2. Contact form — internal notification to the farm desk
+// 2. Contact form — internal notice of a new request
 // -----------------------------------------------------------------------------
 export function contactInternal({ first_name, last_name, email, company, industry, mission_line, message, newsletter, ip, user_agent }) {
+  const interest = mission_line || 'Not given';
   return renderEmail({
-    subject:   `[Contact] ${first_name} ${last_name} · ${company} · ${mission_line.replace(/_/g, ' ')}`,
-    preheader: `${company} — ${industry} — ${mission_line.replace(/_/g, ' ')}`,
-    eyebrow:   'INBOUND',
+    subject:   `[Contact] ${contactLine(first_name, 60)} ${contactLine(last_name, 60)} · ${contactLine(company)} · ${contactLine(interest)}`,
+    preheader: `${company} — ${industry || 'Not given'} — ${interest}`,
+    eyebrow:   'NEW REQUEST',
     title:     `${first_name} ${last_name}`,
     accent:    BRAND.amber,
     blocks: [
       { kind: 'kpi', rows: [
-        { label: 'Email',        value: email },
-        { label: 'Company',      value: company },
-        { label: 'Industry',     value: industry },
-        { label: 'Focus area',   value: mission_line.replace(/_/g, ' ') },
-        { label: 'Newsletter',   value: newsletter ? 'opted in' : 'no' },
+        { label: 'Email',          value: email },
+        { label: 'Company',        value: company },
+        { label: 'Operation type', value: industry || 'Not given' },
+        { label: 'Asked about',    value: interest },
+        { label: 'Newsletter',     value: newsletter ? 'opted in' : 'no' },
       ]},
       { kind: 'heading',   text: 'Message' },
       { kind: 'paragraph', text: message },
@@ -67,7 +74,7 @@ export function contactInternal({ first_name, last_name, email, company, industr
       ]},
     ],
     cta: { label: `Reply to ${first_name}`, href: `mailto:${email}` },
-    footerNote: 'Generated from /contact.html. Persisted to public.contact_submission.',
+    footerNote: `Sent from /contact.html. Saved in public.contact_submission. Reply within ${CONTACT_REPLY_TIME}.`,
   });
 }
 
@@ -77,23 +84,21 @@ export function contactInternal({ first_name, last_name, email, company, industr
 export function welcome({ first_name, tenant_name }) {
   return renderEmail({
     subject:   `Welcome to Report.Farm${tenant_name ? ', ' + tenant_name : ''}`,
-    preheader: 'Your account is active. Here is how to get the most out of Report.Farm.',
+    preheader: 'Your account is ready. Start by adding your first farm.',
     eyebrow:   'WELCOME',
-    title:     `Welcome aboard, ${first_name}.`,
+    title:     `Welcome, ${first_name}.`,
     accent:    BRAND.green,
     blocks: [
-      { kind: 'paragraph', text: 'Your Report.Farm account is active. You can now sign in, explore your portfolio map, and start uploading your field boundaries.' },
-      { kind: 'heading', text: 'A 90-second orientation' },
+      { kind: 'paragraph', text: 'Your Report.Farm account is ready. Sign in and start by adding your first farm.' },
+      { kind: 'heading', text: 'Getting started' },
       { kind: 'list', items: [
-        'The map (left panel) shows live field signals — toggle satellite, crop-stress, and your field-boundary layers.',
-        'The right rail surfaces the latest field intel and AI summary for whatever you select.',
-        'Upload your field boundaries, crop plans, or parcel maps via the customer portal — we overlay them automatically.',
-        'Coach-mark tours fire on first visit — click "Got it" or "Skip" to dismiss; re-open with the help (?) icon.',
+        'Add a farm, then draw its fields on the map, or import their outlines from a GeoJSON, KML or zipped Shapefile file.',
+        'Split a field into zones where parts of it are farmed differently.',
+        'What each farm page shows depends on your plan and on which parts of Report.Farm are switched on for your account.',
       ]},
-      { kind: 'panel', text: 'Tip: drop any GeoJSON, Shapefile (.shp.zip), KML, KMZ, or GeoTIFF into the upload card on your portal. We parse + render in seconds.' },
     ],
     cta: { label: 'Open Report.Farm', href: `${BASE}/operations.html` },
-    footerNote: 'You can update your notification preferences from your profile.',
+    footerNote: 'You can change which emails you get from your profile.',
   });
 }
 

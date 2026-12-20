@@ -1,5 +1,8 @@
+import { localUrl, assertFarmServer, orExit } from './lib/safety.mjs';
 // Smoke test: customer:view RBAC carve-out for /sales/leads reads + message send
-const API = process.env.API ?? 'http://localhost:5180';
+// This machine only, and only a server that answers as Report.Farm (docs/core/scripts-safety.md).
+const API = orExit('smoke-customer', () => localUrl(process.env.API ?? 'http://localhost:5180'));
+await orExit('smoke-customer', () => assertFarmServer(`${API.replace(/\/+$/, '')}/api/v1`));
 const TENANT = 'demoville-a';
 
 async function login(email) {

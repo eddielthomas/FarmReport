@@ -10,8 +10,13 @@
 //   RESEND_API_KEY                             — real transport (production)
 // =============================================================================
 
-import { drainOnce, reclaimStuck } from '../api/v1/email/drain.mjs';
-import { pool } from '../api/v1/db/pool.mjs';
+import { farmDbConfig, orExit } from './lib/safety.mjs';
+
+// It sends email to whoever is in the outbox it reads, so first make sure that outbox
+// is Report.Farm's: a farm database on this machine (docs/core/scripts-safety.md).
+orExit('email-drain-once', () => farmDbConfig());
+const { drainOnce, reclaimStuck } = await import('../api/v1/email/drain.mjs');
+const { pool } = await import('../api/v1/db/pool.mjs');
 
 try {
   const reclaimed = await reclaimStuck();

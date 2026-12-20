@@ -2,8 +2,9 @@
 // scan-jobs.ts — background HD-twin build jobs.
 // -----------------------------------------------------------------------------
 // An HD parcel twin takes 5+ minutes to compose on the AlphaGeo backend. The app
-// must NOT block while it runs: launching a scan records a job here (persisted to
-// localStorage), returns immediately, and a runner (ScanJobsRunner) drives it to
+// must NOT block while it runs: launching a scan records a job here (kept in this
+// browser under a key for one customer and person, removed on sign-out:
+// studio-storage.ts), returns immediately, and a runner (ScanJobsRunner) drives it to
 // completion in the background — surviving navigation away from and back to the
 // studio, since the gateway job outlives any one page.
 //
@@ -21,8 +22,11 @@ import {
 } from './gateway-signals';
 import {
   CATALOG, makeTwinFromCatalog, upsertTwinExternal, getTwinById,
-  type Twin, type Reading,
+  type Twin,
 } from './twins-store';
+import { readList } from './studio-storage';
+import { buildReadings, mergeBuildReadings } from './studio-record';
+import { currentStudioKey, onScopeChange } from './studio-scope';
 
 export type ScanJobStatus = 'running' | 'complete' | 'error';
 
@@ -46,25 +50,24 @@ export interface ScanJob {
 
 // ---- localStorage-backed store (mirrors twins-store) ------------------------
 
-const STORAGE_KEY = 'rf.studio.scanjobs.v1';
 const CHANGE_EVENT = 'rf:scanjobs:change';
 
+let cachedKey: string | null | undefined;
 let cachedRaw: string | null | undefined;
 let cachedJobs: ScanJob[] = [];
+let pageOnly: ScanJob[] = [];
 
 function loadJobs(): ScanJob[] {
   if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === cachedRaw) return cachedJobs;
-    cachedRaw = raw;
-    cachedJobs = raw ? (JSON.parse(raw) as ScanJob[]) : [];
-    if (!Array.isArray(cachedJobs)) cachedJobs = [];
-    return cachedJobs;
-  } catch {
-    cachedJobs = [];
-    return cachedJobs;
-  }
+  const key = currentStudioKey('scanjobs');
+  if (!key) return pageOnly;
+  let raw: string | null = null;
+  try { raw = window.localStorage.getItem(key); } catch { /* storage blocked */ }
+  if (key === cachedKey && raw === cachedRaw) return cachedJobs;
+  cachedKey = key;
+  cachedRaw = raw;
+  cachedJobs = readList<ScanJob>(raw);
+  return cachedJobs;
 }
 
 function serverSnapshot(): ScanJob[] { return []; }
@@ -73,18 +76,25 @@ function subscribe(cb: () => void) {
   if (typeof window === 'undefined') return () => undefined;
   window.addEventListener(CHANGE_EVENT, cb);
   window.addEventListener('storage', cb);
+  const off = onScopeChange(cb);
   return () => {
     window.removeEventListener(CHANGE_EVENT, cb);
     window.removeEventListener('storage', cb);
+    off();
   };
 }
 
 function persist(jobs: ScanJob[]) {
   if (typeof window === 'undefined') return;
-  const raw = JSON.stringify(jobs);
-  cachedRaw = raw;
-  cachedJobs = jobs;
-  window.localStorage.setItem(STORAGE_KEY, raw);
+  const key = currentStudioKey('scanjobs');
+  if (!key) pageOnly = jobs;
+  else {
+    const raw = JSON.stringify(jobs);
+    cachedKey = key;
+    cachedRaw = raw;
+    cachedJobs = jobs;
+    try { window.localStorage.setItem(key, raw); } catch { /* full or blocked: kept on this page */ }
+  }
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
 }
 
@@ -107,22 +117,13 @@ function ringFromComposite(c: CompositeTwin): [number, number][] | null {
   return (outer as [number, number][]) ?? null;
 }
 
-function readingsFromComposite(c: CompositeTwin): Reading[] {
-  const out: Reading[] = [];
-  const ind = c.indicators;
-  if (ind && typeof ind === 'object') {
-    for (const [k, v] of Object.entries(ind)) {
-      if (v == null || typeof v === 'object') continue;
-      out.push({ label: k, value: String(v) });
-      if (out.length >= 6) break;
-    }
-  }
+function signalCount(c: CompositeTwin): number | null {
   const sigs = Array.isArray(c.signals) ? c.signals : (c.signals as { features?: unknown[] } | undefined)?.features;
-  if (Array.isArray(sigs)) out.unshift({ label: 'Signals', value: String(sigs.length) });
-  if (Array.isArray(c.orbiters)) out.push({ label: 'Orbiters', value: String(c.orbiters.length) });
-  if (Array.isArray(c.rasters)) out.push({ label: 'Rasters', value: String(c.rasters.length) });
-  return out.slice(0, 6);
+  return Array.isArray(sigs) ? sigs.length : null;
 }
+
+// Notes an earlier version of the studio wrote on every build (internal names and ids).
+const OLD_BUILD_NOTE = /^HD twin composed by AlphaGeo\b/;
 
 /** Build (or refresh) a studio Twin from the backend-composed parcel twin. */
 export function materializeParcelTwin(job: ScanJob, composite: CompositeTwin): Twin {
@@ -139,8 +140,10 @@ export function materializeParcelTwin(job: ScanJob, composite: CompositeTwin): T
     category: 'field',
     kind: base?.kind ?? 'field',
     geom: ring && ring.length >= 3 ? { type: 'polygon', ring } : seed.geom,
-    status: { online: true, readings: readingsFromComposite(composite) },
-    specs: { ...seed.specs, notes: `HD twin composed by AlphaGeo · AOI ${job.aoiId ?? '—'} · ${new Date(now).toISOString().slice(0, 10)}` },
+    // Readings typed in by hand stay; only what an earlier build added is replaced.
+    status: { online: base?.status.online ?? false, readings: mergeBuildReadings(base?.status.readings, buildReadings(composite.indicators, signalCount(composite), now)) },
+    // The person's own notes are kept. When it was built is kept apart, in plain words on screen.
+    specs: { ...seed.specs, notes: OLD_BUILD_NOTE.test(seed.specs.notes ?? '') ? undefined : seed.specs.notes, builtAt: now },
     createdAt: base?.createdAt ?? now,
     updatedAt: now,
   };
@@ -255,7 +258,7 @@ export async function driveJob(localId: string, signal: AbortSignal, onDone: () 
     } catch (err) {
       if (signal.aborted) return; // navigation — resume on remount
       if (String((err as Error)?.message ?? '').includes('unconfigured')) {
-        patchJob(localId, { status: 'error', message: 'Gateway not connected.' }); settle(); return;
+        patchJob(localId, { status: 'error', message: 'Satellite builds are not connected.' }); settle(); return;
       }
       // stream-level error → fall through to a twins check, then reconnect.
     }
@@ -275,7 +278,7 @@ export async function driveJob(localId: string, signal: AbortSignal, onDone: () 
     } catch { /* keep retrying */ }
     await sleep(POLL_MS, signal); // brief backoff before reconnecting the stream
   }
-  if (!signal.aborted) patchJob(localId, { status: 'error', message: 'Timed out waiting for the backend.' });
+  if (!signal.aborted) patchJob(localId, { status: 'error', message: 'No answer after 12 minutes. Try again later.' });
   settle();
 }
 

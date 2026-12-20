@@ -6,6 +6,7 @@ import type { Account, User, Role } from './types';
 // the active vertical's YAML. Type-only `SolutionPackClient` import inside the
 // generated file keeps this dependency value-only here (no runtime cycle).
 import { GENERATED_CLIENT_PACK } from './solution-pack.generated';
+import { clearStudioStorage } from './studio-storage';
 
 interface AuthState {
   /** Development sign-ins only. Real sessions live in a cookie scripts cannot read. */
@@ -24,7 +25,12 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       accounts: [],
       setSession: (token, user, accounts = []) => set({ token, user, accounts }),
-      clear: () => set({ token: null, user: null, accounts: [] }),
+      // Signing out (or the session ending) also forgets what the Twin Studio kept in this
+      // browser, so the next person here never sees it.
+      clear: () => {
+        try { if (typeof window !== 'undefined') clearStudioStorage(window.localStorage); } catch { /* storage blocked */ }
+        set({ token: null, user: null, accounts: [] });
+      },
     }),
     {
       name: 'rwr.auth',

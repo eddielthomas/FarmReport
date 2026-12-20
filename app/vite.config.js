@@ -90,7 +90,7 @@ export default defineConfig({
   server: {
     port: 5275,
     strictPort: true,
-    host: true,
+    host: process.env.DEV_HOST || '127.0.0.1', // loopback only unless DEV_HOST says otherwise (docs/core/scripts-safety.md)
     // Don't trigger a full page reload when the harvest pipeline rewrites
     // its derived JSON / GeoJSON. The refresh-harvest button drives a soft
     // re-fetch via `engineHost.refreshHarvestLayers()` so we want HMR to

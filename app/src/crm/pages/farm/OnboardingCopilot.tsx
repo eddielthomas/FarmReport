@@ -8,7 +8,8 @@
 //   4. Zones        — repeatable ZoneIntentEditor rows (monitoring intent + geom).
 //   5. Review & create — POST the farm, then each parcel and zone; on success
 //      show the new farm id + a link to the portfolio. A 422 invalid_geometry is
-//      surfaced inline on the step that owns the offending shape.
+//      surfaced inline on the boundary step; once the farm exists, one message
+//      says what was not saved, and Create is replaced by a link to the farm.
 //
 // Style follows PortfolioDashboard: tokens only, tabular-nums, spring hover, and
 // honest empty/error states — nothing is fabricated.
@@ -32,6 +33,9 @@ import {
   type ZoneDraft,
 } from '@crm/components/farm/ZoneIntentEditor';
 import { type SupplierRollup } from '@crm/lib/farm-types';
+import {
+  sizeText, createProblemText, partialCreateText, isBoundaryProblem, BOUNDARY_PROBLEM, type CreateFailure,
+} from '@crm/components/farm/farm-words';
 
 // ---- presets ----------------------------------------------------------------
 
@@ -177,9 +181,16 @@ export function OnboardingCopilot() {
   const goBack = () => setStep((s) => Math.max(0, s - 1));
 
   // ---- create -----------------------------------------------------------------
+  // The farm id is kept in a local variable, not read back from state: state read inside this
+  // render would still be null after the farm was added, and the person would be sent back to
+  // create it a second time.
   const handleCreate = async () => {
+    if (partialFarmId) return; // the farm exists: creating again would add it twice
     setCreating(true);
-    setCreateError(null); setBoundaryError(null); setZoneErrors({}); setPartialFarmId(null);
+    setCreateError(null); setBoundaryError(null); setZoneErrors({});
+    let farmId: string | null = null;
+    const toSave = { parcels: parcels.filter((p) => p.geom).length, zones: zones.filter((z) => z.geom).length };
+    const saved = { parcels: 0, zones: 0 };
     try {
       const farm = await apiPost<{ id: string }>('/farm/farms', {
         name: name.trim(),
@@ -189,11 +200,10 @@ export function OnboardingCopilot() {
         timezone,
         ...(supplierId ? { supplier_id: supplierId } : {}),
       });
-      setPartialFarmId(farm.id);
+      farmId = farm.id;
 
       // Parcels — keep a draft-key → server-id map so zones can attach.
       const parcelIdByKey: Record<string, string> = {};
-      let parcelCount = 0;
       for (const p of parcels) {
         if (!p.geom) continue;
         const created = await apiPost<{ id: string }>(`/farm/farms/${farm.id}/parcels`, {
@@ -201,11 +211,10 @@ export function OnboardingCopilot() {
           geom: p.geom,
         });
         parcelIdByKey[p.key] = created.id;
-        parcelCount++;
+        saved.parcels++;
       }
 
       // Zones — with intent JSON + optional resolved parcel id.
-      let zoneCount = 0;
       for (const z of zones) {
         if (!z.geom) continue;
         await apiPost(`/farm/farms/${farm.id}/zones`, {
@@ -215,51 +224,33 @@ export function OnboardingCopilot() {
           geom: z.geom,
           ...(z.parcel_id && parcelIdByKey[z.parcel_id] ? { parcel_id: parcelIdByKey[z.parcel_id] } : {}),
         });
-        zoneCount++;
+        saved.zones++;
       }
 
-      setResult({ farmId: farm.id, parcels: parcelCount, zones: zoneCount });
+      setResult({ farmId: farm.id, parcels: saved.parcels, zones: saved.zones });
     } catch (e) {
-      handleCreateError(e);
+      handleCreateError(e, farmId, { parcels: toSave.parcels - saved.parcels, zones: toSave.zones - saved.zones });
     } finally {
       setCreating(false);
     }
   };
 
-  const handleCreateError = (e: unknown) => {
-    if (e instanceof ApiError) {
-      if (e.status === 422 && (e.message === 'invalid_geometry' || /geometry/i.test(e.message))) {
-        // The farm boundary is the most common offender when no child was reached.
-        if (!partialFarmId) {
-          setBoundaryError('This boundary is not a valid polygon (self-intersecting or unclosed). Fix the shape and try again.');
-          setStep(1);
-          return;
-        }
-        setCreateError('A parcel or zone boundary is not a valid polygon (self-intersecting). Review the offending shape on the Parcels or Zones step.');
-        setStep(3);
-        return;
-      }
-      // What the plan allows: one free trial per piece of land, and the plan's own limits.
-      if (e.status === 402) {
-        setCreateError(e.message === 'trial_land_taken' && e.detail ? e.detail
-          : 'This would go over what your plan includes (farms, zones or acres). Remove something, or change your plan, and try again.');
-        return;
-      }
-      // Permission / session problems return 403 (missing_permission:*) or 401.
-      // The raw key is meaningless to a user — usually it means the signed-in
-      // session predates a role change and no longer carries farm:onboard, or the
-      // account simply isn't an operator. Give an actionable message either way.
-      if (e.status === 403 || e.status === 401 || /permission|forbidden|unauthorized/i.test(e.message)) {
-        setCreateError(
-          'Your session can\'t register a farm — this account isn\'t an operator, or your sign-in predates a recent permission change. ' +
-          'Sign out and back in, or use a Buyer Admin / Farm Operations account, then try again.',
-        );
-        return;
-      }
-      setCreateError(`Couldn't create the farm: ${e.message}${e.detail ? ` — ${e.detail}` : ''}`);
+  const handleCreateError = (e: unknown, farmId: string | null, unsaved: { parcels: number; zones: number }) => {
+    const failure: CreateFailure = e instanceof ApiError
+      ? { status: e.status, code: e.message, detail: e.detail ?? null }
+      : { status: null, code: '' };
+    if (farmId) {
+      // The farm was added; a parcel or zone was not. One message, and no second Create.
+      setPartialFarmId(farmId);
+      setCreateError(partialCreateText(failure, unsaved));
       return;
     }
-    setCreateError(e instanceof Error ? e.message : 'Something went wrong creating the farm.');
+    if (isBoundaryProblem(failure, false)) {
+      setBoundaryError(BOUNDARY_PROBLEM);
+      setStep(1);
+      return;
+    }
+    setCreateError(createProblemText(failure, false));
   };
 
   const supplierName = suppliers.data?.find((s) => s.supplier_id === supplierId)?.supplier_name;
@@ -276,17 +267,16 @@ export function OnboardingCopilot() {
               <Tractor className="size-7" />
             </div>
             <h1 className="mt-4 text-[22px] font-semibold font-[var(--font-display)] tracking-[var(--tracking-tight)]">
-              Onboarding needs an operator role
+              Adding a farm needs an owner or manager
             </h1>
             <p className="mt-2 text-[13px] text-[var(--fg-muted)]">
-              Adding a farm to the portfolio is done by a <strong>Buyer Admin</strong> or
-              {' '}<strong>Farm Operations</strong> user. Your role can view the portfolio and
-              its reports, but not register new farms. Ask an admin to onboard the farm — or sign
-              in with an operator account.
+              Farms are added by an <strong>owner</strong> or a <strong>manager</strong> of this account.
+              You can see the farms and their reports, but not add new ones. Ask an owner or manager
+              to add the farm.
             </p>
             <div className="mt-6">
               <Button asChild variant="accent" size="lg">
-                <a href="/operations.html">Back to portfolio <ArrowRight className="size-4" /></a>
+                <a href="/operations.html">Back to your farms <ArrowRight className="size-4" /></a>
               </Button>
             </div>
           </Panel>
@@ -311,7 +301,6 @@ export function OnboardingCopilot() {
               Its boundary is saved. Crop health appears on the farm page after the first satellite check.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] tabular-nums text-[var(--fg-muted)]">
-              <span>Farm ID <span className="font-[var(--font-mono)] text-[var(--fg)]">{result.farmId}</span></span>
               <span>{result.parcels} parcel{result.parcels === 1 ? '' : 's'}</span>
               <span>{result.zones} zone{result.zones === 1 ? '' : 's'}</span>
             </div>
@@ -332,7 +321,7 @@ export function OnboardingCopilot() {
       <div className="mx-auto max-w-[1200px] px-5 sm:px-8 py-6">
         {/* header */}
         <header className="mb-6">
-          <div className="text-[11px] uppercase tracking-[var(--tracking-widest)] text-[var(--fg-subtle)]">Onboarding Copilot</div>
+          <div className="text-[11px] uppercase tracking-[var(--tracking-widest)] text-[var(--fg-subtle)]">New farm</div>
           <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-[var(--tracking-tight)] font-[var(--font-display)]">
             Add a farm to your portfolio
           </h1>
@@ -417,8 +406,8 @@ export function OnboardingCopilot() {
               <Panel>
                 <SectionHead icon={<MapPinned className="size-4" />} title="Farm boundary" />
                 <p className="mb-4 text-[13px] text-[var(--fg-muted)]">
-                  Find your farm by address or pin — or import a boundary file / paste GeoJSON. Then
-                  fine-tune it exactly on the map below: drag vertices, add or delete points, or redraw.
+                  Find your farm by address or pin, or import a boundary file or paste GeoJSON. Then
+                  adjust it on the map below: drag corners, add or delete them, or redraw.
                 </p>
                 <FindMyFarm className="mb-4" onParcel={(b) => { setBoundary(b); setBoundaryError(null); }} />
                 {/* Editable satellite surface — correct the AI auto-trace / imported shape precisely. */}
@@ -435,8 +424,8 @@ export function OnboardingCopilot() {
                   right={<Button type="button" variant="secondary" size="sm" onClick={() => setParcels((p) => [...p, newParcel()])}><Plus className="size-3.5" /> Add parcel</Button>}
                 />
                 <p className="mb-4 text-[13px] text-[var(--fg-muted)]">
-                  Optional. Split the farm into legal or management parcels — each a single Polygon.
-                  You can skip this and add parcels later.
+                  Optional. Split the farm into legal or management parcels, each one outline.
+                  You can skip this.
                 </p>
                 {parcels.length === 0 ? (
                   <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-8 text-center text-[13px] text-[var(--fg-muted)]">
@@ -479,16 +468,16 @@ export function OnboardingCopilot() {
             {step === 3 && (
               <Panel>
                 <SectionHead
-                  icon={<Layers className="size-4" />} title="Monitoring zones"
+                  icon={<Layers className="size-4" />} title="Zones"
                   right={<Button type="button" variant="secondary" size="sm" onClick={() => setZones((z) => [...z, newZoneDraft()])}><Plus className="size-3.5" /> Add zone</Button>}
                 />
                 <p className="mb-4 text-[13px] text-[var(--fg-muted)]">
-                  Zones tell the pipeline how to read change: a barn shouldn't green up, a wetland is
-                  supposed to hold water. Set each zone's intent so alerts stay meaningful.
+                  Optional. A zone is an area you want followed on its own, such as one field or block.
+                  For now, zones can be drawn only here, not after the farm is added.
                 </p>
                 {zones.length === 0 ? (
                   <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-8 text-center text-[13px] text-[var(--fg-muted)]">
-                    No zones yet. Add a zone to capture per-area monitoring intent, or continue to review.
+                    No zones yet. Add a zone, or continue to review.
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -520,7 +509,7 @@ export function OnboardingCopilot() {
                   <ReviewRow
                     label="Boundary"
                     value={boundary
-                      ? <span className="inline-flex items-center gap-2 tabular-nums"><Sprout className="size-4 text-[var(--risk-healthy)]" />{geometryAreaHa(boundary).toLocaleString(undefined, { maximumFractionDigits: 1 })} ha · {boundary.type}</span>
+                      ? <span className="inline-flex items-center gap-2 tabular-nums"><Sprout className="size-4 text-[var(--risk-healthy)]" />{sizeText(geometryAreaHa(boundary))}</span>
                       : <Missing>required — go to Boundary step</Missing>}
                   />
                   <ReviewRow label="Parcels" value={<span className="tabular-nums">{parcels.filter((p) => p.geom).length} with geometry / {parcels.length} added</span>} />
@@ -535,7 +524,7 @@ export function OnboardingCopilot() {
                               return <li key={z.key} className="flex items-center gap-2">
                                 <span className="font-medium text-[var(--fg)]">{z.name.trim() || 'Unnamed'}</span>
                                 <span className="text-[var(--fg-subtle)]">{t}</span>
-                                <span className="tabular-nums text-[var(--fg-subtle)]">{geometryAreaHa(z.geom!).toLocaleString(undefined, { maximumFractionDigits: 1 })} ha</span>
+                                <span className="tabular-nums text-[var(--fg-subtle)]">{sizeText(geometryAreaHa(z.geom!))}</span>
                               </li>;
                             })}
                           </ul>
@@ -544,17 +533,24 @@ export function OnboardingCopilot() {
                 </dl>
 
                 {createError && (
-                  <div className="mt-4 flex items-start gap-2 rounded-[var(--radius-md)] border border-[color-mix(in_oklch,var(--risk-critical)_40%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_10%,transparent)] px-3 py-2 text-[12px] text-[var(--risk-critical)]">
+                  <div role="alert" className="mt-4 flex items-start gap-2 rounded-[var(--radius-md)] border border-[color-mix(in_oklch,var(--risk-critical)_40%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_10%,transparent)] px-3 py-2 text-[12px] text-[var(--risk-critical)]">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                    <span>{createError}{partialFarmId && <> The farm itself was created (ID <span className="font-[var(--font-mono)]">{partialFarmId}</span>); re-running will not duplicate it — remove already-created children first.</>}</span>
+                    <span>{createError}{partialFarmId && <> <a className="underline" href={`/operations.html?farm=${partialFarmId}`}>Open the farm</a>.</>}</span>
                   </div>
                 )}
 
                 <div className="mt-5 flex items-center gap-3">
-                  <Button type="button" variant="accent" size="lg" onClick={handleCreate} disabled={!readyToCreate || creating}>
-                    {creating ? 'Creating…' : <>Create farm <Check className="size-4" /></>}
-                  </Button>
-                  {!readyToCreate && <span className="text-[12px] text-[var(--fg-muted)]">A name, at least one farm type, and a boundary are required.</span>}
+                  {partialFarmId ? (
+                    // The farm exists: a second Create would add it twice, so only the way to it is offered.
+                    <Button asChild variant="accent" size="lg">
+                      <a href={`/operations.html?farm=${partialFarmId}`}>Open the farm <ArrowRight className="size-4" /></a>
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="accent" size="lg" onClick={handleCreate} disabled={!readyToCreate || creating}>
+                      {creating ? 'Creating…' : <>Create farm <Check className="size-4" /></>}
+                    </Button>
+                  )}
+                  {!readyToCreate && !partialFarmId && <span className="text-[12px] text-[var(--fg-muted)]">A name, at least one farm type, and a boundary are required.</span>}
                 </div>
               </Panel>
             )}

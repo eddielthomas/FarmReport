@@ -2,24 +2,44 @@
 // TenantAdmin — platform tenant directory (S7C re-skin)
 // -----------------------------------------------------------------------------
 // IA: tenant cards grid (with status + plan badges), new-tenant modal, detail
-// modal with users + audit log + metadata, plus the "switch to this tenant"
-// pivot. Visual layer rewritten on the new tokens + Card primitive.
+// modal with metadata, plus the "switch to this tenant" pivot. Visual layer
+// rewritten on the new tokens + Card primitive.
+//
+// Suspending asks for a reason on the card first, then uses the customers routes
+// (POST /farm/customers/:id/suspend and /reactivate), which end the customer's
+// sessions, refuse your own account and ask before locking out staff. The detail modal no longer lists people or activity: no route serves them per
+// customer; staff switch to the customer and open Team instead
+// (docs/core/inherited-routes.md).
 // =============================================================================
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiGet, apiPost, apiPut, ApiError } from '@crm/lib/api';
-import type { Tenant, TenantUser } from '@crm/lib/types';
+import { apiGet, apiPost, ApiError } from '@crm/lib/api';
+import type { Tenant } from '@crm/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@crm/components/ui/card';
 import { Badge, statusVariant } from '@crm/components/ui/badge';
 import { Button } from '@crm/components/ui/button';
-import { Input, Label } from '@crm/components/ui/input';
+import { Input, Label, Textarea } from '@crm/components/ui/input';
 import { useAuthStore } from '@crm/lib/auth-store';
 import { useTenantStore } from '@crm/lib/tenant-store';
 import { formatRelative, cn } from '@crm/lib/utils';
-import { Plus, ShieldAlert, X, ExternalLink, ChevronRight, Activity, Users2 } from 'lucide-react';
+import { Plus, ShieldAlert, X, ExternalLink, ChevronRight } from 'lucide-react';
 import { CoachmarkTour } from '@crm/components/ui/coachmark';
 import { TOURS } from '@crm/lib/tours';
+
+// What a refusal from the customers routes means, in words staff can act on.
+const SUSPEND_ERRORS: Record<string, string> = {
+  reason_required: 'Give a reason of at least 3 characters.',
+  reason_too_long: 'Keep the reason under 300 characters.',
+  invalid_body: 'That reason has characters we cannot store. Use plain text.',
+  your_own_account: "You can't suspend the account you are signed in to or working in. Switch to another first.",
+  already_suspended: 'This customer is already suspended. Reload the page.',
+  not_suspended: 'This customer is not suspended. Reload the page.',
+  cannot_suspend: 'Only an active or trial customer can be suspended.',
+};
+const REASON_MAX = 300;
+
+type Change = { id: string; name: string; action: 'suspend' | 'reactivate'; reason?: string; confirmStaff?: boolean };
 
 export function TenantAdmin() {
   const qc = useQueryClient();
@@ -28,6 +48,12 @@ export function TenantAdmin() {
 
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Tenant | null>(null);
+  // The customer being suspended (its reason form is open), and the last outcome.
+  const [suspending, setSuspending] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [notice, setNotice] = useState<{ id: string; text: string; failed?: boolean } | null>(null);
+  // Set when the server asked to confirm locking out Report.Farm staff in that account.
+  const [staffConfirm, setStaffConfirm] = useState<string | null>(null);
 
   const { data, error, isLoading } = useQuery({
     queryKey: ['tenants'],
@@ -37,8 +63,26 @@ export function TenantAdmin() {
   });
 
   const setStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) => apiPut(`/tenants/${id}`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenants'] }),
+    mutationFn: (v: Change) => v.action === 'suspend'
+      ? apiPost(`/farm/customers/${v.id}/suspend`, v.confirmStaff ? { reason: v.reason, confirm_staff: true } : { reason: v.reason })
+      : apiPost(`/farm/customers/${v.id}/reactivate`, {}),
+    onSuccess: (_d, v) => {
+      setSuspending(null); setReason(''); setStaffConfirm(null);
+      setNotice({ id: v.id, text: v.action === 'suspend'
+        ? `${v.name} is suspended. Its people are signed out, and live updates stop within a minute.`
+        : `${v.name} is active again. Its people can sign in again within 30 seconds.` });
+      qc.invalidateQueries({ queryKey: ['tenants'] });
+    },
+    onError: (e, v) => {
+      const code = e instanceof ApiError ? e.message : '';
+      if (v.action === 'suspend' && code === 'holds_staff') {
+        setStaffConfirm(v.id);
+        setNotice({ id: v.id, failed: true, text: 'Report.Farm staff belong to this customer and will lose access too. Suspend anyway?' });
+        return;
+      }
+      setNotice({ id: v.id, failed: true, text: SUSPEND_ERRORS[code]
+        ?? (e instanceof ApiError && e.status === 403 ? 'Only Report.Farm staff can do this.' : "That didn't work. Try again, or reload the page.") });
+    },
   });
 
   if (!isAdmin) {
@@ -82,12 +126,19 @@ export function TenantAdmin() {
           </Button>
         </header>
 
-        {error instanceof ApiError && error.status === 403 && (
+        {error && (
           <Card className="border-[var(--red)]/40">
-            <CardContent className="p-3 text-[12px] text-[var(--red)]">
-              Access denied — admin role required.
+            <CardContent role="alert" className="p-3 text-[12px] text-[var(--red)]">
+              {error instanceof ApiError && error.status === 403
+                ? 'Access denied: the platform admin role is required.'
+                : "Couldn't load customers. Reload the page to try again."}
             </CardContent>
           </Card>
+        )}
+        {!isLoading && !error && (data ?? []).length === 0 && (
+          <p className="text-[12px] text-[var(--fg-muted)]">
+            No customers yet. Use New tenant to add the first one.
+          </p>
         )}
 
         <div data-coachmark="tenants.list" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -119,23 +170,77 @@ export function TenantAdmin() {
                 <div className="text-[10px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-muted)]">
                   Created {formatRelative(t.created_at)}
                 </div>
+                {suspending === t.id && (
+                  <form
+                    className="space-y-2"
+                    onClick={(e) => e.stopPropagation()}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (reason.trim()) setStatus.mutate({ id: t.id, name: t.display_name, action: 'suspend', reason: reason.trim() });
+                    }}
+                  >
+                    <Label htmlFor={`suspend-${t.id}`}>Why are you suspending {t.display_name}?</Label>
+                    <Textarea
+                      id={`suspend-${t.id}`}
+                      value={reason}
+                      maxLength={REASON_MAX}
+                      rows={2}
+                      required
+                      onChange={(e) => setReason(e.target.value)}
+                      placeholder="For example: payment overdue since Nov 30"
+                    />
+                    <p className="text-[12px] text-[var(--fg-muted)]">
+                      Everyone at this customer is signed out, live updates stop within a minute, and their shared report links stop working.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button type="submit" size="sm" variant="destructive" disabled={!reason.trim() || setStatus.isPending}>
+                        {setStatus.isPending ? 'Suspending…' : 'Suspend customer'}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => { setSuspending(null); setReason(''); setStaffConfirm(null); }}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                )}
+                {notice?.id === t.id && (
+                  <p
+                    role={notice.failed ? 'alert' : 'status'}
+                    className={cn('text-[12px]', notice.failed ? 'text-[var(--risk-high)]' : 'text-[var(--fg)]')}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {notice.text}
+                    {staffConfirm === t.id && suspending === t.id && reason.trim() && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className="ml-2"
+                        disabled={setStatus.isPending}
+                        onClick={() => setStatus.mutate({ id: t.id, name: t.display_name, action: 'suspend', reason: reason.trim(), confirmStaff: true })}
+                      >
+                        Suspend anyway
+                      </Button>
+                    )}
+                  </p>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                    {t.status === 'active' ? (
+                    {t.status === 'suspended' ? (
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setStatus.mutate({ id: t.id, status: 'suspended' })}
-                      >
-                        Suspend
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setStatus.mutate({ id: t.id, status: 'active' })}
+                        disabled={setStatus.isPending}
+                        onClick={() => setStatus.mutate({ id: t.id, name: t.display_name, action: 'reactivate' })}
                       >
                         Reactivate
+                      </Button>
+                    ) : suspending !== t.id && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { setSuspending(t.id); setReason(''); setNotice(null); setStaffConfirm(null); }}
+                      >
+                        Suspend…
                       </Button>
                     )}
                   </div>
@@ -159,21 +264,6 @@ export function TenantAdmin() {
 // -----------------------------------------------------------------------------
 function TenantDetailDialog({ tenant, onClose }: { tenant: Tenant; onClose: () => void }) {
   const setTenantStore = useTenantStore((s) => s.setTenant);
-
-  const { data: users = [], isLoading: usersLoading } = useQuery({
-    queryKey: ['tenant-users', tenant.id],
-    queryFn: () => apiGet<TenantUser[]>(`/tenants/${tenant.id}/users`),
-    retry: false,
-  });
-
-  const { data: audit = [] } = useQuery({
-    queryKey: ['tenant-audit', tenant.id],
-    queryFn: async () => {
-      try { return await apiGet<any[]>(`/tenants/${tenant.id}/audit`); }
-      catch { return []; }
-    },
-    retry: false,
-  });
 
   return (
     <div
@@ -214,62 +304,11 @@ function TenantDetailDialog({ tenant, onClose }: { tenant: Tenant; onClose: () =
         </header>
 
         <div className="flex-1 overflow-y-auto p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <section className="space-y-2">
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-muted)]">
-              <Users2 className="size-3.5" />
-              Users · {users.length}
-            </div>
-            <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
-              {usersLoading && <div className="text-[11px] text-[var(--fg-muted)] p-2">Loading…</div>}
-              {!usersLoading && users.length === 0 && (
-                <div className="text-[11px] text-[var(--fg-subtle)] p-2">No users in this tenant</div>
-              )}
-              {users.map((u) => (
-                <div
-                  key={u.id}
-                  className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-[var(--fg)] truncate">
-                      {u.display_name || u.email}
-                    </span>
-                    <Badge variant="outline" size="sm">{(u.roles ?? [])[0] ?? 'member'}</Badge>
-                  </div>
-                  <div className="text-[10px] font-mono text-[var(--fg-muted)] truncate">{u.email}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-2">
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-muted)]">
-              <Activity className="size-3.5" />
-              Recent activity · {audit.length}
-            </div>
-            <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
-              {audit.length === 0 && (
-                <div className="text-[11px] text-[var(--fg-subtle)] p-2">No audit events yet</div>
-              )}
-              {audit.slice(0, 30).map((a: any) => (
-                <div
-                  key={a.id}
-                  className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="outline" size="sm">{a.action}</Badge>
-                    <span className="text-[10px] font-mono text-[var(--fg-muted)]">
-                      {formatRelative(a.created_at)}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[var(--fg)] truncate mt-1">
-                    {a.resource}{a.resource_id ? ` · ${a.resource_id.slice(0, 8)}` : ''}
-                  </div>
-                  <div className="text-[10px] font-mono text-[var(--fg-muted)] truncate">
-                    {a.actor_email ?? '—'}
-                  </div>
-                </div>
-              ))}
-            </div>
+          <section className="md:col-span-2 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-3">
+            <div className="text-[13px] font-medium text-[var(--fg)]">People and activity</div>
+            <p className="text-[12px] text-[var(--fg-muted)] mt-1">
+              To see who is in this customer's account, switch to this customer and open Team.
+            </p>
           </section>
 
           <section className="md:col-span-2 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-3">
@@ -324,7 +363,7 @@ function NewTenantDialog({ onClose, onCreated }: { onClose: () => void; onCreate
       className="fixed inset-0 z-[var(--z-modal)] bg-[var(--overlay)] flex items-center justify-center p-4"
       onClick={onClose}
     >
-      <Card className="w-[440px]" onClick={(e) => e.stopPropagation()}>
+      <Card className="w-full max-w-[440px]" onClick={(e) => e.stopPropagation()}>
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>New tenant</CardTitle>
           <button

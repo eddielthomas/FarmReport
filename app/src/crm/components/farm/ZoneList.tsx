@@ -39,7 +39,7 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
   if (zones.length === 0) {
     return (
       <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-6 text-center text-[13px] text-[var(--fg-muted)]">
-        No monitoring zones defined. Confirm AI-detected zones in onboarding to set each one's intent.
+        This farm has no zones. For now, zones can be drawn only while a farm is being added.
       </div>
     );
   }
@@ -87,7 +87,7 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
                 <IntentChip
                   icon={<Waves className="size-3" />}
                   label="Standing water"
-                  value={intent.standingWaterAllowed ? 'allowed' : 'flag'}
+                  value={intent.standingWaterAllowed ? 'allowed' : 'not allowed'}
                   tint={intent.standingWaterAllowed ? undefined : 'var(--risk-stress)'}
                 />
                 {intent.vegetationPriority != null && (

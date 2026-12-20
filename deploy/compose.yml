@@ -1,0 +1,266 @@
+# =============================================================================
+# Report.Farm production stack for one host. Prepared, not yet used anywhere.
+# Runbook: docs/15_DEPLOYMENT.md. Settings: deploy/.env (copy production.env.example,
+# then check it with `node deploy/check-settings.mjs deploy/.env`).
+#
+#   docker compose -f deploy/compose.yml build
+#   docker compose -f deploy/compose.yml up -d
+#
+# Start order: postgres (healthy) -> migrate (as farm_owner, runs to completion)
+#   -> db-setup (grants for farm_api, demo customers suspended) -> web and worker
+#   (as farm_api) -> proxy. keycloak starts beside them on its own database.
+# Published: 80 and 443 (proxy) only. Keycloak's admin console is on 127.0.0.1:8290
+# for an SSH tunnel. Postgres publishes nothing.
+# Two networks: "edge" (proxy, web, worker, keycloak; has internet access) and "data"
+# (postgres and everything that logs in to it; internal, no internet). The proxy is not on
+# "data", so the internet-facing process cannot even open a connection to the database.
+# A required setting that is missing stops compose before anything starts (the ":?" form).
+# =============================================================================
+name: report-farm
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+# What the web and worker processes are given. They log in as farm_api, which cannot
+# change the schema; customer requests then switch to farm_app (no RLS bypass).
+x-app-env: &app-env
+  NODE_ENV: production
+  PORT: "4100"
+  RWR_VERTICAL: farm
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGDATABASE: farm
+  PGUSER: farm_api
+  PGPASSWORD: ${FARM_API_PASSWORD:?FARM_API_PASSWORD is required}
+  APP_ORIGIN: https://${APP_DOMAIN:?APP_DOMAIN is required}
+  CORS_ORIGIN: https://${APP_DOMAIN}
+  PUBLIC_BASE_URL: https://${APP_DOMAIN}
+  TRUST_PROXY: "1"
+  OIDC_ISSUER_URL: https://${AUTH_DOMAIN:?AUTH_DOMAIN is required}/realms/report-farm
+  OIDC_CLIENT_ID: report-farm
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?OIDC_CLIENT_SECRET is required}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+  RWR_LOCAL_KEK: ${RWR_LOCAL_KEK:?RWR_LOCAL_KEK is required}
+  RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required}
+  EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
+  EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:?EMAIL_REPLY_TO is required}
+  EMAIL_INTERNAL_TO: ${EMAIL_INTERNAL_TO:?EMAIL_INTERNAL_TO is required}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+  # Self sign-up (strangers opening their own account). Off unless the owner sets 1, and
+  # even then the app keeps it off in production without the Turnstile keys.
+  SELF_SIGNUP: ${SELF_SIGNUP:-0}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+  NWS_CONTACT: ${NWS_CONTACT:-}
+  WEBHOOKS_SECRET_KEY: ${WEBHOOKS_SECRET_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  ALPHAGEO_GATEWAY_ORIGIN: ${ALPHAGEO_GATEWAY_ORIGIN:-}
+  ALPHAGEO_HARVEST_TOKEN: ${ALPHAGEO_HARVEST_TOKEN:-}
+  # Off in production: RWR's leak-detection feeds, demo sign-in and the pilot access gate.
+  ALPHAGEO_AUTO_INGEST: "0"
+  ASTERRA_AUTO_INGEST: "0"
+  ALLOW_DEV_LOGIN: "0"
+  ACCESS_GATE: "0"
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?POSTGRES_SUPERUSER_PASSWORD is required}
+      POSTGRES_DB: postgres
+      # Read by initdb/10-report-farm.sh on the very first start only.
+      FARM_OWNER_PASSWORD: ${FARM_OWNER_PASSWORD:?FARM_OWNER_PASSWORD is required}
+      FARM_API_PASSWORD: ${FARM_API_PASSWORD}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - ./postgres:/report-farm/postgres:ro
+    healthcheck:
+      # TCP, not the socket: the image's temporary init server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks: [data]
+    logging: *logging
+
+  # One shot: applies api/v1/db/sql/*.sql as the owner, exits 0, never restarts.
+  migrate:
+    image: report-farm-app:${REPORT_FARM_VERSION:?REPORT_FARM_VERSION is required}
+    pull_policy: never
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      RWR_VERTICAL: farm
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: farm
+      PGUSER: farm_owner
+      PGPASSWORD: ${FARM_OWNER_PASSWORD}
+    command: ["node", "api/v1/db/migrate.mjs"]
+    networks: [data]
+    logging: *logging
+
+  # One shot: postgres/after-migrate.sql as the owner (grants, no demo customers).
+  db-setup:
+    image: postgis/postgis:16-3.4
+    restart: "no"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      PGPASSWORD: ${FARM_OWNER_PASSWORD}
+    volumes:
+      - ./postgres:/report-farm/postgres:ro
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "farm_owner", "-d", "farm",
+                 "-f", "/report-farm/postgres/after-migrate.sql"]
+    networks: [data]
+    logging: *logging
+
+  # Answers people: screens' API calls and live chat. No background jobs here.
+  web:
+    image: report-farm-app:${REPORT_FARM_VERSION}
+    build:
+      context: ../app
+      dockerfile: Dockerfile
+      target: runtime
+      additional_contexts:
+        config: ../packages/config
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      db-setup: { condition: service_completed_successfully }
+    environment:
+      <<: *app-env
+      SCAN_WORKER: "0"
+      REPORT_SCHEDULER_ENABLED: "0"
+      EVENT_DISPATCH: "0"
+      ACCOUNT_ERASER: "0"
+      EMAIL_DRAIN_DISABLED: "1"
+    volumes:
+      - uploads:/srv/app/uploads
+    networks:
+      data: {}
+      # A fixed address: the proxy lets only web and worker reach Keycloak's
+      # user-management API (deploy/Caddyfile, @internal_only).
+      edge: { ipv4_address: 172.30.10.10 }
+    logging: *logging
+
+  # Background work only: scans, history, weather, land, feature workers, scheduled
+  # reports, events, the email outbox, closing accounts. Same image, no published port.
+  worker:
+    image: report-farm-app:${REPORT_FARM_VERSION}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      db-setup: { condition: service_completed_successfully }
+    environment:
+      <<: *app-env
+      SCAN_WORKER: "1"
+    networks:
+      data: {}
+      edge: { ipv4_address: 172.30.10.11 }
+    logging: *logging
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: https://${AUTH_DOMAIN}
+      # The admin console is only reached through an SSH tunnel to 127.0.0.1:8290.
+      KC_HOSTNAME_ADMIN: http://localhost:8290
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      # Creates the first admin on the first start only. Change it in the console after.
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required}
+      # Read by app/infra/auth/realm/report-farm.json when the realm is first imported.
+      APP_ORIGIN: https://${APP_DOMAIN}
+      API_ORIGIN: http://web:4100
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      SMTP_PORT: ${SMTP_PORT:?SMTP_PORT is required}
+      SMTP_FROM: ${SMTP_FROM:?SMTP_FROM is required}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+    volumes:
+      - ../app/infra/auth/realm:/opt/keycloak/data/import:ro
+      - ../app/infra/auth/theme/report-farm:/opt/keycloak/themes/report-farm:ro
+    ports:
+      - "127.0.0.1:8290:8080"
+    healthcheck:
+      # The image has no curl; bash can open the management port itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks: [data, edge]
+    logging: *logging
+
+  # TLS, the built screens, /api/ and /socket.io/ to web, the sign-in pages to keycloak.
+  proxy:
+    image: report-farm-site:${REPORT_FARM_VERSION}
+    build:
+      context: ../app
+      dockerfile: Dockerfile
+      target: site
+      additional_contexts:
+        config: ../packages/config
+    restart: unless-stopped
+    depends_on:
+      web: { condition: service_healthy }
+      keycloak: { condition: service_started }
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      AUTH_DOMAIN: ${AUTH_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        # web and worker call https://AUTH_DOMAIN for sign-in; this keeps that inside the host.
+        aliases:
+          - ${APP_DOMAIN}
+          - ${AUTH_DOMAIN}
+    logging: *logging
+
+networks:
+  edge:
+    ipam:
+      # Fixed so the proxy can tell web and worker (.10, .11) from the internet. Change
+      # all three places (here, web, worker, deploy/Caddyfile) if it clashes on the host.
+      config:
+        - subnet: 172.30.10.0/24
+  data:
+    internal: true
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

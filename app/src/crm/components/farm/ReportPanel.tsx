@@ -9,26 +9,28 @@ import { creditPrice, useCatalogue } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { Guard, useFeatures, type ReportKind } from '@crm/features/registry';
 
-interface Row { id: string; kind: string | null; title: string; farm_name: string | null; period_start: string; period_end: string; created_at: string; supplier_id?: string | null; supplier_name?: string | null }
-interface Schedule { id: string; farm_id: string | null; report_type: string; cadence: 'daily' | 'weekly' | 'monthly'; recipients: string[]; next_run_at: string; last_skip_reason: string | null; supplier_id?: string | null; supplier_name?: string | null }
+export interface Row { id: string; kind: string | null; title: string; farm_name: string | null; period_start: string; period_end: string; created_at: string; supplier_id?: string | null; supplier_name?: string | null }
+export interface Schedule { id: string; farm_id: string | null; report_type: string; cadence: 'daily' | 'weekly' | 'monthly'; recipients: string[]; next_run_at: string; last_skip_reason: string | null; supplier_id?: string | null; supplier_name?: string | null }
 // An account report or schedule made by someone who sees one supplier's farms covers only those.
-const partOf = (x: { supplier_id?: string | null; supplier_name?: string | null }) => (x.supplier_id ? `only ${x.supplier_name ?? 'one supplier'}'s farms` : null);
-const every = (c: Schedule['cadence']) => (c === 'weekly' ? 'week' : c === 'monthly' ? 'month' : 'day');
-type Kind = Pick<ReportKind, 'kind' | 'label' | 'about' | 'scope' | 'capability' | 'Make'>;
+export const partOf = (x: { supplier_id?: string | null; supplier_name?: string | null }) => (x.supplier_id ? `only ${x.supplier_name ?? 'one supplier'}'s farms` : null);
+export const every = (c: Schedule['cadence']) => (c === 'weekly' ? 'week' : c === 'monthly' ? 'month' : 'day');
+export type Kind = Pick<ReportKind, 'kind' | 'label' | 'about' | 'scope' | 'capability' | 'Make'>;
 
-const FIELD: Kind = { kind: 'field', label: 'Field report', about: 'Crop health, alerts, weather, soil and crop history for every field.', scope: 'farm', capability: 'report.field' };
-const EXECUTIVE: Kind = { kind: 'executive-monthly', label: 'Executive summary', about: 'Open alerts, weather warnings and the change in greenness of each field, and how this farm compares with your other farms that grow the same crop. No risk scores.', scope: 'farm', capability: 'report.executive' };
+export const FIELD: Kind = { kind: 'field', label: 'Field report', about: 'Crop health, alerts, weather, soil and crop history for every field.', scope: 'farm', capability: 'report.field' };
+export const EXECUTIVE: Kind = { kind: 'executive-monthly', label: 'Executive summary', about: 'Open alerts, weather warnings and the change in greenness of each field, and how this farm compares with your other farms that grow the same crop. No risk scores.', scope: 'farm', capability: 'report.executive' };
 const WHY: Record<string, string> = {
   not_enough_credits: 'Not enough credits for this report. See Billing for your balance.',
   nothing_to_report: 'There is nothing to report yet, so you were not charged.',
   whole_account_only: 'This report covers every supplier, so only people who see every farm can make it.',
 };
-const SKIPPED: Record<string, string> = { not_enough_credits: 'not enough credits', nothing_to_report: 'there was nothing to report', paused: 'reports are paused', not_in_plan: 'it is not in your plan' };
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const pick = 'h-9 max-w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
+export const SKIPPED: Record<string, string> = { not_enough_credits: 'not enough credits', nothing_to_report: 'there was nothing to report', paused: 'reports are paused', not_in_plan: 'it is not in your plan',
+  retired: 'this report is no longer offered', not_released: 'this report is not available yet', not_available: 'this kind of report is no longer offered' };
+export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export const pick = 'h-9 max-w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
 const open = (id: string) => window.location.assign(`/report.html?report=${id}`);
 
-export function ReportPanel({ farmId }: { farmId?: string }) {
+// history: false leaves the list of earlier reports out (the Reports page shows its own library).
+export function ReportPanel({ farmId, history = true }: { farmId?: string; history?: boolean }) {
   const qc = useQueryClient();
   const canMake = useHasRole('report:generate');
   const catalogue = useCatalogue();
@@ -40,7 +42,7 @@ export function ReportPanel({ farmId }: { farmId?: string }) {
   const kind = kinds.find((k) => k.kind === chosen) ?? kinds[0];
   const [days, setDays] = React.useState(30);
   const key = ['farm', 'reports', farmId ?? 'all'];
-  const list = useQuery({ queryKey: key, queryFn: () => apiGet<Row[]>(`/farm/reports${farmId ? `?farm_id=${farmId}` : ''}`) });
+  const list = useQuery({ queryKey: key, enabled: history, queryFn: () => apiGet<Row[]>(`/farm/reports${farmId ? `?farm_id=${farmId}` : ''}`) });
   const make = useMutation({
     mutationFn: () => apiPost<{ id: string }>('/farm/reports/generate', { farm_id: farmId, type: kind!.kind, period: { start: new Date(Date.now() - days * 86_400_000).toISOString(), end: new Date().toISOString() } }),
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: key }); open(r.id); },
@@ -70,14 +72,17 @@ export function ReportPanel({ farmId }: { farmId?: string }) {
           {make.isError && <p role="alert" className="text-[var(--risk-high)]">{WHY[(make.error as ApiError).message] ?? "That didn't work, and you were not charged. Try again."}</p>}
         </div>
       )}
-      {list.isError && <p role="alert" className="text-[var(--risk-high)]">Couldn't load earlier reports. Reload the page to try again.</p>}
-      {list.data?.length === 0 && <p className="text-[var(--fg-muted)]">No reports yet.</p>}
-      {!!list.data?.length && (
+      {history && list.isError && <p role="alert" className="text-[var(--risk-high)]">Couldn't load earlier reports. Reload the page to try again.</p>}
+      {history && list.data?.length === 0 && <p className="text-[var(--fg-muted)]">No reports yet.</p>}
+      {history && !!list.data?.length && (
         <ul>{list.data.slice(0, farmId ? 5 : 50).map((r) => (
           <li key={r.id} className="border-t border-[var(--border)] py-1.5">
             <a className="underline-offset-2 hover:underline" href={`/report.html?report=${r.id}`}>{label(r.kind)}{!farmId && r.farm_name ? `, ${r.farm_name}` : ''}{partOf(r) ? `, ${partOf(r)}` : ''}</a>
             <span className="text-[var(--fg-muted)]">, {day(r.period_start)} to {day(r.period_end)}, made {day(r.created_at)}</span>
           </li>))}</ul>
+      )}
+      {history && farmId && !!list.data?.length && (
+        <a className="inline-block underline underline-offset-2" href={`/operations.html?view=reports&farm=${farmId}`}>See all reports for this farm</a>
       )}
       {canMake && kind && !kind.Make && <Plan farmId={farmId} kind={kind} price={price} />}
     </div>

@@ -1,0 +1,136 @@
+# Report.Farm checks. Notes for the owner: docs/core/ci.md
+#
+# Nothing here deploys, pushes an image or needs a secret. The only passwords are the
+# throwaway ones for the test database that exists for the length of one job.
+# On a private repository every minute here is billed against the account's Actions
+# allowance; docs/core/ci.md says roughly how many a run takes.
+
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+
+# On a pull request, a newer push replaces a run still going. A push to main gets a group
+# of its own (the run id), so every commit that lands on main is checked to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: '24', cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      # One file at a time, as package.json's own "test" script does: some tests use fixed ports.
+      - run: node --test --test-concurrency=1 tests/unit/*.test.mjs
+
+  typecheck:
+    name: Type-check (screens)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: '24', cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      # Fails only on errors not already listed in scripts/dev/tsc-baseline.txt.
+      - run: node scripts/dev/typecheck.mjs
+
+  integration:
+    name: Integration tests (PostGIS 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Same image as app/infra/docker-compose.yml. The harness creates and drops its own
+    # database, so the user must be a superuser: the image's POSTGRES_USER is one.
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: farm
+          POSTGRES_PASSWORD: farm
+          POSTGRES_DB: farm
+        ports: ['5444:5432']
+        options: >-
+          --health-cmd "pg_isready -U farm -d farm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_PGHOST: 127.0.0.1
+      TEST_PGPORT: '5444'
+      TEST_PGUSER: farm
+      TEST_PGPASSWORD: farm
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: '24', cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      # The same runner developers use: its own _test database and ports, one file at a time.
+      - run: node scripts/dev/test.mjs tests/integration/*.test.mjs
+
+  readers:
+    name: Crop and land reader tests (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with:
+          # The image's python3 comes from Debian bookworm (app/Dockerfile), which is 3.11.
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            app/services/crop-reader/requirements.txt
+            app/services/land-reader/requirements.txt
+      - run: pip install -r services/crop-reader/requirements.txt -r services/land-reader/requirements.txt
+      - run: python -m unittest discover -s services/crop-reader -v
+      - run: python -m unittest discover -s services/land-reader -v
+
+  build:
+    name: Screens build (Vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RWR_VERTICAL: farm
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: '24', cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      # "prebuild" writes the farm role pack first (scripts/gen-role-pack.mjs).
+      - run: npm run build
+
+  image:
+    name: Image build (not pushed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      # Builds app/Dockerfile and keeps the image on the runner, which is thrown away.
+      # Nothing logs in to a registry. packages/config is passed as a named context
+      # because the API imports it from outside app/. A missing Dockerfile fails the job.
+      - name: docker build
+        working-directory: .
+        run: docker build --file app/Dockerfile --build-context config=packages/config --tag report-farm:ci app

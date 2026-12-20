@@ -9,24 +9,27 @@ import * as React from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
-  MousePointer2, StickyNote, TriangleAlert, ListChecks, Ruler, Pentagon, LandPlot,
+  MousePointer2, Ruler, LandPlot,
   Grid2x2, Square, Circle, Spline, Copy, Trash2, Undo2, Redo2, EyeOff, Tag,
   Sparkles, Clock, FileText, MapPin, X, Boxes, ExternalLink, MapPinned, ChevronDown,
   Sprout, Activity, Loader2, Satellite, Waypoints, PenTool, Lock,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
-import { popupLines } from '@crm/lib/map-popup';
 import { FeatureGate, InterestButton, StatusPill } from '@crm/components/farm/FeatureGate';
 import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
 import { creditPrice, useCapability, useCatalogue, type Item } from '@crm/lib/catalogue';
 import {
   useTwins, CATALOG, CATEGORY_LABEL, makeTwinFromCatalog, twinsToGeoJSON, circlePolygon,
-  geomAreaAcres, healthScore, type TwinCategory, type CatalogItem, type Twin, type TwinGeom,
+  geomAreaAcres, type TwinCategory, type CatalogItem, type Twin, type TwinGeom,
 } from '@crm/lib/twins-store';
 import { fetchSignals, bboxFromAoi, type SignalFeature, type ScanSignal } from '@crm/lib/gateway-signals';
 import { launchScanJob } from '@crm/lib/scan-jobs';
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
-import { StudioHeader } from './studio-ui';
+import { StudioHeader, BrowserOnlyNote } from './studio-ui';
+import { recordDetails, detailsWords } from '@crm/lib/studio-record';
+import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } from './weekly-schedule';
+import { useHasRole } from '@crm/lib/auth-store';
+import type { ApiError } from '@crm/lib/api';
 import strataPhotoUrl from '@crm/assets/strata-photoreal.jpg';
 
 interface FarmProperty {
@@ -35,8 +38,9 @@ interface FarmProperty {
   aoi_west: number | null; aoi_south: number | null; aoi_east: number | null; aoi_north: number | null;
   crops?: string[];
 }
-type Annotation = { id: string; lng: number; lat: number; label: string; kind: 'note' | 'issue' | 'task' };
-type Tool = 'select' | 'edit' | 'note' | 'issue' | 'task' | 'measure' | 'zone' | 'parcel' | 'place' | 'rect' | 'circle' | 'row' | 'freehand';
+// Notes, issues, tasks and a zone tool used to be here; they saved nothing and were removed
+// (docs/core/studio.md). Zones are made on the farm page, where they are saved.
+type Tool = 'select' | 'edit' | 'measure' | 'parcel' | 'place' | 'rect' | 'circle' | 'row' | 'freehand';
 type Tab = 'twin' | 'reports' | 'health';
 
 const BASE_PAINT = { 'raster-saturation': -0.05, 'raster-contrast': 0.1 };
@@ -266,6 +270,14 @@ function drawStrataCutaway(map: maplibregl.Map, canvas: HTMLCanvasElement | null
 
 export function StudioMap() {
   const { twins, addTwin, updateTwin, removeTwin, duplicateTwin, undo, redo } = useTwins();
+  const namesRef = React.useRef(twins);
+  namesRef.current = twins;
+  const deleteTwin = React.useCallback((id: string) => {
+    const name = namesRef.current.find((t) => t.id === id)?.name ?? 'The twin';
+    removeTwin(id);
+    setSelected(null);
+    setDeletedName(name);
+  }, [removeTwin]);
   const mapRef = React.useRef<maplibregl.Map | null>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [ready, setReady] = React.useState(false);
@@ -280,9 +292,10 @@ export function StudioMap() {
   const [pending, setPending] = React.useState<CatalogItem | null>(null);
   const [libraryOpen, setLibraryOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<string | null>(null);
+  // Deleting on the map says so in words, with an Undo (the store keeps the history).
+  const [deletedName, setDeletedName] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<Tab>('twin');
   const [verts, setVerts] = React.useState<[number, number][]>([]);
-  const [annotations, setAnnotations] = React.useState<Annotation[]>([]);
   const [measurePts, setMeasurePts] = React.useState<[number, number][]>([]);
 
   const [farms, setFarms] = React.useState<FarmProperty[] | null>(null);
@@ -353,13 +366,11 @@ export function StudioMap() {
     map.on('resize', drawCutaway);
 
     map.on('load', () => {
-      for (const s of ['property', 'mask', 'twin-poly', 'twin-line', 'twin-point', 'signals', 'draft', 'measure', 'zone', 'edit-verts', 'edit-mid']) map.addSource(s, { type: 'geojson', data: EMPTY_FC });
+      for (const s of ['property', 'mask', 'twin-poly', 'twin-line', 'twin-point', 'signals', 'draft', 'measure', 'edit-verts', 'edit-mid']) map.addSource(s, { type: 'geojson', data: EMPTY_FC });
       map.addLayer({ id: 'property-fill', type: 'fill', source: 'property', paint: { 'fill-color': '#4C7EFF', 'fill-opacity': 0.05 } });
       // Isolate mask: world fill with the property punched out — dims off-property.
       map.addLayer({ id: 'mask-fill', type: 'fill', source: 'mask', paint: { 'fill-color': '#000000', 'fill-opacity': 1 } });
       map.addLayer({ id: 'property-line', type: 'line', source: 'property', paint: { 'line-color': '#6E97FF', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } });
-      map.addLayer({ id: 'zone-fill', type: 'fill', source: 'zone', paint: { 'fill-color': '#F59E0B', 'fill-opacity': 0.16 } });
-      map.addLayer({ id: 'zone-line', type: 'line', source: 'zone', paint: { 'line-color': '#F59E0B', 'line-width': 1.5, 'line-dasharray': [2, 1] } });
       map.addLayer({ id: 'signals-glow', type: 'circle', source: 'signals', paint: { 'circle-radius': 9, 'circle-color': '#2DD4BF', 'circle-opacity': 0.18, 'circle-blur': 0.6 } });
       map.addLayer({ id: 'signals-dot', type: 'circle', source: 'signals', paint: { 'circle-radius': 4, 'circle-color': '#2DD4BF', 'circle-stroke-color': '#04201c', 'circle-stroke-width': 1 } });
       map.addLayer({ id: 'twin-poly-fill', type: 'fill', source: 'twin-poly', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.32 } });
@@ -384,8 +395,7 @@ export function StudioMap() {
       const t = toolRef.current; const ll: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       if (t === 'select') { const hits = map.queryRenderedFeatures(e.point, { layers: hitLayers }); const h = hits.find((f) => f.properties && (f.properties as { id?: string }).id); setSelected(h ? String((h.properties as { id: string }).id).replace(/__c$/, '') : null); if (h) setTab('twin'); return; }
       if (t === 'place') { if (pendingRef.current) commitRef.current({ type: 'point', lng: ll[0], lat: ll[1], rotation: 0, scale: 1 }); setTool('select'); return; }
-      if (t === 'row' || t === 'zone' || t === 'parcel') { setVerts((v) => [...v, ll]); return; }
-      if (t === 'note' || t === 'issue' || t === 'task') { const label = window.prompt(`${t[0].toUpperCase()}${t.slice(1)} label`, t === 'issue' ? 'Issue observed' : t === 'task' ? 'Field task' : 'Note'); if (label === null) return; setAnnotations((a) => [...a, { id: `a_${Date.now()}`, lng: ll[0], lat: ll[1], label: label || 'Annotation', kind: t }]); setTool('select'); return; }
+      if (t === 'row' || t === 'parcel') { setVerts((v) => [...v, ll]); return; }
       if (t === 'measure') { setMeasurePts((p) => [...p, ll]); return; }
     });
 
@@ -490,10 +500,10 @@ export function StudioMap() {
     map.on('dblclick', (e) => {
       const t = toolRef.current;
       if (t === 'parcel' && vertsRef.current.length >= 3) { e.preventDefault(); finishFieldRef.current(); }
-      else if ((t === 'row' || t === 'zone') && vertsRef.current.length >= 2) { e.preventDefault(); t === 'zone' ? setVerts([]) : finishRowRef.current(); }
+      else if (t === 'row' && vertsRef.current.length >= 2) { e.preventDefault(); finishRowRef.current(); }
       else if (t === 'measure') setMeasurePts([]);
     });
-    map.on('contextmenu', (e) => { const t = toolRef.current; if (['field', 'row', 'zone', 'parcel'].includes(t)) { e.preventDefault(); setVerts((v) => v.slice(0, -1)); } });
+    map.on('contextmenu', (e) => { const t = toolRef.current; if (['row', 'parcel'].includes(t)) { e.preventDefault(); setVerts((v) => v.slice(0, -1)); } });
     return () => { try { map.remove(); } catch { /* ignore */ } mapRef.current = null; };
   }, []);
 
@@ -506,15 +516,15 @@ export function StudioMap() {
       if (meta && ev.key.toLowerCase() === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); }
       else if (meta && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); }
       else if (meta && ev.key.toLowerCase() === 'd' && selRef.current) { ev.preventDefault(); duplicateTwin(selRef.current); }
-      else if ((ev.key === 'Delete') && selRef.current) { ev.preventDefault(); removeTwin(selRef.current); setSelected(null); }
+      else if ((ev.key === 'Delete') && selRef.current) { ev.preventDefault(); deleteTwin(selRef.current); }
       else if (ev.key === 'Enter' && toolRef.current === 'parcel') finishFieldRef.current();
       else if (ev.key === 'Enter' && toolRef.current === 'row') finishRowRef.current();
-      else if (ev.key === 'Backspace' && ['field', 'row', 'zone', 'parcel'].includes(toolRef.current)) { ev.preventDefault(); setVerts((v) => v.slice(0, -1)); }
+      else if (ev.key === 'Backspace' && ['row', 'parcel'].includes(toolRef.current)) { ev.preventDefault(); setVerts((v) => v.slice(0, -1)); }
       else if (ev.key === 'Escape') { setVerts([]); setPending(null); setLibraryOpen(false); if (toolRef.current !== 'select') setTool('select'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo, duplicateTwin, removeTwin]);
+  }, [undo, redo, duplicateTwin, deleteTwin]);
 
   React.useEffect(() => { // property boundary + fly — focus tightly on THIS parcel
     const map = mapRef.current; if (!map || !ready || !property) return;
@@ -583,16 +593,14 @@ export function StudioMap() {
     (map.getSource('twin-point') as maplibregl.GeoJSONSource | undefined)?.setData(fc.points);
   }, [propertyTwins, ready]);
 
-  React.useEffect(() => { // draft field/row/zone/parcel
+  React.useEffect(() => { // draft row/parcel
     const map = mapRef.current; if (!map || !ready) return;
     const drawing = ['row', 'parcel'].includes(tool);
-    const zoneSrc = map.getSource('zone') as maplibregl.GeoJSONSource | undefined;
     const draftSrc = map.getSource('draft') as maplibregl.GeoJSONSource | undefined;
     const feats: GeoJSON.Feature[] = verts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
     if (verts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: verts } });
-    if ((tool === 'parcel' || tool === 'zone') && verts.length >= 3) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...verts, verts[0]]] } });
-    if (tool === 'zone') { zoneSrc?.setData(verts.length ? { type: 'FeatureCollection', features: feats } : EMPTY_FC); draftSrc?.setData(EMPTY_FC); }
-    else { draftSrc?.setData(drawing && verts.length ? { type: 'FeatureCollection', features: feats } : EMPTY_FC); }
+    if (tool === 'parcel' && verts.length >= 3) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...verts, verts[0]]] } });
+    draftSrc?.setData(drawing && verts.length ? { type: 'FeatureCollection', features: feats } : EMPTY_FC);
   }, [verts, tool, ready]);
 
   React.useEffect(() => { // measure
@@ -618,14 +626,6 @@ export function StudioMap() {
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setPaintProperty('esri', 'raster-opacity', opacity); }, [opacity, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setLayoutProperty('twin-label', 'visibility', showLabels ? 'visible' : 'none'); }, [showLabels, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready) return; map.getCanvas().style.cursor = tool === 'select' ? '' : 'crosshair'; setVerts([]); if (tool !== 'measure') setMeasurePts([]); }, [tool, ready]);
-
-  // Notes markers.
-  const markersRef = React.useRef<maplibregl.Marker[]>([]);
-  React.useEffect(() => {
-    const map = mapRef.current; if (!map || !ready) return;
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = annotations.map((a) => { const el = document.createElement('div'); const c = a.kind === 'issue' ? '#EF4444' : a.kind === 'task' ? '#F59E0B' : '#fff'; el.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};border:2px solid #1a1410;box-shadow:0 0 0 4px ${c}40`; el.title = a.label; return new maplibregl.Marker({ element: el }).setLngLat([a.lng, a.lat]).setPopup(new maplibregl.Popup({ offset: 12, closeButton: false }).setDOMContent(popupLines([[a.label, 'font:12px system-ui;color:#111']]))).addTo(map); });
-  }, [annotations, ready]);
 
   // Live signals.
   React.useEffect(() => {
@@ -657,9 +657,9 @@ export function StudioMap() {
       const ring = selTwin?.geom.type === 'polygon' ? selTwin.geom.ring : null;
       const label = selTwin?.name ?? property?.name ?? 'Property';
       const job = await launchScanJob({ bbox, signals: sigs, ring, propertyId, twinId: selTwin?.id ?? null, label });
-      if (!job) { setSignals({ kind: 'unconfigured' }); setScanMsg('Gateway not connected.'); return; }
-      setScanMsg('HD twin build queued — runs in the background (~5 min).');
-    } catch (e) { setScanMsg((e as Error)?.message ?? 'scan_failed'); } finally { setScanBusy(false); }
+      if (!job) { setSignals({ kind: 'unconfigured' }); setScanMsg('Satellite builds are not connected yet.'); return; }
+      setScanMsg('Started. It takes about 5 minutes and carries on if you leave this page.');
+    } catch { setScanMsg("The build didn't start. Try again in a few minutes."); } finally { setScanBusy(false); }
   };
 
   const canPlace = !!propertyId;
@@ -700,17 +700,21 @@ export function StudioMap() {
             <p className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center text-[12px] text-white/80">The soil layers are an illustration, not a survey of this farm.</p>
           )}
 
+          {deletedName && (
+            <div role="status" className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
+              <span>"{deletedName}" was deleted.</span>
+              <button onClick={() => { undo(); setDeletedName(null); }} className="font-semibold text-[var(--accent)] hover:underline">Undo</button>
+              <button onClick={() => setDeletedName(null)} aria-label="Close" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">×</button>
+            </div>
+          )}
+
           {/* LEFT TOOL RAIL */}
           <div className="absolute left-3 top-1/2 z-20 -translate-y-1/2">
             <div className="flex flex-col items-center gap-0.5 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-1.5 shadow-[var(--shadow-popover)] backdrop-blur-xl">
               <TB active={tool === 'select'} onClick={() => setTool('select')} title="Select & move" icon={MousePointer2} />
               <TB active={tool === 'edit'} onClick={() => setTool(tool === 'edit' ? 'select' : 'edit')} title="Edit boundary — drag vertices · click an edge to add · right-click to remove" icon={Waypoints} />
-              <TB active={tool === 'note'} onClick={() => setTool('note')} title="Drop note" icon={StickyNote} />
-              <TB active={tool === 'issue'} onClick={() => setTool('issue')} title="Mark issue" icon={TriangleAlert} />
-              <TB active={tool === 'task'} onClick={() => setTool('task')} title="Assign task" icon={ListChecks} />
               <Div />
               <TB active={tool === 'measure'} onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')} title="Measure (dbl-click reset)" icon={Ruler} />
-              <TB active={tool === 'zone'} onClick={() => setTool(tool === 'zone' ? 'select' : 'zone')} title="Draw zone (dbl-click finish)" icon={Pentagon} />
               <TB active={tool === 'parcel'} onClick={() => { const on = tool !== 'parcel'; setTool(on ? 'parcel' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Parcel — trace corners (click · dbl-click save). Or use ▢ ◯ ✎ for other shapes." icon={LandPlot} />
               <TB active={tool === 'freehand'} onClick={() => { const on = tool !== 'freehand'; setTool(on ? 'freehand' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Freehand boundary — hold + drag to trace an organic parcel shape" icon={PenTool} />
               <Div />
@@ -719,7 +723,7 @@ export function StudioMap() {
               <TB active={tool === 'circle'} onClick={() => { const on = tool !== 'circle'; setTool(on ? 'circle' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Circle / pivot boundary (drag)" icon={Circle} />
               <TB active={tool === 'row'} onClick={() => setTool(tool === 'row' ? 'select' : 'row')} title="Row / line (click · dbl-click finish)" icon={Spline} />
               <TB onClick={() => selected && duplicateTwin(selected)} title="Duplicate (⌘D)" icon={Copy} />
-              <TB onClick={() => { if (selected) { removeTwin(selected); setSelected(null); } }} title="Delete (Del)" icon={Trash2} />
+              <TB onClick={() => { if (selected) deleteTwin(selected); }} title="Delete (Del)" icon={Trash2} />
               <TB onClick={undo} title="Undo (⌘Z)" icon={Undo2} />
               <TB onClick={redo} title="Redo (⌘⇧Z)" icon={Redo2} />
               <Div />
@@ -751,7 +755,7 @@ export function StudioMap() {
                   : tool === 'circle' ? 'drag a circular / pivot boundary'
                   : tool === 'measure' ? 'click points · dbl-click reset'
                   : tool === 'edit' ? (sel ? 'drag a vertex · click an edge dot to add · right-click a vertex to remove' : 'select a field/parcel twin first, then edit its boundary')
-                  : `click corners · dbl-click / ⏎ to ${tool === 'zone' ? 'finish' : 'save'} · ⌫ undo · ${verts.length} pt`}
+                  : `click corners · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`}
               </span>
               <button onClick={() => { setTool('select'); setVerts([]); }} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)]">Cancel</button>
             </div>
@@ -783,7 +787,7 @@ export function StudioMap() {
             {(['twin', 'health', 'reports'] as Tab[]).map((k) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1.5 capitalize transition ${tab === k ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{k === 'twin' ? (sel ? 'Twin' : `Twins (${propertyTwins.length})`) : k === 'health' ? 'Crop health' : k}</button>)}
           </nav>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {tab === 'twin' && <TwinInspector sel={sel} twins={propertyTwins} onSelect={(id) => setSelected(id)} onUpdate={updateTwin} onDelete={(id) => { removeTwin(id); setSelected(null); }} onDuplicate={duplicateTwin} onOpenLibrary={() => setLibraryOpen(true)} signals={signals} scanOpts={SCAN_OPTIONS} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} bbox={bbox} />}
+            {tab === 'twin' && <TwinInspector sel={sel} twins={propertyTwins} onSelect={(id) => setSelected(id)} onUpdate={updateTwin} onDelete={deleteTwin} onDuplicate={duplicateTwin} onOpenLibrary={() => setLibraryOpen(true)} signals={signals} scanOpts={SCAN_OPTIONS} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} bbox={bbox} />}
             {tab === 'reports' && <ReportsPanel property={property} />}
             {tab === 'health' && (
               <div className="p-4">
@@ -812,12 +816,13 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
   if (!sel) {
     return (
       <div className="p-4">
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3><button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button></div>
+        <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3><button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button></div>
+        <BrowserOnlyNote className="mb-3" />
         {/* live signals for the property */}
         <SignalsCard signals={signals} bbox={bbox} scanOpts={scanOpts} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} />
         <div className="mt-3 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">On this property · {twins.length}</div>
         {twins.length === 0 ? <div className="mt-2 rounded-[var(--radius-lg)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--fg-muted)]">No twins yet. Open the object library and draw one.</div>
-          : <ul className="mt-2 space-y-1.5">{twins.map((t) => <li key={t.id}><button onClick={() => onSelect(t.id)} className="flex w-full items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-left hover:border-[var(--accent)]"><span className="flex size-8 items-center justify-center rounded-md text-lg" style={{ background: t.color + '22', border: `1px solid ${t.color}55` }}>{t.icon}</span><span className="flex-1"><span className="block text-sm text-[var(--fg)]">{t.name}</span><span className="block text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind}</span></span><span className={`h-2 w-2 rounded-full ${t.status.online ? 'bg-[var(--risk-healthy)]' : 'bg-[var(--fg-subtle)]'}`} /></button></li>)}</ul>}
+          : <ul className="mt-2 space-y-1.5">{twins.map((t) => <li key={t.id}><button onClick={() => onSelect(t.id)} className="flex w-full items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-left hover:border-[var(--accent)]"><span className="flex size-8 items-center justify-center rounded-md text-lg" style={{ background: t.color + '22', border: `1px solid ${t.color}55` }}>{t.icon}</span><span className="flex-1"><span className="block text-sm text-[var(--fg)]">{t.name}</span><span className="block text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind}</span></span>{t.status.online && <span className="text-[12px] text-[var(--fg-muted)]">In service</span>}</button></li>)}</ul>}
       </div>
     );
   }
@@ -833,14 +838,15 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
       <div className="mb-3 grid grid-cols-3 gap-1">
         <button onClick={() => onDuplicate(t.id)} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)] hover:border-[var(--accent)]">Duplicate</button>
         <button onClick={() => onDelete(t.id)} className="rounded-md border border-[color-mix(in_oklch,var(--risk-critical)_40%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_40%,transparent)] px-2 py-1 text-[11px] text-[var(--risk-critical)]">Delete</button>
-        <label className="flex items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)]"><input type="checkbox" checked={t.status.online} onChange={(e) => onUpdate(t.id, { status: { ...t.status, online: e.target.checked } })} /> Online</label>
+        <label className="flex items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)]"><input type="checkbox" checked={t.status.online} onChange={(e) => onUpdate(t.id, { status: { ...t.status, online: e.target.checked } })} /> In service</label>
       </div>
-      <div className="mb-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2.5"><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Record completeness</div><div className="mt-1 h-1.5 w-full rounded-full bg-[var(--border)]"><div className="h-full rounded-full" style={{ width: `${healthScore(t)}%`, background: t.color }} /></div></div>
+      <div className="mb-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2.5 text-[12px] text-[var(--fg-muted)]">{detailsWords(recordDetails(t))}</div>
       {g.type === 'rect' && <div className="mb-3 grid grid-cols-3 gap-2">{num('Width (m)', g.widthM, (v) => onUpdate(t.id, { geom: { ...g, widthM: v } }))}{num('Height (m)', g.heightM, (v) => onUpdate(t.id, { geom: { ...g, heightM: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
       {g.type === 'circle' && <div className="mb-3">{num('Radius (m)', g.radiusM, (v) => onUpdate(t.id, { geom: { ...g, radiusM: v } }))}</div>}
       {g.type === 'point' && <div className="mb-3 grid grid-cols-2 gap-2">{num('Scale', g.scale, (v) => onUpdate(t.id, { geom: { ...g, scale: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
-      {t.status.readings.length > 0 && <div className="mb-3"><div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Readings you entered</div><div className="grid grid-cols-2 gap-1">{t.status.readings.map((r, i) => <div key={i} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-xs"><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div><div className="text-[var(--fg)]">{r.value}{r.unit && <span className="ml-1 text-[var(--fg-muted)]">{r.unit}</span>}</div></div>)}</div></div>}
+      {t.status.readings.length > 0 && <div className="mb-3"><div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Readings</div><div className="grid grid-cols-2 gap-1">{t.status.readings.map((r, i) => <div key={i} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-xs"><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div><div className="text-[var(--fg)]">{r.value}{r.unit && <span className="ml-1 text-[var(--fg-muted)]">{r.unit}</span>}</div></div>)}</div></div>}
       <a href={`/studio.html?twin=${t.id}`} className="block rounded-md bg-[var(--accent)] px-3 py-2 text-center text-xs font-semibold text-[var(--fg-on-accent)]">Edit specs · maintenance · docs →</a>
+      <BrowserOnlyNote className="mt-2" />
     </div>
   );
 }
@@ -852,8 +858,8 @@ function LiveSignals({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNo
   const count = signals.kind === 'ready' ? signals.features.length : 0;
   return (
     <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
-      <div className="flex items-center justify-between"><div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]"><Activity className="size-3.5 text-[var(--risk-healthy)]" /> Live signals</div>{signals.kind === 'loading' ? <Loader2 className="size-3.5 animate-spin text-[var(--fg-subtle)]" /> : signals.kind === 'ready' && <span className="rounded-full bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--risk-healthy)] tabular-nums">{count}</span>}</div>
-      <div className="mt-1.5 text-[11px] text-[var(--fg-muted)]">{!bbox ? 'No AOI on this property.' : signals.kind === 'unconfigured' ? 'Connect the AlphaGeo gateway for live signals.' : signals.kind === 'error' ? `Error: ${signals.message}` : signals.kind === 'ready' && count === 0 ? 'No signals yet — run a scan.' : signals.kind === 'ready' ? `${count} signal(s) over this property.` : 'Loading…'}</div>
+      <div className="flex items-center justify-between"><div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]"><Activity className="size-3.5 text-[var(--accent)]" /> Satellite signals</div>{signals.kind === 'loading' ? <Loader2 className="size-3.5 animate-spin text-[var(--fg-subtle)]" /> : signals.kind === 'ready' && <span className="rounded-full bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--risk-healthy)] tabular-nums">{count}</span>}</div>
+      <div className="mt-1.5 text-[11px] text-[var(--fg-muted)]">{!bbox ? 'This farm has no outline yet.' : signals.kind === 'unconfigured' ? 'Satellite signals are not connected yet.' : signals.kind === 'error' ? "Couldn't load the signals. Try again later." : signals.kind === 'ready' && count === 0 ? 'No signals yet. Build one below.' : signals.kind === 'ready' ? `${count} signal${count === 1 ? '' : 's'} over this farm.` : 'Loading…'}</div>
       <div className="mt-2 flex flex-wrap gap-1">{scanOpts.map((o) => { const on = scanPick.has(o.id); return <button key={o.id} onClick={() => setScanPick((p) => { const n = new Set(p); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n; })} className={`rounded-full border px-2 py-0.5 text-[11px] transition ${on ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--accent)_14%,transparent)] text-[var(--fg)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}>{o.label}</button>; })}</div>
       <button onClick={runScanNow} disabled={!bbox || scanBusy || scanPick.size === 0} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-on-accent)] hover:brightness-110 disabled:opacity-40">{scanBusy ? <><Loader2 className="size-3.5 animate-spin" /> Queuing…</> : <><Satellite className="size-3.5" /> Build HD twin</>}</button>
       {scanMsg && <div className="mt-1.5 text-[10px] text-[var(--fg-subtle)]">{scanMsg}</div>}
@@ -867,38 +873,64 @@ const REPORT_KIND: Record<string, 'field' | 'executive-monthly'> = { 'report.fie
 function ReportRow({ item, farmId }: { item: Item; farmId: string | null }) {
   const [state, setState] = React.useState<'idle' | 'busy' | 'done' | 'error'>('idle');
   const [msg, setMsg] = React.useState<React.ReactNode>(null);
+  // A schedule someone already set up for this farm: asked about in the page before it is changed.
+  const [ask, setAsk] = React.useState<ScheduleRow | null>(null);
+  const canMake = useHasRole('report:generate');
   const kind = REPORT_KIND[item.id];
   const price = creditPrice(item);
+  const farmPage = farmId ? `/operations.html?farm=${encodeURIComponent(farmId)}&tab=reports` : null;
+  const toFarmPage = farmPage && <a href={farmPage} className="text-[var(--accent)] hover:underline">the farm's Reports page</a>;
   const act = async (work: () => Promise<React.ReactNode>) => {
     if (!farmId) { setState('error'); setMsg('Select a property first.'); return; }
-    setState('busy'); setMsg(null);
+    setState('busy'); setMsg(null); setAsk(null);
     try { setMsg(await work()); setState('done'); }
     catch (e) {
+      const code = (e as ApiError).message;
       setState('error');
-      setMsg((e as Error).message === 'not_enough_credits' ? 'Not enough credits. See Billing for your balance.' : "That didn't work. Try again.");
+      setMsg(code === 'not_enough_credits' ? 'Not enough credits. See Billing for your balance.'
+        : code === 'not_on_the_team' || code === 'cannot_see_this_report' ? <>Someone who gets this report can no longer get it. Change the list on {toFarmPage}.</>
+        : code === 'schedule_mismatch' ? 'The farm changed while you were deciding. Nothing was changed. Click Every week again.'
+        : "That didn't work. Try again.");
     }
   };
   const generate = () => act(async () => {
     const row = await apiPost<{ id: string }>('/farm/reports/generate', { farm_id: farmId, type: kind });
     return <a href={`/report.html?report=${row.id}`} className="text-[var(--accent)] hover:underline">Open the report</a>;
   });
+  // Never overwrites a schedule set up on the farm page: reads it first (weekly-schedule.ts).
   const schedule = () => act(async () => {
-    await apiPost('/farm/reports/schedule', { farm_id: farmId, report_type: kind, cadence: 'weekly' });
-    return 'Scheduled every week.';
+    const plan = planWeekly(await apiGet<ScheduleRow[]>('/farm/reports/schedules'), farmId!, kind);
+    if (plan.step === 'already') return <>Already made every week, emailed to {peopleWords(plan.schedule.recipients)}. Change who gets it on {toFarmPage}.</>;
+    if (plan.step === 'ask') { setAsk(plan.schedule); return null; }
+    await apiPost('/farm/reports/schedule', weeklyBody(farmId!, kind, null));
+    return 'Scheduled every week and emailed to you. The first one is made right away.';
+  });
+  const replace = (s: ScheduleRow) => act(async () => {
+    await apiPost('/farm/reports/schedule', weeklyBody(farmId!, kind, s));
+    return `Changed to every week. The same ${peopleWords(s.recipients)} still get it.`;
   });
   return (
     <li className="flex flex-col gap-2 border-t border-[var(--border)] py-3 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-medium text-[var(--fg)]">{item.name}</span><StatusPill item={item} /></div>
       <p className="text-[12px] text-[var(--fg-muted)]">{item.summary}</p>
-      {item.status === 'available' && kind && (
+      {item.status === 'available' && kind && canMake && (
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={generate} disabled={state === 'busy'} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--fg-on-accent)] disabled:opacity-50">{state === 'busy' ? 'Working…' : 'Generate'}</button>
-          <button onClick={schedule} disabled={state === 'busy'} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)] disabled:opacity-50">Every week</button>
+          <button onClick={schedule} disabled={state === 'busy' || !!ask} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)] disabled:opacity-50">Every week</button>
           {price && <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{price}</span>}
         </div>
       )}
+      {ask && (
+        <div role="group" aria-label="Change the schedule?" className="rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface-sunken)] p-2.5 text-[13px] text-[var(--fg)]">
+          <p>This farm already gets this report {cadenceWords(ask.cadence)}, emailed to {peopleWords(ask.recipients)}. Change it to every week? The same people keep getting it.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button onClick={() => void replace(ask)} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--fg-on-accent)]">Change to every week</button>
+            <button onClick={() => setAsk(null)} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)]">Keep it as it is</button>
+          </div>
+        </div>
+      )}
       <InterestButton item={item} />
-      {msg && <div role="status" className={`text-[12px] ${state === 'error' ? 'text-[var(--risk-high)]' : 'text-[var(--fg-muted)]'}`}>{msg}</div>}
+      {msg && <div role={state === 'error' ? 'alert' : 'status'} className={`text-[12px] ${state === 'error' ? 'text-[var(--risk-high)]' : 'text-[var(--fg-muted)]'}`}>{msg}</div>}
     </li>
   );
 }
@@ -912,7 +944,9 @@ function ReportsPanel({ property }: { property: FarmProperty | null }) {
       <h3 className="text-sm font-semibold text-[var(--fg)]">Reports</h3>
       {q.isLoading && <p className="mt-3 text-[13px] text-[var(--fg-muted)]">Loading…</p>}
       {q.isError && <p role="alert" className="mt-3 text-[13px] text-[var(--risk-high)]">Couldn't load the reports. Reload the page to try again.</p>}
-      <ul className="mt-1">{reports.map((r) => <ReportRow key={r.id} item={r} farmId={property?.id ?? null} />)}</ul>
+      {/* Keyed by farm too: picking another farm starts each row afresh, so an open
+          "Change it to every week?" question never carries over to the new farm. */}
+      <ul className="mt-1">{reports.map((r) => <ReportRow key={`${r.id}:${property?.id ?? ''}`} item={r} farmId={property?.id ?? null} />)}</ul>
     </div>
   );
 }

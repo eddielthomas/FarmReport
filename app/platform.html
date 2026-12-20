@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<title>Platform — How Report.Farm turns satellites, weather and field signals into farm intelligence · Report.Farm</title>
-<meta name="description" content="A standards-first, multi-tenant platform that fuses satellite imagery, SAR, weather and field signals into a live digital twin of every farm — detects what changed, estimates the financial impact, and ships scheduled reports plus urgent alerts. Deploys as managed SaaS, in your own cloud, or self-managed." />
-<meta name="keywords" content="farm intelligence platform, autonomous farm operating layer, satellite crop monitoring, Sentinel-2, Sentinel-1 SAR, Landsat, NDVI, change detection, farm digital twin, scheduled farm reports, crop alerts, STAC, OGC, COG, standards-first, agriculture SaaS, supply-chain sourcing intelligence" />
+<title>Platform — How Report.Farm turns free satellite images, weather and public maps into farm reports · Report.Farm</title>
+<meta name="description" content="How Report.Farm works: greenness (NDVI) for every zone from free Sentinel-2 images, an email when a zone drops on two clear passes in a row, reports on your schedule, and for US farms the National Weather Service forecast, soil, slope and crop history. Data kept apart per customer by row-level security." />
+<meta name="keywords" content="farm monitoring platform, satellite crop monitoring, Sentinel-2, NDVI, crop greenness alerts, scheduled farm reports, farm weather warnings, supplier farm monitoring, GeoJSON export, webhooks" />
 <meta name="theme-color" content="#FBFCFE" />
 <meta name="author" content="Report.Farm" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
@@ -16,20 +16,20 @@
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Report.Farm" />
 <meta property="og:locale" content="en_US" />
-<meta property="og:title" content="Platform — The autonomous farm operating layer · Report.Farm" />
-<meta property="og:description" content="Report.Farm fuses satellite imagery, SAR, weather and field signals into a live digital twin of every farm — detects change, estimates the financial impact, and delivers scheduled reports plus urgent alerts. Standards-first. Managed, in your cloud, or self-managed." />
+<meta property="og:title" content="Platform — How Report.Farm works · Report.Farm" />
+<meta property="og:description" content="Greenness for every zone from free Sentinel-2 images, an alert when a zone drops on two clear passes in a row, and reports on your schedule. For US farms: weather warnings, soil and crop history." />
 <meta property="og:url" content="https://report.farm/platform.html" />
-<meta property="og:image" content="https://report.farm/og/platform.png" />
+<meta property="og:image" content="https://report.farm/brand/og-home.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Report.Farm platform — satellites, weather and field signals fused into farm intelligence, reports and alerts" />
+<meta property="og:image:alt" content="Report.Farm — farm fields seen from a satellite" />
 
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:site" content="@ReportFarm" />
-<meta name="twitter:title" content="Platform — The autonomous farm operating layer · Report.Farm" />
-<meta name="twitter:description" content="Satellite + SAR + weather + field signals, fused into a farm digital twin that explains change and ships reports and alerts. Managed SaaS, your cloud, or self-managed." />
-<meta name="twitter:image" content="https://report.farm/og/platform.png" />
-<meta name="twitter:image:alt" content="Report.Farm platform — satellites, weather and field signals fused into farm intelligence, reports and alerts" />
+<meta name="twitter:title" content="Platform — How Report.Farm works · Report.Farm" />
+<meta name="twitter:description" content="Free Sentinel-2 images, zone greenness, alerts and reports; for US farms weather, soil and crop history." />
+<meta name="twitter:image" content="https://report.farm/brand/og-home.png" />
+<meta name="twitter:image:alt" content="Report.Farm — farm fields seen from a satellite" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -159,11 +159,10 @@
       "@type": "WebPage",
       "@id": "https://report.farm/platform.html#webpage",
       "url": "https://report.farm/platform.html",
-      "name": "Platform — How Report.Farm turns satellites, weather and field signals into farm intelligence",
+      "name": "Platform — How Report.Farm works",
       "isPartOf": { "@id": "https://report.farm/#org" },
-      "primaryImageOfPage": "https://report.farm/og/platform.png",
-      "about": "Standards-first, multi-tenant platform that turns satellite, SAR, weather and field data into a live farm digital twin, scheduled reports and urgent alerts",
-      "specialty": "Autonomous farm intelligence from Earth observation, weather and field signals",
+      "primaryImageOfPage": "https://report.farm/brand/og-home.png",
+      "about": "Crop greenness for every zone from free Sentinel-2 images, alerts and scheduled reports",
       "audience": {
         "@type": "Audience",
         "audienceType": "Farmers and growers, landowners and estates, and agribusiness and supply-chain buyers"
@@ -173,19 +172,18 @@
       "@type": "SoftwareApplication",
       "name": "Report.Farm Platform",
       "applicationCategory": "BusinessApplication",
-      "operatingSystem": "Web, Linux (self-managed / on-prem), customer cloud (AWS / Azure / GCP)",
-      "description": "Standards-first, multi-tenant platform that fuses satellite imagery, SAR, weather and field signals into a live digital twin of every farm — detects meaningful change, estimates the financial impact, and delivers scheduled reports plus urgent alerts. Available as managed SaaS, single-tenant in your own cloud, or self-managed.",
+      "operatingSystem": "Web",
+      "description": "Greenness (NDVI) for every zone from free Sentinel-2 images, an email when a zone drops on two clear passes in a row, and reports on the schedule you choose. For US farms: National Weather Service warnings and spray hours, soil, slope and crop history.",
       "featureList": [
-        "Autonomous monitoring — continuously ingests satellite, weather and optional sensor and machinery data and detects change without manual polling",
-        "Standards-first Earth observation (Sentinel-2, Sentinel-1 SAR and Landsat) that sees through cloud, canopy and darkness",
-        "Vegetation indices and change detection (NDVI, EVI and multi-date differencing) tuned to each zone's intent",
-        "Farm digital twin — parcels, zones, assets, observations, events and historical states as the system of record",
-        "Scheduled reports plus scarce, financially meaningful alerts with confidence and data-quality notes",
-        "Multi-tenant with strict per-tenant data isolation",
-        "Role-based access and an audit trail on every action",
-        "Open standards first: STAC, OGC APIs, COG, GeoParquet, ISOBUS/ISOXML, MQTT",
-        "API and webhook event stream for integration with FMIS, GIS and ERP systems",
-        "Managed SaaS, single-tenant customer cloud, or self-managed deployment"
+        "Greenness (NDVI) for each zone on every clear Sentinel-2 pass",
+        "An alert when a zone drops on two clear passes in a row; it shows that greenness fell, not why",
+        "Zone rules and quiet dates for planned work",
+        "Weather warnings and spray hours for US farms, from the National Weather Service forecast",
+        "Soil, slope and ten years of USDA crop history for US fields",
+        "Reports by email daily, weekly or monthly, shareable by link",
+        "Each customer's data kept apart by row-level security",
+        "Role-based access for owners, managers and viewers",
+        "GeoJSON and CSV download, and signed webhooks for account owners"
       ]
     },
     {
@@ -207,7 +205,7 @@
 <div class="glow-orb b"></div>
 
 <nav class="nav">
-  <a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Autonomous farm intelligence</span></span></a>
+  <a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Farm Intelligence</span></span></a>
   <div class="nav-links">
     <div class="nav-item"><a class="nav-trigger" href="./solutions.html">Solutions</a></div>
     <div class="nav-item"><a class="nav-trigger" href="./industries.html">Industries</a></div>
@@ -226,12 +224,12 @@
 
 <header class="page-hero">
   <div class="crumbs"><a href="./">Report.Farm</a><span>/</span><span>Platform</span></div>
-  <div class="hero-eyebrow"><span class="dot pulse"></span>The autonomous farm operating layer</div>
-  <h1>Know what changed on your land <span class="grad">before it costs you the season</span>.</h1>
-  <p class="reveal">Report.Farm fuses satellite imagery, radar, weather and field signals into a live digital twin of every farm — then watches it continuously, explains what changed and what it's likely to cost, and delivers scheduled reports plus urgent alerts. Built standards-first, so it plugs into the tools you already run.</p>
+  <div class="hero-eyebrow"><span class="dot pulse"></span>How Report.Farm works</div>
+  <h1>Know what changed on your land <span class="grad">between visits</span>.</h1>
+  <p class="reveal">Report.Farm reads free Sentinel-2 satellite images of the fields you draw, measures how green each zone is on every clear pass, and emails you when a zone drops on two clear passes in a row. For US farms it adds the National Weather Service forecast, and soil, slope and crop history from USDA. Reports go out by email on the schedule you choose.</p>
   <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px">
     <a class="btn btn-primary btn-lg" href="./contact.html">Request a Farm Plan</a>
-    <a class="btn btn-outline btn-lg" href="./dashboard.html">See the Command Center</a>
+    <a class="btn btn-outline btn-lg" href="./solutions.html">See solutions</a>
   </div>
 </header>
 
@@ -240,88 +238,83 @@
   <div class="container">
     <div class="section-eyebrow reveal">THE STAKES</div>
     <h2 class="section-title reveal">The most expensive change on a farm is the one nobody sees in time.</h2>
-    <p class="section-sub reveal">Crop stress, water problems, disease and land change build for weeks before anyone walks the field. The platform exists to close that window — with continuous eyes overhead and a report in your inbox.</p>
+    <p class="section-sub reveal">Crop stress builds for weeks before anyone walks the field. The platform exists to shorten that window, with a reading on every clear pass and a report in your inbox.</p>
 
     <div class="stat-band reveal">
       <div class="cell">
         <div class="n">~40%</div>
-        <div class="k">Of global crop production lost every year to pests and diseases — much of it detectable early as stress.</div>
+        <div class="k">Of global crop production lost every year to pests and plant diseases.</div>
         <div class="src">Source: FAO, 2021</div>
       </div>
       <div class="cell">
         <div class="n">~70%</div>
-        <div class="k">Of the world's freshwater withdrawals go to agriculture — making water anomalies costly and worth catching fast.</div>
+        <div class="k">Of the world's freshwater withdrawals go to agriculture.</div>
         <div class="src">Source: FAO / UN-Water</div>
       </div>
       <div class="cell">
         <div class="n">5 days</div>
-        <div class="k">Sentinel-2 revisit at the equator with two satellites — the free, high-frequency baseline the platform runs on.</div>
+        <div class="k">Sentinel-2 revisit at the equator with two satellites. Clouds hide some passes.</div>
         <div class="src">Source: Copernicus / ESA</div>
-      </div>
-      <div class="cell">
-        <div class="n">50+ yrs</div>
-        <div class="k">Open Landsat Earth-observation record since 1972 — decades of baseline to measure this season against.</div>
-        <div class="src">Source: USGS / NASA</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ── WHAT THE PLATFORM DOES — value-level flow, no method ──────── -->
+<!-- ── WHAT THE PLATFORM DOES — value-level flow ────────────────── -->
 <section id="how" class="reveal">
   <div class="container">
     <div class="section-eyebrow">WHAT YOU GET</div>
-    <h2 class="section-title">Signals in. A clear decision out. On a schedule you set.</h2>
-    <p class="section-sub">A clean line from open satellite observation to a report your team can act on — with the confidence, the likely cost, and the recommended next step attached.</p>
+    <h2 class="section-title">A reading in. An alert out. On a schedule you set.</h2>
+    <p class="section-sub">A clean line from a free satellite image to a report your team can act on, with what it cannot tell you said plainly.</p>
 
     <div class="flow">
       <div class="node">
-        <div class="step">01 · Ingest</div>
-        <h4>Continuous eyes overhead</h4>
-        <p>Satellite imagery, radar, weather and optional field sensors flow in automatically on every revisit — no one has to remember to pull data or check the field.</p>
+        <div class="step">01 · Read</div>
+        <h4>A reading on every clear pass</h4>
+        <p>On every clear Sentinel-2 pass we measure how green each zone is. Cloudy passes give no reading; we wait for the next clear one.</p>
       </div>
       <div class="node">
-        <div class="step">02 · Detect</div>
-        <h4>What changed, and where</h4>
-        <p>Indices and change detection surface emerging crop stress, water anomalies, disease clusters and land change across each zone — ranked so you work the highest-impact issue first.</p>
+        <div class="step">02 · Compare</div>
+        <h4>Against the weeks before</h4>
+        <p>Each zone is compared with how it looked in the weeks before. An alert needs two clear passes in a row that are both lower.</p>
       </div>
       <div class="node">
-        <div class="step">03 · Explain</div>
-        <h4>Why, and what it's worth</h4>
-        <p>Each finding comes with a likely cause, a confidence score, and an estimate of the revenue or cost at stake — so it's a decision, not a raw pixel.</p>
+        <div class="step">03 · Check</div>
+        <h4>Things to check on the ground</h4>
+        <p>Each alert lists things to check in the field, from university extension guidance. It cannot say why greenness fell; that takes someone in the field.</p>
       </div>
       <div class="node">
         <div class="step">04 · Report &amp; alert</div>
         <h4>Delivered on your terms</h4>
-        <p>Scheduled reports land on your cadence; urgent alerts fire only when confidence and business impact clear your thresholds — with every finding recorded and reproducible.</p>
+        <p>Alerts by email, and reports on a farm daily, weekly or monthly, each listing where its facts came from.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ── PRE-FAILURE INTELLIGENCE (value split) ───────────────────── -->
+<!-- ── CROP GREENNESS (value split) ─────────────────────────────── -->
 <section id="intelligence">
   <div class="container">
     <div class="split reveal">
       <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">FARM INTELLIGENCE</div>
-        <h2>See the change before it costs you the yield.</h2>
-        <p>Most farm software shows you a dashboard of what you already knew. Report.Farm is built to tell you what changed since last week and what it's likely to mean — so the work moves from reacting after harvest to acting mid-season, while there's still time to protect the crop.</p>
+        <div class="section-eyebrow" style="justify-content:flex-start">CROP GREENNESS</div>
+        <h2>See the change before harvest.</h2>
+        <p>Most farm software shows you a dashboard of what you already knew. Report.Farm is built to tell you what changed since last week, so you can go and look while there is still time to act.</p>
         <ul class="cap-bullets">
-          <li><span class="b">◉</span><span class="t"><b>Standards-first Earth observation</b><span>Runs on open <b>Sentinel-2</b> and <b>Landsat</b> optical imagery for a low-cost, high-frequency baseline — escalating to commercial imagery only when a finding warrants it.</span></span></li>
-          <li><span class="b">◎</span><span class="t"><b>Sees through cloud and night</b><span><b>Sentinel-1</b> C-band radar isn't stopped by cloud or darkness, so water and structure signals stay consistent across seasons and weather.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Indices, change &amp; a digital twin</b><span>NDVI, EVI and multi-date change detection feed a living twin of your parcels, zones and assets — every finding ranked by likely business impact, not by whichever pixel moved most.</span></span></li>
-          <li><span class="b">⚞</span><span class="t"><b>Your fields, your zone intent</b><span>Draw the ground you care about — a block, an orchard, a ranch, a sourcing region — and tell each zone its intent, so a barn that should never hold water alerts differently than a wetland.</span></span></li>
+          <li><span class="b">◉</span><span class="t"><b>Free Sentinel-2 images</b><span>We read free <b>Sentinel-2</b> optical images at 10 m. Cloud hides the ground, so a cloudy pass gives no reading.</span></span></li>
+          <li><span class="b">◎</span><span class="t"><b>Greenness per zone (NDVI)</b><span>Each zone you draw gets its own reading on every clear pass, kept through the season.</span></span></li>
+          <li><span class="b">⊕</span><span class="t"><b>Rules you set</b><span>Choose how big a drop matters in each zone, and set quiet dates for harvest or other planned work.</span></span></li>
+          <li><span class="b">⚞</span><span class="t"><b>Your fields, your zones</b><span>Draw the ground you care about — a block, an orchard, a pasture — on the map. Water settings on a zone are saved, but satellites don't check them.</span></span></li>
         </ul>
       </div>
       <div class="visual">
         <div class="vpanel">
           <div class="inner">
-            <span class="badge">Farm intelligence</span>
+            <span class="badge">Crop greenness</span>
             <div class="lines">
-              <div>INGEST&nbsp;&nbsp;<span class="hi">optical · SAR · weather</span></div>
-              <div>DETECT&nbsp;&nbsp;<span class="hi">change, ranked by impact</span></div>
-              <div>DELIVER&nbsp;<span class="hi">reports + urgent alerts</span></div>
+              <div>READ&nbsp;&nbsp;&nbsp;&nbsp;<span class="hi">Sentinel-2 · clear passes</span></div>
+              <div>COMPARE&nbsp;<span class="hi">the weeks before</span></div>
+              <div>DELIVER&nbsp;<span class="hi">reports + alerts</span></div>
             </div>
           </div>
         </div>
@@ -330,43 +323,43 @@
   </div>
 </section>
 
-<!-- ── TRUST & GOVERNANCE — the platform's credibility ──────────── -->
+<!-- ── TRUST & GOVERNANCE ───────────────────────────────────────── -->
 <section id="trust" class="reveal" style="background:linear-gradient(180deg,transparent,var(--accent-tint),transparent)">
   <div class="container">
     <div class="section-eyebrow">TRUST BY DESIGN</div>
     <h2 class="section-title">Built for the people who carry the yield and the budget.</h2>
-    <p class="section-sub">Growers, farm managers and sourcing teams don't just need a pretty map — they need findings they can act on and defend, backed by evidence and a record of how confident the system was. Governance and provenance are first-class parts of the platform, not an afterthought.</p>
+    <p class="section-sub">Growers, farm managers and sourcing teams need readings they can act on and check, with the source of each fact. That is built in, not added later.</p>
 
     <div class="trust-grid">
       <div class="trust-card">
         <div class="ico">⬚</div>
-        <h3>Multi-tenant isolation</h3>
-        <p>Every operation's fields, findings and history are strictly isolated from every other tenant — enforced at the data layer, so one customer can never see another's farms.</p>
+        <h3>Your data kept apart</h3>
+        <p>Each customer's data is kept apart by the database itself (row-level security), so one customer cannot see another's farms.</p>
       </div>
       <div class="trust-card">
         <div class="ico">⊞</div>
         <h3>Role-based access</h3>
-        <p>Surfaces are governed by role. Owners, agronomists, farm managers and outside partners each get a scoped view — see exactly what the job needs, nothing more.</p>
+        <p>Owners, managers and viewers each see and change only what their role allows. A buyer can limit some people to one supplier's farms.</p>
       </div>
       <div class="trust-card">
         <div class="ico">▤</div>
-        <h3>Audit trail</h3>
-        <p>Every observation, query and action is recorded to a durable audit trail — so what the platform saw, when, and who acted on it is never in question.</p>
+        <h3>Reasons kept</h3>
+        <p>When someone closes an alert, the reason they gave is kept with it.</p>
       </div>
       <div class="trust-card">
         <div class="ico">⎙</div>
-        <h3>Evidence-grade reports</h3>
-        <p>Reports export as defensible packages — before/after imagery, indices, confidence and provenance — the kind of record you can put in front of a lender, an insurer or a buyer.</p>
+        <h3>Reports with sources</h3>
+        <p>Reports list where their facts came from and what is missing, and are stored as made. A shared link can be stopped at any time.</p>
       </div>
       <div class="trust-card">
         <div class="ico">◷</div>
-        <h3>Standards-first integration</h3>
-        <p>Open standards come first — STAC, OGC APIs, COG and GeoParquet for geospatial; ISOBUS/ISOXML and MQTT for machinery and sensors — so findings flow into the tools you already run.</p>
+        <h3>Take your data with you</h3>
+        <p>Account owners download farms and zones as GeoJSON and readings, alerts and reports as CSV.</p>
       </div>
       <div class="trust-card">
         <div class="ico">⟳</div>
-        <h3>Continuously learning</h3>
-        <p>Your field feedback and real outcomes feed back in, so the intelligence sharpens over time against the ground you actually farm — highest-value labels first.</p>
+        <h3>Limits said plainly</h3>
+        <p>Each feature says what it cannot do. The alert levels are starting points, still to be checked on more farms.</p>
       </div>
     </div>
   </div>
@@ -376,76 +369,73 @@
 <section id="audiences">
   <div class="container">
     <div class="section-eyebrow reveal">BUILT FOR YOUR MANDATE</div>
-    <h2 class="section-title reveal">One platform. Three kinds of grower.</h2>
-    <p class="section-sub reveal">Different mandates, the same need: see change coming, understand what it's worth, and act before the season is lost.</p>
+    <h2 class="section-title reveal">One platform. Three kinds of user.</h2>
+    <p class="section-sub reveal">Different mandates, the same need: see change coming and act before the season is lost.</p>
 
     <div class="aud-grid reveal">
       <div class="aud-card">
         <div class="tag">Farmers &amp; growers</div>
         <h3>Protect the crop and the season.</h3>
-        <div class="who">Row crops · orchards · vineyards · livestock &amp; mixed operations</div>
-        <p>Crop stress, water problems and disease start small and spread fast. Watch every zone for emerging stress, irrigation anomalies and change across the whole operation — without wiring sensors across thousands of acres.</p>
+        <div class="who">Row crops · orchards · vineyards · pasture &amp; mixed operations</div>
+        <p>Crop stress starts small. Watch every zone's greenness across the whole operation, without wiring sensors across thousands of acres.</p>
         <ul>
           <li>Whole-farm coverage from above, no field hardware required</li>
-          <li>Early warning on crop stress, water anomalies and disease clusters</li>
-          <li>Reports and alerts scoped to each zone's intent and your cadence</li>
+          <li>An email when a zone drops on two clear passes in a row</li>
+          <li>Weather warnings and spray hours for US farms</li>
         </ul>
-        <p style="margin-top:18px;margin-bottom:0;font-family:var(--font-mono);font-size:10.5px;color:var(--text-subtle)">~40% — global crop production lost each year to pests and disease. <span style="color:var(--text-faint)">FAO, 2021</span></p>
+        <p style="margin-top:18px;margin-bottom:0;font-family:var(--font-mono);font-size:10.5px;color:var(--text-subtle)">~40% — global crop production lost each year to pests and plant diseases. <span style="color:var(--text-faint)">FAO, 2021</span></p>
       </div>
 
       <div class="aud-card">
         <div class="tag">Landowners &amp; estates</div>
-        <h3>Protect the ground itself.</h3>
-        <div class="who">Ranches · agribusiness · plantations · large estates</div>
-        <p>On land too large to walk, water loss, seepage and land change quietly erode value and yield. Keep a continuous, evidence-grade view of the whole property line — and a record you can put in front of a lender, insurer or buyer.</p>
+        <h3>Keep a record of the ground.</h3>
+        <div class="who">Ranches · agribusiness · large estates · leased ground</div>
+        <p>On land too large to walk, keep a season-by-season record of how green each field was, and for US land its soil, slope and crop history.</p>
         <ul>
           <li>Whole-property coverage across land too large to inspect</li>
-          <li>Early warning on water loss, seepage and land movement</li>
-          <li>Evidence-grade records to protect land and asset value</li>
+          <li>An alert when a zone drops</li>
+          <li>Reports you can share with a link</li>
         </ul>
         <p style="margin-top:18px;margin-bottom:0;font-family:var(--font-mono);font-size:10.5px;color:var(--text-subtle)">~70% — of global freshwater withdrawals used by agriculture. <span style="color:var(--text-faint)">FAO / UN-Water</span></p>
       </div>
 
       <div class="aud-card">
         <div class="tag">Agribusiness &amp; buyers</div>
-        <h3>De-risk the supply.</h3>
-        <div class="who">Major buyers · food &amp; beverage · traders · lenders &amp; insurers</div>
-        <p>Your risk lives on land you don't own. Monitor a portfolio of suppliers and sourcing regions from one place — get early warning on drought, flood and yield shortfall before it reaches your contracts.</p>
+        <h3>Watch the supply base.</h3>
+        <div class="who">Major buyers · food &amp; beverage · traders · co-ops</div>
+        <p>Your exposure lives on land you don't own. Keep your supplier farms in one account, grouped by supplier, with the fields that need a look first at the top.</p>
         <ul>
-          <li>Portfolio view across suppliers and sourcing regions</li>
-          <li>API and webhooks to wire findings into ERP and sourcing systems</li>
-          <li>Independent condition data for underwriting and lending</li>
+          <li>Supplier farms grouped by supplier</li>
+          <li>Signed webhooks to send alerts and reports to your own systems</li>
         </ul>
-        <p style="margin-top:18px;margin-bottom:0;font-family:var(--font-mono);font-size:10.5px;color:var(--text-subtle)">5-day — Sentinel-2 revisit gives every region a fresh, free baseline. <span style="color:var(--text-faint)">Copernicus / ESA</span></p>
+        <p style="margin-top:18px;margin-bottom:0;font-family:var(--font-mono);font-size:10.5px;color:var(--text-subtle)">5-day — Sentinel-2 revisit gives every region a fresh, free image. <span style="color:var(--text-faint)">Copernicus / ESA</span></p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ── COMMAND CENTER — surfaces, value-level ───────────────────── -->
+<!-- ── REPORTS & ALERTS — in the app ────────────────────────────── -->
 <section id="command-center">
   <div class="container">
-    <div class="split reveal" data-screenshot="platform-command-center">
+    <div class="split reveal">
       <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">THE COMMAND CENTER</div>
-        <h2>From region to single field, in one context.</h2>
-        <p>Move from a whole-portfolio map down to a single zone without changing tools. Every surface is role-based, every action is logged, and the map, the findings and the timeline always agree — so an observation becomes a decision becomes a work order, on one screen.</p>
+        <div class="section-eyebrow" style="justify-content:flex-start">REPORTS &amp; ALERTS</div>
+        <h2>From your whole account to a single zone.</h2>
+        <p>Move from all your farms down to a single zone. What each person sees and can change depends on their role.</p>
         <ul class="cap-bullets">
-          <li><span class="b">◉</span><span class="t"><b>One shared map</b><span>A single, up-to-date operating picture from portfolio overview to individual zone — imagery, indices and overlays all sharing one state.</span></span></li>
-          <li><span class="b">◔</span><span class="t"><b>Reports &amp; alerts, built in</b><span>Scheduled reports, watchlists, thresholds and work orders live alongside the findings — not bolted on in a separate tool.</span></span></li>
-          <li><span class="b">⊞</span><span class="t"><b>Role-based surfaces</b><span>Owners, agronomists, farm managers and outside partners each get a scoped surface governed by role-based access.</span></span></li>
-          <li><span class="b">⚞</span><span class="t"><b>Logged by default</b><span>Every query, decision and action is appended to a per-tenant audit trail — evidence-grade without anyone having to remember to record it.</span></span></li>
+          <li><span class="b">◉</span><span class="t"><b>Farms and zones on a map</b><span>Your farms and the zones you drew, each with its greenness readings.</span></span></li>
+          <li><span class="b">◔</span><span class="t"><b>Reports &amp; alerts, built in</b><span>Alerts, zone rules, quiet dates and report schedules sit beside the readings, not in a separate tool.</span></span></li>
+          <li><span class="b">⊞</span><span class="t"><b>Role-based</b><span>Owners and managers act on alerts and change rules; viewers see without changing anything.</span></span></li>
         </ul>
-        <a class="btn btn-primary" href="./dashboard.html">See it in the Command Center →</a>
       </div>
       <div class="visual">
         <div class="vpanel">
           <div class="inner">
-            <span class="badge">One operating picture</span>
+            <span class="badge">One account</span>
             <div class="lines">
-              <div>MAP&nbsp;&nbsp;&nbsp;&nbsp;<span class="hi">portfolio → zone</span></div>
-              <div>REPORTS&nbsp;<span class="hi">scheduled + on-demand</span></div>
-              <div>ALERTS&nbsp;&nbsp;<span class="hi">scarce · impact-ranked</span></div>
+              <div>MAP&nbsp;&nbsp;&nbsp;&nbsp;<span class="hi">farm → zone</span></div>
+              <div>REPORTS&nbsp;<span class="hi">scheduled + on demand</span></div>
+              <div>ALERTS&nbsp;&nbsp;<span class="hi">two clear passes</span></div>
             </div>
           </div>
         </div>
@@ -454,123 +444,33 @@
   </div>
 </section>
 
-<!-- ── ROLE-GATED SURFACES (value matrix) ───────────────────────── -->
-<section id="surfaces">
-  <div class="container">
-    <div class="split flip reveal">
-      <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">ROLE-BASED SURFACES</div>
-        <h2>Everyone sees exactly their job.</h2>
-        <p>Access isn't a setting people forget — it's how the platform is built. Each role gets a purpose-built surface, scoped by role-based access, so an operation's fields and data stay with the people who own them.</p>
-        <ul class="cap-bullets">
-          <li><span class="b">⊞</span><span class="t"><b>Scoped per role</b><span>A farm manager, an agronomist, an owner and an outside partner each see a different, appropriate slice of the same system.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Scoped per tenant</b><span>Every surface respects strict tenant isolation — one customer's team can never reach another customer's farms.</span></span></li>
-          <li><span class="b">◔</span><span class="t"><b>Logged per action</b><span>Whatever a role does on its surface is recorded to the audit trail automatically.</span></span></li>
-        </ul>
-      </div>
-      <div class="visual" style="padding:24px">
-        <table class="matrix">
-          <thead>
-            <tr><th>Surface</th><th>Who it's for</th></tr>
-          </thead>
-          <tbody>
-            <tr><td class="name">Command</td><td class="role">Owners &amp; GMs</td></tr>
-            <tr><td class="name">Map</td><td class="role">Agronomists &amp; field teams</td></tr>
-            <tr><td class="name">Reports</td><td class="role">Farm managers</td></tr>
-            <tr><td class="name">Findings</td><td class="role">Agronomists</td></tr>
-            <tr><td class="name">Analytics</td><td class="role">Owners &amp; planners</td></tr>
-            <tr><td class="name">Portal</td><td class="role">Buyers &amp; partners</td></tr>
-            <tr><td class="name">Audit</td><td class="role">Lenders &amp; insurers</td></tr>
-            <tr><td class="name">Admin</td><td class="role">Tenant administrators</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── API + INTEGRATION ────────────────────────────────────────── -->
+<!-- ── EXPORT + WEBHOOKS ────────────────────────────────────────── -->
 <section id="api-integration">
   <div class="container">
     <div class="split flip reveal">
       <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">API · WEBHOOKS</div>
-        <h2>Wire Report.Farm into your stack.</h2>
-        <p>The platform is API-first and standards-first. Findings, reports and audit records are reachable through a versioned REST surface secured with token auth and per-tenant scopes, with geospatial payloads served as GeoJSON. Events emit as webhooks so your downstream systems — FMIS, GIS, ERP — react in real time.</p>
+        <div class="section-eyebrow" style="justify-content:flex-start">EXPORT · WEBHOOKS</div>
+        <h2>Take your data with you.</h2>
+        <p>Download your farms and zones as GeoJSON and your readings, alerts and reports as CSV. Account owners can have alerts and reports sent to their own systems as signed webhooks. There is no public API for customers.</p>
         <ul class="cap-bullets">
-          <li><span class="b">⊞</span><span class="t"><b>Versioned REST API</b><span>A stable <code>/api/v1</code> surface so integrations don't break under you.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Scoped, tenant-aware auth</b><span>Tokens are tenant-scoped with explicit grants per integration — least privilege by default.</span></span></li>
-          <li><span class="b">◎</span><span class="t"><b>Signed webhook events</b><span>Reliable, signed event delivery with retries, so nothing silently goes missing.</span></span></li>
+          <li><span class="b">⊞</span><span class="t"><b>GeoJSON and CSV</b><span>Farms, parcels and zones as GeoJSON; greenness readings, alerts and reports as CSV.</span></span></li>
+          <li><span class="b">⊕</span><span class="t"><b>Signed webhooks</b><span>Each delivery is signed so your system can check it came from us.</span></span></li>
+          <li><span class="b">◎</span><span class="t"><b>Account owners only</b><span>Only account owners can download the files or set up webhooks.</span></span></li>
         </ul>
         <div class="events">
-          <div class="ev"><span class="d"></span><code>observation.ingested</code><span class="desc">new scene</span></div>
-          <div class="ev"><span class="d"></span><code>change.detected</code><span class="desc">zone change</span></div>
-          <div class="ev"><span class="d"></span><code>alert.raised</code><span class="desc">threshold hit</span></div>
-          <div class="ev"><span class="d"></span><code>report.ready</code><span class="desc">scheduled</span></div>
-          <div class="ev"><span class="d"></span><code>recommendation.created</code><span class="desc">next action</span></div>
-          <div class="ev"><span class="d"></span><code>report.export.ready</code><span class="desc">evidence pack</span></div>
-        </div>
-      </div>
-      <div class="visual" style="padding:24px;aspect-ratio:auto">
-        <div class="code-card">
-          <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span style="margin-left:auto">GET · /api/v1/findings</span></div>
-<pre><span class="com">// Pull confirmed findings for a farm's fields</span>
-<span class="kw">const</span> res = <span class="kw">await</span> <span class="fn">fetch</span>(
-  <span class="str">'https://api.report.farm/api/v1/findings'</span> +
-  <span class="str">'?farm=north-valley&amp;status=confirmed&amp;since=7d'</span>,
-  {
-    headers: {
-      <span class="str">'Authorization'</span>: <span class="str">`Bearer ${</span>TOKEN<span class="str">}`</span>,
-      <span class="str">'X-Tenant-Id'</span>: <span class="str">'your-org'</span>,
-      <span class="str">'Accept'</span>:        <span class="str">'application/geo+json'</span>
-    }
-  }
-);
-
-<span class="kw">const</span> { features } = <span class="kw">await</span> res.<span class="fn">json</span>();
-
-<span class="com">// Each finding carries priority + an evidence link</span>
-features.<span class="fn">forEach</span>(f =&gt; {
-  console.<span class="fn">log</span>(
-    f.id,
-    f.properties.priority,
-    f.properties.evidence_url
-  );
-});</pre>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── SECURITY & COMPLIANCE ────────────────────────────────────── -->
-<section id="security-compliance">
-  <div class="container">
-    <div class="split reveal">
-      <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">SECURITY · COMPLIANCE</div>
-        <h2>Designed for data you'd route through legal.</h2>
-        <p>Report.Farm handles field boundaries, yields and sourcing data that customers treat as commercially sensitive. Tenancy, access control, audit and key management are first-class — not bolted on — and every export is built to stand up to outside review.</p>
-        <ul class="cap-bullets">
-          <li><span class="b">⚞</span><span class="t"><b>Strict tenant isolation</b><span>Each operation's data is isolated at the data layer — not just hidden in the interface.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Token auth + RBAC</b><span>Short-lived, scoped credentials with explicit grants. Integrations and service accounts get their own profile, never a shared key.</span></span></li>
-          <li><span class="b">◔</span><span class="t"><b>Durable audit trail</b><span>Signed and queryable by finding or user. Evidence-grade exports for lender, insurer and buyer review.</span></span></li>
-          <li><span class="b">⌬</span><span class="t"><b>You own your data</b><span>Clear data ownership and export. Deploy in your own cloud or self-managed when residency matters.</span></span></li>
-        </ul>
-        <div class="compliance-note">
-          <b>Compliance posture.</b> A security &amp; compliance program — SOC 2, GDPR/CCPA-aligned data handling, SSO and RBAC — is <b>underway and not yet independently audited.</b> A diligence pack (control matrix, SBOM, data-processing terms) is available under NDA. Request it via <a href="./contact.html">/contact</a>.
+          <div class="ev"><span class="d"></span><code>alert.created.v1</code><span class="desc">new alert</span></div>
+          <div class="ev"><span class="d"></span><code>alert.updated.v1</code><span class="desc">alert changed</span></div>
+          <div class="ev"><span class="d"></span><code>report.created.v1</code><span class="desc">new report</span></div>
         </div>
       </div>
       <div class="visual">
         <div class="vpanel">
           <div class="inner">
-            <span class="badge">Security program</span>
+            <span class="badge">Your data</span>
             <div class="lines">
-              <div>TENANT ISOLATION</div>
-              <div>SSO · RBAC</div>
-              <div>SOC 2 (IN PROGRESS)</div>
-              <div>GDPR / CCPA ALIGNED</div>
-              <div style="margin-top:10px;color:var(--amber);font-weight:700;font-size:9.5px">PROGRAM UNDERWAY · NOT YET AUDITED</div>
+              <div>GEOJSON&nbsp;&nbsp;<span class="hi">farms · parcels · zones</span></div>
+              <div>CSV&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="hi">readings · alerts · reports</span></div>
+              <div>WEBHOOKS&nbsp;<span class="hi">signed · owners only</span></div>
             </div>
           </div>
         </div>
@@ -579,45 +479,55 @@ features.<span class="fn">forEach</span>(f =&gt; {
   </div>
 </section>
 
-<!-- ── DEPLOYMENT OPTIONS ───────────────────────────────────────── -->
+<!-- ── SECURITY ─────────────────────────────────────────────────── -->
+<section id="security-compliance">
+  <div class="container">
+    <div class="split reveal">
+      <div class="body">
+        <div class="section-eyebrow" style="justify-content:flex-start">SECURITY</div>
+        <h2>Designed for data you'd rather keep private.</h2>
+        <p>Field outlines and supplier lists are commercially sensitive. Here is what is built, and what is not.</p>
+        <ul class="cap-bullets">
+          <li><span class="b">⚞</span><span class="t"><b>Kept apart by the database</b><span>Each customer's data is kept apart by the database itself (row-level security), not just hidden in the screens.</span></span></li>
+          <li><span class="b">⊕</span><span class="t"><b>Role-based access</b><span>Owners, managers and viewers, each limited to what the role allows.</span></span></li>
+          <li><span class="b">⌬</span><span class="t"><b>You own your data</b><span>Account owners can download it as GeoJSON and CSV.</span></span></li>
+        </ul>
+        <div class="compliance-note">
+          <b>Where we stand.</b> We are not SOC 2 audited and hold no security certification. Questions about how we handle data? Ask us via <a href="./contact.html">/contact</a>.
+        </div>
+      </div>
+      <div class="visual">
+        <div class="vpanel">
+          <div class="inner">
+            <span class="badge">Security</span>
+            <div class="lines">
+              <div>ROW-LEVEL SECURITY</div>
+              <div>ROLE-BASED ACCESS</div>
+              <div style="margin-top:10px;color:var(--amber);font-weight:700;font-size:9.5px">NOT SOC 2 AUDITED</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── HOW IT RUNS ──────────────────────────────────────────────── -->
 <section id="deployment">
   <div class="container">
-    <div class="section-eyebrow reveal">DEPLOYMENT</div>
-    <h2 class="section-title reveal">Run it the way your team has already approved.</h2>
-    <p class="section-sub reveal">Same platform, three operating models. We adapt to your data-residency and security requirements — not the other way around.</p>
+    <div class="section-eyebrow reveal">HOW IT RUNS</div>
+    <h2 class="section-title reveal">Nothing to install.</h2>
+    <p class="section-sub reveal">Report.Farm is a web service you use in your browser.</p>
 
     <div class="deploy-grid reveal">
       <div class="deploy-card">
-        <div class="tag">OPTION 01 · MANAGED SAAS</div>
-        <h3>Fastest to value.</h3>
-        <p>Our managed, multi-tenant deployment with strict per-tenant isolation, the quickest onboarding, and a fully managed upgrade cadence.</p>
+        <div class="tag">WEB SERVICE</div>
+        <h3>Use it in your browser.</h3>
+        <p>Each customer has its own account, with its data kept apart from every other customer's.</p>
         <ul>
-          <li>Strict per-tenant data isolation</li>
-          <li>Onboard a farm from map to monitoring fast</li>
-          <li>Managed upgrades, monitoring and on-call</li>
-          <li>Best for growers, landowners and pilots</li>
-        </ul>
-      </div>
-      <div class="deploy-card">
-        <div class="tag">OPTION 02 · YOUR CLOUD</div>
-        <h3>Single-tenant in your cloud.</h3>
-        <p>Report.Farm deployed into your own AWS, Azure or GCP account. Your network, your keys, your identity, your data — operated by us under a managed-service agreement.</p>
-        <ul>
-          <li>Dedicated environment + customer-managed keys</li>
-          <li>Runs in your cloud of record</li>
-          <li>Data never leaves your tenancy</li>
-          <li>Best for agribusiness and enterprise buyers</li>
-        </ul>
-      </div>
-      <div class="deploy-card">
-        <div class="tag">OPTION 03 · SELF-MANAGED</div>
-        <h3>Your infrastructure, your control.</h3>
-        <p>Self-managed deployment for teams with strict data-residency or sovereignty requirements. Deployment guide and runbooks shared under NDA.</p>
-        <ul>
-          <li>On-prem or private-VPC install bundle</li>
-          <li>Bring your own identity and key management</li>
-          <li>Customer-operated with Report.Farm support</li>
-          <li>Best for data-residency and sovereignty mandates</li>
+          <li>Each customer's data kept apart</li>
+          <li>Draw a farm on the map to start</li>
+          <li>Nothing to install on the farm</li>
         </ul>
       </div>
     </div>
@@ -629,10 +539,10 @@ features.<span class="fn">forEach</span>(f =&gt; {
   <div class="container">
     <div class="cta-band reveal">
       <h2>Tell us about the ground you farm.</h2>
-      <p>Share your fields, your crops, or a sourcing region. We'll come back with what the platform would watch, which signals it would run on, and a path to your first report.</p>
+      <p>Share your fields, your crops, or your supplier farms. We'll show you what runs there today and what it would watch.</p>
       <div class="a">
         <a class="btn btn-primary btn-lg" href="./contact.html">Request a Farm Plan</a>
-        <a class="btn btn-outline btn-lg" href="./dashboard.html">See the Command Center</a>
+        <a class="btn btn-outline btn-lg" href="./solutions.html">See solutions</a>
       </div>
     </div>
   </div>
@@ -640,17 +550,16 @@ features.<span class="fn">forEach</span>(f =&gt; {
 
 <footer class="foot">
   <div class="foot-grid">
-    <div class="foot-brand"><a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Autonomous farm intelligence</span></span></a><p>Satellite, radar, weather and field signals fused into a live digital twin of every farm — explaining what changed, what it's worth, and what to do next through scheduled reports and urgent alerts. Managed, in your cloud, or self-managed.</p></div>
-    <div><h5>Solutions</h5><a href="./solutions.html#leak-detection">Crop &amp; Water</a><a href="./solutions.html#asset-recovery">Change Detection</a><a href="./solutions.html#infra-risk">Yield &amp; Risk</a><a href="./solutions.html#physical-ai">Farm Digital Twin</a><a href="./solutions.html#operations">Reports &amp; Alerts</a></div>
-    <div><h5>Industries</h5><a href="./industries.html#growers">Row Crops</a><a href="./industries.html#buyers">Orchards &amp; Vineyards</a><a href="./industries.html#brands">Livestock &amp; Mixed</a><a href="./industries.html#advisors">Agribusiness &amp; Buyers</a><a href="./industries.html#insurers">Ag Insurance</a></div>
-    <div><h5>Platform</h5><a href="#why">The Stakes</a><a href="#how">What You Get</a><a href="#intelligence">Farm Intelligence</a><a href="#trust">Trust by Design</a><a href="#command-center">Command Center</a><a href="#api-integration">API &amp; Webhooks</a><a href="#deployment">Deployment</a></div>
+    <div class="foot-brand"><a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Farm Intelligence</span></span></a><p>Crop greenness from free Sentinel-2 images, alerts and reports, and for US farms weather, soil and crop history.</p></div>
+    <div><h5>Solutions</h5><a href="./solutions.html#leak-detection">Crop Health</a><a href="./solutions.html#physical-ai">Supplier Portfolio</a><a href="./solutions.html#integration">Weather &amp; Water Use</a><a href="./solutions.html#operations">Soil &amp; Crop History</a></div>
+    <div><h5>Industries</h5><a href="./industries.html#growers">Growers</a><a href="./industries.html#coops">Co-ops &amp; Markets</a><a href="./industries.html#landowners">Landowners</a><a href="./industries.html#buyers">Supply-Chain Buyers</a><a href="./industries.html#insurers">Crop Insurers</a></div>
+    <div><h5>Platform</h5><a href="#why">The Stakes</a><a href="#how">What You Get</a><a href="#intelligence">Crop Greenness</a><a href="#trust">Trust by Design</a><a href="#command-center">Reports &amp; Alerts</a><a href="#api-integration">Export &amp; Webhooks</a><a href="#deployment">How It Runs</a></div>
     <div><h5>Company</h5><a href="./company.html">About</a><a href="./company.html#careers">Careers</a><a href="./contact.html">Contact</a><a href="./login.html">Open Report.Farm</a></div>
   </div>
-  <div class="foot-bar"><div>© <span data-year>2026</span> Report.Farm · Pilot v0.9</div><div class="l"><a href="./company.html#privacy">Privacy</a><a href="./company.html#security">Security</a><a href="./company.html#terms">Terms</a></div></div>
+  <div class="foot-bar"><div>© <span data-year>2026</span> Report.Farm · ops@report.farm</div><div class="l"><a href="./company.html#privacy">Privacy</a><a href="./company.html#security">Security</a><a href="./company.html#terms">Terms</a></div></div>
 </footer>
 
 <script type="module" src="./marketing/site.js" defer></script>
 <script type="module" src="./marketing/reveal.js"></script>
-<script src="./marketing-videos.js" defer></script>
 </body>
 </html>

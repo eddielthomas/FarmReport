@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<title>Contact — Request a Farm Plan · Report.Farm</title>
-<meta name="description" content="Request a Report.Farm plan for your fields. We respond within one business day, NDA-ready by default. Direct lines to ops, onboarding, partnerships, and press." />
-<meta name="keywords" content="contact Report.Farm, farm plan request, satellite crop monitoring demo, Sentinel-2 farm demo, agriculture intelligence consultation, supply-chain sourcing monitoring" />
+<title>Contact · Report.Farm</title>
+<meta name="description" content="Tell us about the fields you farm or source from. We reply within 5 business days. Email addresses for farm questions, onboarding, partnerships and press." />
+<meta name="keywords" content="contact Report.Farm, satellite crop monitoring demo, Sentinel-2 farm demo, agriculture intelligence consultation, supply-chain sourcing monitoring" />
 <meta name="theme-color" content="#F0F1F3" />
 <meta name="author" content="Report.Farm" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
@@ -15,21 +15,21 @@
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Report.Farm" />
-<meta property="og:title" content="Contact — Request a Farm Plan · Report.Farm" />
-<meta property="og:description" content="Request a Report.Farm plan for your fields or sourcing regions. We respond within one business day, NDA-ready by default." />
+<meta property="og:title" content="Contact · Report.Farm" />
+<meta property="og:description" content="Tell us about the fields you farm or source from. We reply within 5 business days." />
 <meta property="og:url" content="https://report.farm/contact.html" />
-<meta property="og:image" content="https://report.farm/og/contact.png" />
+<meta property="og:image" content="https://report.farm/brand/og-home.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Report.Farm — Request a Farm Plan" />
+<meta property="og:image:alt" content="Report.Farm — Contact" />
 <meta property="og:locale" content="en_US" />
 
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:site" content="@ReportFarm" />
-<meta name="twitter:title" content="Contact — Request a Farm Plan · Report.Farm" />
-<meta name="twitter:description" content="Request a farm plan. NDA-ready by default. Response within one business day." />
-<meta name="twitter:image" content="https://report.farm/og/contact.png" />
-<meta name="twitter:image:alt" content="Report.Farm — Request a Farm Plan" />
+<meta name="twitter:title" content="Contact · Report.Farm" />
+<meta name="twitter:description" content="Tell us about your farms. We reply within 5 business days." />
+<meta name="twitter:image" content="https://report.farm/brand/og-home.png" />
+<meta name="twitter:image:alt" content="Report.Farm — Contact" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -83,7 +83,7 @@
     {
       "@type": "ContactPage",
       "name": "Contact Report.Farm",
-      "description": "Request a Report.Farm plan for your fields, start onboarding, or contact farm ops.",
+      "description": "Ask about Report.Farm for your fields or your supplier farms, or start onboarding.",
       "url": "https://report.farm/contact.html"
     },
     {
@@ -204,10 +204,6 @@
   .contact-form .consent-row a { color:var(--accent-deep); text-decoration:underline; }
   .contact-form .field-bad.consent-row { border-color:var(--rose) !important; background:var(--surface-2); }
   .contact-form .turnstile-wrap { margin:14px 0 6px; min-height:65px; }
-  .contact-form .compliance-note {
-    margin-top:12px; font-size:11px; color:var(--text-subtle);
-    font-family:var(--font-mono); letter-spacing:0.04em; line-height:1.55;
-  }
   .contact-form input[type="checkbox"]{ accent-color:var(--accent); }
 
   .contact-success {
@@ -274,11 +270,11 @@
 
 <header class="page-hero">
   <div class="crumbs"><a href="./">Report.Farm</a><span>/</span><span>Contact</span></div>
-  <span class="eyebrow"><span class="dot pulse"></span>Farm Desk · Open</span>
-  <h1>Request a <span class="grad">farm plan</span>.</h1>
-  <p class="lead reveal">Tell us the fields you farm and the change you can't afford to miss. We'll return a tailored farm plan — the signals we'd run, expected outcomes, and a path to your first report — within one business day. NDA-ready by default.</p>
+  <span class="eyebrow"><span class="dot pulse"></span>Contact</span>
+  <h1>Ask about <span class="grad">your farms</span>.</h1>
+  <p class="lead reveal">Tell us the fields you farm or source from, and what you want to keep an eye on. We reply within 5 business days with what Report.Farm can and cannot do for you today.</p>
   <div class="trust-ribbon reveal">
-    <span class="tr-item"><span class="dot"></span>Response within 1 business day</span>
+    <span class="tr-item"><span class="dot"></span>Reply within 5 business days</span>
     <span class="tr-sep">·</span>
     <span class="tr-item">NDA on request</span>
     <span class="tr-sep">·</span>
@@ -325,12 +321,12 @@
             <div class="form-field" data-field="industry">
               <label for="industry">Operation type</label>
               <select id="industry" name="industry" required>
-                <option value="water">Row Crops</option>
-                <option value="oil_gas">Orchard / Vineyard</option>
-                <option value="power">Livestock / Mixed</option>
-                <option value="defense">Agribusiness / Buyer</option>
-                <option value="insurance">Ag Insurance / Re</option>
-                <option value="asset_finance">Ag Lending / Finance</option>
+                <option value="row_crops">Row crops</option>
+                <option value="orchard_vineyard">Orchard or vineyard</option>
+                <option value="livestock_mixed">Livestock or mixed</option>
+                <option value="buyer">Agribusiness or buyer</option>
+                <option value="ag_insurance">Crop insurance</option>
+                <option value="ag_lending">Farm lending or finance</option>
                 <option value="other">Other</option>
               </select>
               <span class="err" data-err>Select an operation type</span>
@@ -338,12 +334,12 @@
             <div class="form-field" data-field="mission_line">
               <label for="missionLine">What to monitor</label>
               <select id="missionLine" name="mission_line" required>
-                <option value="leak_loss">Crop &amp; Water Monitoring</option>
-                <option value="asset_recovery">Field Change Detection</option>
-                <option value="infra_risk">Yield &amp; Risk Intelligence</option>
-                <option value="physical_ai">Farm Digital Twin</option>
-                <option value="integration">Systems Integration</option>
-                <option value="ops">Reports &amp; Alerts</option>
+                <option value="crop_health">Crop health</option>
+                <option value="field_change">Change alerts</option>
+                <option value="yield_risk">Yield and risk</option>
+                <option value="farm_map">Farm map</option>
+                <option value="integration">Connecting your own systems</option>
+                <option value="reports">Reports and alerts</option>
               </select>
               <span class="err" data-err>Select what to monitor</span>
             </div>
@@ -394,9 +390,9 @@
                   <label for="timeline">Timeline</label>
                   <select id="timeline" name="timeline">
                     <option value="">—</option>
-                    <option value="30d">Within 30 days</option>
-                    <option value="1_3m">1–3 months</option>
-                    <option value="3_6m">3–6 months</option>
+                    <option value="within_30">Within 30 days</option>
+                    <option value="1_3_mo">1–3 months</option>
+                    <option value="3_6_mo">3–6 months</option>
                     <option value="exploring">Just exploring</option>
                   </select>
                 </div>
@@ -445,19 +441,15 @@
             <div class="cf-turnstile" data-sitekey="0x0000000000000000000000000000000000000000" data-callback="onTurnstileSuccess" data-theme="light"></div>
           </div>
 
-          <button class="btn btn-primary" type="submit" style="width:100%">Request farm plan</button>
-          <p style="margin-top:14px;font-size:11.5px;color:var(--text-subtle);text-align:center;font-family:var(--font-mono);letter-spacing:1px">RESPONSE WITHIN 1 BUSINESS DAY · NDA-READY BY DEFAULT</p>
-
-          <p class="compliance-note">
-            Security &amp; compliance program — SOC 2, GDPR/CCPA-aligned data handling, SSO and RBAC — underway; not yet independently audited.
-          </p>
+          <button class="btn btn-primary" type="submit" style="width:100%">Send request</button>
+          <p style="margin-top:14px;font-size:11.5px;color:var(--text-subtle);text-align:center;font-family:var(--font-mono);letter-spacing:1px">WE REPLY WITHIN 5 BUSINESS DAYS</p>
         </form>
 
         <!-- success state, revealed by JS or ?status=sent -->
         <div id="contactSuccess" class="contact-success">
           <div class="ck">✓</div>
-          <h3>Farm plan request received.</h3>
-          <p>Thank you — we'll be in touch within one business day. A copy of your request has been sent to your inbox.<br/><span id="successRef" style="display:block;margin-top:10px;font-family:var(--font-mono);font-size:12px;color:var(--text-subtle);letter-spacing:0.06em"></span></p>
+          <h3>Request received.</h3>
+          <p>Thank you. We reply within 5 business days, by email.<br/><span id="successRef" style="display:block;margin-top:10px;font-family:var(--font-mono);font-size:12px;color:var(--text-subtle);letter-spacing:0.06em"></span></p>
         </div>
       </div>
 
@@ -465,24 +457,23 @@
       <div class="reveal" style="padding:8px 0">
         <h3 style="font-family:var(--font-display);font-size:22px;font-weight:700;margin-bottom:14px;color:var(--text)">What to expect.</h3>
         <ul class="why-list">
-          <li><strong>A plan, not a pitch.</strong> You'll get a written farm plan scoped to your fields — the signals we'd run, expected outcomes, and timeline to your first report.</li>
-          <li><strong>Built for procurement.</strong> Clear scope, pricing tiers, and security posture you can route through legal and finance without surprises.</li>
-          <li><strong>Share only what you want.</strong> As much or as little as you like; an NDA is in place before anything sensitive changes hands.</li>
-          <li><strong>One business-day response.</strong> A real person reads every request — not a sales queue.</li>
+          <li><strong>A straight answer.</strong> What Report.Farm can do for your fields today, and what it cannot.</li>
+          <li><strong>Share only what you want.</strong> As much or as little as you like. Ask for an NDA if you need one before sharing anything sensitive.</li>
+          <li><strong>A reply within 5 business days.</strong> By email, to the address you give.</li>
         </ul>
 
         <h3 style="font-family:var(--font-display);font-size:22px;font-weight:700;margin:30px 0 14px;color:var(--text)">Direct paths.</h3>
         <p style="color:var(--text-muted);font-size:14px;line-height:1.65;margin-bottom:24px">Already know what you need? Reach the right desk directly.</p>
 
-        <div class="card" style="margin-bottom:14px"><div class="ico">◔</div><h3>Farm ops desk</h3><p>For time-sensitive findings and in-season questions. On-call during the season.</p><a class="more" href="mailto:ops@report.farm">ops@report.farm</a></div>
+        <div class="card" style="margin-bottom:14px"><div class="ico">◔</div><h3>Farm questions</h3><p>Questions about your farms or your account.</p><a class="more" href="mailto:ops@report.farm">ops@report.farm</a></div>
         <div class="card" style="margin-bottom:14px"><div class="ico">◇</div><h3>Onboarding</h3><p>Get your farm mapped and monitoring started with our onboarding lead.</p><a class="more" href="mailto:onboarding@report.farm">onboarding@report.farm</a></div>
         <div class="card" style="margin-bottom:14px"><div class="ico">⌂</div><h3>Partnerships</h3><p>System integrators, data providers and machinery partners.</p><a class="more" href="mailto:partners@report.farm">partners@report.farm</a></div>
         <div class="card"><div class="ico">⊞</div><h3>Press &amp; analysts</h3><p>Press, analysts and research inquiries.</p><a class="more" href="mailto:press@report.farm">press@report.farm</a></div>
 
         <div class="sidebar-meta">
           <div><strong>Office:</strong> Remote-first, US-based</div>
-          <div><strong>Response SLO:</strong> 1 business day</div>
-          <div><strong>NDA-ready:</strong> yes, on request</div>
+          <div><strong>Reply within:</strong> 5 business days</div>
+          <div><strong>NDA:</strong> on request</div>
           <div><strong>Who we work with:</strong> growers, landowners, agribusiness &amp; buyers</div>
         </div>
       </div>
@@ -493,40 +484,25 @@
 <!-- ──────────── Who we serve ──────────── -->
 <section class="reveal" style="background:var(--bg-soft)">
   <div class="container">
-    <div class="section-eyebrow">Who we plan for</div>
+    <div class="section-eyebrow">Who we work with</div>
     <h2 class="section-title">Built for the people who carry the yield.</h2>
-    <p class="section-sub" style="max-width:720px">Whether you farm thousands of acres, steward the land, or source from it, the question is the same: what changed out there, and what is it going to cost? We answer it while there's still time to act.</p>
+    <p class="section-sub" style="max-width:720px">Whether you farm thousands of acres, steward the land, or source from it, the question is the same: what changed out there?</p>
 
     <div class="aud-grid" style="margin-top:34px">
       <div class="aud">
         <span class="tag">Farmers &amp; growers</span>
         <h3>Row crops, orchards &amp; vineyards</h3>
-        <p>Watch every zone for crop stress, water anomalies and disease across land too large to walk. We surface change before it erodes yield.</p>
-        <ul>
-          <li>Crop stress &amp; disease clusters, caught early</li>
-          <li>Irrigation &amp; water anomalies within days</li>
-          <li>Early warning that protects the crop and the season</li>
-        </ul>
+        <p>Watch the crop greenness of every zone across land too large to walk.</p>
       </div>
       <div class="aud">
         <span class="tag">Landowners &amp; estates</span>
         <h3>Ranches, plantations &amp; estates</h3>
-        <p>Protect water, soil and property value across the whole property line — and keep an evidence-grade record you can put in front of a lender, insurer or buyer.</p>
-        <ul>
-          <li>Whole-property coverage from above</li>
-          <li>Water loss, seepage &amp; land movement</li>
-          <li>Condition data for lending &amp; underwriting</li>
-        </ul>
+        <p>Keep a record of your land that you can share with a lender, insurer or buyer.</p>
       </div>
       <div class="aud">
         <span class="tag">Agribusiness &amp; buyers</span>
         <h3>Buyers · traders · lenders &amp; insurers</h3>
-        <p>Monitor a portfolio of suppliers and sourcing regions from one place — early warning on drought, flood and yield shortfall before it reaches your contracts.</p>
-        <ul>
-          <li>Portfolio view across suppliers &amp; regions</li>
-          <li>Early warning on drought, flood &amp; shortfall</li>
-          <li>Independent condition data for sourcing decisions</li>
-        </ul>
+        <p>See your supplier farms in one place, and which ones need a look first.</p>
       </div>
     </div>
   </div>
@@ -536,15 +512,10 @@
 <section class="reveal">
   <div class="container">
     <div class="section-eyebrow">Why this matters</div>
-    <h2 class="section-title">The cost of finding out too late.</h2>
-    <p class="section-sub" style="max-width:720px">Crop, water and land change build quietly, and the bill lands on growers, landowners and buyers. These are the numbers a farm plan is designed to move.</p>
+    <h2 class="section-title">Farming, by the numbers.</h2>
+    <p class="section-sub" style="max-width:720px">Some published figures, for context.</p>
 
     <div class="stakes-grid" style="margin-top:34px">
-      <div class="stake">
-        <div class="kpi">~40%</div>
-        <div class="lab">Of global crop production lost each year to pests and diseases.</div>
-        <div class="src">Source: FAO, 2021</div>
-      </div>
       <div class="stake">
         <div class="kpi">~70%</div>
         <div class="lab">Of the world's freshwater withdrawals go to agriculture.</div>
@@ -556,29 +527,14 @@
         <div class="src">Source: Copernicus / ESA</div>
       </div>
       <div class="stake">
-        <div class="kpi">Day + night</div>
-        <div class="lab">Sentinel-1 C-band radar sees through cloud and darkness for consistent coverage.</div>
-        <div class="src">Source: ESA Copernicus</div>
-      </div>
-      <div class="stake">
-        <div class="kpi">50+ yrs</div>
-        <div class="lab">Open Landsat Earth-observation record since 1972 — decades of baseline.</div>
-        <div class="src">Source: USGS / NASA</div>
-      </div>
-      <div class="stake">
         <div class="kpi">~24%</div>
         <div class="lab">Of global GHG emissions come from agriculture, forestry and land use.</div>
         <div class="src">Source: IPCC AR5</div>
       </div>
       <div class="stake">
-        <div class="kpi">~828M</div>
-        <div class="lab">People affected by hunger worldwide — the stakes behind every lost harvest.</div>
-        <div class="src">Source: FAO SOFI, 2022</div>
-      </div>
-      <div class="stake">
         <div class="kpi">Free</div>
-        <div class="lab">Copernicus Sentinel and Landsat Collection 2 open data — the baseline we run on.</div>
-        <div class="src">Source: ESA / USGS</div>
+        <div class="lab">Copernicus Sentinel-2 satellite images are open data, free for anyone to use.</div>
+        <div class="src">Source: ESA</div>
       </div>
     </div>
   </div>
@@ -588,7 +544,7 @@
   <div class="container">
     <div class="cta-band reveal" style="padding-block:38px">
       <h2 style="font-size:26px">Prefer to talk first?</h2>
-      <p>Schedule a call with farm ops — we'll find a slot within one business day.</p>
+      <p>Email us to set up a call. We reply within 5 business days.</p>
       <div class="a">
         <a class="btn btn-primary btn-lg" href="mailto:ops@report.farm?subject=Schedule%20a%20call">Schedule a call</a>
         <a class="btn btn-outline btn-lg" href="./platform.html">See the platform</a>
@@ -599,9 +555,9 @@
 
 <footer class="foot">
   <div class="foot-grid">
-    <div class="foot-brand"><a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Autonomous farm intelligence</span></span></a><p>Farm-scale Earth-observation intelligence, crop and water monitoring, and scheduled reports plus urgent alerts — delivered as a service.</p></div>
-    <div><h5>Solutions</h5><a href="./solutions.html#leak-detection">Crop &amp; Water</a><a href="./solutions.html#asset-recovery">Change Detection</a><a href="./solutions.html#infra-risk">Yield &amp; Risk</a><a href="./solutions.html#physical-ai">Farm Digital Twin</a><a href="./solutions.html#operations">Reports &amp; Alerts</a></div>
-    <div><h5>Industries</h5><a href="./industries.html#growers">Row Crops</a><a href="./industries.html#buyers">Orchards &amp; Vineyards</a><a href="./industries.html#brands">Livestock &amp; Mixed</a><a href="./industries.html#advisors">Agribusiness &amp; Buyers</a><a href="./industries.html#insurers">Ag Insurance</a></div>
+    <div class="foot-brand"><a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Autonomous farm intelligence</span></span></a><p>Farm intelligence for growers and for the buyers who source from them.</p></div>
+    <div><h5>Solutions</h5><a href="./solutions.html">Overview</a><a href="./solutions.html#integration">Integrations</a><a href="./solutions.html#operations">Reports &amp; Alerts</a></div>
+    <div><h5>Industries</h5><a href="./industries.html#growers">Growers</a><a href="./industries.html#landowners">Landowners</a><a href="./industries.html#buyers">Buyers</a><a href="./industries.html#advisors">Advisors</a><a href="./industries.html#insurers">Insurers</a></div>
     <div><h5>Platform</h5><a href="./platform.html#how">Data Layer</a><a href="./platform.html#intelligence">Intelligence</a><a href="./platform.html#command-center">Command Center</a><a href="./platform.html#api-integration">Integrations</a><a href="./platform.html#security-compliance">Security</a></div>
     <div><h5>Company</h5><a href="./company.html">About</a><a href="./company.html#careers">Careers</a><a href="./contact.html">Contact</a><a href="./login.html">Open Report.Farm</a></div>
   </div>
@@ -638,8 +594,13 @@ const SERVER_ERROR_MAP = {
   last_name_required:    { field: 'last_name',    msg: 'Required' },
   email_invalid:         { field: 'email',        msg: 'Valid work email required' },
   company_required:      { field: 'company',      msg: 'Required' },
-  industry_required:     { field: 'industry',     msg: 'Select an industry' },
-  mission_line_required: { field: 'mission_line', msg: 'Select a mission line' },
+  email_disposable:      { field: 'email',        msg: 'Please use a permanent email address' },
+  industry_required:     { field: 'industry',     msg: 'Select an operation type' },
+  industry_invalid:      { field: 'industry',     msg: 'Select an operation type' },
+  mission_line_required: { field: 'mission_line', msg: 'Select what to monitor' },
+  mission_line_invalid:  { field: 'mission_line', msg: 'Select what to monitor' },
+  message_too_long:      { field: 'message',      msg: 'At most 4,000 characters' },
+  phone_invalid:         { field: 'phone',        msg: 'Invalid phone' },
   message_too_short:     { field: 'message',      msg: 'At least 20 characters' },
   consent_required:      { field: 'consent_privacy', msg: 'Required to submit' },
 };
@@ -743,12 +704,15 @@ form.addEventListener('submit', async (e) => {
       let body = null;
       try { body = await res.json(); } catch (_) { /* ignore */ }
 
-      if (body && Array.isArray(body.errors) && body.errors.length) {
-        body.errors.forEach(code => {
-          const map = SERVER_ERROR_MAP[code];
-          if (map) setBad(map.field, true, map.msg);
-        });
+      const codes = body ? (Array.isArray(body.errors) ? body.errors : [body.error]) : [];
+      const known = codes.filter(code => Object.hasOwn(SERVER_ERROR_MAP, code));
+      if (known.length) {
+        known.forEach(code => setBad(SERVER_ERROR_MAP[code].field, true, SERVER_ERROR_MAP[code].msg));
         throw new Error('validation');
+      }
+      if (codes.includes('captcha_failed')) {
+        if (window.turnstile) window.turnstile.reset();
+        throw new Error('captcha');
       }
       throw new Error('http_' + res.status);
     }
@@ -774,7 +738,9 @@ form.addEventListener('submit', async (e) => {
       banner.style.cssText = 'margin-top:12px;padding:10px 12px;border:1px solid var(--rose);border-radius:8px;color:var(--rose);font-size:12.5px;font-family:var(--font-mono);letter-spacing:0.04em';
       form.appendChild(banner);
     }
-    banner.textContent = 'We couldn’t send right now. Please email ops@report.farm and we’ll follow up directly.';
+    banner.textContent = err && err.message === 'captcha'
+      ? 'We couldn’t confirm you’re not a robot. Please complete the check above and send again.'
+      : 'We couldn’t send right now. Please email ops@report.farm and we’ll follow up directly.';
     console.error('[contact] submit failed', err);
   }
 });

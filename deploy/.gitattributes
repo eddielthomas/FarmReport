@@ -1,0 +1,5 @@
+# These run inside Linux containers: a Windows line ending would break them.
+*.sh text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+Caddyfile text eol=lf

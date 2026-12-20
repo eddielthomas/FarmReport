@@ -29,6 +29,12 @@
 import { withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, parseQuery } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
+import { allowInherited, INHERITED_ACCESS, isId } from '../iam/teams.mjs';
+
+// Only the roles that use this engine (analytics, sales, operations) and platform
+// administrators; never Report.Farm's viewers, nor anyone limited to one supplier.
+// Rule and notes: iam/teams.mjs, docs/core/inherited-routes.md.
+const allowed = (req, res) => allowInherited(req, res, INHERITED_ACCESS.reports);
 
 const REPORT_TYPES = new Set(['exec', 'investigation', 'field', 'sales']);
 
@@ -60,14 +66,12 @@ const num = (v) => (v == null ? 0 : Number(v));
 const firstCount = (rows) => num(rows[0]?.n);
 
 // Resolve {from, to} ISO timestamps from the request body, default last 90 days.
-function resolveRange(body) {
-  const to = body?.to ? new Date(body.to) : new Date();
-  let from;
-  if (body?.from) {
-    from = new Date(body.from);
-  } else {
-    from = new Date(to.getTime() - 90 * 24 * 60 * 60 * 1000);
-  }
+// → null when a date is not a date, or the range runs backwards.
+export function resolveRange(body) {
+  const when = (v) => (typeof v === 'string' && v.length <= 40 ? new Date(v) : new Date(NaN));
+  const to = body?.to != null ? when(body.to) : new Date();
+  const from = body?.from != null ? when(body.from) : new Date(to.getTime() - 90 * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(to.getTime()) || Number.isNaN(from.getTime()) || from > to) return null;
   return { from: from.toISOString(), to: to.toISOString() };
 }
 
@@ -246,6 +250,7 @@ const BUILDERS = {
 const LIST_COLS = `id, tenant_id, report_type, title, summary, generated_by, created_at`;
 
 export async function list(req, res) {
+  if (!allowed(req, res)) return;
   const qs = parseQuery(req.url);
   const rows = await withTenantConn(req, async (client) => {
     // TENANT-ISO — RLS is inert for the app's DB role (it holds BYPASSRLS), so
@@ -264,6 +269,8 @@ export async function list(req, res) {
 }
 
 export async function get(req, res, id) {
+  if (!allowed(req, res)) return;
+  if (!isId(id)) return notFound(res);
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT id, tenant_id, report_type, title, params, summary, payload, generated_by, created_at
@@ -275,10 +282,15 @@ export async function get(req, res, id) {
 }
 
 export async function generate(req, res, type) {
+  if (!allowed(req, res)) return;
   if (!REPORT_TYPES.has(type)) return badReq(res, 'unknown_report_type');
-  const body = (await readBody(req)) || {};
+  let body;
+  try { body = (await readBody(req)) ?? {}; } catch { return badReq(res, 'invalid_body'); }
+  if (typeof body !== 'object' || Array.isArray(body)) return badReq(res, 'invalid_body');
   const range = resolveRange(body);
-  const title = String(body.title ?? '').trim() || TITLES[type];
+  if (!range) return badReq(res, 'invalid_range');
+  if (body.title != null && typeof body.title !== 'string') return badReq(res, 'invalid_title');
+  const title = String(body.title ?? '').trim().slice(0, 200) || TITLES[type];
 
   const row = await withTenantConn(req, async (client) => {
     const built = await BUILDERS[type](client, range, req.tenant.id);

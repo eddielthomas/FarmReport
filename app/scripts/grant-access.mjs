@@ -6,10 +6,17 @@
 //   ... --role platform-admin       Report.Farm's own staff: sees every customer
 //
 // They are emailed a link to choose a password unless they already have one.
+//
+// It writes accounts and sends email, so it runs only against a Report.Farm database on
+// this machine. On the production server, set FARM_SCRIPT_ALLOW_REMOTE_DB=1 if the
+// database is not on localhost (docs/core/scripts-safety.md).
 import { parseArgs } from 'node:util';
-import { pool, q } from '../api/v1/db/pool.mjs';
-import { TEAM_ROLES } from '../api/v1/iam/team.mjs';
-import * as kc from '../api/v1/iam/keycloak.mjs';
+import { farmDbConfig, orExit } from './lib/safety.mjs';
+
+orExit('grant-access', () => farmDbConfig());
+const { pool, q } = await import('../api/v1/db/pool.mjs');
+const { TEAM_ROLES } = await import('../api/v1/iam/team.mjs');
+const kc = await import('../api/v1/iam/keycloak.mjs');
 
 const { values: a } = parseArgs({ options: { customer: { type: 'string' }, email: { type: 'string' }, name: { type: 'string' }, role: { type: 'string' } } });
 const roles = { ...TEAM_ROLES, 'platform-admin': ['platform:admin'] }[a.role];

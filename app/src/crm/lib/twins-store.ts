@@ -4,16 +4,17 @@
 // -----------------------------------------------------------------------------
 // A twin is a farm asset digitized as a manageable object: a structure, a piece
 // of equipment, a crop bed, a livestock group or a water asset. Each twin holds
-// geometry, live telemetry, a maintenance timeline, docs, and (progressively)
-// calendar/routines/yields/treatments/etc.
+// geometry, readings the person typed in (nothing is live), a maintenance
+// timeline, docs, and calendar/routines/yields/treatments.
 //
-// Persistence is client-side (localStorage) for the workspace layer — this is
-// the operator's private twin library. Field geometry + observations come from
-// the farm.* API; the enterprise wiring to /api/farm/* + the AlphaGeo gateway
-// twin surface lands per docs/08_DIGITAL_TWIN_INTEGRATION_PLAN.md.
+// Twins are not on the server yet: they are kept only in this browser, under a
+// key for one customer and one person, and removed on sign-out
+// (studio-storage.ts). Field geometry + observations come from the farm.* API.
 // =============================================================================
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { readList } from './studio-storage';
+import { currentStudioKey, onScopeChange } from './studio-scope';
 
 export type TwinCategory =
   | 'structure' | 'equipment' | 'crop' | 'field' | 'livestock' | 'water' | 'infra';
@@ -73,7 +74,8 @@ export type Treatment = {
   notes?: string;
 };
 
-export type Reading = { label: string; value: string; unit?: string };
+/** `from: 'build'` marks a reading a satellite build added; a rebuild replaces only those. */
+export type Reading = { label: string; value: string; unit?: string; from?: 'build' };
 
 export type Twin = {
   id: string;
@@ -84,7 +86,7 @@ export type Twin = {
   color: string;
   parcelId: string | null;
   geom: TwinGeom;
-  specs: { sizeLabel?: string; installDate?: string; costUsd?: number; vendor?: string; notes?: string };
+  specs: { sizeLabel?: string; installDate?: string; costUsd?: number; vendor?: string; notes?: string; builtAt?: number };
   status: { online: boolean; readings: Reading[] };
   maintenance: MaintenanceEntry[];
   docs: TwinDoc[];
@@ -105,7 +107,6 @@ export type CatalogItem = {
   color: string;
   defaultGeomType: TwinGeom['type'];
   defaultSize?: { widthM?: number; heightM?: number; radiusM?: number };
-  sampleReadings?: Reading[];
 };
 
 // Farm-native object library — what an operator can twin. Colors are per-object
@@ -115,33 +116,33 @@ export const CATALOG: CatalogItem[] = [
   // ---- Structures --------------------------------------------------------
   { kind: 'barn', category: 'structure', name: 'Barn', icon: '🏚️', color: '#8B5A3C', defaultGeomType: 'rect', defaultSize: { widthM: 30, heightM: 15 } },
   { kind: 'silo', category: 'structure', name: 'Grain Silo', icon: '🏗️', color: '#A8A29E', defaultGeomType: 'circle', defaultSize: { radiusM: 6 } },
-  { kind: 'grainbin', category: 'structure', name: 'Grain Bin', icon: '🫙', color: '#B7B0A5', defaultGeomType: 'circle', defaultSize: { radiusM: 5 }, sampleReadings: [{ label: 'Fill', value: '61', unit: '%' }, { label: 'Grain temp', value: '14', unit: '°C' }] },
+  { kind: 'grainbin', category: 'structure', name: 'Grain Bin', icon: '🫙', color: '#B7B0A5', defaultGeomType: 'circle', defaultSize: { radiusM: 5 } },
   { kind: 'shed', category: 'structure', name: 'Machine Shed', icon: '🛖', color: '#B08968', defaultGeomType: 'rect', defaultSize: { widthM: 18, heightM: 10 } },
   { kind: 'workshop', category: 'structure', name: 'Workshop', icon: '🔧', color: '#9A8478', defaultGeomType: 'rect', defaultSize: { widthM: 12, heightM: 9 } },
   { kind: 'greenhouse', category: 'structure', name: 'Greenhouse', icon: '🌿', color: '#7BB661', defaultGeomType: 'rect', defaultSize: { widthM: 20, heightM: 8 } },
   { kind: 'packhouse', category: 'structure', name: 'Pack House', icon: '📦', color: '#C89B3C', defaultGeomType: 'rect', defaultSize: { widthM: 24, heightM: 16 } },
-  { kind: 'coldstore', category: 'structure', name: 'Cold Storage', icon: '❄️', color: '#5AB0D6', defaultGeomType: 'rect', defaultSize: { widthM: 16, heightM: 12 }, sampleReadings: [{ label: 'Temp', value: '2', unit: '°C' }, { label: 'RH', value: '90', unit: '%' }] },
+  { kind: 'coldstore', category: 'structure', name: 'Cold Storage', icon: '❄️', color: '#5AB0D6', defaultGeomType: 'rect', defaultSize: { widthM: 16, heightM: 12 } },
   { kind: 'inputstore', category: 'structure', name: 'Input Store', icon: '🧪', color: '#B06AB3', defaultGeomType: 'rect', defaultSize: { widthM: 10, heightM: 8 } },
-  { kind: 'fueldepot', category: 'structure', name: 'Fuel Depot', icon: '⛽', color: '#C4632F', defaultGeomType: 'rect', defaultSize: { widthM: 8, heightM: 6 }, sampleReadings: [{ label: 'Diesel', value: '3,400', unit: 'L' }] },
+  { kind: 'fueldepot', category: 'structure', name: 'Fuel Depot', icon: '⛽', color: '#C4632F', defaultGeomType: 'rect', defaultSize: { widthM: 8, heightM: 6 } },
   { kind: 'farmhouse', category: 'structure', name: 'Farmhouse', icon: '🏡', color: '#C77D5E', defaultGeomType: 'rect', defaultSize: { widthM: 14, heightM: 12 } },
   { kind: 'office', category: 'structure', name: 'Farm Office', icon: '🏢', color: '#7E8CA3', defaultGeomType: 'rect', defaultSize: { widthM: 10, heightM: 8 } },
   { kind: 'scalehouse', category: 'structure', name: 'Scale House', icon: '⚖️', color: '#8A8F98', defaultGeomType: 'rect', defaultSize: { widthM: 6, heightM: 4 } },
-  { kind: 'solararray', category: 'structure', name: 'Solar Array', icon: '🔆', color: '#EAB308', defaultGeomType: 'rect', defaultSize: { widthM: 20, heightM: 12 }, sampleReadings: [{ label: 'Output', value: '18.4', unit: 'kW' }] },
+  { kind: 'solararray', category: 'structure', name: 'Solar Array', icon: '🔆', color: '#EAB308', defaultGeomType: 'rect', defaultSize: { widthM: 20, heightM: 12 } },
 
   // ---- Equipment ---------------------------------------------------------
-  { kind: 'tractor', category: 'equipment', name: 'Tractor', icon: '🚜', color: '#4C9F70', defaultGeomType: 'point', sampleReadings: [{ label: 'Engine hrs', value: '1,240', unit: 'h' }, { label: 'Fuel', value: '68', unit: '%' }] },
-  { kind: 'combine', category: 'equipment', name: 'Combine', icon: '🌾', color: '#C6972F', defaultGeomType: 'point', sampleReadings: [{ label: 'Engine hrs', value: '860', unit: 'h' }, { label: 'Yield', value: '58', unit: 'bu/ac' }] },
-  { kind: 'planter', category: 'equipment', name: 'Planter', icon: '🌱', color: '#5FA052', defaultGeomType: 'point', sampleReadings: [{ label: 'Rows', value: '24' }, { label: 'Pop.', value: '34k', unit: '/ac' }] },
-  { kind: 'sprayer', category: 'equipment', name: 'Sprayer', icon: '💦', color: '#4DA3C7', defaultGeomType: 'point', sampleReadings: [{ label: 'Tank', value: '55', unit: '%' }, { label: 'Boom', value: '120', unit: 'ft' }] },
-  { kind: 'baler', category: 'equipment', name: 'Baler', icon: '🧺', color: '#B79A5B', defaultGeomType: 'point', sampleReadings: [{ label: 'Bales', value: '146' }] },
-  { kind: 'pivot', category: 'equipment', name: 'Center Pivot', icon: '💧', color: '#5B8DEF', defaultGeomType: 'circle', defaultSize: { radiusM: 200 }, sampleReadings: [{ label: 'Flow', value: '820', unit: 'gpm' }, { label: 'Angle', value: '142', unit: '°' }] },
-  { kind: 'pump', category: 'equipment', name: 'Irrigation Pump', icon: '⚙️', color: '#5F7A99', defaultGeomType: 'point', sampleReadings: [{ label: 'Pressure', value: '42', unit: 'psi' }, { label: 'Flow', value: '640', unit: 'gpm' }] },
-  { kind: 'drone', category: 'equipment', name: 'Scout Drone', icon: '🛸', color: '#8B5CF6', defaultGeomType: 'point', sampleReadings: [{ label: 'Battery', value: '92', unit: '%' }] },
-  { kind: 'sensor', category: 'equipment', name: 'Soil Sensor', icon: '📡', color: '#F59E0B', defaultGeomType: 'point', sampleReadings: [{ label: 'Moisture', value: '22', unit: '%VWC' }, { label: 'Temp', value: '18', unit: '°C' }] },
-  { kind: 'weather', category: 'equipment', name: 'Weather Station', icon: '🌦️', color: '#0EA5E9', defaultGeomType: 'point', sampleReadings: [{ label: 'Wind', value: '12', unit: 'mph' }, { label: 'Rain 24h', value: '0.3', unit: 'in' }] },
-  { kind: 'camera', category: 'equipment', name: 'Field Camera', icon: '📷', color: '#6366F1', defaultGeomType: 'point', sampleReadings: [{ label: 'Uptime', value: '99.2', unit: '%' }] },
-  { kind: 'gateway', category: 'equipment', name: 'IoT Gateway', icon: '🛰️', color: '#14B8A6', defaultGeomType: 'point', sampleReadings: [{ label: 'Nodes', value: '18' }, { label: 'Signal', value: '−72', unit: 'dBm' }] },
-  { kind: 'generator', category: 'equipment', name: 'Generator', icon: '🔌', color: '#A16207', defaultGeomType: 'point', sampleReadings: [{ label: 'Load', value: '38', unit: '%' }] },
+  { kind: 'tractor', category: 'equipment', name: 'Tractor', icon: '🚜', color: '#4C9F70', defaultGeomType: 'point' },
+  { kind: 'combine', category: 'equipment', name: 'Combine', icon: '🌾', color: '#C6972F', defaultGeomType: 'point' },
+  { kind: 'planter', category: 'equipment', name: 'Planter', icon: '🌱', color: '#5FA052', defaultGeomType: 'point' },
+  { kind: 'sprayer', category: 'equipment', name: 'Sprayer', icon: '💦', color: '#4DA3C7', defaultGeomType: 'point' },
+  { kind: 'baler', category: 'equipment', name: 'Baler', icon: '🧺', color: '#B79A5B', defaultGeomType: 'point' },
+  { kind: 'pivot', category: 'equipment', name: 'Center Pivot', icon: '💧', color: '#5B8DEF', defaultGeomType: 'circle', defaultSize: { radiusM: 200 } },
+  { kind: 'pump', category: 'equipment', name: 'Irrigation Pump', icon: '⚙️', color: '#5F7A99', defaultGeomType: 'point' },
+  { kind: 'drone', category: 'equipment', name: 'Scout Drone', icon: '🛸', color: '#8B5CF6', defaultGeomType: 'point' },
+  { kind: 'sensor', category: 'equipment', name: 'Soil Sensor', icon: '📡', color: '#F59E0B', defaultGeomType: 'point' },
+  { kind: 'weather', category: 'equipment', name: 'Weather Station', icon: '🌦️', color: '#0EA5E9', defaultGeomType: 'point' },
+  { kind: 'camera', category: 'equipment', name: 'Field Camera', icon: '📷', color: '#6366F1', defaultGeomType: 'point' },
+  { kind: 'gateway', category: 'equipment', name: 'IoT Gateway', icon: '🛰️', color: '#14B8A6', defaultGeomType: 'point' },
+  { kind: 'generator', category: 'equipment', name: 'Generator', icon: '🔌', color: '#A16207', defaultGeomType: 'point' },
 
   // ---- Crops & Beds ------------------------------------------------------
   { kind: 'row', category: 'crop', name: 'Crop Row', icon: '🌽', color: '#E8A24B', defaultGeomType: 'polyline' },
@@ -164,24 +165,24 @@ export const CATALOG: CatalogItem[] = [
   { kind: 'terrace', category: 'field', name: 'Terrace', icon: '📶', color: '#8B7355', defaultGeomType: 'polygon' },
 
   // ---- Livestock ---------------------------------------------------------
-  { kind: 'herd', category: 'livestock', name: 'Cattle Herd', icon: '🐄', color: '#8B6F47', defaultGeomType: 'circle', defaultSize: { radiusM: 30 }, sampleReadings: [{ label: 'Head', value: '120' }] },
-  { kind: 'dairy', category: 'livestock', name: 'Dairy Herd', icon: '🥛', color: '#B0A99F', defaultGeomType: 'circle', defaultSize: { radiusM: 25 }, sampleReadings: [{ label: 'Milking', value: '84' }, { label: 'Yield', value: '30', unit: 'L/d' }] },
-  { kind: 'sheep', category: 'livestock', name: 'Sheep Flock', icon: '🐑', color: '#C9C2B8', defaultGeomType: 'circle', defaultSize: { radiusM: 25 }, sampleReadings: [{ label: 'Head', value: '210' }] },
+  { kind: 'herd', category: 'livestock', name: 'Cattle Herd', icon: '🐄', color: '#8B6F47', defaultGeomType: 'circle', defaultSize: { radiusM: 30 } },
+  { kind: 'dairy', category: 'livestock', name: 'Dairy Herd', icon: '🥛', color: '#B0A99F', defaultGeomType: 'circle', defaultSize: { radiusM: 25 } },
+  { kind: 'sheep', category: 'livestock', name: 'Sheep Flock', icon: '🐑', color: '#C9C2B8', defaultGeomType: 'circle', defaultSize: { radiusM: 25 } },
   { kind: 'goats', category: 'livestock', name: 'Goat Herd', icon: '🐐', color: '#A98B6F', defaultGeomType: 'circle', defaultSize: { radiusM: 20 } },
-  { kind: 'poultry', category: 'livestock', name: 'Poultry House', icon: '🐔', color: '#D9A441', defaultGeomType: 'rect', defaultSize: { widthM: 90, heightM: 15 }, sampleReadings: [{ label: 'Birds', value: '28k' }, { label: 'Temp', value: '21', unit: '°C' }] },
+  { kind: 'poultry', category: 'livestock', name: 'Poultry House', icon: '🐔', color: '#D9A441', defaultGeomType: 'rect', defaultSize: { widthM: 90, heightM: 15 } },
   { kind: 'pigbarn', category: 'livestock', name: 'Pig Barn', icon: '🐖', color: '#C58A9B', defaultGeomType: 'rect', defaultSize: { widthM: 40, heightM: 18 } },
-  { kind: 'apiary', category: 'livestock', name: 'Apiary', icon: '🐝', color: '#D4A017', defaultGeomType: 'point', sampleReadings: [{ label: 'Hives', value: '16' }] },
-  { kind: 'trough', category: 'livestock', name: 'Water Trough', icon: '🪣', color: '#4C87A6', defaultGeomType: 'point', sampleReadings: [{ label: 'Level', value: '80', unit: '%' }] },
+  { kind: 'apiary', category: 'livestock', name: 'Apiary', icon: '🐝', color: '#D4A017', defaultGeomType: 'point' },
+  { kind: 'trough', category: 'livestock', name: 'Water Trough', icon: '🪣', color: '#4C87A6', defaultGeomType: 'point' },
 
   // ---- Water -------------------------------------------------------------
   { kind: 'pond', category: 'water', name: 'Pond', icon: '🪷', color: '#3B82C4', defaultGeomType: 'circle', defaultSize: { radiusM: 25 } },
-  { kind: 'reservoir', category: 'water', name: 'Reservoir', icon: '🌊', color: '#2563EB', defaultGeomType: 'polygon', sampleReadings: [{ label: 'Storage', value: '64', unit: '%' }] },
+  { kind: 'reservoir', category: 'water', name: 'Reservoir', icon: '🌊', color: '#2563EB', defaultGeomType: 'polygon' },
   { kind: 'wetland', category: 'water', name: 'Wetland', icon: '🦆', color: '#0F766E', defaultGeomType: 'polygon' },
-  { kind: 'well', category: 'water', name: 'Well', icon: '⛲', color: '#0891B2', defaultGeomType: 'point', sampleReadings: [{ label: 'Depth', value: '120', unit: 'ft' }, { label: 'Table', value: '38', unit: 'ft' }] },
-  { kind: 'tank', category: 'water', name: 'Water Tank', icon: '🛢️', color: '#0D9488', defaultGeomType: 'circle', defaultSize: { radiusM: 4 }, sampleReadings: [{ label: 'Level', value: '72', unit: '%' }] },
-  { kind: 'canal', category: 'water', name: 'Canal / Ditch', icon: '🏞️', color: '#0EA5A0', defaultGeomType: 'polyline', sampleReadings: [{ label: 'Flow', value: '3.2', unit: 'cfs' }] },
+  { kind: 'well', category: 'water', name: 'Well', icon: '⛲', color: '#0891B2', defaultGeomType: 'point' },
+  { kind: 'tank', category: 'water', name: 'Water Tank', icon: '🛢️', color: '#0D9488', defaultGeomType: 'circle', defaultSize: { radiusM: 4 } },
+  { kind: 'canal', category: 'water', name: 'Canal / Ditch', icon: '🏞️', color: '#0EA5A0', defaultGeomType: 'polyline' },
   { kind: 'tiledrain', category: 'water', name: 'Tile Drain', icon: '➰', color: '#64748B', defaultGeomType: 'polyline' },
-  { kind: 'raingauge', category: 'water', name: 'Rain Gauge', icon: '🌧️', color: '#38BDF8', defaultGeomType: 'point', sampleReadings: [{ label: 'Rain 24h', value: '0.4', unit: 'in' }] },
+  { kind: 'raingauge', category: 'water', name: 'Rain Gauge', icon: '🌧️', color: '#38BDF8', defaultGeomType: 'point' },
 
   // ---- Access & Utility --------------------------------------------------
   { kind: 'boundary', category: 'infra', name: 'Property Boundary', icon: '📐', color: '#6E97FF', defaultGeomType: 'polygon' },
@@ -243,26 +244,27 @@ export function makeTwinFromCatalog(item: CatalogItem, parcelId: string | null =
 }
 
 // ---- localStorage-backed external store -------------------------------------
+// One key per customer and person. With nobody known the list lives only on this page.
 
-const STORAGE_KEY = 'rf.studio.twins.v1';
 const CHANGE_EVENT = 'rf:twins:change';
 
+let cachedKey: string | null | undefined;
 let cachedRaw: string | null | undefined;
 let cachedTwins: Twin[] = [];
+let pageOnly: Twin[] = [];
 
 function loadTwins(): Twin[] {
   if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === cachedRaw) return cachedTwins;
-    cachedRaw = raw;
-    cachedTwins = raw ? (JSON.parse(raw) as Twin[]) : [];
-    if (!Array.isArray(cachedTwins)) cachedTwins = [];
-    return cachedTwins;
-  } catch {
-    cachedTwins = [];
-    return cachedTwins;
-  }
+  const key = currentStudioKey('twins');
+  if (!key) return pageOnly;
+  let raw: string | null = null;
+  try { raw = window.localStorage.getItem(key); } catch { /* storage blocked */ }
+  if (key === cachedKey && raw === cachedRaw) return cachedTwins;
+  if (key !== cachedKey) { undoStack = []; redoStack = []; }   // never undo into someone else's list
+  cachedKey = key;
+  cachedRaw = raw;
+  cachedTwins = readList<Twin>(raw);
+  return cachedTwins;
 }
 
 function serverSnapshot(): Twin[] { return []; }
@@ -271,18 +273,25 @@ function subscribe(cb: () => void) {
   if (typeof window === 'undefined') return () => undefined;
   window.addEventListener(CHANGE_EVENT, cb);
   window.addEventListener('storage', cb);
+  const off = onScopeChange(cb);
   return () => {
     window.removeEventListener(CHANGE_EVENT, cb);
     window.removeEventListener('storage', cb);
+    off();
   };
 }
 
 function persist(twins: Twin[]) {
   if (typeof window === 'undefined') return;
-  const raw = JSON.stringify(twins);
-  cachedRaw = raw;
-  cachedTwins = twins;
-  window.localStorage.setItem(STORAGE_KEY, raw);
+  const key = currentStudioKey('twins');
+  if (!key) pageOnly = twins;
+  else {
+    const raw = JSON.stringify(twins);
+    cachedKey = key;
+    cachedRaw = raw;
+    cachedTwins = twins;
+    try { window.localStorage.setItem(key, raw); } catch { /* full or blocked: kept on this page */ }
+  }
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
 }
 
@@ -334,16 +343,6 @@ export function upsertTwinExternal(twin: Twin) {
   const list = loadTwins();
   const idx = list.findIndex((t) => t.id === twin.id);
   persist(idx >= 0 ? list.map((t) => (t.id === twin.id ? twin : t)) : [...list, twin]);
-}
-
-export function healthScore(twin: Twin): number {
-  let s = twin.status.online ? 70 : 30;
-  if (twin.maintenance.length > 0) s += 10;
-  if (twin.specs.installDate) s += 5;
-  if (twin.specs.vendor) s += 5;
-  if (twin.docs.length > 0) s += 5;
-  s += Math.min(twin.status.readings.length * 2, 10);
-  return Math.max(0, Math.min(100, s));
 }
 
 export function geomCenter(g: TwinGeom): [number, number] {

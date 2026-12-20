@@ -50,26 +50,26 @@
   <body>
     <div class="wrap">
       <div class="card">
-        <div class="brand"><span class="dot"></span><b>AlphaGeo</b></div>
+        <div class="brand"><span class="dot"></span><b>Report.Farm</b></div>
 
         <div id="banner"></div>
 
         <div id="closed" class="hidden">
           <h1>Access is invite-only</h1>
-          <p class="sub">Self-registration isn't open right now. If you were given an access code, check back later, or contact your AlphaGeo representative to be invited directly.</p>
+          <p class="sub">Requests with an access code aren't open right now. If you were given a code, check back later, or <a href="/contact.html">contact us</a> to be invited directly.</p>
           <div class="foot"><a href="/login.html">← Back to sign in</a></div>
         </div>
 
         <form id="form" class="hidden" autocomplete="on">
           <h1>Request portal access</h1>
-          <p class="sub">Enter the access code your AlphaGeo contact gave you. We'll confirm your email, then a team member reviews your request.</p>
+          <p class="sub">Enter the access code you were given. We'll confirm your email, then we review your request.</p>
           <div class="row">
             <div class="field"><label for="first_name">First name</label><input id="first_name" name="given-name" autocomplete="given-name" /></div>
             <div class="field"><label for="last_name">Last name</label><input id="last_name" name="family-name" autocomplete="family-name" /></div>
           </div>
           <div class="field"><label for="email">Work email *</label><input id="email" type="email" autocomplete="email" required /></div>
           <div class="field"><label for="company">Company</label><input id="company" autocomplete="organization" /></div>
-          <div class="field"><label for="code">Access code *</label><input id="code" autocomplete="off" required placeholder="e.g. AG-XXXXXXXX" /></div>
+          <div class="field"><label for="code">Access code *</label><input id="code" autocomplete="off" required /></div>
           <button id="submit" type="submit">Request access</button>
           <div class="foot"><a href="/login.html">Already have an account? Sign in</a></div>
         </form>

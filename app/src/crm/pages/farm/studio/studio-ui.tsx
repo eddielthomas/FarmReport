@@ -98,18 +98,31 @@ export function GhostBtn({ children, className = '', ...rest }: React.ButtonHTML
   );
 }
 
+// Whether the person marked it in service. Set by hand, not read from any device, so it
+// does not pulse like a live signal.
 export function StatusPill({ online, onToggle }: { online: boolean; onToggle?: (v: boolean) => void }) {
   const base = 'flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px]';
-  const on = 'border-[color-mix(in_oklch,var(--risk-healthy)_50%,transparent)] bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] text-[var(--risk-healthy)]';
+  const on = 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)]';
   const off = 'border-[var(--border)] bg-[var(--surface-sunken)] text-[var(--fg-muted)]';
   const content = (
     <>
-      <span className={`h-1.5 w-1.5 rounded-full ${online ? 'animate-pulse bg-[var(--risk-healthy)]' : 'bg-[var(--fg-subtle)]'}`} />
-      {online ? 'Online' : 'Offline'}
+      <span className={`h-1.5 w-1.5 rounded-full ${online ? 'bg-[var(--accent)]' : 'bg-[var(--fg-subtle)]'}`} />
+      {online ? 'In service' : 'Not in service'}
     </>
   );
   if (!onToggle) return <span className={`${base} ${online ? on : off}`}>{content}</span>;
-  return <button onClick={() => onToggle(!online)} className={`${base} ${online ? on : off}`}>{content}</button>;
+  return <button type="button" aria-pressed={online} title="You set this by hand" onClick={() => onToggle(!online)} className={`${base} ${online ? on : off}`}>{content}</button>;
+}
+
+/**
+ * Said wherever twins are edited: nothing here reaches the server yet. The browser copy is
+ * cleared by useAuthStore.clear(), which runs on sign-out and also whenever the sign-in ends
+ * by itself (a 401, or the page finding nobody signed in). The words must say both.
+ */
+export const BROWSER_ONLY_TEXT = 'Saved only in this browser. Not shared with your team. Removed when you sign out, and when your sign-in runs out (after a day unused), so keep anything important somewhere else too.';
+
+export function BrowserOnlyNote({ className = '' }: { className?: string }) {
+  return <p className={`text-[12px] text-[var(--fg-muted)] ${className}`}>{BROWSER_ONLY_TEXT}</p>;
 }
 
 export function MetricRing({ label, value, color }: { label: string; value: number; color: string }) {

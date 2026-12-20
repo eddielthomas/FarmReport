@@ -6,12 +6,12 @@
 //   • KPI row        ← /farm/portfolio/rollup, and /farm/attention for the farms
 //                      at each attention level (features/attention). Yield and
 //                      revenue at risk stay "coming soon": we cannot calculate them.
-//   • Supplier table ← /farm/portfolio/suppliers   (RiskPill severity)
+//   • Supplier table ← /farm/portfolio/suppliers
 //   • Alerts         ← /farm/alerts (AlertList)
-//   • Farms panel    ← /farm/farms   (AOI + crops + latest risk)
-// Everything degrades to an honest empty-state: risk numbers are absent until
-// the AlphaGeo connection (P2) ingests real satellite observations — we never
-// fabricate a signal.
+//   • Farms panel    ← /farm/farms   (crops, size in acres)
+// Nothing calculates a risk score or revenue at risk yet. The risk legend, the
+// risk and revenue columns and the risk pills appear only once a score exists
+// (farm-words.ts, docs/core/farm-wording.md); we never fabricate a signal.
 // =============================================================================
 
 import { useQuery } from '@tanstack/react-query';
@@ -27,6 +27,8 @@ import { HomePanels } from '@crm/components/farm/Panel';
 import { AttentionKpi } from '@crm/features/attention/AttentionKpi';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
+import { sizeText, revenueShown, riskShown, drawableBand, notCalculatedText } from '@crm/components/farm/farm-words';
+import { useCapability } from '@crm/lib/catalogue';
 import {
   scoreToBand, num,
   type BuyerRollup, type SupplierRollup, type FarmProfile,
@@ -76,6 +78,8 @@ export function PortfolioDashboard() {
   // Only operator roles can register a farm (farm:onboard); hide the CTA from
   // watch-only roles so they aren't led into a form whose final step 403s.
   const canOnboard = useHasRole('farm:onboard');
+  // The farm map is linked only for customers who can use it.
+  const farmMap = useCapability('twin-layers').usable;
 
   const r = rollup.data;
   const partOnly = limited || (rollup.error instanceof ApiError && rollup.error.message === 'whole_account_only');
@@ -86,6 +90,13 @@ export function PortfolioDashboard() {
   const farmCount = known(r?.farm_count);
   const regionCount = known(r?.region_count);
   const revAtRisk = num(r?.revenue_at_risk_usd);
+  // Until some score exists there is nothing to explain or to show per row.
+  const showRisk = riskShown([...(suppliers.data ?? []).map((s) => s.max_risk_score), ...(farms.data ?? []).map((f) => f.latest_risk_score)])
+    || (farms.data ?? []).some((f) => drawableBand(f.latest_risk_band) != null);
+  const showRevenue = revenueShown((suppliers.data ?? []).map((s) => s.revenue_at_risk_usd));
+  // The rollup failed for a reason other than "whole account only": say so, not a bare dash.
+  const rollupFailed = rollup.isError && !partOnly;
+  const rollupNote = 'Couldn\'t load these totals. Reload the page to try again.';
 
   return (
     <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
@@ -98,23 +109,25 @@ export function PortfolioDashboard() {
               Supply-Chain Intelligence
             </div>
             <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-[var(--tracking-tight)] font-[var(--font-display)]">
-              {partOnly ? 'Your farms' : r ? `${r.buyer_name ?? 'Portfolio'} — Global Portfolio` : 'Portfolio'}
+              {partOnly ? 'Your farms' : r ? (r.buyer_name ? `${r.buyer_name} — Portfolio` : 'Portfolio') : 'Portfolio'}
             </h1>
           </div>
           <div className="flex items-center gap-4">
-            <RiskLegend />
-            <a
-              href="/studio.html"
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] px-3.5 py-2 text-[13px] font-semibold hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all duration-[var(--duration-fast)]"
-            >
-              <Boxes className="size-4" /> Twin Studio
-            </a>
+            {showRisk && <RiskLegend />}
+            {farmMap && (
+              <a
+                href="/studio.html"
+                className="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] px-3.5 py-2 text-[13px] font-semibold hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all duration-[var(--duration-fast)]"
+              >
+                <Boxes className="size-4" /> Farm map
+              </a>
+            )}
             {canOnboard && (
               <a
                 href="/operations.html?view=onboard"
                 className="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] bg-[var(--accent)] text-[var(--fg-on-accent)] px-3.5 py-2 text-[13px] font-semibold shadow-[var(--shadow-accent)] hover:brightness-110 transition-all duration-[var(--duration-fast)]"
               >
-                <Plus className="size-4" /> Onboard farm
+                <Plus className="size-4" /> Add a farm
               </a>
             )}
           </div>
@@ -123,11 +136,12 @@ export function PortfolioDashboard() {
         {/* KPI row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiCard
-            icon={<Building2 className="size-4" />} label="Suppliers Monitored"
+            icon={<Building2 className="size-4" />} label="Suppliers"
             value={partOnly ? '—' : supplierCount} tint="accent"
-            {...(partOnly ? { footnote: wholeOnly } : {
+            {...(partOnly ? { footnote: wholeOnly } : rollupFailed ? { footnote: rollupNote } : {
               primary: { label: 'Sourcing regions', value: regionCount },
-              secondary: { label: 'Farms', value: farmCount },
+              // Counted from farms that have a supplier; the Farms panel below counts every farm.
+              secondary: { label: 'Farms with a supplier', value: farmCount },
             })}
           />
           {/* How many farms are at each attention level today: counts, not a score. */}
@@ -139,18 +153,20 @@ export function PortfolioDashboard() {
           <KpiCard
             icon={<DollarSign className="size-4" />} label="Revenue at Risk"
             value={revAtRisk > 0 ? usd(revAtRisk) : '—'} tint="red"
-            footnote={partOnly ? wholeOnly : revAtRisk > 0 ? 'Across flagged suppliers' : 'Coming soon'}
+            footnote={partOnly ? wholeOnly : revAtRisk > 0 ? 'Total across your suppliers' : 'Coming soon'}
           />
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Suppliers under monitoring */}
           <Panel className="xl:col-span-2">
-            <SectionHead icon={<Layers className="size-4" />} title="Suppliers Under Active Monitoring" />
+            <SectionHead icon={<Layers className="size-4" />} title="Suppliers" />
             {suppliers.isLoading ? (
               <EmptyNote>Loading suppliers…</EmptyNote>
+            ) : suppliers.isError ? (
+              <p role="alert" className="py-6 text-center text-[13px] text-[var(--risk-high)]">Couldn't load your suppliers. Reload the page to try again.</p>
             ) : (suppliers.data?.length ?? 0) === 0 ? (
-              <EmptyNote>No suppliers onboarded yet. Add suppliers and their farms to begin portfolio monitoring.</EmptyNote>
+              <EmptyNote>No suppliers yet. Add your suppliers and their farms to see them here.</EmptyNote>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
@@ -159,8 +175,8 @@ export function PortfolioDashboard() {
                       <th className="font-medium py-2 pr-3">Supplier</th>
                       <th className="font-medium py-2 pr-3">Region</th>
                       <th className="font-medium py-2 pr-3">Farms</th>
-                      <th className="font-medium py-2 pr-3">Risk</th>
-                      <th className="font-medium py-2 pr-3 text-right">Rev. at risk</th>
+                      {showRisk && <th className="font-medium py-2 pr-3">Risk</th>}
+                      {showRevenue && <th className="font-medium py-2 pr-3 text-right">Revenue at risk</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -172,8 +188,8 @@ export function PortfolioDashboard() {
                           <td className="py-2.5 pr-3 font-medium text-[var(--fg)]">{s.supplier_name}</td>
                           <td className="py-2.5 pr-3 text-[var(--fg-muted)]">{s.region_name ?? '—'}</td>
                           <td className="py-2.5 pr-3 tabular-nums text-[var(--fg-muted)]">{num(s.farm_count)}</td>
-                          <td className="py-2.5 pr-3"><RiskPill band={band} score={s.max_risk_score != null ? num(s.max_risk_score) : null} size="sm" /></td>
-                          <td className="py-2.5 pr-3 tabular-nums text-right text-[var(--fg)]">{rev > 0 ? usd(rev) : '—'}</td>
+                          {showRisk && <td className="py-2.5 pr-3"><RiskPill band={band} score={s.max_risk_score != null ? num(s.max_risk_score) : null} size="sm" /></td>}
+                          {showRevenue && <td className="py-2.5 pr-3 tabular-nums text-right text-[var(--fg)]">{rev > 0 ? usd(rev) : 'Not known'}</td>}
                         </tr>
                       );
                     })}
@@ -192,13 +208,15 @@ export function PortfolioDashboard() {
         {/* Farms panel */}
         <Panel>
           <SectionHead
-            icon={<MapPinned className="size-4" />} title="Monitored Farms"
-            right={<span className="text-[11px] text-[var(--fg-subtle)]">{farms.data?.length ?? 0} farm(s)</span>}
+            icon={<MapPinned className="size-4" />} title="Farms"
+            right={<span className="text-[11px] text-[var(--fg-subtle)]">{farms.data ? `${farms.data.length} farm${farms.data.length === 1 ? '' : 's'}` : ''}</span>}
           />
           {farms.isLoading ? (
             <EmptyNote>Loading farms…</EmptyNote>
+          ) : farms.isError ? (
+            <p role="alert" className="py-6 text-center text-[13px] text-[var(--risk-high)]">Couldn't load your farms. Reload the page to try again.</p>
           ) : (farms.data?.length ?? 0) === 0 ? (
-            <EmptyNote>No farms onboarded. Use the onboarding flow to draw or import field boundaries.</EmptyNote>
+            <EmptyNote>No farms yet.{canOnboard ? ' Use Add a farm to draw or import its boundary.' : ' An owner or manager can add one.'}</EmptyNote>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {farms.data!.map((f) => (
@@ -208,7 +226,7 @@ export function PortfolioDashboard() {
                       <div className="font-semibold text-[14px] flex items-center gap-1.5"><Sprout className="size-4 text-[var(--risk-healthy)]" />{f.name}</div>
                       <div className="text-[11px] text-[var(--fg-muted)] mt-0.5">{f.supplier_name ?? 'Direct'}</div>
                     </div>
-                    <RiskPill band={f.latest_risk_band ?? scoreToBand(f.latest_risk_score)} score={f.latest_risk_score != null ? num(f.latest_risk_score) : null} size="sm" />
+                    {showRisk && <RiskPill band={f.latest_risk_band ?? scoreToBand(f.latest_risk_score)} score={f.latest_risk_score != null ? num(f.latest_risk_score) : null} size="sm" />}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {f.crops.map((c) => (
@@ -216,7 +234,7 @@ export function PortfolioDashboard() {
                     ))}
                   </div>
                   <div className="mt-3 flex items-center justify-between text-[11px] text-[var(--fg-subtle)]">
-                    <span className="tabular-nums">{num(f.total_area_ha).toLocaleString()} ha</span>
+                    <span className="tabular-nums">{sizeText(f.total_area_ha)}</span>
                     <span className="inline-flex items-center gap-1 text-[var(--accent)]">Open <ExternalLink className="size-3" /></span>
                   </div>
                 </a>
@@ -228,8 +246,8 @@ export function PortfolioDashboard() {
         <HomePanels />
 
         <p className="text-center text-[11px] text-[var(--fg-subtle)] pb-4">
-          Risk and yield figures are not calculated yet. Crop health is on each farm's page.
-          Structure shown is live; signals begin with the first pass.
+          {/* Only what is still true: once a risk score or revenue figure exists, it is not "not calculated". */}
+          {notCalculatedText(showRisk, showRevenue)} Crop health is on each farm's page.
         </p>
       </div>
     </div>

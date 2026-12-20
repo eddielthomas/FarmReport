@@ -25,6 +25,7 @@ import { UploadCloud, ClipboardPaste, FileWarning, MapPin, X, Layers2 } from 'lu
 import { cn } from '@crm/lib/utils';
 import { Button } from '@crm/components/ui/button';
 import { Textarea } from '@crm/components/ui/input';
+import { sizeText } from './farm-words';
 
 // True satellite imagery (keyless) so the boundary reads over real ground —
 // the "satellite-native" substrate the design system asks for.
@@ -220,7 +221,7 @@ export function GeometryPreview({ geometry, height = 260, className }: {
         <MapPin className="size-5 text-[var(--fg-subtle)]" />
         <div className="text-[12px] font-medium text-[var(--fg-muted)]">Map preview unavailable in this browser</div>
         <div className="text-[11px] text-[var(--fg-subtle)]">
-          {geometryAreaHa(geometry).toLocaleString(undefined, { maximumFractionDigits: 1 })} ha · {geometry.type} — the boundary is valid and will be saved.
+          {sizeText(geometryAreaHa(geometry))}. The boundary is valid and will be saved.
         </div>
       </div>
     );
@@ -258,7 +259,7 @@ async function parseFile(file: File): Promise<Polygonal> {
     catch { throw new Error('That file is not valid JSON/GeoJSON.'); }
   }
   const poly = extractPolygonal(gj);
-  if (!poly) throw new Error('No polygon geometry found in that file. Boundaries must be a Polygon or MultiPolygon.');
+  if (!poly) throw new Error("There's no field outline in that file. Pick a file that has your farm's outline in it.");
   return poly;
 }
 
@@ -302,10 +303,10 @@ export function BoundaryImport({
     setLocalErr(null);
     if (polygonOnly) {
       const { polygon, dropped } = toSinglePolygon(geom);
-      setNotice(dropped > 0 ? `Kept the largest of ${dropped + 1} polygons for this area.` : null);
+      setNotice(dropped > 0 ? `Kept the largest of ${dropped + 1} shapes for this area.` : null);
       onGeometry(polygon);
     } else {
-      setNotice(geom.type === 'MultiPolygon' ? `Loaded ${geom.coordinates.length} polygons.` : null);
+      setNotice(geom.type === 'MultiPolygon' ? `Loaded ${geom.coordinates.length} shapes.` : null);
       onGeometry(geom);
     }
     setSourceLabel(label);
@@ -334,7 +335,7 @@ export function BoundaryImport({
     try { gj = JSON.parse(text); }
     catch { setLocalErr('That is not valid JSON.'); return; }
     const geom = extractPolygonal(gj);
-    if (!geom) { setLocalErr('No polygon geometry found. Expected a Polygon, MultiPolygon, Feature, or FeatureCollection.'); return; }
+    if (!geom) { setLocalErr("There's no field outline in that text. Paste GeoJSON that has your farm's outline in it."); return; }
     emit(geom, 'Pasted GeoJSON');
   }, [paste, emit]);
 
@@ -426,8 +427,8 @@ export function BoundaryImport({
               <span className="font-medium text-[var(--fg)]">{sourceLabel ?? 'Boundary set'}</span>
             </span>
             <span className="inline-flex items-center gap-3 tabular-nums text-[var(--fg-subtle)]">
-              <span>{geometryAreaHa(value).toLocaleString(undefined, { maximumFractionDigits: 1 })} ha</span>
-              <span className="inline-flex items-center gap-1"><Layers2 className="size-3" />{geometryVertexCount(value)} pts</span>
+              <span>{sizeText(geometryAreaHa(value))}</span>
+              <span className="inline-flex items-center gap-1"><Layers2 className="size-3" />{geometryVertexCount(value)} corners</span>
               <button type="button" onClick={clear} className="inline-flex items-center gap-1 text-[var(--fg-muted)] hover:text-[var(--risk-critical)] transition-colors">
                 <X className="size-3.5" /> Clear
               </button>

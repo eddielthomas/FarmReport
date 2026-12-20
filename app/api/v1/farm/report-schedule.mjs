@@ -74,15 +74,52 @@ export async function create(req, res) {
 }
 
 // GET /farm/reports/schedules
+// Every running schedule the person can see, whatever the state of its report kind, so one
+// for a paused kind can still be found and stopped. With the farm's name, who set it up,
+// and run_state: what the scheduler would decide for it now ('ok', or why it would skip).
+//   made_by           the display name of whoever set it up, if they are still in the account
+//                     and have one. Never an email (nor a name that looks like one): viewers
+//                     and supplier-limited people may not read the team list.
+//   made_by_recorded  false when nobody was recorded (staff, or set up before this was kept)
 export async function list(req, res) {
   if (!farmGate(req, res, 'farm.report.read', 'farm:view')) return;
   const rows = await withTenantConn(req, async (c) => {
     const r = await c.query(
-      `SELECT ${SCHED_SELECT}, (SELECT s.name FROM farm.supplier s WHERE s.id = r.supplier_id AND s.tenant_id = r.tenant_id) AS supplier_name
-         FROM farm.report_schedule r WHERE tenant_id = $1 AND active ORDER BY created_at DESC LIMIT 200`, [req.tenant.id]);
+      `SELECT ${SCHED_SELECT.split(', ').map((x) => `r.${x}`).join(', ')},
+              (SELECT s.name FROM farm.supplier s WHERE s.id = r.supplier_id AND s.tenant_id = r.tenant_id) AS supplier_name,
+              (SELECT f.name FROM farm.farm_profile f WHERE f.id = r.farm_id AND f.tenant_id = r.tenant_id) AS farm_name,
+              (SELECT CASE WHEN strpos(u.display_name, '@') > 0 THEN NULL ELSE NULLIF(btrim(u.display_name), '') END FROM iam.user_profile u
+                WHERE u.id = r.created_by AND u.tenant_id = r.tenant_id AND u.status = 'active') AS made_by,
+              (r.created_by IS NOT NULL) AS made_by_recorded
+         FROM farm.report_schedule r WHERE r.tenant_id = $1 AND r.active ORDER BY r.created_at DESC, r.id DESC LIMIT 1000`, [req.tenant.id]);
     return r.rows;
   });
-  ok(res, rows);
+  const states = await runStates(req.tenant.id, rows);
+  ok(res, rows.map((r, i) => ({ ...r, run_state: states[i] })));
+}
+
+// What runDueSchedules would decide for each schedule if it were due now: the same
+// platform.access() question, asked as the customer (never as staff), in one query.
+// → 'ok' | 'paused' | 'retired' | 'not_released' | 'not_in_plan' | 'not_available' | 'check_failed'
+export async function runStates(tenantId, schedules) {
+  if (!schedules.length) return [];
+  const defs = new Map();
+  for (const s of schedules) if (!defs.has(s.report_type)) defs.set(s.report_type, await reportKind(s.report_type));
+  const caps = schedules.map((s) => {
+    const def = defs.get(s.report_type);
+    return !def || (def.scope === 'farm') !== !!s.farm_id ? null : def.capability;
+  });
+  const out = caps.map((cap) => (cap ? 'check_failed' : 'not_available'));
+  try {
+    const { rows } = await pool.query(
+      `SELECT x.i::int AS i, platform.access(x.cap, $1::uuid, x.farm, false, false) AS r
+         FROM unnest($2::text[], $3::uuid[]) WITH ORDINALITY AS x(cap, farm, i) WHERE x.cap IS NOT NULL`,
+      [tenantId, caps, schedules.map((s) => s.farm_id ?? null)]);
+    for (const { i, r } of rows) out[i - 1] = r ?? 'check_failed';
+  } catch (err) {
+    console.warn('[report-schedule] run state check failed:', err?.message ?? err);
+  }
+  return out;
 }
 
 // DELETE /farm/reports/schedule/:id

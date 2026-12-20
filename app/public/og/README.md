@@ -13,8 +13,11 @@ This directory holds Open Graph / Twitter card images for the marketing pages.
 | `/company.html`         | `company.svg`    | `company.png`     |
 | `/contact.html`         | `contact.svg`    | `contact.png`     |
 
-All sources are 1200x630 SVG (the OG image canonical aspect) with the brand
-gradient (cyan -> indigo -> magenta) plus the wordmark and page title.
+All sources are 1200x630 SVG (the OG image canonical aspect) with a green
+gradient, the Report.Farm wordmark and the page title.
+
+No PNG has been generated yet, so pages must not point at `og/*.png`. Until they
+exist, `og:image` should be `/brand/og-home.png`, which does exist.
 
 ## Why both SVG and PNG?
 
