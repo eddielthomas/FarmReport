@@ -67,4 +67,6 @@ Tests: `tests/integration/sign-in.test.mjs` uses a stand-in Keycloak, so it need
 ## The pilot access code
 
 It used to be readable in a public script. It is removed from the site, and migration 343
-revokes every existing code. The gate itself is off unless `ACCESS_GATE=1`.
+revokes every existing code. The gate itself is off unless `ACCESS_GATE=1`. The codes are no
+longer written in migrations, scripts or docs, and a database made outside development gets
+no pilot codes, demo customers or demo people at all (`docs/core/demo-data.md`).

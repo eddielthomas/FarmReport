@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { dbConfig } from './config.mjs';
+import { isDemoSeed, seedDemoWanted } from './demo-seed.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL_DIR = join(HERE, 'sql');
@@ -52,6 +53,8 @@ export async function runMigrations(pool, opts = {}) {
   const files = (await readdir(SQL_DIR))
     .filter((f) => f.endsWith('.sql') && wantedMigration(f, only))
     .sort();
+  // Demo customers, people and pilot codes only go into development databases.
+  const demo = seedDemoWanted();
 
   const client = await pool.connect();
   try {
@@ -61,9 +64,21 @@ export async function runMigrations(pool, opts = {}) {
     for (const file of files) {
       if (applied.has(file)) { log('skip', file); continue; }
       const sql = await readFile(join(SQL_DIR, file), 'utf8');
+      if (isDemoSeed(sql)) {
+        // Say loudly which database gets (or never gets) demo rows, so a mistaken run shows.
+        const { rows: [{ db }] } = await client.query('SELECT current_database() AS db');
+        if (!demo) {
+          // Recorded as done, so this database never gets the demo rows later.
+          await client.query('INSERT INTO public._migrations (filename) VALUES ($1)', [file]);
+          log(`skip demo data (NODE_ENV is not development); ${file} is recorded as done in ${db} and will never run there`);
+          continue;
+        }
+        log(`seeding DEMO data into ${db}:`, file);
+      }
       log('applying', file);
       try {
         await client.query('BEGIN');
+        await client.query(`SELECT set_config('farm.seed_demo', $1, true)`, [demo ? 'on' : 'off']);
         await client.query(sql);
         await client.query('INSERT INTO public._migrations (filename) VALUES ($1)', [file]);
         await client.query('COMMIT');

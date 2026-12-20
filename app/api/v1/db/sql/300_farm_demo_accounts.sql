@@ -1,5 +1,6 @@
 -- =============================================================================
 -- 300_farm_demo_accounts.sql — dev-login demo accounts for the demo-buyer tenant
+-- demo-seed: development databases only (api/v1/db/demo-seed.mjs).
 -- -----------------------------------------------------------------------------
 -- The demo-buyer tenant (Demo Buyer Co) is created by 299_farm_seed_demo.sql,
 -- which runs AFTER 100_demo_accounts.sql — so demo-buyer never received the

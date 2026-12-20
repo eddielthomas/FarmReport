@@ -4,7 +4,7 @@
 // 1.  GET /sales.html without cookie → 302 → /access.html?next=/sales.html
 // 2.  POST /api/v1/access/verify { code: 'WRONG' } → 401 + structured failure
 //     logged (stderr) — we assert the response shape, not the stderr line.
-// 3.  POST /api/v1/access/verify { code: 'RWR-DEMO-2026' } → 200 + cookie
+// 3.  POST /api/v1/access/verify { code: $QA_PLATFORM_CODE } → 200 + cookie
 //     + pass_token in body
 // 4.  GET /sales.html with cookie → 200
 // 5.  GET /index.html without cookie → 200 (marketing bypass)
@@ -30,8 +30,11 @@ const PRIMARY_PORT  = Number(process.env.QA_PORT ?? 5193);
 const FALLBACK_PORT = 5194;
 const TENANT_SLUG   = 'demoville-a';
 
-const PLATFORM_CODE  = 'RWR-DEMO-2026';
-const TENANT_CODE    = 'RWR-DEMOVILLE-2026';
+// The pilot codes are not written down in the repository (they are revoked by 343 anyway):
+// pass a live code of your own in QA_PLATFORM_CODE and QA_TENANT_CODE.
+const PLATFORM_CODE  = process.env.QA_PLATFORM_CODE ?? '';
+const TENANT_CODE    = process.env.QA_TENANT_CODE ?? '';
+if (!PLATFORM_CODE || !TENANT_CODE) { console.error('set QA_PLATFORM_CODE and QA_TENANT_CODE'); process.exit(2); }
 
 const out = [];
 let failures = 0;
@@ -196,7 +199,7 @@ async function run() {
   }
 
   // Step 3 — good code (platform-global)
-  out.push('-- step 3: POST /api/v1/access/verify { code: RWR-DEMO-2026 } expect 200 + cookie --');
+  out.push('-- step 3: POST /api/v1/access/verify { code: $QA_PLATFORM_CODE } expect 200 + cookie --');
   let passCookie = null;
   {
     const r = await rawPost('/api/v1/access/verify', { code: PLATFORM_CODE });
