@@ -13,6 +13,7 @@
 
 import { pool, q } from '../db/pool.mjs';
 import { subscribers } from '../farm/features.mjs';
+import { repeat } from '../ops/lifecycle.mjs';
 
 const BATCH = 100;
 const GIVE_UP = 8;
@@ -74,6 +75,6 @@ export function startEvents() {
     busy = true;
     try { await dispatch(); } catch (e) { console.warn('[events] tick failed', e?.message ?? e); } finally { busy = false; }
   };
-  setInterval(go, 5_000).unref();
-  setInterval(() => prune().catch(() => {}), 24 * 3600_000).unref();
+  repeat('events', go, 5_000, { firstInMs: null });
+  repeat('events-prune', () => prune().catch(() => {}), 24 * 3600_000, { firstInMs: null });
 }

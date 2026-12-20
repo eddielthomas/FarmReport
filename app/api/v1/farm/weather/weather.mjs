@@ -21,6 +21,7 @@ import { farmGate, UUID_RE } from '../gate.mjs';
 import { queueAlertEmails } from '../alert-emails.mjs';
 import { DEFAULTS, KINDS, covers, daily, describe, findEvent, sprayWindows } from './rules.mjs';
 import * as nws from './nws.mjs';
+import { repeat } from '../../ops/lifecycle.mjs';
 
 const H = 3_600_000;
 const STALE_H = 12;
@@ -214,7 +215,6 @@ export function startWeatherWorker() {
     catch (e) { console.warn('[weather] tick failed', e?.message ?? e); }
     finally { busy = false; }
   };
-  setInterval(go, 5 * 60_000).unref();
-  go();
+  repeat('weather', go, 5 * 60_000);
   console.log('[weather] worker on');
 }

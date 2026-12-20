@@ -21,6 +21,7 @@
 import { pool } from './v1/db/pool.mjs';
 import { upsertDetections } from './v1/crm/ingest-core.mjs';
 import { AsterraClient, asterraConfigured } from './asterra-client.mjs';
+import { repeat } from './v1/ops/lifecycle.mjs';
 
 const ENABLED  = process.env.ASTERRA_AUTO_INGEST === '1';
 const INTERVAL_MS = Math.max(5, Number(process.env.ASTERRA_INGEST_INTERVAL_MIN ?? 60)) * 60_000;
@@ -162,6 +163,5 @@ export function startAsterraIngest() {
     return;
   }
   console.log(`[asterra-ingest] enabled — first run in ${BOOT_DELAY_MS / 1000}s, every ${INTERVAL_MS / 60000}min`);
-  setTimeout(() => { runAsterraIngest().catch(() => {}); }, BOOT_DELAY_MS);
-  setInterval(() => { runAsterraIngest().catch(() => {}); }, INTERVAL_MS);
+  repeat('asterra-ingest', () => runAsterraIngest().catch(() => {}), INTERVAL_MS, { firstInMs: BOOT_DELAY_MS });
 }

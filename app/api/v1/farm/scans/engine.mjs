@@ -15,8 +15,9 @@
 import { q, withTenantConn } from '../../db/pool.mjs';
 import { access } from '../../platform/catalogue.mjs';
 import { hold, settle, returnAbandoned } from '../../billing/credits.mjs';
-import { adapterFor, adapterIds } from './adapters.mjs';
+import { adapterFor, adapterIds, stopReaders } from './adapters.mjs';
 import { checkFarm } from '../change-alerts.mjs';
+import { isStopping, onStop, repeat } from '../../ops/lifecycle.mjs';
 
 export const MAX_DAYS = 400;
 const MAX_ZONES = 200;
@@ -42,9 +43,15 @@ export const enqueue = (fn) => {
 };
 export const scanIdle = () => inLine === 0;
 
+// Runs this process has claimed and not finished, waiting in line or reading:
+// runId → { tenantId, holdId }. If the process stops, interruptOpen() closes them.
+const open = new Map();
+
 // → { state, … }. 'started' carries `done`, a promise for how the run ended.
 //   not_available | not_found | no_zones | running | too_soon | not_enough_credits | started
+// While the process is stopping nothing new starts: not_available, reason 'stopping'.
 export async function startScan(req, scanId, farmId, { days = null, coolDown = null } = {}) {
+  if (isStopping()) return { state: 'not_available', reason: 'stopping' };
   const adapter = adapterFor(scanId);
   if (!adapter) return { state: 'not_available', reason: 'not_built' };
   const allowed = await access(req, scanId, { farmId });
@@ -106,13 +113,58 @@ export async function startScan(req, scanId, farmId, { days = null, coolDown = n
     return { state: 'not_enough_credits', needed: perPass, available: pay.available };
   }
 
-  const done = enqueue(() => run(req, adapter, farmId, runId, job, { zones, cap, holdId: pay.id }));
+  // Stopping began while the farm was being claimed: close the run here, since
+  // interruptOpen() has already looked. Nothing between this check and open.set awaits.
+  if (isStopping()) {
+    await closeInterrupted(req, runId, pay.id);
+    return { state: 'not_available', reason: 'stopping' };
+  }
+  const entry = { tenantId: t, holdId: pay.id, done: null };
+  open.set(runId, entry);
+  const done = enqueue(() => run(req, adapter, farmId, runId, job, { zones, cap, holdId: pay.id })).finally(() => open.delete(runId));
+  entry.done = done;
   return { state: 'started', runId, from: job.start, to: job.end, zones: zones.length, done };
 }
 
+// Only a run still open is finished: one interrupted by a shutdown stays interrupted.
 const finish = (req, runId, status, error, summary) => withTenantConn(req, (c) => c.query(
   `UPDATE farm.scan SET status = $3, error = $4, result_summary = $5::jsonb, completed_at = now(), updated_at = now()
-    WHERE id = $1 AND tenant_id = $2`, [runId, req.tenant.id, status, error, JSON.stringify(summary)]));
+    WHERE id = $1 AND tenant_id = $2 AND status = 'running'`, [runId, req.tenant.id, status, error, JSON.stringify(summary)]));
+
+// Closes a run as interrupted, only if its credits were still set aside: they are
+// given back whole first, and only then is the run marked failed, 'interrupted'. So
+// 'interrupted' always means nothing was charged (readings it stored are kept, free).
+// If the run had already settled its own charge, it is left to record its real end.
+// → true when it was closed here.
+async function closeInterrupted(req, runId, holdId) {
+  const returned = await settle(req, holdId, 0);
+  if (!returned) return false;
+  await withTenantConn(req, (c) => c.query(
+    `UPDATE farm.scan SET status = 'failed', error = 'interrupted', completed_at = now(), updated_at = now()
+      WHERE id = $1 AND tenant_id = $2 AND status = 'running'`, [runId, req.tenant.id]));
+  return true;
+}
+
+// When the process stops: every run it still has open is closed as interrupted (above),
+// so a customer can ask for a check again straight away instead of after six hours
+// (the daily schedule still waits its usual six hours after a failed run). A run that
+// was settling its own charge is waited for, so its row never stays 'running'. Then the
+// reader programs are stopped. → how many runs were closed as interrupted.
+export async function interruptOpen() {
+  let closed = 0;
+  const settling = [];
+  for (const [runId, { tenantId, holdId, done }] of [...open]) {
+    const req = { tenant: { id: tenantId } };
+    try {
+      if (await closeInterrupted(req, runId, holdId)) closed++;
+      else if (done) settling.push(done.catch(() => {}));
+    } catch (e) { console.error('[scans] could not close interrupted run', runId, e?.message ?? e); }
+  }
+  stopReaders();
+  await Promise.all(settling);
+  return closed;
+}
+onStop('scans', interruptOpen);
 
 // Stores one reading row for a zone of the farm, in the customer's own transaction.
 // runId is the farm.scan row, or null when past seasons are read (history.mjs), which
@@ -144,6 +196,12 @@ export async function storeReading(req, { adapterId, runId, farmId, row }) {
 }
 
 async function run(req, adapter, farmId, runId, job, { zones, cap, holdId }) {
+  // Waiting in line when the process began to stop: interruptOpen() closes it, and so
+  // does this, in case it got here first. Neither can leave the row or the hold open.
+  if (isStopping()) {
+    await closeInterrupted(req, runId, holdId).catch((e) => console.error('[scans] could not close interrupted run', runId, e?.message ?? e));
+    return { status: 'failed', readings: 0, withheld: 0, errors: 0, credits: 0 };
+  }
   const t = req.tenant.id;
   const byId = new Map(zones.map((z) => [z.id, z]));
   const count = { readings: 0, withheld: 0, errors: 0 };
@@ -202,6 +260,7 @@ export async function runDue(scanId, limit = 25) {
       ORDER BY f.created_at LIMIT $2`, [scanId, limit]);
   let completed = 0;
   for (const f of rows) {
+    if (isStopping()) break;   // the rest wait for the next process
     try {
       const r = await startScan({ tenant: { id: f.tenant_id } }, scanId, f.farm_id);
       if (r.done && (await r.done).status === 'complete') completed++;
@@ -213,7 +272,7 @@ export async function runDue(scanId, limit = 25) {
 export async function tick() {
   await returnAbandoned();
   let n = 0;
-  for (const id of adapterIds()) n += await runDue(id);
+  for (const id of adapterIds()) { if (isStopping()) break; n += await runDue(id); }
   return n;
 }
 
@@ -227,7 +286,6 @@ export function startScanWorker() {
     catch (e) { console.warn('[scans] tick failed', e?.message ?? e); }
     finally { busy = false; }
   };
-  setInterval(go, 10 * 60_000).unref();
-  go();
+  repeat('scan-worker', go, 10 * 60_000);
   console.log('[scans] worker on:', adapterIds().join(', '));
 }

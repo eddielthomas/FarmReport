@@ -96,7 +96,11 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
         ) : zones.map((z) => <ZoneRow key={z.zone_id} zone={z} />)}
 
       {run?.status === 'failed' && !running && (
-        <p role="alert" className="text-[12px] text-[var(--risk-high)]">The last check on {day(run.started_at)} didn't finish, so newer passes may be missing.</p>
+        <p role="alert" className="text-[12px] text-[var(--risk-high)]">
+          {run.error === 'interrupted'
+            ? `The last check on ${day(run.started_at)} was stopped when our service restarted, so newer passes may be missing. Nothing was charged for it.`
+            : `The last check on ${day(run.started_at)} didn't finish, so newer passes may be missing.`}
+        </p>
       )}
       {run?.status === 'skipped' && !running && (
         <p role="alert" className="text-[12px] text-[var(--risk-high)]">New passes aren't being checked: not enough credits.</p>

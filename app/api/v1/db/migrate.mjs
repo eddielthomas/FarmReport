@@ -43,18 +43,28 @@ export const wantedMigration = (file, only) => {
   return !m || !only || only.includes(m[1]);
 };
 
-export async function runMigrations(pool, opts = {}) {
-  const log = opts.log ?? ((...args) => console.log('[migrate]', ...args));
-  // A feature's migrations are named NNN_feat_<name>.sql (or …_feat_<name>__more.sql).
-  // With FARM_FEATURES_ONLY=<names>, those of other features are left out, so a test of
-  // one feature cannot be broken by another that is half written.
+// The files this build applies, in order. /readyz compares the ledger with these.
+// A feature's migrations are named NNN_feat_<name>.sql (or …_feat_<name>__more.sql).
+// With FARM_FEATURES_ONLY=<names>, those of other features are left out, so a test of
+// one feature cannot be broken by another that is half written.
+export async function shippedMigrations() {
   const only = process.env.FARM_FEATURES_ONLY?.split(',').map((x) => x.trim()).filter(Boolean) ?? null;
-  const files = (await readdir(SQL_DIR))
+  return (await readdir(SQL_DIR))
     .filter((f) => f.endsWith('.sql') && wantedMigration(f, only))
     .sort();
+}
+
+// Held for the whole run, so two processes never migrate at once: the second waits,
+// then finds nothing left to do. A connection that dies lets go of it.
+const LOCK_KEY = `hashtextextended('farm:migrate', 0)`;
+
+export async function runMigrations(pool, opts = {}) {
+  const log = opts.log ?? ((...args) => console.log('[migrate]', ...args));
+  const files = await shippedMigrations();
 
   const client = await pool.connect();
   try {
+    await client.query(`SELECT pg_advisory_lock(${LOCK_KEY})`);
     await ensureMigrationsTable(client);
     const applied = await loadApplied(client);
 
@@ -80,6 +90,7 @@ export async function runMigrations(pool, opts = {}) {
       IF to_regprocedure('farm.apply_supplier_scope()') IS NOT NULL THEN PERFORM farm.apply_supplier_scope(); END IF;
     END $$`);
   } finally {
+    await client.query(`SELECT pg_advisory_unlock(${LOCK_KEY})`).catch(() => {});
     client.release();
   }
 }

@@ -15,6 +15,7 @@ import { ok, notFound } from '../../http.mjs';
 import { access } from '../../platform/catalogue.mjs';
 import { farmGate } from '../gate.mjs';
 import * as sources from './sources.mjs';
+import { repeat } from '../../ops/lifecycle.mjs';
 
 const PARTS = ['soil', 'crops', 'terrain'];
 const MAX_FIELDS = 200;
@@ -138,7 +139,6 @@ export function startLandWorker() {
     running = true;
     try { await runDue(); } catch (e) { console.warn('[land] tick failed', e?.message ?? e); } finally { running = false; }
   };
-  setInterval(go, 10 * 60_000).unref();
-  go();
+  repeat('land', go, 10 * 60_000);
   console.log('[land] worker on');
 }

@@ -19,6 +19,7 @@ import { readBody, ok, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import * as kc from './keycloak.mjs';
 import { invalidateTenantCache } from '../middleware/tenant.mjs';
+import { repeat } from '../ops/lifecycle.mjs';
 
 export const GRACE_DAYS = 30;
 
@@ -161,7 +162,5 @@ async function removeUploads(tenantId) {
 export function startEraser() {
   if (process.env.ACCOUNT_ERASER === '0') return null;
   const run = () => eraseClosed().catch((e) => console.error('[close-account]', e?.message ?? e));
-  const first = setTimeout(run, 60_000); first.unref?.();
-  const t = setInterval(run, 6 * 3600_000); t.unref?.();
-  return { stop() { clearTimeout(first); clearInterval(t); } };
+  return repeat('account-eraser', run, 6 * 3600_000, { firstInMs: 60_000 });   // → { run, stop }
 }

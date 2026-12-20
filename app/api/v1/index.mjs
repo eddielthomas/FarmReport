@@ -30,6 +30,8 @@ import * as tokenRevocationMod from './iam/token_revocation.mjs';
 import * as tenants from './tenants.mjs';
 import * as emailPrefsMod from './iam/email_prefs.mjs';
 import { drainOnce, reclaimStuck } from './email/drain.mjs';
+import { repeat } from './ops/lifecycle.mjs';
+import { readiness } from './ops/health.mjs';
 import { requireRole, requireAnyRole } from './middleware/auth.mjs';
 // Sprint A2 — active vertical (SolutionPack) resolved once at boot. The public
 // /api/v1/vertical endpoint exposes its CLIENT-SAFE surface config so the
@@ -74,7 +76,7 @@ if (process.env.NODE_ENV !== 'test' && process.env.EMAIL_DRAIN_DISABLED !== '1')
     }
   };
   // Stagger first run by a few seconds so server boot isn't blocked.
-  setTimeout(() => { tick(); setInterval(tick, 15_000); }, 5_000);
+  repeat('email-drain', tick, 15_000, { firstInMs: 5_000 });
 }
 
 // Lazy-loaded handlers — wired in later phases.
@@ -206,7 +208,7 @@ export async function handleV1(req, res) {
   const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
   if (!url.pathname.startsWith('/api/v1')) return false;
 
-  req.requestId = randomUUID();
+  req.requestId ??= randomUUID();   // api/server.mjs sets it (always a server-made id)
   const path = url.pathname.slice('/api/v1'.length) || '/';
   const method = req.method;
 
@@ -274,7 +276,8 @@ export async function handleV1(req, res) {
       return true;
     }
     if (path === '/readyz' && method === 'GET') {
-      send(res, 200, { ok: true });
+      const r = await readiness(req);   // ops/health.mjs: database and migrations
+      send(res, r.status, r.body);
       return true;
     }
 
