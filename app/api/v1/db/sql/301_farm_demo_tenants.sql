@@ -1,5 +1,6 @@
 -- =============================================================================
 -- 301_farm_demo_tenants.sql — back the farm-reskinned tenant switcher with data.
+-- demo-seed: development databases only (api/v1/db/demo-seed.mjs).
 -- -----------------------------------------------------------------------------
 -- The QA sweep renamed the frontend demo tenants to farm slugs (demo-buyer,
 -- acme-produce) and the in-app tenant switcher dev-logs-in as `admin@<slug>.local`.

@@ -1,5 +1,6 @@
 -- =============================================================================
 -- 006_demo_accounts.sql — normalized demo accounts per tenant
+-- demo-seed: development databases only (api/v1/db/demo-seed.mjs).
 -- -----------------------------------------------------------------------------
 -- Idempotent: 5 demo accounts per tenant covering each role perspective.
 --   admin@<slug>.demo     → platform:admin    (all-surfaces)
