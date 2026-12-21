@@ -65,6 +65,9 @@ try {
 // Kick off the token revocation prune worker once at module import time.
 tokenRevocationMod.startPruneWorker();
 
+// Card claims for free trials last twelve months, then are deleted (billing/trial-card.mjs).
+repeat('trial-card-prune', async () => { await (await import('./billing/trial-card.mjs')).pruneClaims(); }, 86_400_000, { firstInMs: 300_000 });
+
 // S3B — start the email outbox drain loop. Production runs unconditionally;
 // tests opt out with EMAIL_DRAIN_DISABLED=1 and invoke drainOnce() manually.
 if (process.env.NODE_ENV !== 'test' && process.env.EMAIL_DRAIN_DISABLED !== '1') {

@@ -82,6 +82,10 @@ export function createProblemText(f: CreateFailure, farmAdded: boolean): string 
   }
   if (f.status === 402) {
     if (f.code === 'trial_land_taken' && f.detail) return f.detail;
+    // A trial whose card is not checked yet (billing/trial-card.mjs; the access rules refuse).
+    if (f.code === 'trial_card_needed') {
+      return f.detail || "Check a card to start your trial: open Add a farm. Nothing is charged and we don't keep the card.";
+    }
     return farmAdded
       ? 'It would go over what your plan includes (farms, zones or acres).'
       : 'This would go over what your plan includes (farms, zones or acres). Remove something, or change your plan, and try again.';

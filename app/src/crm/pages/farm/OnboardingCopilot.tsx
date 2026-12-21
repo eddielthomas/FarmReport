@@ -33,6 +33,7 @@ import {
   type ZoneDraft,
 } from '@crm/components/farm/ZoneIntentEditor';
 import { type SupplierRollup } from '@crm/lib/farm-types';
+import { TrialCardStep, useTrialCard } from '@crm/components/farm/TrialCardStep';
 import {
   sizeText, createProblemText, partialCreateText, isBoundaryProblem, BOUNDARY_PROBLEM, type CreateFailure,
 } from '@crm/components/farm/farm-words';
@@ -163,6 +164,9 @@ export function OnboardingCopilot() {
     queryKey: ['farm', 'suppliers', 'onboard'],
     queryFn: () => apiGet<SupplierRollup[]>('/farm/portfolio/suppliers'),
   });
+  // A trial checks a card before its first farm (one card, one trial). Not shown while
+  // card checks are not set up on the server, nor if the question cannot be answered.
+  const card = useTrialCard();
 
   const toggle = (set: React.Dispatch<React.SetStateAction<string[]>>) => (v: string) =>
     set((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
@@ -285,6 +289,18 @@ export function OnboardingCopilot() {
     );
   }
 
+  // ---- card check (trials) ------------------------------------------------------
+  if (!result && card.isLoading) {
+    return (
+      <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
+        <p role="status" className="mx-auto max-w-[560px] px-5 sm:px-8 py-20 text-center text-[13px] text-[var(--fg-muted)]">Loading…</p>
+      </div>
+    );
+  }
+  if (!result && card.data?.required && card.data.configured && !card.data.checked) {
+    return <TrialCardStep status={card.data} />;
+  }
+
   // ---- success screen ---------------------------------------------------------
   if (result) {
     return (
@@ -325,6 +341,11 @@ export function OnboardingCopilot() {
           <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-[var(--tracking-tight)] font-[var(--font-display)]">
             Add a farm to your portfolio
           </h1>
+          {card.isError && (
+            <p role="alert" className="mt-3 text-[13px] text-[var(--risk-high)]">
+              We couldn't find out whether your card check is done. Reload the page to try again.
+            </p>
+          )}
         </header>
 
         <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6">

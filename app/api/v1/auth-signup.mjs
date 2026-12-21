@@ -8,6 +8,8 @@
 // Abuse is slowed here (a bot check, limits per address and per day, one account per
 // email) and stopped where it matters by the land check: a trial cannot measure land that
 // another trial measured in the last year (platform.trial_land_check, 350).
+// Before the first farm the owner also checks a card: one card, one trial, nothing
+// charged and no card kept (billing/trial-card.mjs, 610).
 //
 // The answer is the same whether or not the email already has an account, so this page
 // cannot be used to find out who is a customer.

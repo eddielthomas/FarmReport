@@ -9,8 +9,9 @@
 //   fake.delayMs    'GET /v1/subscriptions' → answer such calls this much later (bursts)
 //
 // Covers what the app calls today: customers, checkout sessions (create, list, expire),
-// billing portal sessions, subscriptions (read, list), invoices (read). Later work adds
-// what it needs here.
+// billing portal sessions, subscriptions (read, list), invoices (read), and for the trial
+// card check setup intents (read) and payment methods (read, detach), with completeSetup().
+// Later work adds what it needs here.
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
@@ -21,7 +22,20 @@ const now = () => Math.floor(Date.now() / 1000);
 export async function startFakeStripe(port) {
   const fake = {
     requests: [], customers: new Map(), sessions: new Map(), subscriptions: new Map(), invoices: new Map(),
+    setupIntents: new Map(), paymentMethods: new Map(),
     failNext: {}, delayMs: {},
+    // The customer finishes a setup-mode checkout page with a card: a payment method
+    // attached to the customer, a succeeded SetupIntent, the session complete. → the session.
+    completeSetup(sessionId, { fingerprint = id('fp'), wallet = null, type = 'card' } = {}) {
+      const s = fake.sessions.get(sessionId);
+      const pm = { id: id('pm'), object: 'payment_method', type, customer: s.customer,
+        card: type === 'card' ? { brand: 'visa', last4: '4242', fingerprint, wallet: wallet ? { type: wallet } : null } : undefined };
+      fake.paymentMethods.set(pm.id, pm);
+      const si = { id: id('seti'), object: 'setup_intent', status: 'succeeded', customer: s.customer, payment_method: pm.id };
+      fake.setupIntents.set(si.id, si);
+      Object.assign(s, { status: 'complete', setup_intent: si.id });
+      return s;
+    },
     // A subscription as Stripe returns it (periods on the items).
     subscription({ id: subId = id('sub'), customer, price, status = 'active', start = now(), end = now() + 30 * 86_400, metadata = {} }) {
       return {
@@ -76,6 +90,8 @@ export async function startFakeStripe(port) {
       const metadata = Object.fromEntries(Object.entries(form).filter(([k]) => /^metadata\[/.test(k)).map(([k, v]) => [k.slice(9, -1), v]));
       const s = { id: id('cs'), object: 'checkout.session', mode: form.mode, customer: form.customer, status: 'open', metadata,
         url: `https://checkout.stripe.test/${randomUUID()}`, allow_promotion_codes: form.allow_promotion_codes === 'true' };
+      // Stripe fills in {CHECKOUT_SESSION_ID} in success_url.
+      if (form.success_url) s.success_url = form.success_url.replaceAll('{CHECKOUT_SESSION_ID}', s.id);
       fake.sessions.set(s.id, s);
       return created(s);
     }
@@ -110,6 +126,24 @@ export async function startFakeStripe(port) {
     if (sub) {
       const s = fake.subscriptions.get(sub[1]);
       return s ? send(res, 200, s) : error(res, 404, 'resource_missing', `No such subscription: '${sub[1]}'`);
+    }
+    const seti = req.method === 'GET' && url.pathname.match(/^\/v1\/setup_intents\/([^/]+)$/);
+    if (seti) {
+      const x = fake.setupIntents.get(seti[1]);
+      return x ? send(res, 200, x) : error(res, 404, 'resource_missing', `No such setupintent: '${seti[1]}'`);
+    }
+    const pmGet = req.method === 'GET' && url.pathname.match(/^\/v1\/payment_methods\/([^/]+)$/);
+    if (pmGet) {
+      const x = fake.paymentMethods.get(pmGet[1]);
+      return x ? send(res, 200, x) : error(res, 404, 'resource_missing', `No such PaymentMethod: '${pmGet[1]}'`);
+    }
+    const detach = req.method === 'POST' && url.pathname.match(/^\/v1\/payment_methods\/([^/]+)\/detach$/);
+    if (detach) {
+      const x = fake.paymentMethods.get(detach[1]);
+      if (!x) return error(res, 404, 'resource_missing', `No such PaymentMethod: '${detach[1]}'`);
+      if (!x.customer) return error(res, 400, null, 'The payment method you provided is not attached to a customer so detachment is impossible.');
+      x.customer = null;
+      return send(res, 200, x);
     }
     return error(res, 404, 'unknown_route', `The stand-in has no ${req.method} ${url.pathname}`);
   });

@@ -18,6 +18,7 @@ import { q } from './db/pool.mjs';
 import { readBody, ok, send } from './http.mjs';
 import { recordAudit } from './audit.mjs';
 import { signupOn } from './auth-signup.mjs';
+import { cardCheckOn } from './billing/trial-card.mjs';
 import * as kc from './iam/keycloak.mjs';
 import { clearSessionCookie, endSessions, loadSession, readCookie, sessionUser, setCookie, startSession } from './middleware/session.mjs';
 
@@ -29,6 +30,8 @@ const devLoginOn = () => process.env.NODE_ENV === 'development' && process.env.A
 export const config = (_req, res) => ok(res, {
   sign_in: kc.configured(), demo: devLoginOn(),
   sign_up: signupOn(), bot_check_key: signupOn() ? process.env.TURNSTILE_SITE_KEY || null : null,
+  // A new trial is asked to check a card (billing/trial-card.mjs): the sign-up page says so only then.
+  card_check: signupOn() && cardCheckOn(),
 });
 
 function go(res, url) {
