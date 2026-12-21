@@ -21,6 +21,7 @@ import { LandPanel } from '@crm/components/farm/LandPanel';
 import { ReportPanel } from '@crm/components/farm/ReportPanel';
 import { WeatherPanel } from '@crm/components/farm/WeatherPanel';
 import { FeatureGate } from '@crm/components/farm/FeatureGate';
+import { PublicReferenceBanner } from '@crm/components/farm/PublicReferenceBanner';
 import { EmptyNote, Panel } from '@crm/components/farm/Panel';
 import { useFeatures, useMaySee, type FarmTab } from '@crm/features/registry';
 
@@ -95,6 +96,9 @@ export function FarmDetail() {
             </button>
           )}
         </header>
+
+        {/* A public reference farm in the sales demonstration: never shown as a customer. */}
+        <PublicReferenceBanner reference={f?.public_reference} />
 
         <div role="tablist" aria-label="Sections of this farm" onKeyDown={onKey} className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
           {tabs.map(([t, label]) => (

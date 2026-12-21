@@ -58,6 +58,8 @@ export interface FarmProfile {
   latest_risk_score: number | string | null;
   latest_risk_band: RiskBand | null;
   latest_risk_date: string | null;
+  /** Set only for a public reference farm of the sales demonstration (docs/core/demo-portfolio.md). */
+  public_reference?: import('@crm/components/farm/PublicReferenceBanner').PublicReference | null;
   created_at: string;
 }
 

@@ -18,6 +18,7 @@ import {
 import { apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { ShareReport } from '@crm/components/farm/ShareReport';
+import { PublicReferenceBanner, referenceOf } from '@crm/components/farm/PublicReferenceBanner';
 import { FieldReport, type FieldReportRow } from './FieldReport';
 import { ExecutiveReport } from './ExecutiveReport';
 import { Guard, useFeatures, type StoredReport } from '@crm/features/registry';
@@ -195,12 +196,19 @@ function SharedReport({ token }: { token: string }) {
   return (
     <Frame>
       {q.isLoading ? <p className="py-24 text-center text-[var(--fg-muted)]">Loading report…</p>
-        : q.data ? <><div className="mb-6 flex justify-end print:hidden"><PrintButton /></div><Doc r={q.data} /></>
+        : q.data ? <><div className="mb-6 flex justify-end print:hidden"><PrintButton /></div><ReferenceNote of={q.data} /><Doc r={q.data} /></>
         : <div className="py-24 text-center"><h1 className="text-[18px] font-semibold">{q.isError ? "We can't open the report right now" : 'This link no longer works'}</h1>
             <p className="mt-1 text-[14px] text-[var(--fg-muted)]">{q.isError ? 'Try again in a few minutes.' : 'It may have expired or been stopped. Ask the person who sent it for a new one.'}</p></div>}
     </Frame>
   );
 }
+
+// A report about a public reference farm (the sales demonstration) says so first, on the
+// page, in print and on shared links. Other reports carry no public_reference: nothing shows.
+const ReferenceNote = ({ of }: { of: unknown }) => {
+  const reference = referenceOf(of);
+  return reference ? <div className="mb-6"><PublicReferenceBanner reference={reference} /></div> : null;
+};
 
 const PrintButton = () => (
   <button onClick={() => window.print()} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] font-medium hover:bg-[var(--surface-sunken)]"><Printer size={15} /> Print or save as PDF</button>
@@ -257,6 +265,7 @@ function OwnReport() {
         </div>
         {sharing && <ShareReport reportId={q.data.id} note={r.sections.kind === 'executive-monthly' ? 'It also shows how many of your other farms grow the same crops, how many of them have an open crop alert, and where this farm ranks among them. No other farm is named.' : undefined} />}
       </div>
+      <ReferenceNote of={q.data} />
       <Doc r={r} />
     </Frame>
   );
@@ -276,6 +285,7 @@ function OwnReport() {
         </button>
       </div>
 
+      <ReferenceNote of={r} />
       <header className="mb-8 border-b border-[var(--border)] pb-6">
         <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-[var(--accent)] font-semibold mb-2">
           <FileText size={14} /> {r.type === 'on-demand' ? 'Field Report' : humanize(r.type)}

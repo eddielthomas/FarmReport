@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { renderEmail, BRAND } from './template.mjs';
+import { publicReference } from '../platform/demo-portfolio.mjs';
 
 const BASE = process.env.PUBLIC_BASE_URL ?? process.env.APP_ORIGIN ?? 'https://report.farm';
 
@@ -257,7 +258,9 @@ export function chatAlert({ conversation_id, conversation_subject, message_excer
 // -----------------------------------------------------------------------------
 // Greenness and weather alerts. One email per farm and check.
 // -----------------------------------------------------------------------------
-export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = null }) {
+// An alert about a public reference farm opens with the same banner as its page.
+export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = null, public_reference = null }) {
+  const reference = publicReference(public_reference);
   const one = changes.length === 1; const weather = kind === 'weather';
   const many = weather ? `${changes.length} weather warnings` : kind === 'greenness' ? `${changes.length} zones lost greenness` : `${changes.length} alerts`;
   const closing = note ?? (weather ? 'From the National Weather Service forecast. Forecasts change, so check again before you act, and follow official warnings at weather.gov.'
@@ -269,6 +272,7 @@ export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = n
     title:     one ? changes[0].title : many,
     accent:    BRAND.amber,
     blocks: [
+      ...(reference ? [{ kind: 'panel', text: reference.line }] : []),
       ...changes.flatMap((x) => [...(one ? [] : [{ kind: 'heading', text: x.title }]), { kind: 'paragraph', text: x.summary }]),
       ...(closing ? [{ kind: 'paragraph', text: closing }] : []),
     ],
@@ -278,7 +282,9 @@ export function farmAlert({ farm, farm_id, changes, kind = 'greenness', note = n
 }
 
 // A scheduled report is ready (farm/report-schedule.mjs).
-export function farmReport({ title, report_id, farm_id, start, end, points }) {
+// A report about a public reference farm opens with the same banner as its page.
+export function farmReport({ title, report_id, farm_id, start, end, points, public_reference = null }) {
+  const reference = publicReference(public_reference);
   const day = (x) => new Date(x).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
   // A report about the whole account describes things as they are now, not a period.
@@ -289,7 +295,10 @@ export function farmReport({ title, report_id, farm_id, start, end, points }) {
     preheader: points[0] ?? when,
     eyebrow:   when,
     title, accent: BRAND.green,
-    blocks: points.length ? [{ kind: 'list', items: points }] : [{ kind: 'paragraph', text: 'Your report is ready.' }],
+    blocks: [
+      ...(reference ? [{ kind: 'panel', text: reference.line }] : []),
+      ...(points.length ? [{ kind: 'list', items: points }] : [{ kind: 'paragraph', text: 'Your report is ready.' }]),
+    ],
     cta: { label: 'Read the report', href: `${base}/report.html?report=${report_id}` },
     footerNote: whole
       ? `You get this because someone on your team put you on this report's list. To change or stop it, open Reports: ${base}/operations.html?view=reports`
