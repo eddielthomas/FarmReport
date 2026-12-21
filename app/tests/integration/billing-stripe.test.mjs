@@ -310,7 +310,7 @@ describe('routes not built yet', () => {
     }
   });
   test('answer 501 not available yet', async () => {
-    for (const [m, p] of [['get', '/billing/packs'], ['post', '/billing/packs/checkout'], ['get', '/billing/trial/card'], ['post', '/billing/trial/card']]) {
+    for (const [m, p] of [['get', '/billing/packs'], ['post', '/billing/packs/checkout']]) {
       const r = await owner[m](p, m === 'post' ? {} : undefined);
       assert.deepEqual([r.status, r.json.error], [501, 'not_available_yet'], `${m} ${p}`);
     }

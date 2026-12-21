@@ -4,7 +4,7 @@ type Band = { up_to: number; yearly: number };
 
 export function planPrice(p: Record<string, unknown>): { main: string; detail: string } {
   const n = (k: string) => Number(p[k]);
-  if ('free_days' in p) return { main: `Free for ${n('free_days')} days`, detail: p.card_required ? 'Card required' : '' };
+  if ('free_days' in p) return { main: `Free for ${n('free_days')} days`, detail: p.card_required ? 'Card checked, never charged' : '' };
   if ('monthly' in p) return { main: `${usd(n('monthly'))} a month`, detail: `or ${usd(n('yearly'))} a year` };
   if ('yearly_by_acres' in p) {
     const b = p.yearly_by_acres as Band[];

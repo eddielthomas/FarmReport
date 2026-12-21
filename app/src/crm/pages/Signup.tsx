@@ -3,6 +3,8 @@
 // -----------------------------------------------------------------------------
 // Name, email and farm or business name. We email a link to choose a password; following
 // it is what proves the address. The password is chosen on Keycloak's page, never here.
+// Before the first farm the owner checks a card (onboarding, TrialCardStep): one card, one trial.
+// Said here only when the server runs the check (config.card_check).
 // =============================================================================
 
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +17,7 @@ import { Card, CardContent } from '@crm/components/ui/card';
 import { BrandMark } from '@crm/components/ui/brand-mark';
 import { SurfaceModeToggle } from '@crm/components/ui/surface-mode-toggle';
 
-type Config = { sign_up?: boolean; bot_check_key?: string | null };
+type Config = { sign_up?: boolean; bot_check_key?: string | null; card_check?: boolean };
 type Fields = { name: string; email: string; company: string };
 
 declare global {
@@ -136,6 +138,9 @@ export function SignupPage() {
               {field('company', 'Farm or business name', 'text', 'organization')}
               {bot.needed && <div ref={bot.box} className="min-h-[65px]" />}
               <p className="text-[12px] text-[var(--fg-muted)]">One free trial per piece of land: land that another trial already measured in the last year can't be used for a new one.</p>
+              {config?.card_check && (
+                <p className="text-[12px] text-[var(--fg-muted)]">Before you add your first farm, we ask you to check a card. We check your card so each farm gets one free trial. Nothing is charged and we don't keep the card.</p>
+              )}
               <Button type="submit" size="lg" className="w-full" disabled={busy || (bot.needed && !bot.token)}>
                 {busy ? 'Starting…' : <>Start my trial <ArrowRight /></>}
               </Button>
