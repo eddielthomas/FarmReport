@@ -151,11 +151,11 @@ describe('switched off means out of reach', () => {
     assert.equal(routeCapability('POST', `/farm/farms/${farmDemo}/crop-health`), null);
   });
   test('if the check itself fails, the answer is no', async () => {
-    await db.query('ALTER FUNCTION platform.access(text,uuid,uuid,boolean,boolean) RENAME TO access_gone');
+    await db.query('ALTER FUNCTION platform.access(text,uuid,uuid,boolean,boolean,boolean) RENAME TO access_gone');
     try {
       assert.equal((await demo.get('/farm/farms')).status, 503);
     } finally {
-      await db.query('ALTER FUNCTION platform.access_gone(text,uuid,uuid,boolean,boolean) RENAME TO access');
+      await db.query('ALTER FUNCTION platform.access_gone(text,uuid,uuid,boolean,boolean,boolean) RENAME TO access');
     }
     assert.equal((await demo.get('/farm/farms')).status, 200);
   });
@@ -170,11 +170,15 @@ describe('plans', () => {
     assert.equal((await none.get('/farm/farms')).status, 402);
     assert.equal((await none.get('/billing/entitlements')).data.plan_label, 'No plan');
   });
-  test('a cancelled customer keeps nothing, whatever was set on their account', async () => {
+  // Owner decision 8 (2026-12-20): a cancelled account keeps reading for 30 days
+  // (docs/core/pay-lifecycle.md); before, it lost even that.
+  test('a cancelled customer can only look, whatever was set on their account', async () => {
     const c = await customer('left-co', 'business');
     assert.equal((await c.get('/farm/farms')).status, 200);
     await db.query(`INSERT INTO billing.subscription (tenant_id, stripe_customer_id, stripe_subscription_id, plan_key, status) VALUES ($1,'c','s1','enterprise','canceled')`, [c.tenant]);
-    assert.equal((await c.get('/farm/farms')).status, 402);
+    assert.equal((await c.get('/farm/farms')).status, 200);
+    const add = await c.post('/farm/farms', { name: 'New' });
+    assert.deepEqual([add.status, add.json.error], [402, 'account_read_only']);
   });
   test('limits hold, and what goes over is not saved', async () => {
     const t = await customer('trial-co', 'trial');

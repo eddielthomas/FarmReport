@@ -98,6 +98,7 @@ const KEY = ['farm', 'report-schedules'];   // the same list the farm page's sch
 const IDLE: Record<string, string> = {
   paused: 'None are being made now: this report is paused.',
   not_in_plan: 'None are being made now: this report is not in your plan.',
+  read_only: 'None are being made now: your account is read-only until you choose a plan.',
   retired: 'None are being made: this report is no longer offered.',
   not_released: 'None are being made now: this report is not available yet.',
   not_available: 'None are being made: this kind of report is no longer offered.',

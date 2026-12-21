@@ -18,6 +18,7 @@
 import { syncSubscriptionById, syncInvoiceById } from './stripe.mjs';
 import * as packs from './packs.mjs';
 import * as trialCard from './trial-card.mjs';
+import * as lifecycle from './lifecycle-handlers.mjs';
 
 const registry = new Map();
 
@@ -47,6 +48,7 @@ for (const t of ['invoice.paid', 'invoice.payment_failed', 'invoice.finalized', 
 }
 
 // ---- added by later work, in their own files -----------------------------------------
-for (const mod of [packs, trialCard]) {
+// lifecycle last: it reads what the sync above has just written.
+for (const mod of [packs, trialCard, lifecycle]) {
   for (const [type, fn] of Object.entries(mod.events ?? {})) on(type, fn);
 }
