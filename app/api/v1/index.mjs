@@ -394,11 +394,20 @@ export async function handleV1(req, res) {
       }
       const mt = path.match(/^\/platform\/testers\/([0-9a-f-]{36})$/i);
       if (mt && method === 'DELETE') { await adm.removeTester(req, res, mt[1]); return true; }
-      const mp = path.match(/^\/platform\/plans\/([0-9a-f-]{36})(?:\/(draft|approve))?$/i);
+      const mp = path.match(/^\/platform\/plans\/([0-9a-f-]{36})(?:\/(draft|approve|stripe-prices))?$/i);
       if (mp) {
         if (!mp[2] && method === 'PUT')              { await adm.updatePlan(req, res, mp[1]); return true; }
         if (mp[2] === 'draft' && method === 'POST')   { await adm.draftPlan(req, res, mp[1]); return true; }
         if (mp[2] === 'approve' && method === 'POST') { await adm.approvePlan(req, res, mp[1]); return true; }
+        if (mp[2] === 'stripe-prices' && method === 'PUT') { await adm.linkPrices(req, res, 'plan', mp[1]); return true; }
+      }
+      // Credit packs: drafts, their Stripe price, approval (docs/core/pay-sell.md).
+      const mk = path.match(/^\/platform\/packs\/([0-9a-f-]{36})(?:\/(draft|approve|stripe-prices))?$/i);
+      if (mk) {
+        if (!mk[2] && method === 'PUT')              { await adm.updatePack(req, res, mk[1]); return true; }
+        if (mk[2] === 'draft' && method === 'POST')   { await adm.draftPack(req, res, mk[1]); return true; }
+        if (mk[2] === 'approve' && method === 'POST') { await adm.approvePack(req, res, mk[1]); return true; }
+        if (mk[2] === 'stripe-prices' && method === 'PUT') { await adm.linkPrices(req, res, 'pack', mk[1]); return true; }
       }
       notFound(res); return true;
     }
@@ -763,7 +772,7 @@ export async function handleV1(req, res) {
       // does the granular requirePermission check per-endpoint.
       // Everyone may read their own plan and credits; checkout and the billing portal
       // check for the account owner themselves.
-      const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|portal|packs|packs\/checkout|trial\/card)$/.test(path);
+      const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|change-plan|portal|packs|packs\/checkout|trial\/card)$/.test(path);
       const ownInvoices = path === '/billing/invoices' && (req.user.roles ?? []).includes('account:owner');
       if (path.startsWith('/billing/') && !ownPlan && !ownInvoices) {
         if (!hasAnyPerm(req, 'crm.revenue.read','crm.revenue.write')) {
@@ -1701,6 +1710,7 @@ export async function handleV1(req, res) {
       if (path === '/billing/invoices'     && method === 'GET')  { await subs.invoices(req, res);  return true; }
       if (path === '/billing/checkout'     && method === 'POST') { await subs.checkout(req, res);  return true; }
       if (path === '/billing/portal'       && method === 'POST') { await subs.portal(req, res);    return true; }
+      if (path === '/billing/change-plan'  && method === 'POST') { await subs.changePlan(req, res); return true; }
       // Not built yet (501): their modules are filled in without editing this file.
       if (path === '/billing/packs' && method === 'GET') { await (await import('./billing/packs.mjs')).list(req, res); return true; }
       if (path === '/billing/packs/checkout' && method === 'POST') { await (await import('./billing/packs.mjs')).checkout(req, res); return true; }

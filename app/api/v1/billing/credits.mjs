@@ -5,7 +5,10 @@
 //   settle()   when it ends: keep what it used, return the rest (0 when it failed)
 //   GET /billing/credits   balance and recent use
 //
-// Credits come in lots with an expiry date, and the one expiring soonest goes first.
+// Credits come in lots with an expiry date, and the one expiring soonest goes first
+// (among packs, which all last 12 months, that is the oldest first). An expired lot
+// no longer counts: it cannot be held, it is not in the balance, and credits a hold
+// gives back to it after it expired stay expired.
 // Every movement is a billing.credit_entry row, so a lot's `remaining` always equals
 // the sum of its entries.
 //
@@ -17,6 +20,7 @@ import { acrossAccount, q, withTenantConn } from '../db/pool.mjs';
 import { scopeOf } from '../farm/supplier-scope.mjs';
 import { ok } from '../http.mjs';
 import { planFor } from '../platform/catalogue.mjs';
+import { PACK_VALID_MONTHS } from './pricing.mjs';
 
 const lock = (c, tenantId) =>
   c.query(`SELECT pg_advisory_xact_lock(hashtextextended('credits:' || $1, 0))`, [tenantId]);
@@ -62,6 +66,22 @@ async function grantPlanCredits(c, tenantId, plan) {
 const openLots = async (c, tenantId) => (await c.query(
   `SELECT id, remaining FROM billing.credit_lot
     WHERE tenant_id = $1 AND remaining > 0 AND expires_at > now() ORDER BY expires_at, created_at FOR UPDATE`, [tenantId])).rows;
+
+// A paid credit pack (billing/packs.mjs, from the Stripe webhook): one lot, once per
+// `ref` (the checkout session), expiring 12 months after `boughtAt` (unix seconds).
+// Runs on the platform connection: the webhook has no customer session.
+// → true when granted now, false when it had been granted already.
+export async function grantPack(tenantId, { ref, credits, boughtAt }) {
+  const { rows } = await q(
+    `WITH lot AS (
+       INSERT INTO billing.credit_lot (tenant_id, source, ref, credits, remaining, expires_at, created_at)
+       VALUES ($1, 'pack', $2, $3, $3, COALESCE(to_timestamp($4::float8), now()) + make_interval(months => $5), COALESCE(to_timestamp($4::float8), now()))
+       ON CONFLICT (tenant_id, ref) DO NOTHING RETURNING id, tenant_id, credits)
+     INSERT INTO billing.credit_entry (tenant_id, lot_id, kind, delta) SELECT tenant_id, id, 'grant', credits FROM lot
+     RETURNING lot_id`,
+    [tenantId, ref, Math.round(credits), boughtAt, PACK_VALID_MONTHS]);
+  return rows.length > 0;
+}
 
 // Set credits aside. `ref` names the work and can be held once.
 //   max  the most it could cost; min  refuse if fewer than this are left
@@ -138,8 +158,8 @@ export async function balance(req, res) {
     const charging = plan?.status === 'approved' || plan?.status === 'superseded';
     if (charging) await ensurePlanCredits(c, t, plan);
     const lots = await c.query(
-      `SELECT source, remaining, expires_at FROM billing.credit_lot
-        WHERE tenant_id = $1 AND remaining > 0 AND expires_at > now() ORDER BY expires_at`, [t]);
+      `SELECT source, credits, remaining, created_at, expires_at FROM billing.credit_lot
+        WHERE tenant_id = $1 AND remaining > 0 AND expires_at > now() ORDER BY expires_at, created_at`, [t]);
     const recent = await c.query(
       `SELECT h.created_at AS at, k.name, f.name AS farm, h.used, h.charged, h.status
          FROM billing.credit_hold h JOIN platform.capability k ON k.id = h.capability_id

@@ -2,6 +2,7 @@
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { startFakeStripe } from '../fixtures/fake-stripe.mjs';
 
 process.env.SCAN_ADAPTERS = fileURLToPath(new URL('../fixtures/test-scan-adapter.mjs', import.meta.url));
 const harness = await import('./harness.mjs');
@@ -9,7 +10,7 @@ const { start, stop, login, raw, passToken, square } = harness;
 const db = { query: (...a) => harness.db.query(...a) };
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
 
-let admin, demo, basic, farmDemo, farmDemo2, farmBasic, engine;
+let admin, demo, basic, farmDemo, farmDemo2, farmBasic, engine, stripe;
 const put = (id, body) => admin.put(`/platform/capabilities/${id}`, body);
 const state = (id, to, reason = 'test') => admin.post(`/platform/capabilities/${id}/state`, { state: to, reason });
 const check = (id, gate, body = {}) => admin.put(`/platform/capabilities/${id}/checks/${gate}`, { evidence: 'seen', ...body });
@@ -37,6 +38,9 @@ async function releaseForAll(id) {
 }
 
 before(async () => {
+  // Approving a plan asks Stripe whether its prices match (docs/core/pay-sell.md).
+  stripe = await startFakeStripe(harness.fakePort(1));
+  Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_API_BASE: `http://127.0.0.1:${harness.fakePort(1)}` });
   await start();
   engine = await import('../../api/v1/farm/scans/engine.mjs');
   admin = await login('admin', 'demo-buyer');
@@ -47,7 +51,7 @@ before(async () => {
   await db.query(`INSERT INTO platform.capability (id, kind, name, summary, built, credits, unit) VALUES ('scan.test','scan','Made-up scan','For tests.',true,2,'per_50_acres_pass')`);
   await db.query(`INSERT INTO platform.plan_capability (plan_version_id, capability_id) SELECT id, 'scan.test' FROM platform.plan_version WHERE plan_key IN ('buyer','starter')`);
 });
-after(stop);
+after(async () => { await stop(); await stripe?.close(); });
 
 describe('a made-up scan, from Planned to On to Paused, with no code change', () => {
   test('planned: shown as coming soon, and cannot run', async () => {
@@ -199,6 +203,11 @@ describe('plans', () => {
     assert.equal((await admin.put(`/platform/plans/${p.id}`, { price: { monthly: 21, yearly: 200 } })).status, 200);
     assert.equal((await admin.put(`/platform/plans/${p.id}`, { price: { monthly: 'free' } })).status, 400);
     assert.equal((await admin.post(`/platform/plans/${p.id}/approve`, {})).status, 400, 'asks for the name');
+    const refused = await admin.post(`/platform/plans/${p.id}/approve`, { confirm: 'Basic' });
+    assert.deepEqual([refused.status, refused.json.error], [409, 'stripe_prices_not_ready'], 'not without its Stripe prices');
+    const monthly = stripe.price({ unit_amount: 2100, interval: 'month' }).id;
+    const yearly = stripe.price({ unit_amount: 20000, interval: 'year' }).id;
+    assert.equal((await admin.put(`/platform/plans/${p.id}/stripe-prices`, { prices: { monthly, yearly } })).status, 200);
     assert.equal((await admin.post(`/platform/plans/${p.id}/approve`, { confirm: 'Basic' })).status, 200);
     const [shown] = await pub();
     assert.equal(shown.price.monthly, 21);
@@ -208,15 +217,19 @@ describe('plans', () => {
   test('a customer keeps the version they bought', async () => {
     const v1 = await one(`SELECT id FROM platform.plan_version WHERE plan_key = 'starter' AND status = 'approved'`);
     const { syncSubscription } = await import('../../api/v1/billing/stripe.mjs');
-    // The account is found from its Stripe customer and the plan from the price.
-    process.env.STRIPE_PRICE_STARTER = 'price_starter';
+    // The account is found from its Stripe customer, the plan and its version from the price.
+    const v1Price = (await one(`SELECT stripe_price_id AS id FROM billing.stripe_price WHERE plan_version_id = $1 AND slot = 'monthly'`, [v1.id])).id;
     await db.query(`INSERT INTO billing.customer (tenant_id, stripe_customer_id) VALUES ($1, 'cus') ON CONFLICT DO NOTHING`, [basic.tenant]);
-    const sub = { id: 'sub_keep', customer: 'cus', status: 'active', metadata: {}, items: { data: [{ price: { id: 'price_starter' } }] } };
+    const sub = { id: 'sub_keep', customer: 'cus', status: 'active', metadata: {}, items: { data: [{ price: { id: v1Price } }] } };
     await syncSubscription(sub);
     const d = await admin.post(`/platform/plans/${v1.id}/draft`);
     assert.equal(d.status, 201, d.text);
     assert.equal((await admin.post(`/platform/plans/${v1.id}/draft`)).status, 409);
-    await admin.post(`/platform/plans/${d.data.id}/approve`, { confirm: 'Basic' });
+    // A price sells one version only: the new version needs prices of its own.
+    assert.equal((await admin.put(`/platform/plans/${d.data.id}/stripe-prices`, { prices: { monthly: v1Price } })).status, 409);
+    const prices = { monthly: stripe.price({ unit_amount: 2100, interval: 'month' }).id, yearly: stripe.price({ unit_amount: 20000, interval: 'year' }).id };
+    assert.equal((await admin.put(`/platform/plans/${d.data.id}/stripe-prices`, { prices })).status, 200);
+    assert.equal((await admin.post(`/platform/plans/${d.data.id}/approve`, { confirm: 'Basic' })).status, 200);
     await syncSubscription({ ...sub, status: 'past_due' });
     assert.equal((await one(`SELECT platform.plan_for($1) AS id`, [basic.tenant])).id, v1.id);
     assert.equal((await one(`SELECT plan_version_id AS id FROM billing.subscription WHERE stripe_subscription_id = 'sub_keep'`)).id, v1.id);

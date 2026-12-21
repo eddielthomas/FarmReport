@@ -16,9 +16,10 @@ interface Cap {
   runs: { runs: number; failed: number; median_seconds: number | null; last_at: string } | null;
 }
 type Json = number | string | boolean | null | Json[] | { [k: string]: Json };
-interface Plan { id: string; plan_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; audience: string; price: Json; limits: Json; credits: Json; capabilities: string[]; included: string[]; subscribers: number }
+interface Plan { id: string; plan_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; audience: string; price: Json; limits: Json; credits: Json; capabilities: string[]; included: string[]; subscribers: number; stripe_prices: Record<string, string> }
+interface Pack { id: string; pack_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; credits: number; usd: string; stripe_price: string | null }
 interface Data {
-  capabilities: Cap[]; plans: Plan[];
+  capabilities: Cap[]; plans: Plan[]; packs: Pack[];
   events: { id: string; from_state: State; to_state: State; reason: string; at: string; by: string | null }[];
   customers: { slug: string; name: string; farms: { id: string; name: string }[] }[];
 }
@@ -43,6 +44,13 @@ const ERRORS: Record<string, string> = {
   approved_plans_are_fixed: 'Approved plans cannot change. Start a new draft.',
   confirm_with_plan_name: 'Type the plan name exactly to approve it.',
   draft_already_exists: 'This plan already has a draft.',
+  stripe_prices_not_ready: 'It cannot be sold yet: its Stripe prices are missing or do not charge exactly these amounts. Run the Stripe setup script (prices), then approve.',
+  stripe_prices_do_not_match: 'Those Stripe prices do not charge exactly what this draft says.',
+  price_already_used: 'That Stripe price already sells another version. Each version needs prices of its own.',
+  changed_while_checking: 'It changed while Stripe was being checked. Try again.',
+  price_shape_unknown: 'This price has a shape that cannot be sold through checkout.',
+  stripe_not_configured: 'Payments are not connected (STRIPE_SECRET_KEY).',
+  stripe_error: 'Stripe did not answer. Try again in a minute.',
 };
 
 function useSave() {
@@ -55,7 +63,8 @@ function useSave() {
 function Failure({ error }: { error: unknown }) {
   if (!error) return null;
   const code = (error as ApiError).message;
-  return <p role="alert" className="text-[12px] text-[var(--risk-high)]">{ERRORS[code] ?? `That didn't save (${code}).`}</p>;
+  const detail = (error as ApiError).detail;
+  return <p role="alert" className="text-[12px] text-[var(--risk-high)]">{ERRORS[code] ?? `That didn't save (${code}).`}{detail ? ` ${detail}.` : ''}</p>;
 }
 
 export function PlatformControl() {
@@ -323,7 +332,37 @@ function Plans({ data }: { data: Data }) {
     <div className="mt-5 space-y-4">
       <p className="max-w-[70ch] text-[13px] text-[var(--fg-muted)]">Drafts can be edited and charge nothing. Approving a plan puts it on sale and starts charging its credits. Customers keep the version they bought.</p>
       {data.plans.filter((p) => p.status !== 'superseded').map((p) => <PlanCard key={p.id + JSON.stringify([p.price, p.limits, p.credits, p.capabilities, p.included])} plan={p} data={data} />)}
+      <Packs packs={data.packs.filter((k) => k.status !== 'superseded')} />
     </div>
+  );
+}
+
+// Credit packs: approved like plans, each through its own Stripe price (docs/core/pay-sell.md).
+function Packs({ packs }: { packs: Pack[] }) {
+  return (
+    <section className="rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h2 className="text-[16px] font-semibold">Credit packs</h2>
+      <p className="mt-0.5 max-w-[70ch] text-[13px] text-[var(--fg-muted)]">Bought credits expire 12 months after purchase. A pack is sold only once approved, with a Stripe price that charges exactly its amount; the Stripe setup script (prices) makes and links those prices for drafts.</p>
+      {packs.length === 0 ? <p className="mt-3 text-[13px] text-[var(--fg-muted)]">No packs.</p>
+        : <ul className="mt-3 space-y-3">{packs.map((k) => <PackRow key={k.id} pack={k} />)}</ul>}
+    </section>
+  );
+}
+function PackRow({ pack }: { pack: Pack }) {
+  const act = useSave();
+  const [confirm, setConfirm] = React.useState('');
+  const draft = pack.status === 'draft';
+  return (
+    <li className="border-t border-[var(--border)] pt-3">
+      <div className="text-[13px]"><span className="font-semibold">{pack.name}</span>, ${Number(pack.usd).toLocaleString('en-US', { minimumFractionDigits: 2 })}. Version {pack.version}, {draft ? 'draft' : 'on sale'}. {pack.stripe_price ? 'Stripe price linked.' : 'No Stripe price linked yet.'}</div>
+      {draft ? (
+        <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); act.mutate({ path: `/platform/packs/${pack.id}/approve`, method: 'POST', body: { confirm } }); }}>
+          <label className="w-64 text-[12px] text-[var(--fg-muted)]">Type “{pack.name}” to put it on sale<input value={confirm} onChange={(e) => setConfirm(e.target.value)} className={`${field} mt-1`} /></label>
+          <button type="submit" className={primary} disabled={confirm !== pack.name || act.isPending}>Approve pack</button>
+        </form>
+      ) : <button type="button" className={`${btn} mt-2`} disabled={act.isPending} onClick={() => act.mutate({ path: `/platform/packs/${pack.id}/draft`, method: 'POST' })}>Start a new draft</button>}
+      <Failure error={act.error} />
+    </li>
   );
 }
 function PlanCard({ plan, data }: { plan: Plan; data: Data }) {
@@ -342,6 +381,7 @@ function PlanCard({ plan, data }: { plan: Plan; data: Data }) {
         <span className="text-[12px] text-[var(--fg-muted)]">Version {plan.version}, {draft ? 'draft' : 'on sale'}, {plan.subscribers} subscribers</span>
       </div>
       <p className="mt-0.5 text-[13px] text-[var(--fg-muted)]">{plan.audience}. {on} of the {plan.capabilities.length} things it includes are switched on.</p>
+      <p className="mt-0.5 text-[12px] text-[var(--fg-muted)]">{Object.keys(plan.stripe_prices ?? {}).length ? `Stripe prices linked: ${Object.keys(plan.stripe_prices).join(', ')}.` : 'No Stripe prices linked.'}</p>
       <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate({ path: `/platform/plans/${plan.id}`, body: { ...v, capabilities: [...caps], included: [...free].filter((id) => caps.has(id)) } }); }}>
         {(['price', 'limits', 'credits'] as const).map((k) => numbers(v[k]).length > 0 && (
           <fieldset key={k} disabled={!draft}>

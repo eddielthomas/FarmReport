@@ -12,6 +12,13 @@
 //   PUT    /platform/plans/:id                       {price, limits, credits, capabilities, included} drafts only
 //   POST   /platform/plans/:id/draft                 a new draft copied from this version
 //   POST   /platform/plans/:id/approve               {confirm: plan name}
+//   PUT    /platform/plans/:id/stripe-prices         {prices: {slot: price id}} drafts only
+//   PUT    /platform/packs/:id                       {credits, usd} drafts only
+//   POST   /platform/packs/:id/draft                 a new draft copied from this version
+//   POST   /platform/packs/:id/approve               {confirm: pack name}
+//   PUT    /platform/packs/:id/stripe-prices         {prices: {pack: price id}} drafts only
+// A plan or pack is approved only when Stripe confirms, at that moment, that its linked
+// prices charge exactly what it says (docs/core/pay-sell.md).
 // =============================================================================
 
 import { q, withTx } from '../db/pool.mjs';
@@ -19,6 +26,8 @@ import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { UUID_RE } from '../farm/gate.mjs';
 import { adapterFor } from '../farm/scans/adapters.mjs';
+import { getStripe, stripeConfigured } from '../billing/stripe.mjs';
+import { slotsFor, linksOf, checkWithStripe, saveLinks, PRICE_ID_RE } from '../billing/plans.mjs';
 
 const STATES = ['planned', 'testing', 'on', 'paused', 'retired'];
 const GATES = ['tests', 'real_run', 'limits', 'cost'];
@@ -92,8 +101,12 @@ export async function catalogue(_req, res) {
                             WHERE pc.plan_version_id = p.id), '[]') AS capabilities,
             COALESCE((SELECT json_agg(pc.capability_id ORDER BY pc.capability_id) FROM platform.plan_capability pc
                        WHERE pc.plan_version_id = p.id AND pc.included), '[]') AS included,
-            (SELECT count(*)::int FROM billing.subscription s WHERE s.plan_version_id = p.id AND s.status IN ('active','trialing','past_due')) AS subscribers
+            (SELECT count(*)::int FROM billing.subscription s WHERE s.plan_version_id = p.id AND s.status IN ('active','trialing','past_due')) AS subscribers,
+            COALESCE((SELECT json_object_agg(sp.slot, sp.stripe_price_id) FROM billing.stripe_price sp WHERE sp.plan_version_id = p.id), '{}') AS stripe_prices
        FROM platform.plan_version p ORDER BY p.sort, p.version DESC`);
+  const { rows: packs } = await q(
+    `SELECT k.*, (SELECT sp.stripe_price_id FROM billing.stripe_price sp WHERE sp.pack_id = k.id) AS stripe_price
+       FROM platform.credit_pack k ORDER BY k.sort, k.version DESC`);
   const { rows: tenants } = await q(
     `SELECT t.slug, t.display_name AS name, COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name) ORDER BY f.name)
         FROM farm.farm_profile f WHERE f.tenant_id = t.id), '[]') AS farms
@@ -102,7 +115,7 @@ export async function catalogue(_req, res) {
   const [runBy, spendBy] = [by(runs), by(spend)];
   ok(res, {
     capabilities: caps.map((c) => ({ ...c, blockers: c.state === 'on' ? [] : blockers(c, ctx), runs: runBy[c.id] ?? null, credits_30d: spendBy[c.id]?.credits ?? 0 })),
-    plans, events, customers: tenants,
+    plans, packs, events, customers: tenants,
   });
 }
 
@@ -243,6 +256,7 @@ function sameShape(a, b) {
 }
 
 export async function updatePlan(req, res, id) {
+  if (!UUID_RE.test(String(id))) return badReq(res, 'invalid_id');
   const body = (await readBody(req)) || {};
   const out = await withTx(async (c) => {
     const { rows: [p] } = await c.query('SELECT * FROM platform.plan_version WHERE id = $1 FOR UPDATE', [id]);
@@ -277,6 +291,8 @@ export async function updatePlan(req, res, id) {
 }
 
 export async function draftPlan(req, res, id) {
+  if (!UUID_RE.test(String(id))) return badReq(res, 'invalid_id');
+  if (!(await q('SELECT 1 FROM platform.plan_version WHERE id = $1', [id])).rows.length) return notFound(res);
   const { rows } = await withTx(async (c) => {
     const made = await c.query(
       `INSERT INTO platform.plan_version (plan_key, version, name, audience, price, limits, credits, sort)
@@ -294,22 +310,139 @@ export async function draftPlan(req, res, id) {
   created(res, rows[0]);
 }
 
-// Approving is what lets a plan be sold and its credits be charged, so it asks for the
-// plan's name back.
-export async function approvePlan(req, res, id) {
+// ---- selling through Stripe ---------------------------------------------------------
+const TABLE = { plan: 'platform.plan_version', pack: 'platform.credit_pack' };
+const loadTarget = async (c, kind, id, lock = false) => {
+  const { rows: [row] } = await c.query(`SELECT * FROM ${TABLE[kind]} WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
+  return row ? { kind, row } : null;
+};
+// What the plan or pack must charge, in a form that changes when any price does.
+const priceOf = (t) => JSON.stringify(t.kind === 'pack' ? [t.row.credits, String(t.row.usd)] : t.row.price);
+
+// Link Stripe prices to a draft. Stripe is asked about each, and a price that does not
+// charge exactly what the draft says is refused, with why. Prices are made in Stripe by
+// the owner or by scripts/billing/stripe-setup.mjs (which then links them through this).
+export async function linkPrices(req, res, kind, id) {
+  if (!UUID_RE.test(String(id))) return badReq(res, 'invalid_id');
   const body = (await readBody(req)) || {};
+  const given = body.prices;
+  if (!given || typeof given !== 'object' || Array.isArray(given) || Object.keys(given).length > 20) return badReq(res, 'invalid_prices');
+  for (const v of Object.values(given)) if (typeof v !== 'string' || !PRICE_ID_RE.test(v)) return badReq(res, 'invalid_price_id');
+  const target = await loadTarget({ query: q }, kind, id);
+  if (!target) return notFound(res);
+  if (target.row.status !== 'draft') return send(res, 409, { success: false, error: 'approved_plans_are_fixed' });
+  let slots;
+  try { slots = slotsFor(target); } catch { return send(res, 409, { success: false, error: 'price_shape_unknown' }); }
+  if (Object.keys(given).some((k) => !slots.some((s) => s.slot === k))) return badReq(res, 'unknown_slot');
+  const stripe = stripeConfigured() ? await getStripe() : null;
+  if (!stripe) return send(res, 503, { success: false, error: 'stripe_not_configured' });
+  const chosen = slots.filter((s) => Object.hasOwn(given, s.slot));
+  let checked;
+  try { checked = await checkWithStripe(stripe, chosen, given); }
+  catch (err) { console.error('[platform] Stripe price check failed:', err?.message ?? err); return send(res, 502, { success: false, error: 'stripe_error' }); }
+  if (checked.blockers.length) return send(res, 409, { success: false, error: 'stripe_prices_do_not_match', blockers: checked.blockers, detail: checked.blockers.join('. ') });
   const out = await withTx(async (c) => {
-    const { rows: [p] } = await c.query('SELECT * FROM platform.plan_version WHERE id = $1 FOR UPDATE', [id]);
-    if (!p) return { status: 404 };
-    if (p.status !== 'draft') return { status: 409, error: 'not_a_draft' };
-    if (body.confirm !== p.name) return { status: 400, error: 'confirm_with_plan_name' };
-    await c.query(`UPDATE platform.plan_version SET status = 'superseded', updated_at = now() WHERE plan_key = $1 AND status = 'approved'`, [p.plan_key]);
-    await c.query(`UPDATE platform.plan_version SET status = 'approved', approved_by = $2, approved_at = now(), updated_at = now() WHERE id = $1`, [id, actor(req)]);
-    return { status: 200, plan: p };
+    const now = await loadTarget(c, kind, id, true);
+    if (now.row.status !== 'draft' || priceOf(now) !== priceOf(target)) return { status: 409, error: 'changed_while_checking' };
+    const used = await c.query(
+      `SELECT 1 FROM billing.stripe_price WHERE stripe_price_id = ANY($1::text[])
+          AND NOT (COALESCE(${kind === 'pack' ? 'pack_id' : 'plan_version_id'} = $2, false) AND slot = ANY($3::text[]))`,
+      [Object.values(given), id, Object.keys(given)]);
+    // A price sells one version only, so the price on a subscription names the version.
+    if (used.rows.length) return { status: 409, error: 'price_already_used' };
+    await saveLinks(c, target, chosen, checked.prices);
+    return { status: 200 };
+  });
+  if (out.status !== 200) return send(res, out.status, { success: false, error: out.error });
+  const links = await linksOf(target);
+  recordAudit({ req, action: `platform.${kind}.stripe_prices`, resource: TABLE[kind], resourceId: id, payload: { prices: given } });
+  ok(res, { id, linked: Object.keys(links), missing: slots.filter((s) => !links[s.slot]).map((s) => s.slot) });
+}
+
+// Approving is what lets a plan or pack be sold and its credits be charged, so it asks for
+// its name back, and Stripe is asked, now, whether every linked price still charges
+// exactly the amounts and interval being approved. A plan with nothing to sell (the
+// trial) needs no prices.
+async function approve(req, res, kind, id) {
+  if (!UUID_RE.test(String(id))) return badReq(res, 'invalid_id');
+  const body = (await readBody(req)) || {};
+  const target = await loadTarget({ query: q }, kind, id);
+  if (!target) return notFound(res);
+  if (target.row.status !== 'draft') return send(res, 409, { success: false, error: 'not_a_draft' });
+  if (body.confirm !== target.row.name) return send(res, 400, { success: false, error: kind === 'pack' ? 'confirm_with_pack_name' : 'confirm_with_plan_name' });
+  let slots;
+  try { slots = slotsFor(target); } catch { return send(res, 409, { success: false, error: 'price_shape_unknown' }); }
+  const links = await linksOf(target);
+  if (slots.length) {
+    const stripe = stripeConfigured() ? await getStripe() : null;
+    if (!stripe) return send(res, 409, { success: false, error: 'stripe_prices_not_ready', blockers: ['Payments are not connected (STRIPE_SECRET_KEY)'], detail: 'Payments are not connected (STRIPE_SECRET_KEY)' });
+    let checked;
+    try { checked = await checkWithStripe(stripe, slots, Object.fromEntries(Object.entries(links).map(([k, v]) => [k, v.stripe_price_id]))); }
+    catch (err) { console.error('[platform] Stripe price check failed:', err?.message ?? err); return send(res, 502, { success: false, error: 'stripe_error' }); }
+    if (checked.blockers.length) return send(res, 409, { success: false, error: 'stripe_prices_not_ready', blockers: checked.blockers, detail: checked.blockers.join('. ') });
+  }
+  const linkIds = (l) => JSON.stringify(Object.entries(l).map(([k, v]) => [k, v.stripe_price_id]).sort());
+  const out = await withTx(async (c) => {
+    const now = await loadTarget(c, kind, id, true);
+    if (now.row.status !== 'draft') return { status: 409, error: 'not_a_draft' };
+    // Nothing may change between Stripe's answer and the approval.
+    if (priceOf(now) !== priceOf(target) || linkIds(await linksOf(now, c)) !== linkIds(links)) return { status: 409, error: 'changed_while_checking' };
+    const key = kind === 'pack' ? 'pack_key' : 'plan_key';
+    await c.query(`UPDATE ${TABLE[kind]} SET status = 'superseded', updated_at = now() WHERE ${key} = $1 AND status = 'approved'`, [target.row[key]]);
+    await c.query(`UPDATE ${TABLE[kind]} SET status = 'approved', approved_by = $2, approved_at = now(), updated_at = now() WHERE id = $1`, [id, actor(req)]);
+    return { status: 200 };
+  });
+  if (out.status !== 200) return send(res, out.status, { success: false, error: out.error });
+  const r = target.row;
+  recordAudit({ req, action: `platform.${kind}.approve`, resource: TABLE[kind], resourceId: id,
+    payload: kind === 'pack' ? { pack: r.pack_key, version: r.version, credits: r.credits, usd: r.usd }
+      : { plan: r.plan_key, version: r.version, price: r.price, stripe_prices: JSON.parse(linkIds(links)) } });
+  ok(res, { id, status: 'approved' });
+}
+export const approvePlan = (req, res, id) => approve(req, res, 'plan', id);
+export const approvePack = (req, res, id) => approve(req, res, 'pack', id);
+
+// A draft pack's size and price. Approved packs never change: start a new draft.
+export async function updatePack(req, res, id) {
+  if (!UUID_RE.test(String(id))) return badReq(res, 'invalid_id');
+  const body = (await readBody(req)) || {};
+  const set = {};
+  if ('credits' in body) {
+    if (!(Number.isInteger(body.credits) && body.credits > 0 && body.credits <= 10_000_000)) return badReq(res, 'invalid_credits');
+    set.credits = body.credits;
+  }
+  if ('usd' in body) {
+    if (!(typeof body.usd === 'number' && Number.isFinite(body.usd) && body.usd > 0 && body.usd <= 1_000_000 && Math.abs(Math.round(body.usd * 100) - body.usd * 100) < 1e-6)) return badReq(res, 'invalid_usd');
+    set.usd = body.usd;
+  }
+  if (!Object.keys(set).length) return badReq(res, 'no_fields_to_update');
+  const out = await withTx(async (c) => {
+    const t = await loadTarget(c, 'pack', id, true);
+    if (!t) return { status: 404 };
+    if (t.row.status !== 'draft') return { status: 409, error: 'approved_plans_are_fixed' };
+    await c.query(`UPDATE platform.credit_pack SET credits = COALESCE($2, credits), usd = COALESCE($3, usd),
+                      name = to_char(COALESCE($2, credits), 'FM999,999,999') || ' credits', updated_at = now() WHERE id = $1`,
+      [id, set.credits ?? null, set.usd ?? null]);
+    // A changed price no longer matches its Stripe price: link a new one.
+    await c.query('DELETE FROM billing.stripe_price WHERE pack_id = $1', [id]);
+    return { status: 200, before: t.row };
   });
   if (out.status === 404) return notFound(res);
   if (out.status !== 200) return send(res, out.status, { success: false, error: out.error });
-  recordAudit({ req, action: 'platform.plan.approve', resource: 'platform.plan_version', resourceId: id,
-    payload: { plan: out.plan.plan_key, version: out.plan.version, price: out.plan.price } });
-  ok(res, { id, status: 'approved' });
+  recordAudit({ req, action: 'platform.pack.update', resource: 'platform.credit_pack', resourceId: id,
+    payload: { before: { credits: out.before.credits, usd: out.before.usd }, after: set } });
+  ok(res, { id });
+}
+
+export async function draftPack(req, res, id) {
+  if (!UUID_RE.test(String(id))) return badReq(res, 'invalid_id');
+  if (!(await q('SELECT 1 FROM platform.credit_pack WHERE id = $1', [id])).rows.length) return notFound(res);
+  const { rows } = await q(
+    `INSERT INTO platform.credit_pack (pack_key, version, name, credits, usd, sort)
+     SELECT pack_key, (SELECT max(version) + 1 FROM platform.credit_pack v WHERE v.pack_key = k.pack_key), name, credits, usd, sort
+       FROM platform.credit_pack k WHERE id = $1
+     ON CONFLICT DO NOTHING RETURNING id, version`, [id]);
+  if (!rows.length) return send(res, 409, { success: false, error: 'draft_already_exists' });
+  recordAudit({ req, action: 'platform.pack.draft', resource: 'platform.credit_pack', resourceId: rows[0].id, payload: { from: id } });
+  created(res, rows[0]);
 }

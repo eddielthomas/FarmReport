@@ -85,8 +85,10 @@ export const checkoutIdempotencyKey = (tenantId, priceId, nowMs, closed = []) =>
   (closed.length ? `:${createHash('sha256').update([...closed].sort().join(',')).digest('hex').slice(0, 16)}` : '');
 export const customerIdempotencyKey = (tenantId) => `customer:${tenantId}`;
 
-// Promotion codes stay off unless the owner turns them on.
-export const promotionCodesAllowed = (env = process.env) => env.STRIPE_PROMOTION_CODES === '1';
+// Promotion codes are on at checkout unless the owner turns them off (decision 7,
+// 2026-12-20): STRIPE_PROMOTION_CODES=0 (or false, off, no).
+export const promotionCodesAllowed = (env = process.env) =>
+  !['0', 'false', 'off', 'no'].includes(String(env.STRIPE_PROMOTION_CODES ?? '').trim().toLowerCase());
 
 // What to do with a webhook event, given its stored row (null: never seen).
 // 'done': handled before, acknowledge and do nothing. 'process': handle it now,

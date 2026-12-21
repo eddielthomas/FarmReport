@@ -1135,6 +1135,11 @@ server.listen({ port: PORT, host: HOST }, () => {
   import('./v1/farm/report-schedule.mjs')
     .then(({ startReportScheduler }) => startReportScheduler())
     .catch((e) => console.warn('[report-scheduler] start failed:', e?.message ?? e));
+  // Subscriptions billed by acres or farms follow the account, from the next invoice
+  // (no proration); once a day, besides the webhook's own checks (docs/core/pay-sell.md).
+  import('./v1/billing/stripe.mjs')
+    .then(({ startQuantityWorker }) => startQuantityWorker())
+    .catch((e) => console.warn('[billing] quantity worker start failed:', e?.message ?? e));
   repeat('sessions', () => purgeSessions().catch(() => {}), 24 * 3600_000, { firstInMs: null });
   // Daily scans for every farm that may use them (off unless SCAN_WORKER=1).
   import('./v1/farm/scans/engine.mjs')

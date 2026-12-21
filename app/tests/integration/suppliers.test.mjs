@@ -14,6 +14,9 @@ Object.assign(process.env, {
 });
 const harness = await import('./harness.mjs');
 const { start, stop, login, square, giveReading } = harness;
+const { startFakeStripe } = await import('../fixtures/fake-stripe.mjs');
+const { approvePlan } = await import('../fixtures/stripe-plans.mjs');
+let stripe;
 const db = { query: (...a) => harness.db.query(...a) };
 const all = async (sql, p) => (await db.query(sql, p)).rows;
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
@@ -32,6 +35,9 @@ async function asApp(supplier, fn) {
 }
 
 before(async () => {
+  // Approving a plan asks Stripe whether its prices match (docs/core/pay-sell.md).
+  stripe = await startFakeStripe(harness.fakePort(1));
+  Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_API_BASE: `http://127.0.0.1:${harness.fakePort(1)}` });
   await start();
   // Everything built, switched on and in every plan, in this test database only.
   const ids = (await all('SELECT id FROM platform.capability WHERE built')).map((r) => r.id);
@@ -64,7 +70,7 @@ before(async () => {
   ({ id: sh2 } = await one(`INSERT INTO farm.report_share (tenant_id, report_id, token_hash, expires_at) VALUES ($1,$2,'h2', now() + interval '9 days') RETURNING id`, [tenant, rep2]));
   ({ id: sch2 } = await one(`INSERT INTO farm.report_schedule (tenant_id, farm_id, report_type, cadence, recipients, next_run_at) VALUES ($1,$2,'field','weekly','{}', now() + interval '9 days') RETURNING id`, [tenant, f2]));
 });
-after(stop);
+after(async () => { await stop(); await stripe?.close(); });
 
 const ids = (r) => { assert.equal(r.status, 200, r.text); return r.data.map((x) => x.id); };
 
@@ -188,6 +194,19 @@ describe('farms, zones and readings', () => {
       const r = await limited.post('/farm/farms', { name: 'One too many' });
       assert.equal(r.status, 402, r.text);
     } finally { await db.query('UPDATE platform.plan_version SET limits = $2 WHERE id = $1', [plan.id, plan.limits]); }
+  });
+
+  test('the plans page does not tell a limited person the size of the whole account', async () => {
+    // Their own supplier's acres taken from the account's would give the other supplier's.
+    for (const who of [limited, looker]) {
+      const r = await who.get('/billing/plans');
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.data.usage, null);
+      assert.ok(r.data.plans.length > 0 && r.data.plans.every((p) => p.choices.length === 0), 'list prices only');
+      assert.doesNotMatch(r.text, /"(supplierFarms|quantity|totalCents)"/);
+    }
+    const whole = (await owner.get('/billing/plans')).data;
+    assert.ok(whole.usage.acres > 0 && whole.usage.supplierFarms === 2, JSON.stringify(whole.usage));
   });
 
   test('readings, greenness, rules, weather and land', async () => {
@@ -510,7 +529,7 @@ describe('plan credits', () => {
   test('count every farm of the account, also when a limited person is the first to ask', async () => {
     const admin = await login('admin', 'demo-buyer');
     const p = (await admin.get('/platform/catalogue')).data.plans.find((x) => x.plan_key === 'buyer');
-    assert.equal((await admin.post(`/platform/plans/${p.id}/approve`, { confirm: 'Buyer portfolio' })).status, 200);
+    assert.equal((await approvePlan(admin, stripe, p)).status, 200);
     const { n } = await one('SELECT count(*)::int AS n FROM farm.farm_profile WHERE tenant_id = $1 AND supplier_id IS NOT NULL', [tenant]);
     const mine = await looker.get('/billing/credits');
     assert.equal(mine.status, 200, mine.text);
