@@ -4,7 +4,9 @@
 // Name, email and farm or business name. We email a link to choose a password; following
 // it is what proves the address. The password is chosen on Keycloak's page, never here.
 // Before the first farm the owner checks a card (onboarding, TrialCardStep): one card, one trial.
-// Said here only when the server runs the check (config.card_check).
+// Said here only when the server runs the check (config.card_check). A server that cannot run
+// it takes no sign-ups (sign_up false, docs/core/card-gate.md): this page then says sign-ups
+// are paused and how to ask for an account, as it does for every other reason sign-up is off.
 // =============================================================================
 
 import { useEffect, useRef, useState } from 'react';
@@ -118,8 +120,8 @@ export function SignupPage() {
               <Button size="lg" className="w-full" onClick={() => window.location.reload()}>Try again</Button>
             </>}
             {state === 'off' && <>
-              <h1 className="text-[22px] font-semibold">Accounts are by invitation for now</h1>
-              <p className="text-[14px] text-[var(--fg-muted)]"><a className="underline underline-offset-2" href="/contact.html">Ask us for one</a>, or <a className="underline underline-offset-2" href="/login.html">sign in</a> if you have one.</p>
+              <h1 className="text-[22px] font-semibold">Sign-ups are paused for now</h1>
+              <p className="text-[14px] text-[var(--fg-muted)]">Accounts are by invitation until they open again. <a className="underline underline-offset-2" href="/contact.html">Ask us for one</a>, or <a className="underline underline-offset-2" href="/login.html">sign in</a> if you have one.</p>
             </>}
             {state === 'sent' && <>
               <MailCheck className="size-8 text-[var(--accent)]" aria-hidden />

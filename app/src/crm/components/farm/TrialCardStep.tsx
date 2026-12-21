@@ -3,7 +3,8 @@
 // -----------------------------------------------------------------------------
 // One card, one free trial. The owner checks a card on Stripe's own page (setup mode:
 // nothing is charged), the server keeps only a scrambled fingerprint and drops the card
-// (api/v1/billing/trial-card.mjs). Until then a trial can look around but not draw zones.
+// (api/v1/billing/trial-card.mjs). Until then a trial can look around but not draw zones,
+// run checks, or use anything we fetch from outside (weather, soil, maps: docs/core/card-gate.md).
 // Coming back from Stripe (?card=checking&session=cs_...) waits for Stripe's message about
 // that page, not an older answer still saved from an earlier card.
 // =============================================================================
@@ -86,6 +87,9 @@ export function TrialCardStep({ status }: { status: TrialCardStatus }) {
             Check a card to start your trial
           </h1>
           <p className="mt-2 text-[13px] text-[var(--fg-muted)]">{status.why}</p>
+          <p className="mt-2 text-[13px] text-[var(--fg-muted)]">
+            Once it's checked you can draw zones, run checks, and see what we fetch for your farm, such as weather, soil and maps.
+          </p>
           <p className="mt-2 text-[13px] text-[var(--fg-muted)]">
             Please type in a credit or debit card. Apple Pay and Google Pay can't be used for this check.
           </p>

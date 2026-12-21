@@ -14,7 +14,10 @@
 // See docs/core/boot-hardening.md.
 // =============================================================================
 
-import { cardSecret } from '../billing/trial-card-rules.mjs';
+import { cardCheckConfigured, cardSecret } from '../billing/trial-card-rules.mjs';
+
+// What a server that cannot run the trial card check loses (owner's decision, 2026-12-21).
+const CARD_OFF = 'trials cannot check a card, so self sign-up is switched off (invited people, existing accounts and paid plans are unaffected; a trial already open cannot draw zones, run checks or use anything that asks an outside service)';
 
 export const isDevelopment = (env = process.env) => env.NODE_ENV === 'development';
 export const isProduction = (env = process.env) => env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test';
@@ -42,13 +45,16 @@ const WANTED_IN_PRODUCTION = Object.freeze({
   NWS_CONTACT: 'the weather service is not told how to reach us',
   RWR_LOCAL_KEK: 'stored outside-account keys cannot be opened',
   WEBHOOKS_SECRET_KEY: 'webhooks cannot keep their signing secrets',
-  // A trial draws no zone and runs no scan until its card is checked (owner's decision 2),
-  // and the check needs Stripe: without it no trial can be used (docs/core/join-pay.md).
-  STRIPE_SECRET_KEY: 'billing is switched off, and trials cannot check a card, so no trial can draw a zone or run a scan',
+  // A trial draws no zone, runs no scan and uses nothing that asks an outside service until
+  // its card is checked (owner's decision 2), and the check needs Stripe. Without it self
+  // sign-up is off (signupOn(), docs/core/card-gate.md).
+  STRIPE_SECRET_KEY: `billing is switched off, and ${CARD_OFF}`,
 });
 // The card check's own secret is warned about by the check's rule (cardSecret: set and at
 // least 32 characters), not by isSet: a short secret switches the check off just as surely.
-const TRIAL_CARD_SECRET_WARNING = 'TRIAL_CARD_SECRET is not set or shorter than 32 characters: trials cannot check a card, so no trial can draw a zone or run a scan';
+const TRIAL_CARD_SECRET_WARNING = `TRIAL_CARD_SECRET is not set or shorter than 32 characters: ${CARD_OFF}`;
+// A key and a secret, but a Stripe address the client refuses (cardCheckConfigured false).
+const STRIPE_API_BASE_WARNING = `STRIPE_API_BASE is not an address Stripe can be reached at here: ${CARD_OFF}`;
 
 const DEV_SWITCHES = new Set(['ALLOW_DEV_LOGIN', 'SKIP_ACCESS_GATE', 'EMAIL_RESEND_DISABLED']);
 
@@ -96,6 +102,7 @@ export function startupProblems(env = process.env, { signInConfigured = true } =
     if (vertical !== 'farm') errors.push(`RWR_VERTICAL must be farm in production (it is ${vertical})`);
     for (const [k, why] of Object.entries(WANTED_IN_PRODUCTION)) if (!isSet(env[k])) warnings.push(`${k} is not set: ${why}`);
     if (!cardSecret(env)) warnings.push(TRIAL_CARD_SECRET_WARNING);
+    else if (isSet(env.STRIPE_SECRET_KEY) && !cardCheckConfigured(env)) warnings.push(STRIPE_API_BASE_WARNING);
   }
   return { errors, warnings };
 }

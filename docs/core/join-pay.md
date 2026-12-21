@@ -71,9 +71,8 @@ step, and the refusal told the customer to "Add a card", which nothing let them 
   (402), but its `detail` is `cardRequiredDetail(configured)` (`platform/account-rules.mjs`):
   "Add a card..." when the check can run, "card checks aren't working right now" when not.
 
-To make it stricter (refuse to start, or switch self sign-up off without the check), change
-`startupProblems()` in `hardening.mjs` or `signupOn()` in `auth-signup.mjs`. Not done: that is
-an owner's call.
+Made stricter on 2026-12-21 by the owner's decision (`docs/core/card-gate.md`): a server that
+cannot run the check switches self sign-up off (`signupOn()`), and its start-up warning says so.
 
 ## Settings
 
@@ -95,9 +94,7 @@ an owner's call.
   always enforces, answers `card_check_required`, and only the words depend on `cardCheckOn()`.
 - `docs/core/pay-lifecycle.md` line 233 says its test switches the stub to "no"; it now uses
   the real function and `platform.trial_card_check`.
-- `platform.access()` (620) asks for a checked card only for capabilities of kind `scan`.
-  `auto-trace` (kind `feature`, in the trial plan, calls the outside gateway) answers `ok` for an
-  unchecked trial once switched on. It is in `testing` today, so no customer reaches it. Before
-  switching it on, the owner should decide whether every capability that calls an outside
-  service needs the card (a new migration redefining `platform.access`).
+- ~~`platform.access()` (620) asks for a checked card only for capabilities of kind `scan`.~~
+  Decided 2026-12-21: every capability that calls an outside service needs the card
+  (`platform.capability.calls_outside`, `625_card_gate.sql`; `docs/core/card-gate.md`).
 - `app/.env.example` already lists `TRIAL_CARD_SECRET`; nothing to change there.

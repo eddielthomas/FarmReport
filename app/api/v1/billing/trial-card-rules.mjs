@@ -42,11 +42,15 @@ export function cardSecret(env = process.env) {
 
 // Can this server run the check at all? Stripe set up (a key, and a valid stand-in address
 // if any) and a usable secret. The card step (trial-card.mjs cardCheckOn), the start-up
-// warning (lib/hardening.mjs) and the access rules' refusal words (platform/catalogue.mjs)
-// all ask this one rule. The check itself is enforced whether or not this is true
-// (owner's decision 2; docs/core/join-pay.md): this only decides what is said.
+// warning (lib/hardening.mjs), the access rules' refusal words (platform/catalogue.mjs)
+// and self sign-up (auth-signup.mjs signupOn: off when this is false) all ask this one
+// rule. The check itself is enforced whether or not this is true (owner's decision 2;
+// docs/core/join-pay.md, docs/core/card-gate.md).
+// A key of '', spaces or '0' counts as not set, the same as the start-up warning's isSet
+// (lib/hardening.mjs), so the warning and sign-up always agree.
+const stripeKeySet = (v) => v != null && String(v).trim() !== '' && String(v).trim() !== '0';
 export function cardCheckConfigured(env = process.env) {
-  if (!env.STRIPE_SECRET_KEY || !cardSecret(env)) return false;
+  if (!stripeKeySet(env.STRIPE_SECRET_KEY) || !cardSecret(env)) return false;
   try { stripeClientOptions(env); return true; } catch { return false; }
 }
 

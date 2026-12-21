@@ -8,6 +8,8 @@ const KC_PORT = harnessPorts.fakePort(1);
 Object.assign(process.env, {
   OIDC_ISSUER_URL: `http://127.0.0.1:${KC_PORT}/realms/report-farm`, OIDC_CLIENT_ID: 'report-farm',
   OIDC_CLIENT_SECRET: 'secret', APP_ORIGIN: 'http://localhost:5275', ACCOUNT_ERASER: '0',
+  // Self sign-up needs a server that can run the trial card check (card-gate); nothing here calls Stripe.
+  STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_API_BASE: `http://127.0.0.1:${harnessPorts.fakePort(6)}`, TRIAL_CARD_SECRET: 'c'.repeat(40),
 });
 const { start, stop, login, raw, square } = harnessPorts;
 const db = { query: (...a) => harnessPorts.db.query(...a) };

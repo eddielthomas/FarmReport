@@ -83,9 +83,16 @@ export function readOnlyDetail(status) {
   return `Your account is read-only. ${keep}`;
 }
 
-export const CARD_REQUIRED_DETAIL = 'Add a card to start your free trial. It is checked, not charged. Then you can draw zones and run checks.';
+// Said when a trial whose card is not checked tries to draw a zone, run a check, or use
+// anything that asks an outside service (weather, soil, maps, the assistant: 625_card_gate.sql).
+export const CARD_REQUIRED_DETAIL = 'Add a card to start your free trial. It is checked, not charged. Then you can draw zones, run checks, and see what we fetch for your farm, such as weather, soil and maps.';
 // When this server cannot run the card check (no Stripe, or no usable TRIAL_CARD_SECRET), the
 // refusal still holds (owner's decision 2) but must not tell the customer to add a card they
-// have nowhere to add (docs/core/join-pay.md).
-export const CARD_CHECK_UNAVAILABLE_DETAIL = "Your free trial needs a card check before you can draw zones and run checks, and card checks aren't working right now. Please try again later, or tell us.";
-export const cardRequiredDetail = (configured) => (configured ? CARD_REQUIRED_DETAIL : CARD_CHECK_UNAVAILABLE_DETAIL);
+// have nowhere to add (docs/core/join-pay.md). Such a server also takes no new sign-ups
+// (signupOn() in auth-signup.mjs), so this reaches only trials opened before.
+export const CARD_CHECK_UNAVAILABLE_DETAIL = "Your free trial needs a card check before you can draw zones, run checks, or see what we fetch for your farm, and card checks aren't working right now. Please try again later, or tell us.";
+// Someone who cannot start the check (a manager or viewer: billing/rules.mjs mayPay) is told
+// who can, as the card step itself says (TrialCardStep.tsx).
+export const CARD_REQUIRED_OTHERS_DETAIL = "This free trial needs a card check first, and an owner of this account needs to do it. The card is checked, not charged. Then you can draw zones, run checks, and see what we fetch for your farm, such as weather, soil and maps. You can look around meanwhile.";
+export const cardRequiredDetail = (configured, { canStart = true } = {}) =>
+  (!configured ? CARD_CHECK_UNAVAILABLE_DETAIL : canStart ? CARD_REQUIRED_DETAIL : CARD_REQUIRED_OTHERS_DETAIL);

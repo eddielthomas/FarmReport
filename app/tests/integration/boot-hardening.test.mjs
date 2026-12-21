@@ -15,6 +15,8 @@ const APP_ORIGIN = 'http://localhost:5275';
 Object.assign(process.env, {
   OIDC_ISSUER_URL: `http://127.0.0.1:${KC_PORT}/realms/report-farm`, OIDC_CLIENT_ID: 'report-farm',
   OIDC_CLIENT_SECRET: 'secret', APP_ORIGIN, ACCOUNT_ERASER: '0',
+  // Self sign-up needs a server that can run the trial card check (card-gate); nothing here calls Stripe.
+  STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_API_BASE: `http://127.0.0.1:${h.fakePort(6)}`, TRIAL_CARD_SECRET: 'c'.repeat(40),
 });
 const DEV = `http://127.0.0.1:${h.PORT}`;
 
@@ -143,7 +145,9 @@ describe('a production server whose database is down', () => {
   before(async () => {
     child = spawn(process.execPath, ['api/server.mjs'], {
       cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'pipe'],
-      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0' }),
+      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0',
+        // The card check can run, so sign-up is on and its request reaches the (missing) database.
+        STRIPE_API_BASE: `https://127.0.0.1:${h.fakePort(6)}` }),
     });
     child.stdout.on('data', (d) => { log += d; });
     child.stderr.on('data', (d) => { log += d; });

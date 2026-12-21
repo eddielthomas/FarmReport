@@ -12,7 +12,9 @@ const GOOD = Object.freeze({
   RWR_LOCAL_KEK: 'k', WEBHOOKS_SECRET_KEY: 'k'.repeat(32), STRIPE_SECRET_KEY: 'k', TRIAL_CARD_SECRET: 'k'.repeat(32),
 });
 
-const CARD_WARNING = 'TRIAL_CARD_SECRET is not set or shorter than 32 characters: trials cannot check a card, so no trial can draw a zone or run a scan';
+// Since card-gate (docs/core/card-gate.md) the warnings also say self sign-up is off.
+const CARD_OFF = 'trials cannot check a card, so self sign-up is switched off (invited people, existing accounts and paid plans are unaffected; a trial already open cannot draw zones, run checks or use anything that asks an outside service)';
+const CARD_WARNING = `TRIAL_CARD_SECRET is not set or shorter than 32 characters: ${CARD_OFF}`;
 
 test('a public server without a usable card key is told no trial can be used', () => {
   assert.deepEqual(startupProblems(GOOD), { errors: [], warnings: [] });
@@ -31,7 +33,7 @@ test('a public server without a usable card key is told no trial can be used', (
 test('a public server without Stripe is told trials cannot be used either', () => {
   const env = { ...GOOD, STRIPE_SECRET_KEY: undefined };
   assert.deepEqual(startupProblems(env).warnings,
-    ['STRIPE_SECRET_KEY is not set: billing is switched off, and trials cannot check a card, so no trial can draw a zone or run a scan']);
+    [`STRIPE_SECRET_KEY is not set: billing is switched off, and ${CARD_OFF}`]);
   assert.equal(cardCheckConfigured(env), false);
   assert.equal(cardCheckConfigured({ ...GOOD, STRIPE_API_BASE: 'not an address' }), false, 'a broken Stripe address is not configured');
 });

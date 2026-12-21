@@ -10,7 +10,9 @@
 // The decision itself is one SQL function, platform.access() (340, 620). If it cannot be
 // asked, the answer is no. It also obeys the account's payment state (620,
 // docs/core/pay-lifecycle.md): a read-only account (trial ended, or lapsed) may look at
-// everything and do nothing new; a trial runs no scan until its card is checked.
+// everything and do nothing new; a trial runs no scan, and uses nothing that calls an
+// outside service (platform.capability.calls_outside, 625_card_gate.sql), until its card is
+// checked: 402 card_check_required (docs/core/card-gate.md).
 // =============================================================================
 
 import { acrossAccount, q, withTenantConn } from '../db/pool.mjs';
@@ -18,6 +20,10 @@ import { ok, notFound, send } from '../http.mjs';
 import { settledStatus } from './account-state.mjs';
 import { readOnlyDetail, cardRequiredDetail } from './account-rules.mjs';
 import { cardCheckConfigured } from '../billing/trial-card-rules.mjs';
+import { mayPay } from '../billing/rules.mjs';
+
+// The words a trial with no checked card is refused with: who may check it depends on the person.
+const cardDetail = (req) => cardRequiredDetail(cardCheckConfigured(), { canStart: mayPay(req?.user, req?.tenant?.id) });
 
 export const isOperator = (req) =>
   (req.user?.roles ?? []).includes('platform:admin') || !!req.user?.permissions?.has?.('platform.admin.all');
@@ -43,7 +49,7 @@ export async function requireCapability(req, res, capability, opts = {}) {
   if (reason === 'ok') return true;
   if (reason === 'read_only') { await refuseReadOnly(req, res); return false; }
   if (reason === 'card_required') {
-    send(res, 402, { success: false, error: 'card_check_required', feature: capability, reason, detail: cardRequiredDetail(cardCheckConfigured()) });
+    send(res, 402, { success: false, error: 'card_check_required', feature: capability, reason, detail: cardDetail(req) });
     return false;
   }
   const status = reason === 'not_in_plan' ? 402 : reason === 'check_failed' ? 503 : 403;
@@ -148,21 +154,28 @@ export async function overLimit(client, req) {
 }
 
 const TRIAL_LAND = 'This land has already had a free trial in the last year. Choose a paid plan to watch it, or tell us if you think this is a mistake.';
-export const refuseLimit = (res, over) => over.limit === 'trial_land'
+// `req` gives the refusal words for a missing card check (who may check it); without it, an owner's.
+export const refuseLimit = (res, over, req = null) => over.limit === 'trial_land'
   ? send(res, 402, { success: false, error: 'trial_land_taken', limit: over.limit, allowed: 0, detail: TRIAL_LAND })
   : over.limit === 'card_check'
-    ? send(res, 402, { success: false, error: 'card_check_required', limit: over.limit, allowed: 0, detail: cardRequiredDetail(cardCheckConfigured()) })
+    ? send(res, 402, { success: false, error: 'card_check_required', limit: over.limit, allowed: 0, detail: req ? cardDetail(req) : cardRequiredDetail(cardCheckConfigured()) })
     : send(res, 402, { success: false, error: 'plan_limit_reached', limit: over.limit, allowed: over.allowed });
 
 // --- what the customer sees -------------------------------------------------------
-// read_only: the account may look, not use (trial ended, or lapsed). card_required: usable
-// once the trial's card is checked, which the server asks for when it is tried.
+// read_only: the account may look, not use (trial ended, or lapsed).
+// card_required: a trial with no checked card, on a capability that calls an outside service
+// (calls_outside, 625): every request would answer 402, so screens are told, with `detail`
+// saying what to do, instead of opening a panel that can only fail (docs/core/card-gate.md).
+// An unmarked scan stays 'available': its history may be looked at, and only running it asks
+// for the card (the run answers 402 card_check_required, which the screens explain).
 const STATUS = { ok: 'available', paused: 'paused', not_in_plan: 'upgrade', not_released: 'coming_soon', check_failed: 'unavailable',
   read_only: 'read_only', card_required: 'available', account_closed: 'unavailable' };
+export const statusOf = (reason, callsOutside) =>
+  (reason === 'card_required' && callsOutside ? 'card_required' : STATUS[reason] ?? 'unavailable');
 
 export async function list(req, res) {
   const { rows } = await q(
-    `SELECT c.id, c.kind, c.name, c.summary, platform.credits_for(c.id, $1) AS credits, c.unit, c.state,
+    `SELECT c.id, c.kind, c.name, c.summary, platform.credits_for(c.id, $1) AS credits, c.unit, c.state, c.calls_outside,
             (c.credits > 0 AND platform.credits_for(c.id, $1) = 0) AS included,
             CASE WHEN c.state IN ('on','testing','paused') THEN c.limits_text ELSE '' END AS limits,
             CASE WHEN a.r = 'read_only' THEN COALESCE(NULLIF(platform.access(c.id, $1, NULL, $2, false, true), 'ok'), 'read_only')
@@ -177,12 +190,17 @@ export async function list(req, res) {
       CROSS JOIN LATERAL (SELECT platform.access(c.id, $1, NULL, $2, false) AS r) a
       WHERE c.visible AND c.state <> 'retired'
       ORDER BY c.kind, c.sort`, [req.tenant.id, isOperator(req), req.user?.sub ?? null]);
-  ok(res, rows.map(({ reason, state, ...c }) => ({
-    ...c,
-    status: STATUS[reason] ?? 'unavailable',
-    testing: reason === 'ok' && state === 'testing',
-    from_plan: reason === 'not_in_plan' ? c.from_plan : null,
-  })));
+  const card = rows.some((r) => statusOf(r.reason, r.calls_outside) === 'card_required') ? cardDetail(req) : null;
+  ok(res, rows.map(({ reason, state, calls_outside: callsOutside, ...c }) => {
+    const status = statusOf(reason, callsOutside);
+    return {
+      ...c,
+      status,
+      testing: reason === 'ok' && state === 'testing',
+      from_plan: reason === 'not_in_plan' ? c.from_plan : null,
+      detail: status === 'card_required' ? card : null,   // what to do about it, in plain words
+    };
+  }));
 }
 
 export async function setInterest(req, res, id, wanted) {

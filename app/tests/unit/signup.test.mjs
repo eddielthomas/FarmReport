@@ -46,6 +46,8 @@ test('sign-up is off on a public server without the bot check, and off when aske
   try {
     Object.assign(process.env, { OIDC_ISSUER_URL: 'http://kc/realms/x', OIDC_CLIENT_ID: 'c', OIDC_CLIENT_SECRET: 's', APP_ORIGIN: 'http://app' });
     delete process.env.TURNSTILE_SECRET_KEY; delete process.env.SELF_SIGNUP;
+    // The trial card check can run here (card-gate: without it sign-up is off; tests/unit/card-gate.test.mjs).
+    Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_x', TRIAL_CARD_SECRET: 'k'.repeat(32) }); delete process.env.STRIPE_API_BASE;
     process.env.NODE_ENV = 'development'; assert.equal(signupOn(), true);
     process.env.NODE_ENV = 'production'; assert.equal(signupOn(), false);
     process.env.NODE_ENV = 'staging'; assert.equal(signupOn(), false, 'any server not in development or test is public');

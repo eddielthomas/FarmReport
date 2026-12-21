@@ -24,6 +24,7 @@ import { recordAudit } from './audit.mjs';
 import { TEAM_ROLES } from './iam/team.mjs';
 import * as kc from './iam/keycloak.mjs';
 import { clientIp, isProduction as productionEnv, TURNSTILE_VERIFY } from './lib/hardening.mjs';
+import { cardCheckConfigured } from './billing/trial-card-rules.mjs';
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 // perAddress* count real attempts (created or already registered). Failed bot checks have
@@ -32,10 +33,15 @@ const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])
 export const LIMITS = { perAddressHour: 3, perAddressDay: 10, refusedPerAddressHour: 30, perDay: 300 };
 const isProduction = () => productionEnv(process.env); // anything but development or test
 
-// On when people can be signed in, and, on a public server, when the bot check is set up.
+// On when people can be signed in, when this server can run the trial card check, and, on
+// a public server, when the bot check is set up.
+// Without the card check a new trial could do almost nothing (owner's decision of
+// 2026-12-21, docs/core/card-gate.md), so self sign-up is off on every server that cannot
+// run it, development included. Invitations, existing accounts and paid plans are unaffected.
 export function signupOn() {
   if (process.env.SELF_SIGNUP === '0') return false;
   if (!kc.configured()) return false;
+  if (!cardCheckConfigured(process.env)) return false;
   return !isProduction() || !!process.env.TURNSTILE_SECRET_KEY;
 }
 
