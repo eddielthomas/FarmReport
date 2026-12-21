@@ -6,6 +6,7 @@ import { AlertList, useAlertFeatures } from '@crm/components/farm/AlertList';
 import { HomePanels } from '@crm/components/farm/Panel';
 import { RiskPill } from '@crm/components/farm/RiskPill';
 import { Button } from '@crm/components/ui/button';
+import { PublicReferenceBanners, PublicReferenceTag } from '@crm/components/farm/PublicReferenceBanner';
 import type { FarmProfile } from '@crm/lib/farm-types';
 
 const ACRES_PER_HA = 2.47105;
@@ -33,6 +34,8 @@ export function MyFarms() {
             {add}
           </div>
         )}
+        {/* Public reference farms (sales demonstration) say what they are: docs/core/demo-portfolio.md. */}
+        {!!q.data?.length && <div className="mt-6"><PublicReferenceBanners items={q.data} /></div>}
         {!!q.data?.length && (
           <ul className="mt-6 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-5">
             {q.data.map((f) => (
@@ -43,6 +46,7 @@ export function MyFarms() {
                     <span className="block truncate text-[12px] tabular-nums text-[var(--fg-muted)]">
                       {[f.total_area_ha != null && `${Math.round(Number(f.total_area_ha) * ACRES_PER_HA).toLocaleString()} acres`, f.crops.join(', ')].filter(Boolean).join(' · ')}
                     </span>
+                    <PublicReferenceTag reference={f.public_reference} />
                   </span>
                   {f.latest_risk_band && <RiskPill band={f.latest_risk_band} />}
                 </a>

@@ -16,6 +16,7 @@ import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { access } from '../platform/catalogue.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
+import { publicReference, referenceSql } from '../platform/demo-portfolio.mjs';
 
 const hash = (t) => createHash('sha256').update(t).digest('hex');
 const DAYS = [7, 30, 90];
@@ -64,7 +65,8 @@ export async function open(req, res) {
   const gone = () => send(res, 404, { success: false, error: 'link_not_valid' });
   if (typeof token !== 'string' || !/^[\w-]{43}$/.test(token)) return gone();
   const { rows: [r] } = await q(
-    `SELECT s.id AS share_id, s.tenant_id, r.farm_id, r.title, r.period_start, r.period_end, r.created_at, r.sections
+    `SELECT s.id AS share_id, s.tenant_id, r.farm_id, r.title, r.period_start, r.period_end, r.created_at, r.sections,
+            ${referenceSql('r.farm_id', 'r.tenant_id')} AS public_reference
        FROM farm.report_share s JOIN farm.report r ON r.id = s.report_id AND r.tenant_id = s.tenant_id
        JOIN iam.tenant t ON t.id = s.tenant_id AND t.status IN ('active', 'trial')
       WHERE s.token_hash = $1 AND ${LIVE}`, [hash(token)]);
@@ -72,6 +74,9 @@ export async function open(req, res) {
   q('UPDATE farm.report_share SET views = views + 1, last_viewed_at = now() WHERE id = $1', [r.share_id]).catch(() => {});
   res.setHeader('cache-control', 'no-store');
   // farm_id only as null, for a report about the whole account (shown "as of"); a farm's id is not given out.
+  // A public reference farm's banner (its words and source names only, no ids); other
+  // reports' links answer exactly as before, without the key.
+  const reference = publicReference(r.public_reference);
   ok(res, { title: r.title, period_start: r.period_start, period_end: r.period_end, created_at: r.created_at, sections: r.sections,
-    ...(r.farm_id === null ? { farm_id: null } : {}) });
+    ...(reference ? { public_reference: reference } : {}), ...(r.farm_id === null ? { farm_id: null } : {}) });
 }

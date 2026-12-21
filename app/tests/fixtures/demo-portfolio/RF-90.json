@@ -1,0 +1,200 @@
+{
+  "id": "RF-90",
+  "name": "Test Reference Farm Ninety",
+  "plan": "pro_640",
+  "country": "US",
+  "region": "CA",
+  "published_acres": 100,
+  "published_source": "https://example.invalid/about",
+  "public_reference": true,
+  "label": "Public reference property, not a customer",
+  "parcels": [
+    {
+      "name": "Home parcel",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -121.4,
+              38.5
+            ],
+            [
+              -121.396,
+              38.5
+            ],
+            [
+              -121.396,
+              38.504
+            ],
+            [
+              -121.4,
+              38.504
+            ],
+            [
+              -121.4,
+              38.5
+            ]
+          ]
+        ]
+      },
+      "source": "Test parcel dataset",
+      "source_url": "https://example.invalid/parcels",
+      "licence": "Test licence (https://example.invalid/licence)",
+      "confidence": "verified",
+      "why": "Test fixture",
+      "retrieved": "2026-12-20"
+    },
+    {
+      "name": "Split parcel",
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                -121.39,
+                38.5
+              ],
+              [
+                -121.388,
+                38.5
+              ],
+              [
+                -121.388,
+                38.502
+              ],
+              [
+                -121.39,
+                38.502
+              ],
+              [
+                -121.39,
+                38.5
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                -121.387,
+                38.5
+              ],
+              [
+                -121.385,
+                38.5
+              ],
+              [
+                -121.385,
+                38.502
+              ],
+              [
+                -121.387,
+                38.502
+              ],
+              [
+                -121.387,
+                38.5
+              ]
+            ]
+          ]
+        ]
+      },
+      "source": "Second test dataset",
+      "source_url": "https://example.invalid/parcels",
+      "licence": "Test licence (https://example.invalid/licence)",
+      "confidence": "estimated",
+      "why": "Test fixture, two pieces",
+      "retrieved": "2026-12-20"
+    }
+  ],
+  "zones": [
+    {
+      "name": "North block",
+      "kind": "vineyard",
+      "crop": "grapes",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -121.3995,
+              38.5005
+            ],
+            [
+              -121.3985,
+              38.5005
+            ],
+            [
+              -121.3985,
+              38.5015
+            ],
+            [
+              -121.3995,
+              38.5015
+            ],
+            [
+              -121.3995,
+              38.5005
+            ]
+          ]
+        ]
+      },
+      "source": "Test parcel dataset",
+      "source_url": "https://example.invalid/parcels",
+      "licence": "Test licence (https://example.invalid/licence)",
+      "confidence": "estimated",
+      "why": "Test fixture"
+    },
+    {
+      "name": "South pasture",
+      "kind": "pasture",
+      "crop": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -121.398,
+              38.5025
+            ],
+            [
+              -121.39699999999999,
+              38.5025
+            ],
+            [
+              -121.39699999999999,
+              38.503499999999995
+            ],
+            [
+              -121.398,
+              38.503499999999995
+            ],
+            [
+              -121.398,
+              38.5025
+            ]
+          ]
+        ]
+      },
+      "source": "Test parcel dataset",
+      "source_url": "https://example.invalid/parcels",
+      "licence": "Test licence (https://example.invalid/licence)",
+      "confidence": "estimated",
+      "why": "Test fixture"
+    }
+  ],
+  "mapped_acres": null,
+  "zone_acres": null,
+  "acreage_note": "Test fixture: not a real property.",
+  "missing": [
+    "Everything: this is a test fixture."
+  ],
+  "sources_tried": [
+    {
+      "name": "Test parcel dataset",
+      "url": "https://example.invalid/parcels",
+      "result": "used"
+    }
+  ]
+}

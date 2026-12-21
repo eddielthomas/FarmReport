@@ -18,6 +18,7 @@ import { buildPaidReport, reportKind } from './reports.mjs';
 import { access, requireCapability } from '../platform/catalogue.mjs';
 import { personSees, reportPlacement, scopeOf } from './supplier-scope.mjs';
 import { repeat } from '../ops/lifecycle.mjs';
+import { referenceSql } from '../platform/demo-portfolio.mjs';
 
 const CADENCES = new Set(['daily', 'weekly', 'monthly']);
 const SCHED_SELECT =
@@ -138,9 +139,13 @@ export async function remove(req, res, id) {
 
 // Called in the transaction that stores the report. People who left since get nothing, nor
 // does anyone who could not open it (limited to another supplier: personSees in supplier-scope.mjs).
+// A report about a public reference farm carries the banner into its email too
+// (vars.public_reference; docs/core/demo-portfolio.md).
 export const queueReportEmails = (c, tenantId, report, recipients) => c.query(
   `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
-   SELECT $1, 'farm_report', u.email, u.id, $2::jsonb FROM iam.user_profile u WHERE u.tenant_id = $1 AND u.status = 'active' AND lower(u.email) = ANY($3)
+   SELECT $1, 'farm_report', u.email, u.id,
+          jsonb_set($2::jsonb, '{vars,public_reference}', COALESCE(${referenceSql('$5::uuid', '$1::uuid')}, 'null'::jsonb))
+     FROM iam.user_profile u WHERE u.tenant_id = $1 AND u.status = 'active' AND lower(u.email) = ANY($3)
      AND (u.supplier_id IS NULL OR (NOT $4::boolean AND u.supplier_id =
           COALESCE((SELECT f.supplier_id FROM farm.farm_profile f WHERE f.id = $5::uuid AND f.tenant_id = $1), $6::uuid)))`,
   [tenantId, JSON.stringify({ template_key: 'farmReport', vars: { title: report.title, report_id: report.id, farm_id: report.farm_id, start: report.period_start, end: report.period_end,

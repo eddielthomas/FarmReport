@@ -23,6 +23,7 @@ import { compose } from './report-executive-rules.mjs';
 import { reportKinds } from './features.mjs';
 import { queueReportEmails } from './report-schedule.mjs';
 import { labelPart, reportPlacement, scopeOf } from './supplier-scope.mjs';
+import { publicReference, referenceSql } from '../platform/demo-portfolio.mjs';
 
 const REPORT_SELECT = `
   id, tenant_id, farm_id, type, title, period_start, period_end,
@@ -94,7 +95,15 @@ export async function get(req, res, id) {
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT ${REPORT_SELECT} FROM farm.report WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id]);
-    return r.rows[0] ?? null;
+    const found = r.rows[0] ?? null;
+    // A report about a public reference farm, or about a whole account that holds one,
+    // carries its banner (referenceSql; docs/core/demo-portfolio.md).
+    if (found) {
+      const { rows: [pr] } = await client.query(
+        `SELECT ${referenceSql('$1::uuid', '$2::uuid')} AS ref`, [found.farm_id ?? null, req.tenant.id]);
+      found.public_reference = publicReference(pr?.ref ?? null);
+    }
+    return found;
   });
   if (!row) return notFound(res);
   ok(res, row);

@@ -22,6 +22,7 @@ import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
 import { overLimit, refuseLimit } from '../platform/catalogue.mjs';
 import { scopeOf, supplierForNewFarm, supplierChangeRefusal } from './supplier-scope.mjs';
+import { publicReference } from '../platform/demo-portfolio.mjs';
 
 // Thrown inside the transaction, so what went over the plan's limit is never saved.
 class OverLimit extends Error { constructor(over) { super('plan_limit_reached'); this.over = over; } }
@@ -40,13 +41,20 @@ const FARM_SELECT = `
   fp.created_at, fp.updated_at,
   ST_AsGeoJSON(fp.boundaries)::json AS boundaries,
   s.name AS supplier_name,
-  flr.score AS latest_risk_score, flr.band AS latest_risk_band, flr.bucket_date AS latest_risk_date`;
+  flr.score AS latest_risk_score, flr.band AS latest_risk_band, flr.bucket_date AS latest_risk_date,
+  CASE WHEN pr.farm_id IS NULL THEN NULL
+       ELSE jsonb_build_object('outline_confidence', pr.outline_confidence, 'outline_sources', pr.outline_sources) END AS public_reference`;
 
 const FARM_FROM = `
   FROM farm.farm_profile fp
   LEFT JOIN farm.supplier s ON s.id = fp.supplier_id AND s.tenant_id = fp.tenant_id
   LEFT JOIN farm.v_farm_latest_risk flr
-    ON flr.farm_id = fp.id AND flr.tenant_id = fp.tenant_id`;
+    ON flr.farm_id = fp.id AND flr.tenant_id = fp.tenant_id
+  LEFT JOIN farm.public_reference pr ON pr.farm_id = fp.id AND pr.tenant_id = fp.tenant_id`;
+
+// A public reference farm (docs/core/demo-portfolio.md) carries the banner's words; every
+// other farm carries null, and the page shows no banner.
+const shaped = (row) => (row ? { ...row, public_reference: publicReference(row.public_reference) } : row);
 
 const PARCEL_SELECT = `
   id, tenant_id, farm_id, name, area_ha, tags, created_at,
@@ -88,7 +96,7 @@ export async function list(req, res) {
       [req.tenant.id]);
     return r.rows;
   });
-  ok(res, rows);
+  ok(res, rows.map(shaped));
 }
 
 // --- GET ONE ----------------------------------------------------------------
@@ -102,7 +110,7 @@ export async function get(req, res, id) {
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
-  ok(res, row);
+  ok(res, shaped(row));
 }
 
 // --- CREATE -----------------------------------------------------------------
@@ -173,7 +181,7 @@ export async function create(req, res) {
     });
     recordAudit({ req, action: 'farm.profile.create', resource: 'farm.farm_profile',
       resourceId: full.id, payload: { after: { name: full.name, farm_types: full.farm_types } } });
-    return created(res, full);
+    return created(res, shaped(full));
   } catch (err) {
     if (err instanceof OverLimit) return refuseLimit(res, err.over);
     if (isGeomError(err)) return send(res, 422, { success: false, error: 'invalid_geometry' });
@@ -252,7 +260,7 @@ export async function update(req, res, id) {
 
     recordAudit({ req, action: 'farm.profile.update', resource: 'farm.farm_profile',
       resourceId: id, payload: { after: { name: outcome.after.name } } });
-    return ok(res, outcome.after);
+    return ok(res, shaped(outcome.after));
   } catch (err) {
     if (err instanceof OverLimit) return refuseLimit(res, err.over);
     if (isGeomError(err)) return send(res, 422, { success: false, error: 'invalid_geometry' });

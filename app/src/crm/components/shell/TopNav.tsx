@@ -13,6 +13,7 @@ import { useAuthStore, useHasAnyRole, allowedSurfacesForRoles } from '@crm/lib/a
 import { useTenantStore } from '@crm/lib/tenant-store';
 import { signOut } from '@crm/lib/session';
 import { TenantSwitcher } from './TenantSwitcher';
+import { DemoPlanMenu } from './DemoPlanMenu';
 import { DistrictSwitcher } from './DistrictSwitcher';
 import { cn } from '@crm/lib/utils';
 import { useFeatures, useMaySee } from '@crm/features/registry';
@@ -162,6 +163,8 @@ export function TopNav({ active }: { active: string }) {
             an org claim (parent-org tenant); standalone tenants are unaffected. */}
         <DistrictSwitcher />
         {((user?.roles ?? []).includes('platform:admin') || accounts.length > 1) && <TenantSwitcher />}
+        {/* Staff only, and only while the demo switch is on (docs/core/demo-portfolio.md). */}
+        {(user?.roles ?? []).includes('platform:admin') && <DemoPlanMenu />}
         {user && (
           <div className="flex items-center gap-2">
             <div className="hidden sm:flex flex-col items-end leading-tight">

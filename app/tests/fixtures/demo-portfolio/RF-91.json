@@ -1,0 +1,101 @@
+{
+  "id": "RF-91",
+  "name": "Test Reference Supplier One",
+  "plan": "buyer",
+  "country": "US",
+  "region": "CA",
+  "published_acres": 100,
+  "published_source": "https://example.invalid/about",
+  "public_reference": true,
+  "label": "Public reference property, not a customer",
+  "parcels": [
+    {
+      "name": "Home parcel",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -121.3,
+              38.4
+            ],
+            [
+              -121.29599999999999,
+              38.4
+            ],
+            [
+              -121.29599999999999,
+              38.403999999999996
+            ],
+            [
+              -121.3,
+              38.403999999999996
+            ],
+            [
+              -121.3,
+              38.4
+            ]
+          ]
+        ]
+      },
+      "source": "Test parcel dataset",
+      "source_url": "https://example.invalid/parcels",
+      "licence": "Test licence (https://example.invalid/licence)",
+      "confidence": "verified",
+      "why": "Test fixture",
+      "retrieved": "2026-12-20"
+    }
+  ],
+  "zones": [
+    {
+      "name": "North block",
+      "kind": "vineyard",
+      "crop": "grapes",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -121.2995,
+              38.4005
+            ],
+            [
+              -121.29849999999999,
+              38.4005
+            ],
+            [
+              -121.29849999999999,
+              38.4015
+            ],
+            [
+              -121.2995,
+              38.4015
+            ],
+            [
+              -121.2995,
+              38.4005
+            ]
+          ]
+        ]
+      },
+      "source": "Test parcel dataset",
+      "source_url": "https://example.invalid/parcels",
+      "licence": "Test licence (https://example.invalid/licence)",
+      "confidence": "estimated",
+      "why": "Test fixture"
+    }
+  ],
+  "mapped_acres": null,
+  "zone_acres": null,
+  "acreage_note": "Test fixture: not a real property.",
+  "missing": [
+    "Everything: this is a test fixture."
+  ],
+  "sources_tried": [
+    {
+      "name": "Test parcel dataset",
+      "url": "https://example.invalid/parcels",
+      "result": "used"
+    }
+  ]
+}

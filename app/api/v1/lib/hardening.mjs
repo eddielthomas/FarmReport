@@ -31,6 +31,9 @@ export const DEV_ONLY = Object.freeze({
   SCAN_ADAPTERS: 'loads stand-in scan sources (tests)',
   WEBHOOKS_TEST_RECEIVER: 'lets webhooks reach a private address (tests)',
   EMAIL_RESEND_DISABLED: 'pretends to send email',
+  // The sales demonstration portfolio (docs/core/demo-portfolio.md): demo accounts, the
+  // loader and the staff "Switch demo plan" menu. This machine only.
+  DEMO_PORTFOLIO: 'demonstration accounts of public reference farms',
 });
 
 // Missing on a public server: the server starts, but this part does not work.
@@ -50,7 +53,7 @@ const WANTED_IN_PRODUCTION = Object.freeze({
 // least 32 characters), not by isSet: a short secret switches the check off just as surely.
 const TRIAL_CARD_SECRET_WARNING = 'TRIAL_CARD_SECRET is not set or shorter than 32 characters: trials cannot check a card, so no trial can draw a zone or run a scan';
 
-const DEV_SWITCHES = new Set(['ALLOW_DEV_LOGIN', 'SKIP_ACCESS_GATE', 'EMAIL_RESEND_DISABLED']);
+const DEV_SWITCHES = new Set(['ALLOW_DEV_LOGIN', 'SKIP_ACCESS_GATE', 'EMAIL_RESEND_DISABLED', 'DEMO_PORTFOLIO']);
 
 const isSet = (v) => v != null && String(v).trim() !== '' && String(v).trim() !== '0';
 const devOnlyIsSet = (k, v) => (DEV_SWITCHES.has(k) ? isSet(v) : v !== undefined);

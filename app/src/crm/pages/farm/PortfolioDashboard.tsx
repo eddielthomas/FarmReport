@@ -24,6 +24,7 @@ import { useAuthStore, useHasRole } from '@crm/lib/auth-store';
 import { useTenantStore } from '@crm/lib/tenant-store';
 import { AlertList } from '@crm/components/farm/AlertList';
 import { HomePanels } from '@crm/components/farm/Panel';
+import { PublicReferenceBanners, PublicReferenceTag } from '@crm/components/farm/PublicReferenceBanner';
 import { AttentionKpi } from '@crm/features/attention/AttentionKpi';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
@@ -139,6 +140,9 @@ export function PortfolioDashboard() {
           </div>
         </header>
 
+        {/* Public reference farms (sales demonstration) say what they are: docs/core/demo-portfolio.md. */}
+        <PublicReferenceBanners items={farms.data} />
+
         {/* KPI row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiCard
@@ -233,6 +237,7 @@ export function PortfolioDashboard() {
                     <div>
                       <div className="font-semibold text-[14px] flex items-center gap-1.5"><Sprout className="size-4 text-[var(--risk-healthy)]" />{f.name}</div>
                       <div className="text-[11px] text-[var(--fg-muted)] mt-0.5">{f.supplier_name ?? 'Direct'}</div>
+                      <PublicReferenceTag reference={f.public_reference} />
                     </div>
                     {showRisk && <RiskPill band={f.latest_risk_band ?? scoreToBand(f.latest_risk_score)} score={f.latest_risk_score != null ? num(f.latest_risk_score) : null} size="sm" />}
                   </div>
