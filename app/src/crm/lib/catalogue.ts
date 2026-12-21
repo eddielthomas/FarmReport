@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet } from './api';
 import { useAuthStore } from './auth-store';
 
-export type Status = 'available' | 'coming_soon' | 'paused' | 'upgrade' | 'unavailable';
+// read_only: the account may look but not use (its trial ended, or its plan lapsed).
+export type Status = 'available' | 'coming_soon' | 'paused' | 'upgrade' | 'unavailable' | 'read_only';
 export interface Item {
   id: string; kind: 'feature' | 'scan' | 'report'; name: string; summary: string; limits: string;
   credits: number | null; unit: string | null; included: boolean;
@@ -24,7 +25,7 @@ export function useCatalogue() {
 export function useCapability(id: string): { item: Item | undefined; usable: boolean; loading: boolean; readable: boolean; failed: boolean } {
   const q = useCatalogue();
   const item = q.data?.find((c) => c.id === id);
-  return { item, usable: item?.status === 'available', readable: item?.status === 'available' || item?.status === 'paused', loading: q.isLoading, failed: q.isError };
+  return { item, usable: item?.status === 'available', readable: item?.status === 'available' || item?.status === 'paused' || item?.status === 'read_only', loading: q.isLoading, failed: q.isError };
 }
 
 export const UNIT_LABEL: Record<string, string> = {

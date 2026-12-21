@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TopNav } from './components/shell/TopNav';
+import { AccountBanner } from './components/shell/AccountBanner';
 import { StatusBar } from './components/shell/StatusBar';
 import { useAuthStore, primarySurfaceForRoles } from './lib/auth-store';
 import { useTenantStore } from './lib/tenant-store';
@@ -158,6 +159,7 @@ export function App({ page }: { page: Page }) {
     <QueryClientProvider client={queryClient}>
       <div className="crm flex flex-col h-screen w-screen overflow-hidden">
         <TopNav active={page} />
+        {ready && page === 'operations' && <AccountBanner />}
         <main className="flex-1 overflow-hidden">
           {!ready ? (
             <div className="h-full flex items-center justify-center text-label">

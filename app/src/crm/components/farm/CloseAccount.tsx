@@ -15,7 +15,10 @@ export function CloseAccount({ account }: { account: string }) {
     onSuccess: () => { clearSession(); window.location.replace('/login.html?error=closed'); },
   });
   const problem = close.error instanceof ApiError && close.error.message === 'name_does_not_match'
-    ? 'That is not the account\'s name.' : close.error ? 'The account was not closed. Try again.' : null;
+    ? 'That is not the account\'s name.'
+    : close.error instanceof ApiError && close.error.message === 'subscription_not_cancelled'
+      ? 'We could not stop your subscription just now, so the account is still open. Try again in a few minutes.'
+      : close.error ? 'The account was not closed. Try again.' : null;
 
   return (
     <section className="mt-10 rounded-[var(--radius-2xl)] border border-[var(--border)] p-5" aria-labelledby="close-h">
@@ -23,6 +26,7 @@ export function CloseAccount({ account }: { account: string }) {
       <p className="mt-1 max-w-[62ch] text-[13px] text-[var(--fg-muted)]">
         Everyone in it is signed out straight away and nobody can sign in again. Its farms, readings, alerts and reports
         are kept for 30 days in case this is a mistake, then erased for good. Download anything you want to keep first.
+        If you pay for a plan, it stops now and you are not charged again; time already paid for is not refunded.
       </p>
       {!open ? (
         <Button className="mt-4" variant="outline" onClick={() => setOpen(true)}>Close this account…</Button>

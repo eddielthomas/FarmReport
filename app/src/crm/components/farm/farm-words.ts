@@ -60,7 +60,7 @@ export function drawableBand(band: unknown): DrawableBand | null {
   return typeof band === 'string' && (RISK_BANDS as readonly string[]).includes(band) ? (band as DrawableBand) : null;
 }
 
-/** What went wrong when adding a farm, as the server said it (status and error code; detail only for trial land). */
+/** What went wrong when adding a farm, as the server said it (status and error code; detail for trial land, a read-only account or a card check). */
 export interface CreateFailure { status: number | null; code: string; detail?: string | null }
 
 const isGeometry = (f: CreateFailure) => f.status === 422 && (f.code === 'invalid_geometry' || /geometry/i.test(f.code));
@@ -81,7 +81,8 @@ export function createProblemText(f: CreateFailure, farmAdded: boolean): string 
     return farmAdded ? "A parcel or zone outline crosses over itself or isn't closed." : BOUNDARY_PROBLEM;
   }
   if (f.status === 402) {
-    if (f.code === 'trial_land_taken' && f.detail) return f.detail;
+    // The server's own words: land another trial used, a read-only account, a trial card to add.
+    if ((f.code === 'trial_land_taken' || f.code === 'account_read_only' || f.code === 'card_check_required') && f.detail) return f.detail;
     return farmAdded
       ? 'It would go over what your plan includes (farms, zones or acres).'
       : 'This would go over what your plan includes (farms, zones or acres). Remove something, or change your plan, and try again.';

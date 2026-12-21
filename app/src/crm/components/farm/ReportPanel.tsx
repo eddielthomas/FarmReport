@@ -23,8 +23,13 @@ const WHY: Record<string, string> = {
   nothing_to_report: 'There is nothing to report yet, so you were not charged.',
   whole_account_only: 'This report covers every supplier, so only people who see every farm can make it.',
 };
+// The server's own words for a refusal that trying again will not fix (a read-only account,
+// a trial whose card is not checked yet).
+const ACCOUNT_REFUSALS = new Set(['account_read_only', 'card_check_required']);
+const accountWords = (e: unknown) => (e instanceof ApiError && ACCOUNT_REFUSALS.has(e.message) && e.detail ? e.detail : null);
 export const SKIPPED: Record<string, string> = { not_enough_credits: 'not enough credits', nothing_to_report: 'there was nothing to report', paused: 'reports are paused', not_in_plan: 'it is not in your plan',
-  retired: 'this report is no longer offered', not_released: 'this report is not available yet', not_available: 'this kind of report is no longer offered' };
+  retired: 'this report is no longer offered', not_released: 'this report is not available yet', not_available: 'this kind of report is no longer offered',
+  read_only: 'your account is read-only until you choose a plan' };
 export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 export const pick = 'h-9 max-w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
 const open = (id: string) => window.location.assign(`/report.html?report=${id}`);
@@ -69,7 +74,7 @@ export function ReportPanel({ farmId, history = true }: { farmId?: string; histo
             </div>
           )}
           {price && <p className="text-[12px] text-[var(--fg-muted)]">{price} each</p>}
-          {make.isError && <p role="alert" className="text-[var(--risk-high)]">{WHY[(make.error as ApiError).message] ?? "That didn't work, and you were not charged. Try again."}</p>}
+          {make.isError && <p role="alert" className="text-[var(--risk-high)]">{accountWords(make.error) ?? WHY[(make.error as ApiError).message] ?? "That didn't work, and you were not charged. Try again."}</p>}
         </div>
       )}
       {history && list.isError && <p role="alert" className="text-[var(--risk-high)]">Couldn't load earlier reports. Reload the page to try again.</p>}
@@ -131,9 +136,9 @@ function Plan({ farmId, kind, price }: { farmId?: string; kind: Kind; price: str
           </fieldset>
           <p className="text-[12px] text-[var(--fg-muted)]">{!s && 'The first one is made right away. '}{price && price !== 'Free' ? `${price} for each report.` : ''}</p>
           <div className="flex gap-2"><Button size="sm" type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button><Button size="sm" type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
-          {save.isError && <p role="alert" className="text-[var(--risk-high)]">{(save.error as ApiError).message === 'not_on_the_team' ? 'Someone on this list is no longer on the team. Untick them and save again.'
+          {save.isError && <p role="alert" className="text-[var(--risk-high)]">{accountWords(save.error) ?? ((save.error as ApiError).message === 'not_on_the_team' ? 'Someone on this list is no longer on the team. Untick them and save again.'
             : (save.error as ApiError).message === 'cannot_see_this_report' ? 'Someone on this list sees only another supplier\'s farms, so they cannot get this report. Untick them and save again.'
-            : "That didn't save. Try again."}</p>}
+            : "That didn't save. Try again.")}</p>}
         </form>
       )}
     </section>

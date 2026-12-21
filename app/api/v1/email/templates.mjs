@@ -297,7 +297,7 @@ export function farmReport({ title, report_id, farm_id, start, end, points }) {
   });
 }
 
-export function accountClosed({ account, erase_on, by }) {
+export function accountClosed({ account, erase_on, by, reason, cancelled }) {
   const day = new Date(erase_on).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
   return renderEmail({
@@ -306,11 +306,100 @@ export function accountClosed({ account, erase_on, by }) {
     eyebrow:   'Account closed',
     title:     `${account} is closed`, accent: BRAND.green,
     blocks: [
-      { kind: 'paragraph', text: `${by || 'An owner'} closed this account. Nobody can sign in to it any more.` },
+      { kind: 'paragraph', text: reason === 'lapsed'
+        ? 'This account was closed because its plan ended more than 30 days ago and was not renewed. Nobody can sign in to it any more.'
+        : `${by || 'An owner'} closed this account. Nobody can sign in to it any more.` },
+      ...(cancelled ? [{ kind: 'paragraph', text: 'Its subscription is cancelled, so you will not be charged again. Time already paid for is not refunded.' }] : []),
       { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good.` },
       { kind: 'paragraph', text: 'If you did not mean to close it, reply to this email before then and we will open it again.' },
     ],
     cta: { label: 'Contact us', href: `${base}/contact.html` },
     footerNote: 'You get this because you are an owner of this account.',
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Account lifecycle: trial, payment failure, lapse (platform/account-state.mjs).
+// Sent to the account's owners, once per event. Dates arrive as ISO strings.
+// -----------------------------------------------------------------------------
+const longDay = (x) => new Date(x).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const appBase = () => (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
+const billingLink = () => ({ label: 'Choose a plan', href: `${appBase()}/operations.html?view=billing` });
+const OWNER_NOTE = 'You get this because you are an owner of this account.';
+const KEEPS = 'You can still sign in, see everything, open and share your reports, and export your data.';
+
+export function accountTrialEnding({ account, ends_on }) {
+  const day = longDay(ends_on);
+  return renderEmail({
+    subject:   `Your Report.Farm trial ends on ${day}`,
+    preheader: 'Choose a plan to keep adding farms, running checks and making reports.',
+    eyebrow:   'Trial ending',
+    title:     `${account}: your trial ends on ${day}`, accent: BRAND.amber,
+    blocks: [
+      { kind: 'paragraph', text: `Your free trial ends on ${day}. After that your account is read-only until you choose a plan.` },
+      { kind: 'paragraph', text: `${KEEPS} Nothing new is added: no new farms or zones, no satellite checks, no new reports.` },
+    ],
+    cta: billingLink(), footerNote: OWNER_NOTE,
+  });
+}
+
+export function accountTrialEnded({ account, ends_on }) {
+  return renderEmail({
+    subject:   'Your Report.Farm trial has ended',
+    preheader: 'Your account is read-only until you choose a plan.',
+    eyebrow:   'Trial ended',
+    title:     `${account}: your trial has ended`, accent: BRAND.amber,
+    blocks: [
+      { kind: 'paragraph', text: `Your free trial ended on ${longDay(ends_on)}, so your account is read-only.` },
+      { kind: 'paragraph', text: `${KEEPS} Choose a plan to add farms and zones, run checks and make new reports again.` },
+    ],
+    cta: billingLink(), footerNote: OWNER_NOTE,
+  });
+}
+
+export function accountPaymentFailed({ account, next_try }) {
+  return renderEmail({
+    subject:   'Your Report.Farm payment did not go through',
+    preheader: 'Update your card to keep your plan.',
+    eyebrow:   'Payment failed',
+    title:     `${account}: your payment did not go through`, accent: BRAND.amber,
+    blocks: [
+      { kind: 'paragraph', text: next_try
+        ? `We could not take your last payment. We will try again on ${longDay(next_try)}.`
+        : 'We could not take your last payment.' },
+      { kind: 'paragraph', text: 'Everything keeps working while we try. If the payment still fails, your account becomes read-only, and it is closed 30 days after that.' },
+      { kind: 'paragraph', text: 'To fix it, open Billing and choose Manage billing to update your card.' },
+    ],
+    cta: { label: 'Open billing', href: `${appBase()}/operations.html?view=billing` }, footerNote: OWNER_NOTE,
+  });
+}
+
+export function accountLapsed({ account, close_on }) {
+  const day = longDay(close_on);
+  return renderEmail({
+    subject:   `Your Report.Farm plan has ended; the account closes on ${day}`,
+    preheader: 'Your account is read-only. Choose a plan to keep it.',
+    eyebrow:   'Plan ended',
+    title:     `${account}: your plan has ended`, accent: BRAND.amber,
+    blocks: [
+      { kind: 'paragraph', text: `Your plan has ended, so your account is read-only. ${KEEPS}` },
+      { kind: 'paragraph', text: `If you do not choose a plan, the account is closed on ${day}. Its farms, readings, alerts and reports are then erased 30 days later. Download anything you want to keep before then.` },
+    ],
+    cta: billingLink(), footerNote: OWNER_NOTE,
+  });
+}
+
+export function accountClosingSoon({ account, close_on }) {
+  const day = longDay(close_on);
+  return renderEmail({
+    subject:   `Your Report.Farm account closes on ${day}`,
+    preheader: 'Choose a plan to keep it, or download what you want to keep.',
+    eyebrow:   'Closing soon',
+    title:     `${account} closes on ${day}`, accent: BRAND.amber,
+    blocks: [
+      { kind: 'paragraph', text: `Your plan ended and the account has been read-only since. It will be closed on ${day}: nobody will be able to sign in, and everything in it is erased 30 days later.` },
+      { kind: 'paragraph', text: 'Choose a plan before then to keep it. To keep your data without a plan, export it now.' },
+    ],
+    cta: billingLink(), footerNote: OWNER_NOTE,
   });
 }

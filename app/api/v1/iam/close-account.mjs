@@ -3,12 +3,16 @@
 // -----------------------------------------------------------------------------
 // POST /account/close { confirm }   owners only; `confirm` must be the account's name.
 //
-// Closing stops the account at once: everyone in it is signed out and nobody can sign in.
+// Closing stops the account at once: its Stripe subscription is cancelled (no refund), everyone
+// in it is signed out and nobody can sign in.
 // Its data is kept for GRACE_DAYS in case it was a mistake (staff can reopen it in that
 // time), then erased: every row in every table with a tenant_id, field uploads stored
 // under its prefix, and sign-in accounts that belong to nobody else. Append-only records
 // (the audit log, and a few inherited RWR tables) refuse deletes on purpose: those rows
 // are kept, with the account row they point to renamed "Erased account".
+//
+// An account that lapsed (unpaid or cancelled) is closed the same way 30 days later, by the
+// lifecycle worker (platform/account-state.mjs, closeLapsed below).
 //
 // Land a trial measured stays claimed (platform.trial_land has no link to the account):
 // closing and signing up again must not make the same land free a second time.
@@ -30,29 +34,89 @@ export const sameName = (typed, name) =>
 export async function close(req, res) {
   if (!(req.user?.roles ?? []).includes('account:owner')) return send(res, 403, { success: false, error: 'account_owner_required' });
   const body = await readBody(req).catch(() => null);
+  const { rows: [t0] } = await q(`SELECT id, display_name FROM iam.tenant WHERE id = $1 AND deleted_at IS NULL`, [req.tenant.id]);
+  if (!t0) return send(res, 404, { success: false, error: 'not_found' });
+  if (!sameName(body?.confirm, t0.display_name)) {
+    return send(res, 400, { success: false, error: 'name_does_not_match', message: `Type the account's name, ${t0.display_name}, to close it.` });
+  }
+  // The subscription stops first, with no connection held while Stripe answers: an account
+  // is never closed while it can still be charged. No refund (owner decision 4).
+  let cancelled;
+  try { ({ cancelled } = await cancelSubscriptions(t0.id)); } catch (err) {
+    console.error('[close-account] subscription of', t0.id, 'not cancelled:', err?.message ?? err);
+    return send(res, 502, { success: false, error: 'subscription_not_cancelled',
+      message: 'We could not stop your subscription just now, so the account is still open. Try again in a few minutes.' });
+  }
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
     const { rows: [t] } = await c.query(
-      `SELECT id, display_name FROM iam.tenant WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [req.tenant.id]);
+      `SELECT id, display_name FROM iam.tenant WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [t0.id]);
     if (!t) { await c.query('ROLLBACK'); return send(res, 404, { success: false, error: 'not_found' }); }
-    if (!sameName(body?.confirm, t.display_name)) {
-      await c.query('ROLLBACK');
-      return send(res, 400, { success: false, error: 'name_does_not_match', message: `Type the account's name, ${t.display_name}, to close it.` });
-    }
-    const { rows: [when] } = await c.query(
-      `UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), updated_at = now() WHERE id = $1
-       RETURNING (deleted_at + make_interval(days => $2))::date AS erase_on`, [t.id, GRACE_DAYS]);
-    await c.query(`UPDATE iam.session SET revoked_at = now(), revoked_reason = 'account_closed' WHERE tenant_id = $1 AND revoked_at IS NULL`, [t.id]);
-    await c.query(
-      `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
-       SELECT $1, 'account', u.email, u.id, $2::jsonb FROM iam.user_profile u
-        WHERE u.tenant_id = $1 AND u.status = 'active' AND 'account:owner' = ANY(u.roles) AND NOT 'platform:admin' = ANY(u.roles)`,
-      [t.id, JSON.stringify({ template_key: 'accountClosed', vars: { account: t.display_name, erase_on: when.erase_on, by: req.user?.email ?? '' } })]);
+    const erase_on = await closeIn(c, t, { by: req.user?.email ?? '', cancelled: cancelled > 0 });
     await c.query('COMMIT');
     invalidateTenantCache();
-    recordAudit({ req, action: 'account.close', resource: 'iam.tenant', resourceId: t.id, payload: { erase_on: when.erase_on } });
-    return ok(res, { closed: true, erase_on: when.erase_on });
+    recordAudit({ req, action: 'account.close', resource: 'iam.tenant', resourceId: t.id, payload: { erase_on, subscriptions_cancelled: cancelled } });
+    return ok(res, { closed: true, erase_on });
+  } catch (err) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { c.release(); }
+}
+
+// Inside the closing transaction: the account is suspended and marked for erasure,
+// everyone is signed out, and its owners are told. → the day it will be erased.
+async function closeIn(c, t, { by = '', reason = 'owner', cancelled = false }) {
+  const { rows: [when] } = await c.query(
+    `UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), updated_at = now() WHERE id = $1
+     RETURNING (deleted_at + make_interval(days => $2))::date AS erase_on`, [t.id, GRACE_DAYS]);
+  await c.query(`UPDATE iam.session SET revoked_at = now(), revoked_reason = 'account_closed' WHERE tenant_id = $1 AND revoked_at IS NULL`, [t.id]);
+  await c.query(
+    `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
+     SELECT $1, 'account', u.email, u.id, $2::jsonb FROM iam.user_profile u
+      WHERE u.tenant_id = $1 AND u.status = 'active' AND 'account:owner' = ANY(u.roles) AND NOT 'platform:admin' = ANY(u.roles)`,
+    [t.id, JSON.stringify({ template_key: 'accountClosed', vars: { account: t.display_name, erase_on: when.erase_on, by, reason, cancelled } })]);
+  return when.erase_on;
+}
+
+// Stops the account's Stripe subscriptions at once: no final invoice, no proration, no
+// refund. Stripe itself is asked (our copy learns of a subscription only through its
+// webhook). With `keepIfLive`, a subscription that is paying (active, trialing,
+// past_due) is left alone and nothing is cancelled: { live: true }.
+// → { cancelled: n } ; throws when Stripe cannot be asked about a known customer.
+const LIVE = ['active', 'trialing', 'past_due'];
+export async function cancelSubscriptions(tenantId, { keepIfLive = false } = {}) {
+  const { rows: [cust] } = await q('SELECT stripe_customer_id FROM billing.customer WHERE tenant_id = $1', [tenantId]);
+  if (!cust) return { cancelled: 0 };   // never bought anything through Stripe
+  const { getStripe } = await import('../billing/stripe.mjs');
+  const stripe = await getStripe();
+  if (!stripe) throw new Error('stripe_not_configured');
+  const subs = (await stripe.subscriptions.list({ customer: cust.stripe_customer_id, status: 'all', limit: 100 })).data
+    .filter((s) => s.status !== 'canceled' && s.status !== 'incomplete_expired');
+  if (keepIfLive && subs.some((s) => LIVE.includes(s.status))) return { cancelled: 0, live: true };
+  for (const s of subs) await stripe.subscriptions.cancel(s.id, { invoice_now: false, prorate: false });
+  return { cancelled: subs.length };
+}
+
+// The lifecycle worker's close (platform/account-state.mjs): an account 30 days after it
+// lapsed, through the same steps as an owner's close, erased GRACE_DAYS later. An account
+// that started paying again meanwhile is left open. → { closed: boolean }
+export async function closeLapsed(tenantId) {
+  const { cancelled, live } = await cancelSubscriptions(tenantId, { keepIfLive: true });
+  if (live) return { closed: false };
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const { rows: [t] } = await c.query(
+      `SELECT id, display_name FROM iam.tenant WHERE id = $1 AND deleted_at IS NULL AND status <> 'suspended' FOR UPDATE`, [tenantId]);
+    const { rows: [s] } = t ? await c.query('SELECT state FROM platform.account_status($1)', [tenantId]) : { rows: [] };
+    if (!t || s?.state !== 'lapsed') { await c.query('ROLLBACK'); return { closed: false }; }
+    const erase_on = await closeIn(c, t, { reason: 'lapsed', cancelled: cancelled > 0 });
+    await c.query('COMMIT');
+    invalidateTenantCache();
+    recordAudit({ req: { tenant: { id: tenantId }, user: { email: 'system', sub: null }, headers: {} },
+      action: 'account.close', resource: 'iam.tenant', resourceId: tenantId, payload: { erase_on, reason: 'lapsed', subscriptions_cancelled: cancelled } });
+    return { closed: true };
   } catch (err) {
     await c.query('ROLLBACK').catch(() => {});
     throw err;
@@ -161,6 +225,9 @@ async function removeUploads(tenantId) {
 
 export function startEraser() {
   if (process.env.ACCOUNT_ERASER === '0') return null;
+  // The worker that moves accounts between payment states, and closes lapsed ones, runs beside it.
+  import('../platform/account-state.mjs').then((m) => m.startAccountLifecycle())
+    .catch((e) => console.warn('[account-lifecycle] start failed:', e?.message ?? e));
   const run = () => eraseClosed().catch((e) => console.error('[close-account]', e?.message ?? e));
   return repeat('account-eraser', run, 6 * 3600_000, { firstInMs: 60_000 });   // → { run, stop }
 }

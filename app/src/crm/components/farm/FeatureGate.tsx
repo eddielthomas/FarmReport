@@ -10,6 +10,7 @@ export function StatusPill({ item }: { item: Item }) {
   const label = item.status === 'available' ? (item.testing ? 'In testing' : null)
     : item.status === 'coming_soon' ? 'Coming soon'
     : item.status === 'paused' ? 'Paused'
+    : item.status === 'read_only' ? 'Read-only'
     : item.status === 'upgrade' ? (item.from_plan ? `In ${item.from_plan}` : 'Not in your plan')
     : 'Unavailable';
   if (!label) return null;
@@ -41,6 +42,7 @@ export function InterestButton({ item }: { item: Item }) {
 
 export function FeatureNotice({ item }: { item: Item }) {
   const line = item.status === 'paused' ? 'Paused for now. What you already have stays here.'
+    : item.status === 'read_only' ? 'Your account is read-only, so nothing new can be made. What you already have stays here.'
     : item.status === 'upgrade' ? (item.from_plan ? `Included from the ${item.from_plan} plan.` : 'Not included in your plan.')
     : item.status === 'unavailable' ? "We couldn't check this just now. Reload the page to try again."
     : item.summary;

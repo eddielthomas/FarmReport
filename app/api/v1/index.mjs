@@ -569,6 +569,8 @@ export async function handleV1(req, res) {
 
     // ---- closing the account, by its owner ---------------------------------
     if (path === '/account/close' && method === 'POST') { await (await import('./iam/close-account.mjs')).close(req, res); return true; }
+    // The account's payment state, for the banner (platform/account-state.mjs). Everyone in it.
+    if (path === '/account/status' && method === 'GET') { await (await import('./platform/account-state.mjs')).status(req, res); return true; }
 
     // ---- team: the people in this account ----------------------------------
     if (path === '/team') {

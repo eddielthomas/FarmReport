@@ -9,7 +9,7 @@
 //   fake.delayMs    'GET /v1/subscriptions' → answer such calls this much later (bursts)
 //
 // Covers what the app calls today: customers, checkout sessions (create, list, expire),
-// billing portal sessions, subscriptions (read, list), invoices (read). Later work adds
+// billing portal sessions, subscriptions (read, list, cancel), invoices (read). Later work adds
 // what it needs here.
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -105,6 +105,15 @@ export async function startFakeStripe(port) {
     if (inv) {
       const x = fake.invoices.get(inv[1]);
       return x ? send(res, 200, x) : error(res, 404, 'resource_missing', `No such invoice: '${inv[1]}'`);
+    }
+    // Cancel at once (DELETE, as stripe-node's subscriptions.cancel sends it).
+    const cancel = req.method === 'DELETE' && url.pathname.match(/^\/v1\/subscriptions\/([^/]+)$/);
+    if (cancel) {
+      const s = fake.subscriptions.get(cancel[1]);
+      if (!s) return error(res, 404, 'resource_missing', `No such subscription: '${cancel[1]}'`);
+      if (s.status === 'canceled') return error(res, 400, 'subscription_canceled', 'This subscription is already canceled.');
+      Object.assign(s, { status: 'canceled', canceled_at: now(), ended_at: now() });
+      return send(res, 200, s);
     }
     const sub = req.method === 'GET' && url.pathname.match(/^\/v1\/subscriptions\/([^/]+)$/);
     if (sub) {
