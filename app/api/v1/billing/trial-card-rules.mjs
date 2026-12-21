@@ -6,6 +6,7 @@
 // card fingerprint, never the fingerprint or any card detail, and the card is detached
 // from the Stripe customer at once, so it cannot be charged later.
 import { createHmac } from 'node:crypto';
+import { stripeClientOptions } from './rules.mjs';
 
 // What the screens say. The first sentence is the owner's wording.
 export const TRIAL_CARD_WORDS = Object.freeze({
@@ -37,6 +38,16 @@ export const isCheckoutSessionId = (v) => typeof v === 'string' && /^cs_[A-Za-z0
 export function cardSecret(env = process.env) {
   const s = String(env.TRIAL_CARD_SECRET ?? '');
   return s.length >= 32 ? s : null;
+}
+
+// Can this server run the check at all? Stripe set up (a key, and a valid stand-in address
+// if any) and a usable secret. The card step (trial-card.mjs cardCheckOn), the start-up
+// warning (lib/hardening.mjs) and the access rules' refusal words (platform/catalogue.mjs)
+// all ask this one rule. The check itself is enforced whether or not this is true
+// (owner's decision 2; docs/core/join-pay.md): this only decides what is said.
+export function cardCheckConfigured(env = process.env) {
+  if (!env.STRIPE_SECRET_KEY || !cardSecret(env)) return false;
+  try { stripeClientOptions(env); return true; } catch { return false; }
 }
 
 // The stored value: HMAC-SHA256 of Stripe's fingerprint. Without the secret it cannot be

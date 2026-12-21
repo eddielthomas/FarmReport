@@ -84,3 +84,8 @@ export function readOnlyDetail(status) {
 }
 
 export const CARD_REQUIRED_DETAIL = 'Add a card to start your free trial. It is checked, not charged. Then you can draw zones and run checks.';
+// When this server cannot run the card check (no Stripe, or no usable TRIAL_CARD_SECRET), the
+// refusal still holds (owner's decision 2) but must not tell the customer to add a card they
+// have nowhere to add (docs/core/join-pay.md).
+export const CARD_CHECK_UNAVAILABLE_DETAIL = "Your free trial needs a card check before you can draw zones and run checks, and card checks aren't working right now. Please try again later, or tell us.";
+export const cardRequiredDetail = (configured) => (configured ? CARD_REQUIRED_DETAIL : CARD_CHECK_UNAVAILABLE_DETAIL);

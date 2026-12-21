@@ -297,7 +297,9 @@ export function OnboardingCopilot() {
       </div>
     );
   }
-  if (!result && card.data?.required && card.data.configured && !card.data.checked) {
+  // Shown even when this server cannot run the check: the step then says so, rather than
+  // letting the wizard end in a refusal the customer cannot act on (docs/core/join-pay.md).
+  if (!result && card.data?.required && !card.data.checked) {
     return <TrialCardStep status={card.data} />;
   }
 

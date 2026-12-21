@@ -19,7 +19,10 @@ const readings = async (farm) => (await one(`SELECT count(*)::int AS n FROM farm
 const due = () => db.query(`UPDATE farm.scan SET started_at = started_at - interval '2 days' WHERE source = 'scan.test'`);
 
 async function customer(slug, plan) {
-  await db.query(`INSERT INTO iam.tenant (slug, display_name, plan) VALUES ($1, $1, $2)`, [slug, plan]);
+  const { rows: [t] } = await db.query(`INSERT INTO iam.tenant (slug, display_name, plan) VALUES ($1, $1, $2) RETURNING id`, [slug, plan]);
+  // A trial draws zones only once its card is checked (decision 2; trial-card.test.mjs):
+  // recorded here as the card webhook records it, so these tests ask about the limits.
+  if (plan === 'trial') await db.query(`INSERT INTO platform.trial_card_check (tenant_id, state, checked_at) VALUES ($1, 'checked', now())`, [t.id]);
   return login('ops', slug);
 }
 async function farmWithZone(who, name, lon) {

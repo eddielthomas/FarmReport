@@ -16,7 +16,8 @@
 import { acrossAccount, q, withTenantConn } from '../db/pool.mjs';
 import { ok, notFound, send } from '../http.mjs';
 import { settledStatus } from './account-state.mjs';
-import { readOnlyDetail, CARD_REQUIRED_DETAIL } from './account-rules.mjs';
+import { readOnlyDetail, cardRequiredDetail } from './account-rules.mjs';
+import { cardCheckConfigured } from '../billing/trial-card-rules.mjs';
 
 export const isOperator = (req) =>
   (req.user?.roles ?? []).includes('platform:admin') || !!req.user?.permissions?.has?.('platform.admin.all');
@@ -42,7 +43,7 @@ export async function requireCapability(req, res, capability, opts = {}) {
   if (reason === 'ok') return true;
   if (reason === 'read_only') { await refuseReadOnly(req, res); return false; }
   if (reason === 'card_required') {
-    send(res, 402, { success: false, error: 'card_check_required', feature: capability, reason, detail: CARD_REQUIRED_DETAIL });
+    send(res, 402, { success: false, error: 'card_check_required', feature: capability, reason, detail: cardRequiredDetail(cardCheckConfigured()) });
     return false;
   }
   const status = reason === 'not_in_plan' ? 402 : reason === 'check_failed' ? 503 : 403;
@@ -150,7 +151,7 @@ const TRIAL_LAND = 'This land has already had a free trial in the last year. Cho
 export const refuseLimit = (res, over) => over.limit === 'trial_land'
   ? send(res, 402, { success: false, error: 'trial_land_taken', limit: over.limit, allowed: 0, detail: TRIAL_LAND })
   : over.limit === 'card_check'
-    ? send(res, 402, { success: false, error: 'card_check_required', limit: over.limit, allowed: 0, detail: CARD_REQUIRED_DETAIL })
+    ? send(res, 402, { success: false, error: 'card_check_required', limit: over.limit, allowed: 0, detail: cardRequiredDetail(cardCheckConfigured()) })
     : send(res, 402, { success: false, error: 'plan_limit_reached', limit: over.limit, allowed: over.allowed });
 
 // --- what the customer sees -------------------------------------------------------

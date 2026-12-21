@@ -13,9 +13,9 @@ import { q } from '../db/pool.mjs';
 import { send, ok } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { mayPay, WEBHOOK_STRIPE_CALL } from './rules.mjs';
-import { getStripe, stripeConfigured, ensureCustomer } from './stripe.mjs';
+import { getStripe, ensureCustomer } from './stripe.mjs';
 import {
-  cardSecret, cardHash, cardVerdict, isTrialCardSession, isCheckoutSessionId, trialCardIdempotencyKey, trialCardStatus,
+  cardSecret, cardCheckConfigured, cardHash, cardVerdict, isTrialCardSession, isCheckoutSessionId, trialCardIdempotencyKey, trialCardStatus,
   TRIAL_CARD_DAILY_PAGES, TRIAL_CARD_WORDS,
 } from './trial-card-rules.mjs';
 
@@ -23,7 +23,7 @@ const APP_ORIGIN = () => process.env.APP_ORIGIN || 'http://localhost:5275';
 const idOf = (x) => (typeof x === 'string' ? x : x?.id ?? null);
 // Can this server run the check? (Stripe, and a secret to key the hash with.) The card step,
 // the sign-up page (auth-oidc.mjs config) and the access rules all ask this.
-export const cardCheckOn = () => stripeConfigured() && !!cardSecret();
+export const cardCheckOn = () => cardCheckConfigured();
 
 // The plan in force (a subscription, else the account's own plan), as the access rules see it.
 const planKeyOf = async (tenantId) =>

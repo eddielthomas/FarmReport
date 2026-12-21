@@ -92,7 +92,9 @@ describe('signing up', () => {
 
 describe('one free trial per piece of land', () => {
   const trial = async (slug) => {
-    await db.query(`INSERT INTO iam.tenant (slug, display_name, plan, status) VALUES ($1, $1, 'trial', 'trial')`, [slug]);
+    const { rows: [t] } = await db.query(`INSERT INTO iam.tenant (slug, display_name, plan, status) VALUES ($1, $1, 'trial', 'trial') RETURNING id`, [slug]);
+    // Its card checked, as the card webhook records it (trial-card.test.mjs), so the land rule is what is asked.
+    await db.query(`INSERT INTO platform.trial_card_check (tenant_id, state, checked_at) VALUES ($1, 'checked', now())`, [t.id]);
     return login('owner', slug);
   };
   const paid = async (slug) => {
@@ -120,7 +122,7 @@ describe('one free trial per piece of land', () => {
     const c = await trial('land-c');
     const r = await c.post('/farm/farms', { name: 'Home' }).then((f) => c.post(`/farm/farms/${f.data.id}/zones`,
       { name: 'Wobbly', type: 'crop', geom: square(-95.4998, 41.5003, 0.00095) }));
-    assert.equal(r.status, 402);
+    assert.deepEqual([r.status, r.json.error], [402, 'trial_land_taken'], r.text);
   });
 
   test('a neighbour sharing a strip of the edge is fine', async () => {
@@ -142,7 +144,8 @@ describe('one free trial per piece of land', () => {
     try { await c.query('BEGIN'); await eraseAccountData(c, a.id); await c.query('COMMIT'); } finally { c.release(); }
     assert.equal((await db.query('SELECT 1 FROM farm.zone WHERE tenant_id = $1', [a.id])).rowCount, 0);
     const e = await trial('land-e');
-    assert.equal((await zone(e, -95.5, 41.5)).status, 402);
+    const r = await zone(e, -95.5, 41.5);
+    assert.deepEqual([r.status, r.json.error], [402, 'trial_land_taken'], r.text);
   });
 
   test('after a year the land can have a trial again', async () => {

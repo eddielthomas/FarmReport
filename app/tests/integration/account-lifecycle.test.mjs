@@ -11,7 +11,6 @@ const { start, stop, login, fakePort, PORT } = harness;
 const SECRET = 'whsec_test_lifecycle';
 Object.assign(process.env, {
   STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_API_BASE: `http://127.0.0.1:${fakePort(1)}`,
-  STRIPE_PRICE_STARTER: 'price_starter', STRIPE_PRICE_GROWTH: 'price_growth',
 });
 const HOOK = `http://127.0.0.1:${PORT}/api/v1/billing/webhook`;
 const db = { query: (...a) => harness.db.query(...a) };
@@ -47,6 +46,11 @@ before(async () => {
   for (const id of [...FEATURES, SCAN]) {
     await db.query('INSERT INTO platform.plan_capability (plan_version_id, capability_id) SELECT id, $1 FROM platform.plan_version ON CONFLICT DO NOTHING', [id]);
   }
+  // The subscription's plan comes from its linked Stripe price (docs/core/pay-sell.md): link
+  // the stand-in price these tests subscribe with to Basic, as billing-stripe.test.mjs does.
+  await db.query(
+    `INSERT INTO billing.stripe_price (plan_version_id, slot, shape, stripe_price_id, stripe_product_id, currency, billing_interval)
+     SELECT id, 'monthly', 'flat', 'price_starter', 'prod_test', 'usd', 'month' FROM platform.plan_version WHERE plan_key = 'starter' AND version = 1`);
   life = await import('../../api/v1/platform/account-state.mjs');
   closeMod = await import('../../api/v1/iam/close-account.mjs');
   rival = await login('owner', 'acme-produce');
@@ -72,16 +76,19 @@ describe('trial', () => {
   test('a trial runs no scan and draws no zone until its card is checked', async () => {
     const farm = await t.post('/farm/farms', { name: 'Home' });
     assert.equal(farm.status, 201, farm.text);
-    await db.query(`CREATE OR REPLACE FUNCTION platform.trial_card_checked(p_tenant UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS 'SELECT false'`);
-    try {
-      const z = await t.post(`/farm/farms/${farm.data.id}/zones`, { name: 'Z', type: 'crop', geom: harness.square(-93.5, 42, 0.001) });
-      assert.deepEqual([z.status, z.json.error], [402, 'card_check_required'], z.text);
-      assert.match(z.json.detail, /checked, not charged/);
-      assert.equal(await workerAccess(t.tenant, SCAN), 'card_required');
-      assert.equal(await accessOf(t.tenant, SCAN, true), 'ok', 'looking at past readings is never refused');
-    } finally {
-      await db.query(`CREATE OR REPLACE FUNCTION platform.trial_card_checked(p_tenant UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS 'SELECT true'`);
-    }
+    // The real check (610): no card checked yet.
+    const z0 = await t.post(`/farm/farms/${farm.data.id}/zones`, { name: 'Z', type: 'crop', geom: harness.square(-93.5, 42, 0.001) });
+    assert.deepEqual([z0.status, z0.json.error], [402, 'card_check_required'], z0.text);
+    // This server has Stripe but no TRIAL_CARD_SECRET, so it cannot run the check: still refused
+    // (decision 2), and told the truth rather than to add a card it has nowhere to add (join-pay.md).
+    assert.match(z0.json.detail, /card checks aren't working right now/);
+    assert.doesNotMatch(z0.json.detail, /Add a card/);
+    const card = (await t.get('/billing/trial/card')).data;
+    assert.deepEqual([card.required, card.configured, card.checked], [true, false, false], 'the card step shows, saying checks are not working');
+    assert.equal(await workerAccess(t.tenant, SCAN), 'card_required');
+    assert.equal(await accessOf(t.tenant, SCAN, true), 'ok', 'looking at past readings is never refused');
+    // Checked, as the card webhook records it (billing/trial-card.mjs; the path itself is tested in trial-card.test.mjs).
+    await db.query(`INSERT INTO platform.trial_card_check (tenant_id, state, checked_at) VALUES ($1, 'checked', now())`, [t.tenant]);
     const z = await t.post(`/farm/farms/${farm.data.id}/zones`, { name: 'Z', type: 'crop', geom: harness.square(-93.5, 42, 0.001) });
     assert.equal(z.status, 201, z.text);
     assert.equal(await workerAccess(t.tenant, SCAN), 'ok');

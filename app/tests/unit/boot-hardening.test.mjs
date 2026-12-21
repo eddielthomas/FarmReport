@@ -10,6 +10,7 @@ const GOOD = Object.freeze({
   OIDC_CLIENT_ID: 'report-farm', OIDC_CLIENT_SECRET: 's', RWR_VERTICAL: 'farm', TRUST_PROXY: '1',
   RESEND_API_KEY: 'k', EMAIL_FROM: 'a@b.c', TURNSTILE_SECRET_KEY: 't', TURNSTILE_SITE_KEY: 't', NWS_CONTACT: 'ops@b.c',
   RWR_LOCAL_KEK: 'k', WEBHOOKS_SECRET_KEY: 'k'.repeat(32), STRIPE_SECRET_KEY: 'k',
+  TRIAL_CARD_SECRET: 'k'.repeat(32),
 });
 const problems = (over, facts) => startupProblems({ ...GOOD, ...over }, facts);
 

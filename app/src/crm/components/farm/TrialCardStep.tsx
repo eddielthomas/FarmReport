@@ -97,7 +97,9 @@ export function TrialCardStep({ status }: { status: TrialCardStatus }) {
           )}
           {problem && <p role="alert" className="mt-4 text-[13px] text-[var(--risk-high)]">{problem}</p>}
           <div className="mt-6">
-            {waiting ? (
+            {!status.configured ? (
+              <p role="status" className="text-[13px] text-[var(--fg-muted)]">Card checks aren't working right now. Please try again later, or tell us.</p>
+            ) : waiting ? (
               <p role="status" className="inline-flex items-center gap-2 text-[13px] text-[var(--fg-muted)]">
                 <Loader2 className="size-4 animate-spin" /> Checking your card… This page updates by itself.
               </p>
