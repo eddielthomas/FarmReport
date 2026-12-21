@@ -25,6 +25,8 @@
     "qa:rls": "node --env-file=.env.local scripts/qa-rls.mjs",
     "smoke:rbac": "node --env-file=.env.local scripts/smoke-rbac-matrix.mjs",
     "smoke:all": "npm run audit:tenant && npm run smoke:rbac",
+    "backup": "node scripts/ops/backup.mjs",
+    "backup:check": "node scripts/ops/restore-check.mjs",
     "install:s6a": "npm install socket.io@4.7.5 socket.io-client@4.7.5 --save"
   },
   "devDependencies": {

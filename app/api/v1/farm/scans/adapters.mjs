@@ -39,11 +39,40 @@ export function stopReaders() {
   return children.size;
 }
 
+// What a reader is given of the server's environment: only what Python, the map
+// libraries and the readers themselves read, never the server's secrets (database
+// password, signing keys, payment, email and assistant keys). Notes: docs/core/join-data.md.
+const READER_NAMES = new Set([
+  // finding and running Python and its packages
+  'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+  'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'LD_LIBRARY_PATH',
+  'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'PYTHONDONTWRITEBYTECODE', 'PYTHONIOENCODING', 'PYTHONUTF8',
+  // reaching the public image and elevation stores (certificates, a proxy)
+  'CURL_CA_BUNDLE', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'REQUESTS_CA_BUNDLE', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
+  // the readers' own settings
+  'CROP_READER_THREADS', 'ELEVATION_TILES',
+]);
+const READER_PREFIXES = ['GDAL_', 'CPL_'];   // the map library's own settings
+// The test stand-ins' settings (tests/fixtures/*reader*.mjs). File paths, never secrets;
+// still not passed where NODE_ENV is production (the image sets it).
+const TEST_READER = /^(FAKE_READER_|FAKE_LAND_|LIFECYCLE_READER_)/;
+export function readerEnv(env = process.env) {
+  const testing = env.NODE_ENV !== 'production';
+  const out = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) continue;
+    const name = k.toUpperCase();   // Windows spells some of these Path, SystemRoot
+    if (READER_NAMES.has(name) || READER_PREFIXES.some((p) => name.startsWith(p))
+      || (testing && TEST_READER.test(k))) out[k] = v;
+  }
+  return out;
+}
+
 // Runs a reader script that takes the job on stdin and prints one JSON row per line,
 // ending with {"type":"done"}.
 export function runReader(command, args, job, onRow) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: readerEnv() });
     children.add(child);
     let errText = ''; let finished = false; let lingering = null; let letGo = false; let work = Promise.resolve(); let failure = null;
     const timer = setTimeout(() => { failure = new Error('reader_timed_out'); child.kill(); }, RUN_LIMIT_MS);

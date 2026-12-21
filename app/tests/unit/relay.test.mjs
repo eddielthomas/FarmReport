@@ -136,8 +136,16 @@ test('a refused progress stream becomes one farm.error event; "later" answers do
   for (const s of [400, 404, 410, 422]) assert.ok(isStreamRefusal(s), String(s));
   for (const s of [401, 403, 407, 408, 429, 500, 502, 200]) assert.ok(!isStreamRefusal(s), String(s));
   const f = refusalFrame(404, JSON.stringify({ error: 'unknown_job' }));
-  assert.equal(f, `event: farm.error\ndata: ${JSON.stringify({ type: 'error', error: 'unknown_job', message: 'The scanning service has no record of this scan.' })}\n\n`);
+  assert.equal(f, `event: farm.error\ndata: ${JSON.stringify({ type: 'error', error: 'unknown_job', message: 'The scanning service has no record of this scan.', status: 404 })}\n\n`);
   const g = refusalFrame(422, JSON.stringify({ message: 'redis://10.0.0.9 down' }));
   assert.doesNotMatch(g, /redis|10\.0/);
   assert.match(g, /turned this scan down/);
+});
+
+test('a gateway code that reads as our insides is not passed on', async () => {
+  const R = await import('../../api/v1/farm/gateway/rules.mjs');
+  const a = R.failureAnswer(400, JSON.stringify({ error: 'postgres_password_authentication_failed_for_user_rwr' }), 'farm_scan');
+  assert.equal(a.body.error, 'farm_scan_rejected');
+  assert.equal(R.failureAnswer(422, JSON.stringify({ error: 'bbox_too_large' }), 'farm_scan').body.error, 'bbox_too_large');
+  assert.match(R.refusalFrame(404, ''), /"status":404/);
 });

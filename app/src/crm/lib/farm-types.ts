@@ -15,7 +15,7 @@ export interface BuyerRollup {
   farm_count: number | string;
   avg_risk_score: number | string | null;
   max_risk_score: number | string | null;
-  revenue_at_risk_usd: number | string;
+  revenue_at_risk_usd: number | string | null;
 }
 
 export interface SupplierRollup {

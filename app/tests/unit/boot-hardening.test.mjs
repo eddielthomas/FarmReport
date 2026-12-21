@@ -84,7 +84,8 @@ describe('starting up', () => {
   test('CORS * and the wrong product are refused in production', () => {
     assert.match(problems({ CORS_ORIGIN: '*' }).errors[0], /CORS_ORIGIN must not be \*/);
     assert.match(problems({ CORS_ORIGIN: 'https://a.b, *' }).errors[0], /CORS_ORIGIN/);
-    assert.match(problems({ RWR_VERTICAL: '' }).errors[0], /RWR_VERTICAL must be farm.*rwr/);
+    // Unset means the farm product (the loader's default), so nothing to refuse.
+    assert.ok(!problems({ RWR_VERTICAL: '' }).errors.some((e) => /RWR_VERTICAL/.test(e)));
     assert.match(problems({ RWR_VERTICAL: 'rwr' }).errors[0], /RWR_VERTICAL/);
     assert.deepEqual(problems({ RWR_VERTICAL: '', OPERATIONSOS_VERTICAL: 'farm' }).errors, []);
   });

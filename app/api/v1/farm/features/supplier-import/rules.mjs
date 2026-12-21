@@ -50,7 +50,16 @@ const headKey = (v) => clean(v).toLowerCase().replace(/[_-]+/g, ' ').replace(/\s
 // formula. Such a name would be carried into every export, so it is refused at the door.
 // The same marks as data-export/rules.mjs.
 const FORMULA = /^[\s\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/;
-export const looksLikeFormula = (v) => typeof v === 'string' && FORMULA.test(v);
+// readRow tests the names as they will be stored (after clean()). Anything invisible
+// that clean() keeps in front (other format marks such as the direction isolates
+// U+2066-2069, separators) is skipped, and letter forms are folded (NFKC, so a small
+// or superscript = counts), as supplier-admin/rules.mjs does for a typed name.
+const LEADING_INVISIBLE = /^[\p{C}\p{Z}\s]+/u;
+export const looksLikeFormula = (v) => {
+  if (typeof v !== 'string') return false;
+  const s = v.replace(LEADING_INVISIBLE, '');
+  return FORMULA.test(s) || FORMULA.test(s.normalize('NFKC'));
+};
 
 /** Two names are the same when they differ only in capitals, spacing or letter forms. */
 export const nameKey = (v) => clean(v).normalize('NFKC').toLowerCase();

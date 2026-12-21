@@ -23,13 +23,18 @@ before(async () => {
 after(stop);
 
 test('no risk score and no revenue at risk exist, so the screens hide them', async () => {
-  const suppliers = await all('SELECT max_risk_score, revenue_at_risk_usd FROM farm.v_supplier_rollup WHERE tenant_id = $1', [owner.tenant]);
+  // What the screen reads: the portfolio API (it sends null where the views would add up to 0).
+  const sr = await owner.get('/farm/portfolio/suppliers');
+  assert.equal(sr.status, 200);
+  const suppliers = sr.data;
   assert.ok(suppliers.length >= 1, 'the supplier rollup has a row');
   assert.equal(riskShown(suppliers.map((s) => s.max_risk_score)), false);
   assert.equal(revenueShown(suppliers.map((s) => s.revenue_at_risk_usd)), false);
-  const buyers = await all('SELECT max_risk_score, revenue_at_risk_usd FROM farm.v_buyer_rollup');
-  assert.equal(riskShown(buyers.map((b) => b.max_risk_score)), false);
-  assert.equal(revenueShown(buyers.map((b) => b.revenue_at_risk_usd)), false);
+  const br = await owner.get('/farm/portfolio/rollup');
+  assert.equal(br.status, 200);
+  const b = br.data;
+  assert.equal(riskShown([b.max_risk_score]), false);
+  assert.equal(revenueShown([b.revenue_at_risk_usd]), false);
   const [{ n }] = await all('SELECT count(*)::int AS n FROM farm.risk_score');
   assert.equal(n, 0, 'nothing writes risk scores yet; when something does, the screens show them');
 });

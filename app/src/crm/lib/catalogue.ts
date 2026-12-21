@@ -19,10 +19,12 @@ export function useCatalogue() {
 }
 
 // `item` is undefined until the list arrives. Until then, and on any doubt, not usable.
-export function useCapability(id: string): { item: Item | undefined; usable: boolean; loading: boolean; readable: boolean } {
+// `failed`: the list could not be loaded, so "not usable" may be wrong; say so rather than
+// telling the customer the feature is not theirs.
+export function useCapability(id: string): { item: Item | undefined; usable: boolean; loading: boolean; readable: boolean; failed: boolean } {
   const q = useCatalogue();
   const item = q.data?.find((c) => c.id === id);
-  return { item, usable: item?.status === 'available', readable: item?.status === 'available' || item?.status === 'paused', loading: q.isLoading };
+  return { item, usable: item?.status === 'available', readable: item?.status === 'available' || item?.status === 'paused', loading: q.isLoading, failed: q.isError };
 }
 
 export const UNIT_LABEL: Record<string, string> = {

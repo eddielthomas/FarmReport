@@ -248,6 +248,7 @@ export async function handleV1(req, res) {
       '/auth/oidc/login',       // P4 — Keycloak OIDC kickoff (302 to Keycloak)
       '/auth/oidc/callback',    // P4 — Keycloak OIDC return (sets app token)
       '/contact',
+      '/contact/config',
       '/contact/newsletter/confirm',
       '/access/verify',
       '/billing/webhook',       // Stripe webhook — signature-verified, no auth
@@ -348,6 +349,10 @@ export async function handleV1(req, res) {
     if (path === '/auth/oidc/backchannel-logout' && method === 'POST') { await signIn.backchannelLogout(req, res); return true; }
 
     // ---- public marketing endpoints (no auth) ------------------------------
+    if (path === '/contact/config' && method === 'GET') {
+      const c = await import('./contact.mjs');
+      c.config(req, res); return true;
+    }
     if (path === '/contact' && method === 'POST') {
       const c = await import('./contact.mjs');
       await c.submit(req, res); return true;
@@ -479,7 +484,9 @@ export async function handleV1(req, res) {
       }
       const m2 = path.match(/^\/iam\/tenants\/([0-9a-f-]{36})\/aliases\/([^/]+)$/i);
       if (m2 && method === 'DELETE') {
-        await tenantAliasesMod.remove(req, res, m2[1], decodeURIComponent(m2[2])); return true;
+        let alias;
+        try { alias = decodeURIComponent(m2[2]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+        await tenantAliasesMod.remove(req, res, m2[1], alias); return true;
       }
     }
 
@@ -1503,7 +1510,8 @@ export async function handleV1(req, res) {
         const gw = await tryLoad('farm-gateway');
         const mTwin = path.match(/^\/farm\/gw\/twins\/([^/]+)$/);
         if (mTwin && method === 'GET') {
-          gw ? await gw.twins(req, res, decodeURIComponent(mTwin[1])) : notImpl(res, 'farm.gw.twins');
+          let id; try { id = decodeURIComponent(mTwin[1]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+          gw ? await gw.twins(req, res, id) : notImpl(res, 'farm.gw.twins');
           return true;
         }
         if (path === '/farm/gw/signals-by-bbox' && method === 'GET') {
@@ -1544,12 +1552,14 @@ export async function handleV1(req, res) {
         }
         const mEvents = path.match(/^\/farm\/gw\/jobs\/([^/]+)\/events$/);
         if (mEvents && method === 'GET') {
-          gw ? await gw.jobEvents(req, res, decodeURIComponent(mEvents[1])) : notImpl(res, 'farm.gw.jobEvents');
+          let id; try { id = decodeURIComponent(mEvents[1]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+          gw ? await gw.jobEvents(req, res, id) : notImpl(res, 'farm.gw.jobEvents');
           return true;
         }
         const mJob = path.match(/^\/farm\/gw\/jobs\/([^/]+)$/);
         if (mJob && method === 'GET') {
-          gw ? await gw.job(req, res, decodeURIComponent(mJob[1])) : notImpl(res, 'farm.gw.job');
+          let id; try { id = decodeURIComponent(mJob[1]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+          gw ? await gw.job(req, res, id) : notImpl(res, 'farm.gw.job');
           return true;
         }
       }

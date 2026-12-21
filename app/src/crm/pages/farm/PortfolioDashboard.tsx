@@ -27,8 +27,9 @@ import { HomePanels } from '@crm/components/farm/Panel';
 import { AttentionKpi } from '@crm/features/attention/AttentionKpi';
 import { KpiCard } from '@crm/components/ui/kpi-card';
 import { RiskPill, RiskLegend } from '@crm/components/farm/RiskPill';
-import { sizeText, revenueShown, riskShown, drawableBand, notCalculatedText } from '@crm/components/farm/farm-words';
+import { sizeText, revenueShown, revenueOrNull, riskShown, drawableBand, notCalculatedText } from '@crm/components/farm/farm-words';
 import { useCapability } from '@crm/lib/catalogue';
+import { useFeatures, useMaySee } from '@crm/features/registry';
 import {
   scoreToBand, num,
   type BuyerRollup, type SupplierRollup, type FarmProfile,
@@ -80,6 +81,11 @@ export function PortfolioDashboard() {
   const canOnboard = useHasRole('farm:onboard');
   // The farm map is linked only for customers who can use it.
   const farmMap = useCapability('twin-layers').usable;
+  // The suppliers page (features/supplier-admin), linked only for those it is shown to.
+  const { views } = useFeatures();
+  const maySee = useMaySee();
+  const supplierPage = views.find((v) => v.view === 'supplier-admin');
+  const manageSuppliers = !!supplierPage && maySee(supplierPage);
 
   const r = rollup.data;
   const partOnly = limited || (rollup.error instanceof ApiError && rollup.error.message === 'whole_account_only');
@@ -89,7 +95,7 @@ export function PortfolioDashboard() {
   const supplierCount = known(r?.supplier_count);
   const farmCount = known(r?.farm_count);
   const regionCount = known(r?.region_count);
-  const revAtRisk = num(r?.revenue_at_risk_usd);
+  const revAtRisk = revenueOrNull(r?.revenue_at_risk_usd);
   // Until some score exists there is nothing to explain or to show per row.
   const showRisk = riskShown([...(suppliers.data ?? []).map((s) => s.max_risk_score), ...(farms.data ?? []).map((f) => f.latest_risk_score)])
     || (farms.data ?? []).some((f) => drawableBand(f.latest_risk_band) != null);
@@ -152,15 +158,17 @@ export function PortfolioDashboard() {
           />
           <KpiCard
             icon={<DollarSign className="size-4" />} label="Revenue at Risk"
-            value={revAtRisk > 0 ? usd(revAtRisk) : '—'} tint="red"
-            footnote={partOnly ? wholeOnly : revAtRisk > 0 ? 'Total across your suppliers' : 'Coming soon'}
+            value={revAtRisk !== null ? usd(revAtRisk) : '—'} tint="red"
+            footnote={partOnly ? wholeOnly : revAtRisk !== null ? 'Total across your suppliers' : 'Coming soon'}
           />
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Suppliers under monitoring */}
           <Panel className="xl:col-span-2">
-            <SectionHead icon={<Layers className="size-4" />} title="Suppliers" />
+            <SectionHead icon={<Layers className="size-4" />} title="Suppliers" right={manageSuppliers ? (
+              <a href="/operations.html?view=supplier-admin" className="text-[13px] font-medium text-[var(--accent)] hover:underline">Add or rename suppliers</a>
+            ) : undefined} />
             {suppliers.isLoading ? (
               <EmptyNote>Loading suppliers…</EmptyNote>
             ) : suppliers.isError ? (
@@ -182,14 +190,14 @@ export function PortfolioDashboard() {
                   <tbody>
                     {suppliers.data!.map((s) => {
                       const band = scoreToBand(s.max_risk_score);
-                      const rev = num(s.revenue_at_risk_usd);
+                      const rev = revenueOrNull(s.revenue_at_risk_usd);
                       return (
                         <tr key={s.supplier_id} className="border-t border-[var(--border)] hover:bg-[var(--surface-sunken)]/50 transition-colors duration-[var(--duration-fast)]">
                           <td className="py-2.5 pr-3 font-medium text-[var(--fg)]">{s.supplier_name}</td>
                           <td className="py-2.5 pr-3 text-[var(--fg-muted)]">{s.region_name ?? '—'}</td>
                           <td className="py-2.5 pr-3 tabular-nums text-[var(--fg-muted)]">{num(s.farm_count)}</td>
                           {showRisk && <td className="py-2.5 pr-3"><RiskPill band={band} score={s.max_risk_score != null ? num(s.max_risk_score) : null} size="sm" /></td>}
-                          {showRevenue && <td className="py-2.5 pr-3 tabular-nums text-right text-[var(--fg)]">{rev > 0 ? usd(rev) : 'Not known'}</td>}
+                          {showRevenue && <td className="py-2.5 pr-3 tabular-nums text-right text-[var(--fg)]">{rev !== null ? usd(rev) : 'Not known'}</td>}
                         </tr>
                       );
                     })}

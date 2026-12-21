@@ -43,33 +43,52 @@ export const serverErr = (res, err) => {
 
 const TEXT_TYPES = /^(application\/json|application\/x-www-form-urlencoded|text\/)/i;
 
-export function readBody(req, opts = {}) {
+// A body over the limit is refused with Error('payload_too_large') (err.status 413).
+// The rest of it is read and thrown away, so the caller's answer (413, or its own
+// 400) reaches the client before the connection closes; a client that sends more
+// than DISCARD_MAX past the limit is cut off, as it would have been before.
+export const DISCARD_MAX = 1024 * 1024;
+
+// The body as one Buffer, or null when there is none.
+export function readRaw(req, opts = {}) {
   const limit = opts.limit ?? 5 * 1024 * 1024; // 5 MB default
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
+    let over = false;
+    const tooLarge = () => {
+      over = true;
+      chunks.length = 0;
+      reject(Object.assign(new Error('payload_too_large'), { status: 413 }));
+    };
+    // A declared length over the limit is refused before any of it is held.
+    if (Number(req.headers?.['content-length']) > limit) tooLarge();
     req.on('data', (chunk) => {
       total += chunk.length;
-      if (total > limit) {
-        req.destroy();
-        reject(new Error('payload_too_large'));
+      if (over) {
+        if (total > limit + DISCARD_MAX) req.destroy();
         return;
       }
+      if (total > limit) return tooLarge();
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (chunks.length === 0) return resolve(null);
-      const buf = Buffer.concat(chunks);
-      const ctype = (req.headers['content-type'] ?? '').toLowerCase();
-      if (ctype.startsWith('application/json')) {
-        try { resolve(JSON.parse(buf.toString('utf8'))); }
-        catch (e) { reject(new Error('invalid_json')); }
-        return;
-      }
-      if (TEXT_TYPES.test(ctype)) { resolve(buf.toString('utf8')); return; }
-      resolve(buf); // raw buffer for multipart / octet-stream
+      if (!over) resolve(chunks.length ? Buffer.concat(chunks) : null);
     });
-    req.on('error', reject);
+    req.on('error', (err) => { if (!over) reject(err); });
+  });
+}
+
+export function readBody(req, opts = {}) {
+  return readRaw(req, opts).then((buf) => {
+    if (buf === null) return null;
+    const ctype = (req.headers['content-type'] ?? '').toLowerCase();
+    if (ctype.startsWith('application/json')) {
+      try { return JSON.parse(buf.toString('utf8')); }
+      catch { throw new Error('invalid_json'); }
+    }
+    if (TEXT_TYPES.test(ctype)) return buf.toString('utf8');
+    return buf; // raw buffer for multipart / octet-stream
   });
 }
 

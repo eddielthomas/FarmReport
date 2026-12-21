@@ -100,7 +100,8 @@ export function pgEnv(conn) {
 // same TLS settings the tools get. Without an sslmode of its own, node-pg follows PGSSLMODE.
 export async function pgClient(conn, database = conn.database) {
   const { sslmode, sslrootcert, ...rest } = conn;
-  const ca = sslrootcert ? await readFile(sslrootcert) : undefined;
+  // "system" is libpq's word for the public authorities: node-pg's default list.
+  const ca = sslrootcert && sslrootcert !== 'system' ? await readFile(sslrootcert) : undefined;
   const ssl = sslFor(sslmode, ca);
   return new pg.Client({ ...rest, database, ...(ssl === undefined ? {} : { ssl }) });
 }

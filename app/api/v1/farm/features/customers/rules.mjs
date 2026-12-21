@@ -150,3 +150,8 @@ export function shape(r, mine = []) {
     can_reactivate: refusal('reactivate', r.status, yours) === null,
   };
 }
+
+// The open live connections (chat/socket.mjs, which keeps the account on socket.data)
+// that belong to an account, so suspending it can close them at once. Pure.
+export const liveOf = (sockets, accountId) =>
+  (Array.isArray(sockets) ? sockets : []).filter((s) => accountId && s?.data?.tenant?.id === accountId);

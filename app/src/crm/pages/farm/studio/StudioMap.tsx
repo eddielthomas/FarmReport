@@ -23,7 +23,10 @@ import {
   geomAreaAcres, type TwinCategory, type CatalogItem, type Twin, type TwinGeom,
 } from '@crm/lib/twins-store';
 import { fetchSignals, bboxFromAoi, type SignalFeature, type ScanSignal } from '@crm/lib/gateway-signals';
-import { launchScanJob } from '@crm/lib/scan-jobs';
+import { launchScanJob, scanStartFailureText, scanStartUnknown, SCAN_UNKNOWN_HOLD_MS } from '@crm/lib/scan-jobs';
+
+/** The line under the build button. failed: said as an alert. hold: the button waits (a build may have started). */
+type ScanMsg = { text: string; failed?: boolean; hold?: boolean };
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
 import { StudioHeader, BrowserOnlyNote } from './studio-ui';
 import { recordDetails, detailsWords } from '@crm/lib/studio-record';
@@ -307,7 +310,7 @@ export function StudioMap() {
   const [refetchTick, setRefetchTick] = React.useState(0);
   const [scanPick, setScanPick] = React.useState<Set<ScanSignal>>(() => new Set<ScanSignal>(['sar', 'moisture', 'thermal']));
   const [scanBusy, setScanBusy] = React.useState(false);
-  const [scanMsg, setScanMsg] = React.useState<string | null>(null);
+  const [scanMsg, setScanMsg] = React.useState<ScanMsg | null>(null);
   const bbox = React.useMemo(() => (property ? bboxFromAoi(property) : null), [property]);
   const bboxKey = bbox ? bbox.join(',') : '';
 
@@ -648,7 +651,7 @@ export function StudioMap() {
   // Non-blocking: launch the HD-twin build (awaits only the fast 202 ack) and
   // hand it to the background runner. The 5+ minute build never blocks the UI.
   const runScanNow = async () => {
-    if (!bbox || scanBusy) return; const sigs = Array.from(scanPick); if (!sigs.length) return;
+    if (!bbox || scanBusy || scanMsg?.hold) return; const sigs = Array.from(scanPick); if (!sigs.length) return;
     setScanBusy(true); setScanMsg(null);
     try {
       // If a polygon twin is selected, scan its refined boundary; else the property AOI.
@@ -657,9 +660,15 @@ export function StudioMap() {
       const ring = selTwin?.geom.type === 'polygon' ? selTwin.geom.ring : null;
       const label = selTwin?.name ?? property?.name ?? 'Property';
       const job = await launchScanJob({ bbox, signals: sigs, ring, propertyId, twinId: selTwin?.id ?? null, label });
-      if (!job) { setSignals({ kind: 'unconfigured' }); setScanMsg('Satellite builds are not connected yet.'); return; }
-      setScanMsg('Started. It takes about 5 minutes and carries on if you leave this page.');
-    } catch { setScanMsg("The build didn't start. Try again in a few minutes."); } finally { setScanBusy(false); }
+      if (!job) { setSignals({ kind: 'unconfigured' }); setScanMsg({ text: 'Satellite builds are not connected yet.', failed: true }); return; }
+      setScanMsg({ text: 'Started. It takes about 5 minutes and carries on if you leave this page.' });
+    } catch (e) {
+      // A scan that may have started is not offered again: starting another could charge twice.
+      // The button waits too, so a second click cannot start a second build meanwhile.
+      const unknown = scanStartUnknown(e);
+      setScanMsg({ text: scanStartFailureText(e), failed: true, hold: unknown });
+      if (unknown) window.setTimeout(() => setScanMsg((m) => (m?.hold ? { ...m, hold: false } : m)), SCAN_UNKNOWN_HOLD_MS);
+    } finally { setScanBusy(false); }
   };
 
   const canPlace = !!propertyId;
@@ -811,7 +820,7 @@ function Div() { return <div className="my-1 h-px w-5 bg-[var(--border)]" />; }
 function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, onOpenLibrary, signals, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg, bbox }: {
   sel: Twin | null; twins: Twin[]; onSelect: (id: string | null) => void;
   onUpdate: (id: string, patch: Partial<Twin>) => void; onDelete: (id: string) => void; onDuplicate: (id: string) => void; onOpenLibrary: () => void;
-  signals: SignalsState; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: string | null; bbox: [number, number, number, number] | null;
+  signals: SignalsState; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null; bbox: [number, number, number, number] | null;
 }) {
   if (!sel) {
     return (
@@ -854,15 +863,17 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
 function SignalsCard(props: Parameters<typeof LiveSignals>[0]) {
   return <FeatureGate feature="gateway-scan"><LiveSignals {...props} /></FeatureGate>;
 }
-function LiveSignals({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg }: { signals: SignalsState; bbox: [number, number, number, number] | null; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: string | null }) {
+function LiveSignals({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg }: { signals: SignalsState; bbox: [number, number, number, number] | null; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null }) {
   const count = signals.kind === 'ready' ? signals.features.length : 0;
   return (
     <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
       <div className="flex items-center justify-between"><div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]"><Activity className="size-3.5 text-[var(--accent)]" /> Satellite signals</div>{signals.kind === 'loading' ? <Loader2 className="size-3.5 animate-spin text-[var(--fg-subtle)]" /> : signals.kind === 'ready' && <span className="rounded-full bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--risk-healthy)] tabular-nums">{count}</span>}</div>
       <div className="mt-1.5 text-[11px] text-[var(--fg-muted)]">{!bbox ? 'This farm has no outline yet.' : signals.kind === 'unconfigured' ? 'Satellite signals are not connected yet.' : signals.kind === 'error' ? "Couldn't load the signals. Try again later." : signals.kind === 'ready' && count === 0 ? 'No signals yet. Build one below.' : signals.kind === 'ready' ? `${count} signal${count === 1 ? '' : 's'} over this farm.` : 'Loading…'}</div>
       <div className="mt-2 flex flex-wrap gap-1">{scanOpts.map((o) => { const on = scanPick.has(o.id); return <button key={o.id} onClick={() => setScanPick((p) => { const n = new Set(p); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n; })} className={`rounded-full border px-2 py-0.5 text-[11px] transition ${on ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--accent)_14%,transparent)] text-[var(--fg)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}>{o.label}</button>; })}</div>
-      <button onClick={runScanNow} disabled={!bbox || scanBusy || scanPick.size === 0} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-on-accent)] hover:brightness-110 disabled:opacity-40">{scanBusy ? <><Loader2 className="size-3.5 animate-spin" /> Queuing…</> : <><Satellite className="size-3.5" /> Build HD twin</>}</button>
-      {scanMsg && <div className="mt-1.5 text-[10px] text-[var(--fg-subtle)]">{scanMsg}</div>}
+      <button onClick={runScanNow} disabled={!bbox || scanBusy || !!scanMsg?.hold || scanPick.size === 0} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-on-accent)] hover:brightness-110 disabled:opacity-40">{scanBusy ? <><Loader2 className="size-3.5 animate-spin" /> Queuing…</> : <><Satellite className="size-3.5" /> Build HD twin</>}</button>
+      {scanMsg?.failed
+        ? <p role="alert" className="mt-1.5 text-[12px] text-[var(--risk-high)]">{scanMsg.text}</p>
+        : <div aria-live="polite" className="mt-1.5 text-[12px] text-[var(--fg-muted)]">{scanMsg?.text}</div>}
     </div>
   );
 }

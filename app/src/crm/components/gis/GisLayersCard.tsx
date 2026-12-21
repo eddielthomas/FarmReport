@@ -10,16 +10,22 @@
 //
 // Exposes onLayersChange so the parent can refresh the map source when a
 // layer is added / toggled / removed.
+//
+// Only those the server lets change layers (iam/teams.mjs INHERITED_ACCESS.gisWrite)
+// see the upload, rename, color, show/hide and delete controls. A customer-portal
+// person (customer:view) sees the list only.
 // =============================================================================
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDel, apiGet, apiPatch, apiUpload } from '@crm/lib/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@crm/components/ui/card';
 import { Badge } from '@crm/components/ui/badge';
 import { Button } from '@crm/components/ui/button';
 import { Input, Label } from '@crm/components/ui/input';
-import { cn, formatRelative } from '@crm/lib/utils';
+import { cn } from '@crm/lib/utils';
+import { useAuthStore } from '@crm/lib/auth-store';
+import { useTenantStore } from '@crm/lib/tenant-store';
 import { UploadCloud, Trash2, Eye, EyeOff, Edit3, AlertCircle, Layers, FileText, Droplets, Waves, Sprout, Building, Image as ImageIcon, Map as MapIcon } from 'lucide-react';
 
 export type GisKind = 'field-boundary' | 'irrigation' | 'soil' | 'drainage' | 'imagery' | 'assets' | 'other';
@@ -52,6 +58,35 @@ const KIND_CONFIG: Record<GisKind, { label: string; color: string; icon: React.R
   other:            { label: 'Other',                 color: '#8094b4', icon: <FileText className="size-3" /> },
 };
 
+// --- pure: no imports (tests/unit/join-screens.test.mjs loads this part) ---
+// Kept in step with INHERITED_ACCESS.gisWrite in api/v1/iam/teams.mjs, which has the last word:
+// staff always; nobody limited to one supplier; otherwise sales or operations.
+export const LAYER_WRITERS = ['sales:manage', 'ops:manage'];
+export function mayChangeLayers(roles: readonly string[], limited: boolean): boolean {
+  if (roles.includes('platform:admin')) return true;
+  if (limited) return false;
+  return LAYER_WRITERS.some((r) => roles.includes(r));
+}
+
+// What the page says after a change to one layer, in words (docs/14).
+export type LayerChange = 'show' | 'hide' | 'rename' | 'recolor' | 'delete';
+export function layerChangeText(change: LayerChange, name: string, ok: boolean): string {
+  const n = `\u201c${name}\u201d`;
+  if (!ok) {
+    return change === 'delete'
+      ? `Couldn't delete ${n}. Reload the page to see whether it is still there, then try again.`
+      : `Couldn't change ${n}. Reload the page to see how it is now, then try again.`;
+  }
+  switch (change) {
+    case 'show': return `${n} is shown on the map.`;
+    case 'hide': return `${n} is hidden from the map.`;
+    case 'rename': return `Renamed to ${n}.`;
+    case 'recolor': return `Changed the color of ${n}.`;
+    default: return `Deleted ${n}.`;
+  }
+}
+// --- end pure ---
+
 interface Props {
   leadId?: string | null;
   onLayersChange?: (layers: GisLayer[]) => void;
@@ -59,6 +94,11 @@ interface Props {
 
 export function GisLayersCard({ leadId, onLayersChange }: Props) {
   const qc = useQueryClient();
+  const roles = useAuthStore((s) => s.user?.roles);
+  const tenantId = useTenantStore((s) => s.currentTenantId);
+  // Until the account is known (just after sign-in) a supplier-limited person counts as limited.
+  const limited = useAuthStore((s) => !!s.user?.supplier_id && (!tenantId || s.user.tenant_id === tenantId));
+  const mayChange = mayChangeLayers(roles ?? [], limited);
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [pending, setPending] = useState<File | null>(null);
@@ -66,6 +106,8 @@ export function GisLayersCard({ leadId, onLayersChange }: Props) {
   const [kind,    setKind]    = useState<GisKind>('field-boundary');
   const [color,   setColor]   = useState(KIND_CONFIG['field-boundary'].color);
   const [error,   setError]   = useState<string | null>(null);
+  // The last change to a layer, said in words: confirmed, or that it failed.
+  const [notice,  setNotice]  = useState<{ text: string; ok: boolean } | null>(null);
 
   const layersQuery = useQuery({
     queryKey: ['gis-layers', leadId ?? 'all'],
@@ -94,21 +136,26 @@ export function GisLayersCard({ leadId, onLayersChange }: Props) {
     onError: (e: any) => setError(e?.message ?? 'upload_failed'),
   });
 
+  const say = (change: LayerChange, name: string, ok: boolean) => setNotice({ text: layerChangeText(change, name, ok), ok });
+
   const toggleMut = useMutation({
-    mutationFn: async ({ id, visible }: { id: string; visible: boolean }) =>
+    mutationFn: async ({ id, visible }: { id: string; visible: boolean; name: string }) =>
       apiPatch<GisLayer>(`/gis/layers/${id}`, { visible }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['gis-layers'] }),
+    onSuccess: (_d, v) => { say(v.visible ? 'show' : 'hide', v.name, true); qc.invalidateQueries({ queryKey: ['gis-layers'] }); },
+    onError: (_e, v) => say(v.visible ? 'show' : 'hide', v.name, false),
   });
 
   const renameMut = useMutation({
-    mutationFn: async ({ id, name, color }: { id: string; name?: string; color?: string }) =>
+    mutationFn: async ({ id, name, color }: { id: string; name?: string; color?: string; was: string }) =>
       apiPatch<GisLayer>(`/gis/layers/${id}`, { name, color }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['gis-layers'] }),
+    onSuccess: (_d, v) => { say(v.name ? 'rename' : 'recolor', v.name ?? v.was, true); qc.invalidateQueries({ queryKey: ['gis-layers'] }); },
+    onError: (_e, v) => say(v.name ? 'rename' : 'recolor', v.was, false),
   });
 
   const deleteMut = useMutation({
-    mutationFn: async (id: string) => apiDel<{ id: string }>(`/gis/layers/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['gis-layers'] }),
+    mutationFn: async ({ id }: { id: string; name: string }) => apiDel<{ id: string }>(`/gis/layers/${id}`),
+    onSuccess: (_d, v) => { say('delete', v.name, true); qc.invalidateQueries({ queryKey: ['gis-layers'] }); },
+    onError: (_e, v) => say('delete', v.name, false),
   });
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -141,11 +188,13 @@ export function GisLayersCard({ leadId, onLayersChange }: Props) {
           </CardTitle>
           <CardDescription>Field boundaries, irrigation, soil zones, imagery — overlay your data on the map</CardDescription>
         </div>
-        <Badge variant="outline">{layers.length} {layers.length === 1 ? 'layer' : 'layers'}</Badge>
+        {layersQuery.isSuccess && <Badge variant="outline">{layers.length} {layers.length === 1 ? 'layer' : 'layers'}</Badge>}
       </CardHeader>
       <CardContent className="space-y-3">
         {/* ---- Drop / pick zone ----------------------------------------- */}
-        {!pending ? (
+        {!mayChange ? (
+          <p className="text-[12px] text-[var(--fg-muted)]">The team that looks after your account adds and changes these layers.</p>
+        ) : !pending ? (
           <div
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
@@ -238,19 +287,26 @@ export function GisLayersCard({ leadId, onLayersChange }: Props) {
           {layersQuery.isLoading && (
             <div className="text-[11px] text-[var(--fg-muted)] p-2">Loading layers…</div>
           )}
-          {!layersQuery.isLoading && layers.length === 0 && (
-            <div className="text-[11px] text-[var(--fg-subtle)] text-center p-3">No layers uploaded yet</div>
+          {layersQuery.isError && (
+            <p role="alert" className="text-[12px] text-[var(--risk-high)] p-2">Couldn't load your map layers. Reload the page to try again.</p>
           )}
+          {layersQuery.isSuccess && layers.length === 0 && (
+            <div className="text-[11px] text-[var(--fg-subtle)] text-center p-3">
+              {mayChange ? 'No layers yet. Drop a file above to add one.' : 'No layers yet.'}
+            </div>
+          )}
+          {notice && (notice.ok
+            ? <p role="status" className="text-[12px] text-[var(--fg-muted)] p-1">{notice.text}</p>
+            : <p role="alert" className="text-[12px] text-[var(--risk-high)] p-1">{notice.text}</p>)}
           {layers.map((l) => (
             <LayerRow
               key={l.id}
               layer={l}
-              onToggle={(v) => toggleMut.mutate({ id: l.id, visible: v })}
-              onRename={(n) => renameMut.mutate({ id: l.id, name: n })}
-              onRecolor={(c) => renameMut.mutate({ id: l.id, color: c })}
-              onDelete={() => {
-                if (confirm(`Delete layer "${l.name}"? This cannot be undone.`)) deleteMut.mutate(l.id);
-              }}
+              mayChange={mayChange}
+              onToggle={(v) => toggleMut.mutate({ id: l.id, visible: v, name: l.name })}
+              onRename={(n) => renameMut.mutate({ id: l.id, name: n, was: l.name })}
+              onRecolor={(c) => renameMut.mutate({ id: l.id, color: c, was: l.name })}
+              onDelete={() => deleteMut.mutate({ id: l.id, name: l.name })}
             />
           ))}
         </div>
@@ -261,9 +317,10 @@ export function GisLayersCard({ leadId, onLayersChange }: Props) {
 
 // -----------------------------------------------------------------------------
 function LayerRow({
-  layer, onToggle, onRename, onRecolor, onDelete,
+  layer, mayChange, onToggle, onRename, onRecolor, onDelete,
 }: {
   layer: GisLayer;
+  mayChange: boolean;
   onToggle: (v: boolean) => void;
   onRename: (n: string) => void;
   onRecolor: (c: string) => void;
@@ -271,7 +328,18 @@ function LayerRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [name,    setName]    = useState(layer.name);
+  // Deleting asks first, in the page.
+  const [asking,  setAsking]  = useState(false);
   const cfg = KIND_CONFIG[layer.kind];
+  if (asking) {
+    return (
+      <div role="group" aria-label={`Delete ${layer.name}`} className="flex flex-wrap items-center gap-2 p-2 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)]">
+        <span className="text-[12px] text-[var(--fg)] flex-1 min-w-0">Delete “{layer.name}”? This can't be undone.</span>
+        <Button size="sm" variant="outline" onClick={() => setAsking(false)}>Keep it</Button>
+        <Button size="sm" onClick={() => { setAsking(false); onDelete(); }}>Delete layer</Button>
+      </div>
+    );
+  }
   return (
     <div className={cn(
       'flex items-center gap-2 p-2 rounded-[var(--radius-md)]',
@@ -280,25 +348,37 @@ function LayerRow({
       'transition-colors duration-[var(--duration-fast)]',
       !layer.visible && 'opacity-60',
     )}>
-      <button
-        type="button"
-        onClick={() => onToggle(!layer.visible)}
-        aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
-        className="size-7 grid place-items-center rounded-[var(--radius-md)] text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-sunken)] transition-colors shrink-0"
-      >
-        {layer.visible ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-      </button>
+      {mayChange ? (
+        <button
+          type="button"
+          onClick={() => onToggle(!layer.visible)}
+          aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
+          className="size-7 grid place-items-center rounded-[var(--radius-md)] text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-sunken)] transition-colors shrink-0"
+        >
+          {layer.visible ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+        </button>
+      ) : (
+        <span className="size-7 grid place-items-center text-[var(--fg-muted)] shrink-0" title={layer.visible ? 'Shown on the map' : 'Hidden from the map'}>
+          {layer.visible ? <Eye className="size-3.5" aria-label="Shown on the map" /> : <EyeOff className="size-3.5" aria-label="Hidden from the map" />}
+        </span>
+      )}
 
       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-        <input
-          type="color"
-          value={layer.color}
-          onChange={(e) => onRecolor(e.target.value)}
-          aria-label="Change color"
-          className="size-4 rounded-[var(--radius-sm)] border border-[var(--border)] cursor-pointer bg-transparent shrink-0 p-0"
-        />
+        {mayChange ? (
+          <input
+            type="color"
+            value={layer.color}
+            onChange={(e) => onRecolor(e.target.value)}
+            aria-label="Change color"
+            className="size-4 rounded-[var(--radius-sm)] border border-[var(--border)] cursor-pointer bg-transparent shrink-0 p-0"
+          />
+        ) : (
+          <span aria-hidden="true" className="size-4 rounded-[var(--radius-sm)] border border-[var(--border)] shrink-0" style={{ background: layer.color }} />
+        )}
         <span style={{ color: cfg.color }} aria-hidden="true">{cfg.icon}</span>
-        {editing ? (
+        {!mayChange ? (
+          <span className="text-[12px] font-medium text-[var(--fg)] truncate flex-1">{layer.name}</span>
+        ) : editing ? (
           <input
             autoFocus
             value={name}
@@ -335,14 +415,16 @@ function LayerRow({
       <span className="text-[10px] font-mono text-[var(--fg-muted)] shrink-0">
         {layer.feature_count > 0 ? `${layer.feature_count}f` : layer.source_format}
       </span>
-      <button
-        type="button"
-        onClick={onDelete}
-        aria-label="Delete layer"
-        className="size-7 grid place-items-center rounded-[var(--radius-md)] text-[var(--fg-muted)] hover:text-[var(--red)] hover:bg-[var(--surface-sunken)] transition-colors shrink-0"
-      >
-        <Trash2 className="size-3.5" />
-      </button>
+      {mayChange && (
+        <button
+          type="button"
+          onClick={() => setAsking(true)}
+          aria-label={`Delete ${layer.name}`}
+          className="size-7 grid place-items-center rounded-[var(--radius-md)] text-[var(--fg-muted)] hover:text-[var(--red)] hover:bg-[var(--surface-sunken)] transition-colors shrink-0"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import * as React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuthStore } from '@crm/lib/auth-store';
 import { useCatalogue } from '@crm/lib/catalogue';
+import { useTenantStore } from '@crm/lib/tenant-store';
 
 export type FarmTab = 'overview' | 'crop' | 'weather' | 'water' | 'land' | 'reports';
 
@@ -24,19 +25,26 @@ interface Gated {
   /** Also show while the capability is paused: what people already have stays readable. */
   reading?: boolean;
 }
-export interface FarmPanel extends Gated {
+/** Who in the account it is for. Hiding is only tidiness: the server refuses the rest. */
+interface Audience {
+  /** Any of these roles. 'farm:onboard' for managers and owners, 'account:owner' for owners,
+   *  'platform:admin' for staff pages. Staff always pass. */
+  roles?: string[];
+  /** For people who see every supplier. Hidden from someone limited to one supplier's farms,
+   *  because what it shows or changes covers the whole account (docs/core/suppliers.md). */
+  wholeAccount?: boolean;
+}
+export interface FarmPanel extends Gated, Audience {
   id: string; tab: FarmTab; order: number; title: string; icon: LucideIcon;
   /** Take the full width instead of half. */
   wide?: boolean;
   Panel: React.ComponentType<{ farmId: string }>;
 }
-export interface HomePanel extends Gated { id: string; order: number; title: string; icon: LucideIcon; Panel: React.ComponentType }
-export interface PageView {
+export interface HomePanel extends Gated, Audience { id: string; order: number; title: string; icon: LucideIcon; Panel: React.ComponentType }
+export interface PageView extends Audience {
   /** /operations.html?view=<view> */
   view: string;
   capability?: string; reading?: boolean;
-  /** Any of these roles. 'account:owner' for owners, 'platform:admin' for staff pages. */
-  roles?: string[];
   View: React.ComponentType;
   /** A link in the top bar. */
   nav?: { label: string; icon: LucideIcon; order: number };
@@ -95,16 +103,38 @@ export function useFeatures() {
   }, [features]);
 }
 
+// --- pure: the rule itself (tests/unit/join-screens.test.mjs loads this part) ---
+export interface Showable { capability?: string; reading?: boolean; roles?: string[]; wholeAccount?: boolean }
+export interface Viewer {
+  roles: readonly string[];
+  /** Limited to one supplier's farms in the account being looked at. */
+  limited: boolean;
+  /** This customer's status for the thing's capability; undefined until the catalogue answers. */
+  status?: string;
+}
+/** Whether this person may see a panel or page. Unknown means no. */
+export function maySeeFor(x: Showable, who: Viewer): boolean {
+  const staff = who.roles.includes('platform:admin');
+  if (x.roles && !staff && !x.roles.some((r) => who.roles.includes(r))) return false;
+  if (x.wholeAccount && who.limited && !staff) return false;
+  if (!x.capability) return true;
+  return who.status === 'available' || (!!x.reading && who.status === 'paused');
+}
+// --- end pure ---
+
+const NO_ROLES: string[] = [];
+
 /** Tells whether this customer and this person may see something. */
 export function useMaySee() {
   const catalogue = useCatalogue();
-  const roles = useAuthStore((s) => s.user?.roles) ?? [];
-  return React.useCallback((x: { capability?: string; reading?: boolean; roles?: string[] }) => {
-    if (x.roles && !roles.includes('platform:admin') && !x.roles.some((r) => roles.includes(r))) return false;
-    if (!x.capability) return true;
-    const status = catalogue.data?.find((c) => c.id === x.capability)?.status;
-    return status === 'available' || (!!x.reading && status === 'paused');
-  }, [catalogue.data, roles]);
+  const roles = useAuthStore((s) => s.user?.roles) ?? NO_ROLES;
+  // Someone limited to one supplier, in their own account (staff looking at another customer are not).
+  // Until the account is known (just after sign-in) they count as limited: hiding is the safe side.
+  const tenantId = useTenantStore((s) => s.currentTenantId);
+  const limited = useAuthStore((s) => !!s.user?.supplier_id && (!tenantId || s.user.tenant_id === tenantId));
+  return React.useCallback((x: Showable) => maySeeFor(x, {
+    roles, limited, status: x.capability ? catalogue.data?.find((c) => c.id === x.capability)?.status : undefined,
+  }), [catalogue.data, roles, limited]);
 }
 
 /** Keeps one broken panel from taking the page down. */

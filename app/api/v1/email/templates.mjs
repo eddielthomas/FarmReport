@@ -98,7 +98,7 @@ export function welcome({ first_name, tenant_name }) {
       ]},
     ],
     cta: { label: 'Open Report.Farm', href: `${BASE}/operations.html` },
-    footerNote: 'You can change which emails you get from your profile.',
+    footerNote: 'You received this email because a Report.Farm account was opened for you.',
   });
 }
 

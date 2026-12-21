@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { createHash } from 'node:crypto';
+import { farmDbConfig } from '../lib/safety.mjs';
 
 // How long dumps are kept when BACKUP_KEEP_DAYS is not set. A cautious starting point,
 // not an owner decision: see "Retention and the 30-day erase promise" in docs/core/backups.md.
@@ -153,6 +154,19 @@ export function offboxFrom(env) {
   };
 }
 
+// PGSSLMODE (and PGSSLROOTCERT) from the environment mean here what they mean to the API
+// (api/v1/db/config.mjs): require checks the certificate and the host name. libpq's
+// require checks nothing, so the tools and the restore check are given verify-full: the
+// same setting must not leave the API checked and full-database dumps unchecked. With
+// verify-full libpq needs a CA: PGSSLROOTCERT=<file>, or =system (libpq 16 or later) for a
+// certificate from a public authority; without one the tools stop rather than go
+// unchecked. Unset: nothing is added (libpq's defaults, as before).
+export function envTls(env) {
+  const mode = env.PGSSLMODE;
+  if (!mode) return {};
+  return { sslmode: mode === 'require' ? 'verify-full' : mode, ...(env.PGSSLROOTCERT ? { sslrootcert: env.PGSSLROOTCERT } : {}) };
+}
+
 // Everything the scripts read from the environment.
 // -> { dir, keepDays, pgBin, targets: [{ label, conn }], offbox, warnings: [], notices: [] }
 // Throws when a setting is wrong. Missing Keycloak or off-box settings are warnings: the
@@ -163,14 +177,30 @@ export function settingsFrom(env) {
   const missing = ['PGPORT', 'PGUSER', 'PGDATABASE'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`farm database settings missing: ${missing.join(', ')}`);
   if (!DBNAME.test(env.PGDATABASE)) throw new Error('PGDATABASE must be a plain database name');
+  // The same check as every other script (scripts/lib/safety.mjs): a Report.Farm database,
+  // never port 5434 (the other product's), and this machine unless
+  // FARM_SCRIPT_ALLOW_REMOTE_DB=1 (as on the production server, where it is "postgres").
+  // PGSSLMODE is checked too (prefer, allow and typos refused, as by the API); the CA file
+  // is read by the tools themselves, so it is left out of this check.
+  try {
+    farmDbConfig({ ...env, PGSSLROOTCERT: undefined });
+  } catch (e) {
+    if (/is not this machine/.test(e.message)) {
+      e.message += ' On the production server put FARM_SCRIPT_ALLOW_REMOTE_DB=1 in the backup settings file (docs/core/join-data.md).';
+    }
+    throw e;
+  }
   const warnings = [];
+  const tls = envTls(env);
   const targets = [{
     label: 'farm',
-    conn: { host: env.PGHOST || 'localhost', port: Number(env.PGPORT), user: env.PGUSER, password: env.PGPASSWORD, database: env.PGDATABASE },
+    conn: { host: env.PGHOST || 'localhost', port: Number(env.PGPORT), user: env.PGUSER, password: env.PGPASSWORD, database: env.PGDATABASE, ...tls },
   }];
   const notices = [];
   if (env.BACKUP_KEYCLOAK_DATABASE_URL) {
-    const conn = parseDbUrl(env.BACKUP_KEYCLOAK_DATABASE_URL);
+    const parsed = parseDbUrl(env.BACKUP_KEYCLOAK_DATABASE_URL);
+    // Its own ?sslmode= keeps libpq's meaning; without one it follows PGSSLMODE as above.
+    const conn = parsed.sslmode ? parsed : { ...parsed, ...tls, ...(parsed.sslrootcert ? { sslrootcert: parsed.sslrootcert } : {}) };
     if (!conn.sslmode && !env.PGSSLMODE && !isLoopback(conn.host)) {
       notices.push(`the Keycloak database at ${conn.host} is reached without TLS: add ?sslmode=verify-full (or require) to BACKUP_KEYCLOAK_DATABASE_URL unless it is on a private network`);
     }

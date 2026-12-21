@@ -13,6 +13,10 @@
 //                         refused (503 captcha_unavailable) until it is set.
 //   TURNSTILE_VERIFY_URL  Optional. Where tokens are checked; defaults to
 //                         Cloudflare's siteverify. Tests point it at a stand-in.
+//   TURNSTILE_SITE_KEY    The public key the page draws the bot check with. The
+//                         page asks GET /api/v1/contact/config for it.
+//   TRUST_PROXY           1 only behind a proxy we control: the hourly limit then
+//                         counts the address that proxy saw (lib/hardening.mjs).
 //   RESEND_API_KEY        Required to actually send mail (notify.mjs).
 //   EMAIL_FROM            Sender, e.g. "Report.Farm <noreply@report.farm>".
 //   EMAIL_INTERNAL_TO     Comma-separated internal recipients for the
@@ -54,6 +58,7 @@ import { isIP } from 'node:net';
 import { q } from './db/pool.mjs';
 import { ok, created, badReq, readBody, send } from './http.mjs';
 import { notifyContact, notifyNewsletterConfirm } from './email/notify.mjs';
+import { clientIp as sharedClientIp } from './lib/hardening.mjs';
 
 // ---- the two farm choices on the form --------------------------------------
 // Codes are stored; labels are what people read (emails, admin). The form used to
@@ -134,17 +139,38 @@ function isDisposable(email) {
   return DISPOSABLE_DOMAINS.some((d) => domain.includes(d));
 }
 
-// The visitor's address, for the hourly limit and for Cloudflare. x-forwarded-for is
-// read only when TRUST_PROXY=1 (a proxy we control sets it; the same rule as
-// middleware/session.mjs), and only when it is a real address.
-export function clientIp(req, env = process.env) {
-  const sock = req.socket?.remoteAddress;
-  const fallback = sock && isIP(sock) ? sock : null;
-  if (env.TRUST_PROXY !== '1') return fallback;
-  const fwd = req.headers?.['x-forwarded-for'];
-  const first = typeof fwd === 'string' ? fwd.split(',')[0].trim() : '';
-  return first && isIP(first) ? first : fallback;
+// The visitor's address, for the hourly limit and for Cloudflare: the shared rule
+// (lib/hardening.mjs, which reads x-forwarded-for only with TRUST_PROXY=1, and then
+// the entry our own proxy added), kept only when it is a real address, because the
+// rate limit and the saved row store it as one.
+// A proxy may write the address with a port ('198.51.100.7:4567') or in brackets
+// ('[2001:db8::1]', '[2001:db8::1]:443'); those are the same visitor, so the port and
+// brackets are taken off before the check. Anything else that is not an address
+// falls back to the socket, as before.
+export function bareIp(value) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (isIP(v)) return v;
+  const bracketed = v.match(/^\[([^\]]+)\](?::\d{1,5})?$/);
+  if (bracketed && isIP(bracketed[1]) === 6) return bracketed[1];
+  const withPort = v.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/);
+  if (withPort && isIP(withPort[1]) === 4) return withPort[1];
+  return null;
 }
+
+export function clientIp(req, env = process.env) {
+  const ip = bareIp(sharedClientIp(req, env));
+  if (ip) return ip;
+  const sock = req?.socket?.remoteAddress;
+  return sock && isIP(sock) ? sock : null;
+}
+
+// What the contact page needs before it can draw the bot check. The site key is
+// public (Cloudflare shows it in every page that uses it); the secret never leaves.
+export function publicConfig(env = process.env) {
+  return { bot_check_key: env.TURNSTILE_SITE_KEY || null };
+}
+export const config = (_req, res) => ok(res, publicConfig());
 
 // ---------------------------------------------------------------------------
 // Text fields. Each is a string or absent: a list, an object or a number is

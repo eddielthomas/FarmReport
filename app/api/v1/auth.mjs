@@ -106,11 +106,13 @@ export async function devLogin(req, res) {
   if (!tenant_slug || !email) return badReq(res, 'tenant_slug_and_email_required');
 
   const { rows: trows } = await q(
-    'SELECT id, slug, display_name FROM iam.tenant WHERE slug = $1 LIMIT 1',
+    'SELECT id, slug, display_name, status FROM iam.tenant WHERE slug = $1 LIMIT 1',
     [tenant_slug],
   );
   if (trows.length === 0) return badReq(res, 'unknown_tenant_slug');
   const tenant = trows[0];
+  // A suspended (or closed) customer is signed in to by nobody, as in auth-oidc.mjs.
+  if (!['active', 'trial'].includes(tenant.status)) return forbid(res, 'account_not_active');
 
   // Pick role bundle by demo email prefix. On conflict we OVERWRITE roles
   // so demo users always reflect the current bundle (e.g. after S9.1's

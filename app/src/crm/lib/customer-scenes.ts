@@ -23,7 +23,8 @@ import { apiGet } from './api';
 // path below lets the saved-scene set seed from the pack instead of a
 // hardcoded vertical-specific list.
 import { GENERATED_CLIENT_PACK } from './solution-pack.generated';
-import type { SolutionPackSeedScene } from './auth-store';
+import { useAuthStore, type SolutionPackSeedScene } from './auth-store';
+import { useTenantStore } from './tenant-store';
 
 // ---- API shapes -----------------------------------------------------------
 
@@ -276,18 +277,45 @@ export function fetchProjectScenes(projectId: string): Promise<CustomerScene[]> 
 }
 
 // ---- localStorage helpers -------------------------------------------------
+// The project last open belongs to one customer and one person, like the studio's own
+// keys: another person on the same computer, or staff looking at another customer, starts
+// fresh. It sits under the studio prefix (studio-storage.ts STUDIO_PREFIX), so signing out
+// removes it with the rest.
 
-const ACTIVE_KEY = 'rwr.customer.active-project';
+// --- pure: no imports (tests/unit/join-screens.test.mjs loads this part) ---
+/** The key used before 2026-12-20, shared by everyone in the browser. Dropped when seen. */
+export const LEGACY_ACTIVE_KEY = 'rwr.customer.active-project';
+const ACTIVE_PREFIX = 'rf.studio.customer-project.v1:';
+const KEY_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+/** The key for one customer and one person, or null when either is unknown or odd. */
+export function activeProjectKey(tenantId: unknown, userId: unknown): string | null {
+  if (typeof tenantId !== 'string' || typeof userId !== 'string') return null;
+  if (!KEY_ID.test(tenantId) || !KEY_ID.test(userId)) return null;
+  return `${ACTIVE_PREFIX}${tenantId}:${userId}`;
+}
+// --- end pure ---
+
+function currentActiveKey(): string | null {
+  const user = useAuthStore.getState().user;
+  if (!user) return null;
+  return activeProjectKey(useTenantStore.getState().currentTenantId ?? user.tenant_id, user.id);
+}
 
 export function getStoredActiveProject(): string | null {
-  try { return window.localStorage.getItem(ACTIVE_KEY); }
-  catch { return null; }
+  try {
+    window.localStorage.removeItem(LEGACY_ACTIVE_KEY);
+    const key = currentActiveKey();
+    return key ? window.localStorage.getItem(key) : null;
+  } catch { return null; }
 }
 export function setStoredActiveProject(id: string | null) {
   try {
-    if (id) window.localStorage.setItem(ACTIVE_KEY, id);
-    else    window.localStorage.removeItem(ACTIVE_KEY);
-  } catch {}
+    const key = currentActiveKey();
+    if (!key) return;   // nobody known: remembered for this page only, by the caller's state
+    if (id) window.localStorage.setItem(key, id);
+    else    window.localStorage.removeItem(key);
+  } catch { /* storage blocked */ }
 }
 
 // ---- Pack-driven seed scenes (Sprint A3) ----------------------------------

@@ -88,7 +88,6 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
                   icon={<Waves className="size-3" />}
                   label="Standing water"
                   value={intent.standingWaterAllowed ? 'allowed' : 'not allowed'}
-                  tint={intent.standingWaterAllowed ? undefined : 'var(--risk-stress)'}
                 />
                 {intent.vegetationPriority != null && (
                   <IntentChip
@@ -99,6 +98,7 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
                   />
                 )}
               </div>
+              <p className="mt-1.5 text-[11px] text-[var(--fg-muted)]">Water settings are saved for later; nothing checks them yet.</p>
             </Row>
           </li>
         );

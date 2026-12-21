@@ -95,11 +95,11 @@ test('a field that is not text is refused with 400 before anything else happens'
   assert.equal(C.badTextField({ first_name: 'Ann', industry: undefined, role: null }), null);
 });
 
-test('the address comes from x-forwarded-for only behind a trusted proxy, and only if it is an address', () => {
+test('the address comes from x-forwarded-for only behind a trusted proxy (the hop our proxy added), and only if it is an address', () => {
   const req = (xff, sock = '10.0.0.9') => ({ headers: xff === undefined ? {} : { 'x-forwarded-for': xff }, socket: { remoteAddress: sock } });
   assert.equal(C.clientIp(req('203.0.113.7'), {}), '10.0.0.9');
   assert.equal(C.clientIp(req('203.0.113.7'), { TRUST_PROXY: '0' }), '10.0.0.9');
-  assert.equal(C.clientIp(req('203.0.113.7, 10.0.0.1'), { TRUST_PROXY: '1' }), '203.0.113.7');
+  assert.equal(C.clientIp(req('203.0.113.7, 10.0.0.1'), { TRUST_PROXY: '1' }), '10.0.0.1');
   assert.equal(C.clientIp(req('not-an-ip'), { TRUST_PROXY: '1' }), '10.0.0.9');
   assert.equal(C.clientIp(req(undefined, 'garbage'), {}), null);
   assert.equal(C.clientIp(req('::1'), { TRUST_PROXY: '1' }), '::1');

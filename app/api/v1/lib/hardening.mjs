@@ -85,7 +85,7 @@ export function startupProblems(env = process.env, { signInConfigured = true } =
     if (env.TRUST_PROXY === undefined || env.TRUST_PROXY === '') {
       warnings.push('TRUST_PROXY is not set: behind a proxy every visitor then shares its address, and the per-address limits (sign-up, contact) apply to everyone at once. Set 1 behind one proxy you control, 0 when there is none');
     }
-    const vertical = env.RWR_VERTICAL || env.OPERATIONSOS_VERTICAL || 'rwr';
+    const vertical = env.RWR_VERTICAL || env.OPERATIONSOS_VERTICAL || 'farm';
     if (vertical !== 'farm') errors.push(`RWR_VERTICAL must be farm in production (it is ${vertical})`);
     for (const [k, why] of Object.entries(WANTED_IN_PRODUCTION)) if (!isSet(env[k])) warnings.push(`${k} is not set: ${why}`);
   }

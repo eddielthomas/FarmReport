@@ -16,6 +16,7 @@
 import { q, withTx } from './db/pool.mjs';
 import { ok, created, badReq, notFound, readBody, parseQuery, send } from './http.mjs';
 import { recordAudit } from './audit.mjs';
+import { choiceLabel, farmCode } from './contact.mjs';
 
 const VALID_STATUS = new Set(['new','triaged','responded','closed','spam']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +31,22 @@ const FULL_COLS = `id, created_at, first_name, last_name, email, company, indust
                    status, notes, phone, role, country, timeline, nda_required,
                    how_heard, consent_privacy, consent_at, assigned_to,
                    spam_score, promoted_lead_id, promoted_tenant_id, promoted_at`;
+
+// The readable answer beside each stored code. Older rows hold codes the form used
+// to send (a row-crop farm arrived as 'water'); the label is the farm one they stood
+// for. The codes themselves are left as they were saved. Pure.
+export function withLabels(row) {
+  if (!row || typeof row !== 'object') return row;
+  return {
+    ...row,
+    industry_label:     choiceLabel('industry', row.industry),
+    mission_line_label: choiceLabel('mission_line', row.mission_line),
+  };
+}
+
+// What a promoted lead records as its interest: the farm code, also for an old row.
+// Anything we do not recognise is kept as it was. Pure.
+export const leadInterest = (missionLine) => farmCode('mission_line', missionLine) ?? missionLine ?? null;
 
 // ---------------------------------------------------------------------------
 // GET /admin/list — paginated by created_at DESC (cursor = ISO timestamp).
@@ -72,7 +89,7 @@ export async function list(req, res) {
     rows.length = limit;
   }
 
-  ok(res, { items: rows, next_cursor });
+  ok(res, { items: rows.map(withLabels), next_cursor });
 }
 
 // ---------------------------------------------------------------------------
@@ -85,7 +102,7 @@ export async function getOne(req, res, id) {
     [id],
   );
   if (rows.length === 0) return notFound(res);
-  ok(res, rows[0]);
+  ok(res, withLabels(rows[0]));
 }
 
 // ---------------------------------------------------------------------------
@@ -136,7 +153,7 @@ export async function patch(req, res, id) {
     resourceId: id,
     payload:    { fields: Object.keys(body) },
   });
-  ok(res, rows[0]);
+  ok(res, withLabels(rows[0]));
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +175,7 @@ export async function markSpam(req, res, id) {
     resource:   'contact_submission',
     resourceId: id,
   });
-  ok(res, rows[0]);
+  ok(res, withLabels(rows[0]));
 }
 
 // ---------------------------------------------------------------------------
@@ -222,9 +239,12 @@ export async function promote(req, res, id) {
         s.phone,
         s.company,
         s.role,           // sales.lead.position ← contact role
-        'contact_form',
+        // sales.lead allows only its own source list (lead_source_check, 123_…sql);
+        // 'contact_form' was refused there, so promoting always failed. A person who
+        // wrote to us is 'Direct'; source_details says it came from the form.
+        'Direct',
         'Promoted from public contact submission ' + s.id,
-        s.mission_line,
+        leadInterest(s.mission_line),
         JSON.stringify(stamps),
       ],
     );
@@ -241,15 +261,20 @@ export async function promote(req, res, id) {
     );
 
     // Best-effort: append the original message as a sales.note (if available).
+    // A savepoint keeps a failed note from aborting the whole promotion: inside a
+    // transaction a failed statement would otherwise make the COMMIT fail.
     if (s.message) {
+      await client.query('SAVEPOINT promote_note');
       try {
         await client.query(
           `INSERT INTO sales.note (tenant_id, lead_id, body, author_id)
            VALUES ($1, $2, $3, NULL)`,
           [tenantId, lead[0].id, `[Promoted from contact form]\n\n${s.message}`],
         );
+        await client.query('RELEASE SAVEPOINT promote_note');
       } catch (err) {
         // Non-fatal: sales.note may not exist in all environments.
+        await client.query('ROLLBACK TO SAVEPOINT promote_note');
         console.warn('[contact.admin] sales.note insert failed', err?.message);
       }
     }

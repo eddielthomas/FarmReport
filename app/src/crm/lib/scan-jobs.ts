@@ -149,6 +149,101 @@ export function materializeParcelTwin(job: ScanJob, composite: CompositeTwin): T
   };
 }
 
+// ---- what the customer is told -----------------------------------------------
+
+// --- pure: no imports (tests/unit/join-screens.test.mjs loads this part) ---
+/** An error as the API layer throws it (ApiError): a short code and the HTTP status. */
+export interface ErrorLike { message?: unknown; status?: unknown }
+
+export const SCAN_NOT_STARTED_TEXT = "The build didn't start. Try again in a few minutes.";
+// The server could not tell whether the scan started (it may have), so "try again" would
+// invite a second one. The server says "check your scans"; this page keeps no record of a
+// build whose start was not confirmed, so it says what the person can do instead.
+export const SCAN_UNKNOWN_TEXT = 'We could not confirm the build started. It may still be running, so wait about 10 minutes and reload this page before starting another.';
+export const SCAN_FORGOTTEN_TEXT = 'We no longer have a record of this scan. Start a new one if you still need it.';
+export const SCAN_NOT_CONNECTED_TEXT = 'Satellite builds are not connected.';
+export const SCAN_FAILED_TEXT = "The build didn't finish. Try again in a few minutes.";
+export const SCAN_NO_RESULT_TEXT = "The build finished, but we couldn't load what it made. Try building it again later.";
+export const SCAN_READY_TEXT = 'Your detailed scan is ready.';
+export const SCAN_TIMED_OUT_TEXT = 'No answer after 12 minutes. Try again later.';
+/** How long the build button stays off after a start that could not be confirmed. */
+export const SCAN_UNKNOWN_HOLD_MS = 10 * 60 * 1000;
+
+/**
+ * Whether a failed scan request (POST /farm/gw/scan) may still have started a scan.
+ * Only a clear answer says it did not: a refusal (4xx), "not answering" (502, the scanning
+ * service was not reached or answered with its own failure) or "not connected" (503).
+ * No answer at all (the connection dropped after the request went out), the relay's
+ * "could not confirm" (504 scan_status_unknown) or any other server failure (e.g. a bare
+ * 504 from a proxy in front of the API) may have started one.
+ */
+export function scanMayHaveStarted(err: unknown): boolean {
+  const e = (err ?? {}) as ErrorLike;
+  if (e.message === 'scan_status_unknown') return true;
+  const s = typeof e.status === 'number' ? e.status : null;
+  if (s === null) return true;
+  if (s < 500) return false;
+  if (s === 502 && e.message === 'gateway_not_answering') return false;
+  if (s === 503) return false;
+  return true;
+}
+
+/** The error launchScanJob throws when the scan request itself failed. */
+export function scanRequestError(err: unknown): Error {
+  const e = (err ?? {}) as ErrorLike;
+  const out = new Error(scanMayHaveStarted(err) ? 'scan_status_unknown' : 'scan_not_started');
+  return Object.assign(out, { status: typeof e.status === 'number' ? e.status : undefined, cause: err });
+}
+
+/** Whether a start failure is one that may have started a build (the button then waits). */
+export function scanStartUnknown(err: unknown): boolean {
+  return ((err ?? {}) as ErrorLike).message === 'scan_status_unknown';
+}
+
+/** What to say when starting a build failed. */
+export function scanStartFailureText(err: unknown): string {
+  return scanStartUnknown(err) ? SCAN_UNKNOWN_TEXT : SCAN_NOT_STARTED_TEXT;
+}
+
+/**
+ * When following a build's progress failed: the words that end the job, or null to try
+ * again. A 404 means the server no longer knows the job (not this person's, or forgotten
+ * after a restart): asking again for 12 minutes would never change that.
+ */
+export function streamFailureFinal(err: unknown): string | null {
+  const e = (err ?? {}) as ErrorLike;
+  if (String(e.message ?? '').includes('unconfigured')) return SCAN_NOT_CONNECTED_TEXT;
+  if (e.status === 404) return SCAN_FORGOTTEN_TEXT;
+  return null;
+}
+
+// The relay sends a gateway's refusal of a progress stream as a farm.error event
+// (api/v1/farm/gateway/rules.mjs refusalFrame). For a 404 it says the service has no record.
+const NO_RECORD = /no record of this scan/i;
+const NO_RECORD_CODE = /(^|_)(404|not_found|no_such_job|unknown_job|job_not_found)$/i;
+
+/** What one event of the progress stream means for the job. */
+export type JobStep =
+  | { kind: 'complete' }
+  | { kind: 'error'; text: string }
+  | { kind: 'progress'; pct?: number; stage?: string };
+
+export function jobEventStep(ev: { event: string; data?: Record<string, unknown> | null }): JobStep {
+  const d = ev.data ?? {};
+  if (/complete|finished|done/i.test(ev.event)) return { kind: 'complete' };
+  if (/error|failed/i.test(ev.event)) {
+    // The scanning service's own words can carry internal detail: never shown as they are.
+    const forgotten = d.status === 404 || NO_RECORD.test(String(d.message ?? '')) || NO_RECORD_CODE.test(String(d.error ?? ''));
+    return { kind: 'error', text: forgotten ? SCAN_FORGOTTEN_TEXT : SCAN_FAILED_TEXT };
+  }
+  const v = d.pct ?? d.progress ?? d.percent;
+  const n = typeof v === 'number' ? v : Number(v);
+  const pct = v != null && v !== '' && Number.isFinite(n) ? Math.max(0, Math.min(100, n <= 1 ? n * 100 : n)) : undefined;
+  const stage = String(d.stage ?? d.status ?? ev.event.replace(/^farm\./, '')) || undefined;
+  return { kind: 'progress', pct, stage };
+}
+// --- end pure ---
+
 // ---- job lifecycle: launch + drive ------------------------------------------
 
 const POLL_MS = 5000;
@@ -183,7 +278,10 @@ export async function launchScanJob(args: {
   const aoi = await aoiFromGeom(geom, args.label);
   if (!aoi.configured) return null;
   // 2) Launch the scan over that AOI.
-  const res = await runScan(aoi.aoiId, args.signals);
+  // A failure here may have started a scan anyway (scanMayHaveStarted).
+  let res: Awaited<ReturnType<typeof runScan>>;
+  try { res = await runScan(aoi.aoiId, args.signals); }
+  catch (err) { throw scanRequestError(err); }
   if (!res.configured) return null;
   const now = Date.now();
   const job: ScanJob = {
@@ -205,12 +303,6 @@ export async function launchScanJob(args: {
   return job;
 }
 
-function pctOf(d: Record<string, unknown>): number | undefined {
-  const v = d.pct ?? d.progress ?? d.percent;
-  const n = typeof v === 'number' ? v : Number(v);
-  return Number.isFinite(n) ? Math.max(0, Math.min(100, n <= 1 ? n * 100 : n)) : undefined;
-}
-
 function twinLooksReady(t: CompositeTwin): boolean {
   const sig = Array.isArray(t.signals) ? t.signals : (t.signals as { features?: unknown[] } | undefined)?.features;
   return Boolean(t.geometry || t.aoi?.geometry || (Array.isArray(t.rasters) && t.rasters.length) || (Array.isArray(sig) && sig.length));
@@ -224,7 +316,7 @@ async function completeFromTwin(localId: string): Promise<boolean> {
   if (!tw.configured) return false;
   const twin = materializeParcelTwin(job, tw.twin);
   upsertTwinExternal(twin);
-  patchJob(localId, { status: 'complete', pct: 100, resultTwinId: twin.id, message: 'HD twin ready.' });
+  patchJob(localId, { status: 'complete', pct: 100, resultTwinId: twin.id, message: SCAN_READY_TEXT });
   return true;
 }
 
@@ -246,26 +338,21 @@ export async function driveJob(localId: string, signal: AbortSignal, onDone: () 
     let sawComplete = false, sawError = false;
     try {
       await streamJobEvents(job0.jobId, (ev) => {
-        const d = ev.data;
-        if (/complete|finished|done/i.test(ev.event)) sawComplete = true;
-        else if (/error|failed/i.test(ev.event)) { sawError = true; patchJob(localId, { status: 'error', message: String(d.message ?? 'Backend error.') }); }
-        else {
-          const pct = pctOf(d);
-          const stage = String(d.stage ?? d.status ?? ev.event.replace(/^farm\./, '')) || undefined;
-          patchJob(localId, { pct: pct ?? getJob(localId)?.pct ?? 0, stage });
-        }
+        const step = jobEventStep(ev);
+        if (step.kind === 'complete') sawComplete = true;
+        else if (step.kind === 'error') { sawError = true; patchJob(localId, { status: 'error', message: step.text }); }
+        else patchJob(localId, { pct: step.pct ?? getJob(localId)?.pct ?? 0, stage: step.stage });
       }, signal);
     } catch (err) {
       if (signal.aborted) return; // navigation — resume on remount
-      if (String((err as Error)?.message ?? '').includes('unconfigured')) {
-        patchJob(localId, { status: 'error', message: 'Satellite builds are not connected.' }); settle(); return;
-      }
+      const final = streamFailureFinal(err);
+      if (final) { patchJob(localId, { status: 'error', message: final }); settle(); return; }
       // stream-level error → fall through to a twins check, then reconnect.
     }
     if (sawError) { settle(); return; }
     if (sawComplete) {
-      try { if (!(await completeFromTwin(localId))) patchJob(localId, { status: 'complete', pct: 100, message: 'Scan complete (twin not returned).' }); }
-      catch { patchJob(localId, { status: 'complete', pct: 100, message: 'Scan complete (twin fetch failed).' }); }
+      try { if (!(await completeFromTwin(localId))) patchJob(localId, { status: 'complete', pct: 100, message: SCAN_NO_RESULT_TEXT }); }
+      catch { patchJob(localId, { status: 'complete', pct: 100, message: SCAN_NO_RESULT_TEXT }); }
       settle(); return;
     }
     // Stream ended without a verdict — the build may have finished while away.
@@ -278,7 +365,7 @@ export async function driveJob(localId: string, signal: AbortSignal, onDone: () 
     } catch { /* keep retrying */ }
     await sleep(POLL_MS, signal); // brief backoff before reconnecting the stream
   }
-  if (!signal.aborted) patchJob(localId, { status: 'error', message: 'No answer after 12 minutes. Try again later.' });
+  if (!signal.aborted) patchJob(localId, { status: 'error', message: SCAN_TIMED_OUT_TEXT });
   settle();
 }
 

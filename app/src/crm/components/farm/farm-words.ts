@@ -37,10 +37,13 @@ export function riskShown(scores: readonly unknown[]): boolean {
   return scores.some((s) => numberOrNull(s) !== null);
 }
 
-/** Revenue at risk is shown only once at least one figure above zero exists: the server sends 0 when it has none. */
+/** Revenue at risk is shown only once at least one figure exists: the server sends null when it does not know. A real 0 is a figure. */
 export function revenueShown(values: readonly unknown[]): boolean {
-  return values.some((v) => (numberOrNull(v) ?? 0) > 0);
+  return values.some((v) => numberOrNull(v) !== null);
 }
+
+/** A revenue figure, or null when the server does not know it. */
+export const revenueOrNull = (v: unknown): number | null => numberOrNull(v);
 
 /** "12.4 acres", or "Size not known": every place that shows a size uses this, so a blank never appears. */
 export const SIZE_NOT_KNOWN = 'Size not known';

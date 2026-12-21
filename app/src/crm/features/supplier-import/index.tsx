@@ -7,9 +7,10 @@ import ImportPage from './ImportPage';
 const ui: FeatureUi = {
   name: 'supplier-import',
   // Owners and managers (who may add farms), where the buyer portfolio is available.
-  // Not shown while paused: an import only adds.
+  // Not shown while paused: an import only adds. Not for people limited to one supplier:
+  // the server refuses them (whole_account_only).
   views: [{
-    view: 'supplier-import', capability: 'buyer-portfolio', roles: ['farm:onboard'], View: ImportPage,
+    view: 'supplier-import', capability: 'buyer-portfolio', roles: ['farm:onboard'], wholeAccount: true, View: ImportPage,
     nav: { label: 'Add from a file', icon: Upload, order: 300 },
   }],
 };

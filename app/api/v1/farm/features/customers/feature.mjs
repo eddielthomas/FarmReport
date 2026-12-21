@@ -32,7 +32,7 @@
 import { q, readBody, ok, created, badReq, notFound, send, recordAudit, actor, invalidateTenantCache } from '../../kit.mjs';
 import * as kc from '../../../iam/keycloak.mjs';
 import { TEAM_ROLES } from '../../../iam/team.mjs';
-import { LIVE, RESEND_GAP_MINUTES, checkNewAccount, checkSuspend, refusal, sentRecently, setupOutcome, shape } from './rules.mjs';
+import { LIVE, RESEND_GAP_MINUTES, checkNewAccount, checkSuspend, liveOf, refusal, sentRecently, setupOutcome, shape } from './rules.mjs';
 
 const LIST_MAX = 500;
 
@@ -191,6 +191,21 @@ const stateOf = async (accountId) => (await q(
 // Sessions stop by themselves once the account is suspended: every request looks the
 // session up joined to an active account (middleware/session.mjs). They are also ended
 // here, so that reactivating does not quietly bring an old sign-in back to life.
+// Closes the account's open live connections now, rather than at their next check of
+// the account (every minute, chat/socket.mjs). Best-effort: the sessions are already
+// ended, so a failure here only leaves the minute's wait.
+async function cutLive(io, accountId) {
+  if (!io || typeof io.fetchSockets !== 'function') return 0;
+  try {
+    const mine = liveOf(await io.fetchSockets(), accountId);
+    for (const s of mine) s.disconnect(true);
+    return mine.length;
+  } catch (err) {
+    console.error('[customers] could not close live connections:', err?.message ?? err);
+    return 0;
+  }
+}
+
 async function suspend(req, res, { accountId }) {
   const { value: form, error } = checkSuspend(await body(req));
   if (error) return badReq(res, error);
@@ -217,8 +232,9 @@ async function suspend(req, res, { accountId }) {
     return conflict(res, (now && refusal('suspend', now.status, false, now.staff, confirmStaff)) || 'already_suspended');
   }
   invalidateTenantCache();
+  const closed = await cutLive(req.io, accountId);
   recordAudit({ req: about(req, accountId), action: 'customers.suspend', resource: 'iam.tenant', resourceId: accountId,
-    payload: { reason, from: status, sessions_ended: r.ended, staff_in_account: state.staff } });
+    payload: { reason, from: status, sessions_ended: r.ended, live_closed: closed, staff_in_account: state.staff } });
   ok(res, { id: accountId, status: 'suspended', sessions_ended: r.ended });
 }
 

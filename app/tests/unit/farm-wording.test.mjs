@@ -44,9 +44,10 @@ test('risk is hidden until a score exists', () => {
   assert.equal(riskShown([null, 42]), true);
 });
 
-test('revenue at risk is hidden while every figure is missing or zero', () => {
+test('revenue at risk is hidden while every figure is missing; a real 0 is a figure', () => {
   assert.equal(revenueShown([]), false);
-  assert.equal(revenueShown([0, '0', null, undefined]), false, 'the server sends 0 when it has nothing');
+  assert.equal(revenueShown([null, undefined, 'n/a']), false, 'the server sends null when it does not know');
+  assert.equal(revenueShown([null, 0]), true);
   assert.equal(revenueShown([0, '1250.00']), true);
 });
 

@@ -216,7 +216,7 @@ describe('deadlines', () => {
     const r = await call(owner, 'GET', '/farm/gw/jobs/j2/events');
     assert.equal(r.status, 200);
     assert.match(r.type, /text\/event-stream/);
-    assert.equal(r.text, `event: farm.error\ndata: ${JSON.stringify({ type: 'error', error: 'unknown_job', message: 'The scanning service has no record of this scan.' })}\n\n`);
+    assert.equal(r.text, `event: farm.error\ndata: ${JSON.stringify({ type: 'error', error: 'unknown_job', message: 'The scanning service has no record of this scan.', status: 404 })}\n\n`);
   });
   test('a progress stream the gateway cannot serve now is a failure to retry, not an end', async () => {
     await claim(owner, 'job', 'j2b');

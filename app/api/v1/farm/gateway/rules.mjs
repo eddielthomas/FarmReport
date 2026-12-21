@@ -107,6 +107,10 @@ const PLAIN = /^[\p{L}\p{N} ,.'’()%°;:?!_-]+$/u;
 // …and nothing that reads as our insides: addresses, ports, secrets, code, files, ids.
 const INTERNAL = /(:\/\/|\d{1,3}(?:\.\d{1,3}){3}|\w:\d{2,5}\b|password|passwd|token|secret|bearer|api[_-]?key|credential|traceback|exception|stack|errno|psycopg|sqlalchemy|postgres|redis|sql\b|select\s|insert\s|\.py\b|\.js\b|\.mjs\b|line \d|[0-9a-f]{8}-[0-9a-f]{4}|\b[0-9a-f]{16,}\b)/i;
 
+// A gateway code we pass on: code-shaped, and nothing inside when read as words
+// (e.g. 'postgres_password_authentication_failed' is withheld).
+export const plainCode = (v) => typeof v === 'string' && CODE.test(v) && !INTERNAL.test(v.replace(/_/g, ' '));
+
 export const plainSentence = (s) => {
   if (typeof s !== 'string') return null;
   const t = s.trim();
@@ -138,7 +142,7 @@ export function failureAnswer(status, text, label) {
   let json = null;
   try { json = JSON.parse(String(text ?? '')); } catch { /* not JSON: e.g. a proxy's HTML page */ }
   const own = json && typeof json === 'object'
-    ? [json.error, json.code, json.detail].find((v) => typeof v === 'string' && CODE.test(v)) : null;
+    ? [json.error, json.code, json.detail].find((v) => typeof v === 'string' && plainCode(v)) : null;
   const body = { success: false, error: own ?? `${label}_rejected` };
   const why = reason(json);
   if (why) body.detail = why;
@@ -161,5 +165,5 @@ export function refusalFrame(status, text) {
   const a = failureAnswer(status, text, 'farm_job_events');
   const message = a.body.detail
     ?? (status === 404 ? 'The scanning service has no record of this scan.' : 'The scanning service turned this scan down.');
-  return `event: farm.error\ndata: ${JSON.stringify({ type: 'error', error: a.body.error, message })}\n\n`;
+  return `event: farm.error\ndata: ${JSON.stringify({ type: 'error', error: a.body.error, message, status })}\n\n`;
 }

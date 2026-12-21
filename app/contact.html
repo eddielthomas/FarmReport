@@ -38,8 +38,6 @@
 <link rel="stylesheet" href="./marketing/premium.css">
 <link rel="stylesheet" href="/src/marketing-tokens.css">
 
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -251,7 +249,7 @@
 <div class="glow-orb b"></div>
 
 <nav class="nav">
-  <a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Autonomous farm intelligence</span></span></a>
+  <a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Farm Intelligence</span></span></a>
   <div class="nav-links">
     <div class="nav-item"><a class="nav-trigger" href="./solutions.html">Solutions</a></div>
     <div class="nav-item"><a class="nav-trigger" href="./industries.html">Industries</a></div>
@@ -436,10 +434,8 @@
             </label>
           </div>
 
-          <!-- ─── Cloudflare Turnstile ─── -->
-          <div class="turnstile-wrap">
-            <div class="cf-turnstile" data-sitekey="0x0000000000000000000000000000000000000000" data-callback="onTurnstileSuccess" data-theme="light"></div>
-          </div>
+          <!-- ─── Cloudflare Turnstile: drawn by the script below with the server's site key ─── -->
+          <div class="turnstile-wrap" id="botCheck"></div>
 
           <button class="btn btn-primary" type="submit" style="width:100%">Send request</button>
           <p style="margin-top:14px;font-size:11.5px;color:var(--text-subtle);text-align:center;font-family:var(--font-mono);letter-spacing:1px">WE REPLY WITHIN 5 BUSINESS DAYS</p>
@@ -471,7 +467,6 @@
         <div class="card"><div class="ico">⊞</div><h3>Press &amp; analysts</h3><p>Press, analysts and research inquiries.</p><a class="more" href="mailto:press@report.farm">press@report.farm</a></div>
 
         <div class="sidebar-meta">
-          <div><strong>Office:</strong> Remote-first, US-based</div>
           <div><strong>Reply within:</strong> 5 business days</div>
           <div><strong>NDA:</strong> on request</div>
           <div><strong>Who we work with:</strong> growers, landowners, agribusiness &amp; buyers</div>
@@ -555,13 +550,13 @@
 
 <footer class="foot">
   <div class="foot-grid">
-    <div class="foot-brand"><a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Autonomous farm intelligence</span></span></a><p>Farm intelligence for growers and for the buyers who source from them.</p></div>
-    <div><h5>Solutions</h5><a href="./solutions.html">Overview</a><a href="./solutions.html#integration">Integrations</a><a href="./solutions.html#operations">Reports &amp; Alerts</a></div>
-    <div><h5>Industries</h5><a href="./industries.html#growers">Growers</a><a href="./industries.html#landowners">Landowners</a><a href="./industries.html#buyers">Buyers</a><a href="./industries.html#advisors">Advisors</a><a href="./industries.html#insurers">Insurers</a></div>
-    <div><h5>Platform</h5><a href="./platform.html#how">Data Layer</a><a href="./platform.html#intelligence">Intelligence</a><a href="./platform.html#command-center">Command Center</a><a href="./platform.html#api-integration">Integrations</a><a href="./platform.html#security-compliance">Security</a></div>
+    <div class="foot-brand"><a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Farm Intelligence</span></span></a><p>Farm intelligence for growers and for the buyers who source from them.</p></div>
+    <div><h5>Solutions</h5><a href="./solutions.html">Overview</a><a href="./solutions.html#integration">Weather &amp; Water Use</a><a href="./solutions.html#operations">Soil &amp; Crop History</a></div>
+    <div><h5>Industries</h5><a href="./industries.html#growers">Growers</a><a href="./industries.html#coops">Co-ops &amp; Markets</a><a href="./industries.html#landowners">Landowners</a><a href="./industries.html#buyers">Supply-Chain Buyers</a><a href="./industries.html#insurers">Crop Insurers</a></div>
+    <div><h5>Platform</h5><a href="./platform.html#how">How it works</a><a href="./platform.html#intelligence">Crop Greenness</a><a href="./platform.html#command-center">Reports &amp; Alerts</a><a href="./platform.html#api-integration">Export &amp; Webhooks</a><a href="./platform.html#security-compliance">Security</a></div>
     <div><h5>Company</h5><a href="./company.html">About</a><a href="./company.html#careers">Careers</a><a href="./contact.html">Contact</a><a href="./login.html">Open Report.Farm</a></div>
   </div>
-  <div class="foot-bar"><div>© <span data-year>2026</span> Report.Farm · Pilot v0.9</div><div class="l"><a href="./company.html#privacy">Privacy</a><a href="./company.html#security">Security</a><a href="./company.html#terms">Terms</a></div></div>
+  <div class="foot-bar"><div>© <span data-year>2026</span> Report.Farm · ops@report.farm</div><div class="l"><a href="./company.html#privacy">Privacy</a><a href="./company.html#security">Security</a><a href="./company.html#terms">Terms</a></div></div>
 </footer>
 
 <script type="module" src="./marketing/site.js" defer></script>
@@ -646,11 +641,50 @@ form.querySelectorAll('input, select, textarea').forEach(el => {
   });
 });
 
-// Turnstile callback (global)
-window.onTurnstileSuccess = function (token) {
-  // token will be auto-attached as input[name=cf-turnstile-response]
-  // no-op for now; available for future UI feedback
-};
+// ─── Bot check (Cloudflare Turnstile) ───
+// The site key comes from the server, as on the sign-up page: GET /api/v1/contact/config,
+// or the sign-up settings while that route is not there. With no key no check is drawn
+// and its empty box is hidden; the server decides (in development it lets the form
+// through; elsewhere it refuses it, and the page then points people to email).
+let botToken = '';
+let botWidget = null;
+async function botCheckKey() {
+  for (const url of ['/api/v1/contact/config', '/api/v1/auth/config']) {
+    try {
+      const r = await fetch(url, { headers: { accept: 'application/json' } });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const key = j && j.data && j.data.bot_check_key;
+      if (typeof key === 'string' && key) return key;
+    } catch (_) { /* try the next one */ }
+  }
+  return null;
+}
+function resetBotCheck() {
+  botToken = '';
+  if (window.turnstile && botWidget !== null) window.turnstile.reset(botWidget);
+}
+(async function drawBotCheck() {
+  const key = await botCheckKey();
+  const box = document.getElementById('botCheck');
+  if (!key) { if (box) box.style.display = 'none'; return; }
+  const draw = () => {
+    if (!window.turnstile || botWidget !== null) return;
+    botWidget = window.turnstile.render(box, {
+      sitekey: key, theme: 'light',
+      callback: (t) => { botToken = t; },
+      'expired-callback': () => { botToken = ''; },
+      'error-callback': () => { botToken = ''; },
+    });
+  };
+  if (window.turnstile) return draw();
+  const s = document.createElement('script');
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  s.async = true;
+  s.onload = draw;
+  s.onerror = () => { box.style.display = 'none'; };
+  document.head.appendChild(s);
+})();
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -670,9 +704,7 @@ form.addEventListener('submit', async (e) => {
   const orig = btn.textContent;
   btn.textContent = 'Sending…'; btn.disabled = true;
 
-  // Read Turnstile token from the hidden input the widget injects
-  const tsInput = form.querySelector('input[name="cf-turnstile-response"]');
-  const turnstile_token = tsInput ? tsInput.value : '';
+  const turnstile_token = botToken;
 
   try {
     const res = await fetch('/api/v1/contact', {
@@ -710,8 +742,10 @@ form.addEventListener('submit', async (e) => {
         known.forEach(code => setBad(SERVER_ERROR_MAP[code].field, true, SERVER_ERROR_MAP[code].msg));
         throw new Error('validation');
       }
-      if (codes.includes('captcha_failed')) {
-        if (window.turnstile) window.turnstile.reset();
+      // Ask people to redo the check only when there is one on the page; with no
+      // check drawn they cannot, so they are pointed to email instead.
+      if (codes.includes('captcha_failed') && botWidget !== null) {
+        resetBotCheck();
         throw new Error('captcha');
       }
       throw new Error('http_' + res.status);
