@@ -1,0 +1,2383 @@
+{
+ "id": "RF-13",
+ "name": "Petrus",
+ "plan": "buyer",
+ "country": "FR",
+ "region": "Nouvelle-Aquitaine (Gironde, Pomerol)",
+ "published_acres": 28.17,
+ "published_source": "https://en.wikipedia.org/wiki/Ch%C3%A2teau_P%C3%A9trus",
+ "public_reference": true,
+ "label": "Public reference property, not a customer",
+ "parcels": [
+  {
+   "name": "Pomerol section B parcel 603 (PETRUS-ARNAUD)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19181667,
+       44.92856312
+      ],
+      [
+       -0.1922773,
+       44.9283256
+      ],
+      [
+       -0.19273929,
+       44.92809651
+      ],
+      [
+       -0.19328044,
+       44.92781406
+      ],
+      [
+       -0.19339996,
+       44.92793488
+      ],
+      [
+       -0.19352131,
+       44.92804772
+      ],
+      [
+       -0.19368732,
+       44.92823434
+      ],
+      [
+       -0.19395516,
+       44.92851166
+      ],
+      [
+       -0.1940273,
+       44.92857554
+      ],
+      [
+       -0.19416984,
+       44.9287085
+      ],
+      [
+       -0.19283511,
+       44.92945162
+      ],
+      [
+       -0.19254228,
+       44.92919655
+      ],
+      [
+       -0.1923869,
+       44.92906072
+      ],
+      [
+       -0.19220691,
+       44.92890495
+      ],
+      [
+       -0.19204828,
+       44.92877011
+      ],
+      [
+       -0.19185078,
+       44.92859638
+      ],
+      [
+       -0.19181667,
+       44.92856312
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0603 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0603 (contenance 17298 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 17298 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 4.234
+  },
+  {
+   "name": "Pomerol section B parcel 604 (PETRUS-ARNAUD)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19283511,
+       44.92945162
+      ],
+      [
+       -0.19416984,
+       44.9287085
+      ],
+      [
+       -0.19426981,
+       44.92882448
+      ],
+      [
+       -0.1943881,
+       44.92893029
+      ],
+      [
+       -0.19455289,
+       44.92909983
+      ],
+      [
+       -0.1948227,
+       44.92937591
+      ],
+      [
+       -0.19502747,
+       44.92959232
+      ],
+      [
+       -0.19494857,
+       44.92964587
+      ],
+      [
+       -0.19462381,
+       44.9299058
+      ],
+      [
+       -0.19451012,
+       44.93000548
+      ],
+      [
+       -0.19441591,
+       44.93008632
+      ],
+      [
+       -0.19428828,
+       44.93020614
+      ],
+      [
+       -0.19422131,
+       44.93027087
+      ],
+      [
+       -0.19408097,
+       44.93039691
+      ],
+      [
+       -0.19387114,
+       44.93058821
+      ],
+      [
+       -0.19376514,
+       44.93068254
+      ],
+      [
+       -0.1937527,
+       44.93068893
+      ],
+      [
+       -0.19372859,
+       44.93069107
+      ],
+      [
+       -0.19362442,
+       44.93069289
+      ],
+      [
+       -0.19333627,
+       44.93069604
+      ],
+      [
+       -0.19324946,
+       44.93069763
+      ],
+      [
+       -0.19310195,
+       44.93044848
+      ],
+      [
+       -0.192896,
+       44.9304918
+      ],
+      [
+       -0.19289497,
+       44.93048931
+      ],
+      [
+       -0.19287078,
+       44.93043422
+      ],
+      [
+       -0.1928609,
+       44.93041216
+      ],
+      [
+       -0.1925004,
+       44.92959036
+      ],
+      [
+       -0.19261835,
+       44.92954327
+      ],
+      [
+       -0.19283511,
+       44.92945162
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0604 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0604 (contenance 24645 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 24645 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 6.117
+  },
+  {
+   "name": "Pomerol section B parcel 605 (DE LUSSAC)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19324946,
+       44.93069763
+      ],
+      [
+       -0.19308826,
+       44.93071146
+      ],
+      [
+       -0.1929749,
+       44.93072553
+      ],
+      [
+       -0.19274154,
+       44.9307599
+      ],
+      [
+       -0.19265122,
+       44.93077322
+      ],
+      [
+       -0.19256092,
+       44.93054189
+      ],
+      [
+       -0.19265226,
+       44.93052196
+      ],
+      [
+       -0.19263372,
+       44.93047708
+      ],
+      [
+       -0.19262684,
+       44.93046088
+      ],
+      [
+       -0.1928609,
+       44.93041216
+      ],
+      [
+       -0.19287078,
+       44.93043422
+      ],
+      [
+       -0.19289497,
+       44.93048931
+      ],
+      [
+       -0.192896,
+       44.9304918
+      ],
+      [
+       -0.19310195,
+       44.93044848
+      ],
+      [
+       -0.19324946,
+       44.93069763
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0605 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0605 (contenance 1440 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Sols 1440 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.35
+  },
+  {
+   "name": "Pomerol section B parcel 606 (PETRUS-ARNAUD)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1925004,
+       44.92959036
+      ],
+      [
+       -0.1928609,
+       44.93041216
+      ],
+      [
+       -0.19262684,
+       44.93046088
+      ],
+      [
+       -0.19263372,
+       44.93047708
+      ],
+      [
+       -0.19265226,
+       44.93052196
+      ],
+      [
+       -0.19256092,
+       44.93054189
+      ],
+      [
+       -0.19265122,
+       44.93077322
+      ],
+      [
+       -0.19259557,
+       44.93078058
+      ],
+      [
+       -0.1923115,
+       44.93081974
+      ],
+      [
+       -0.19218035,
+       44.93064618
+      ],
+      [
+       -0.192045,
+       44.93046579
+      ],
+      [
+       -0.19186244,
+       44.93023153
+      ],
+      [
+       -0.19176398,
+       44.9301018
+      ],
+      [
+       -0.19164068,
+       44.92994135
+      ],
+      [
+       -0.19202326,
+       44.92978546
+      ],
+      [
+       -0.19222721,
+       44.9297003
+      ],
+      [
+       -0.19238251,
+       44.92963862
+      ],
+      [
+       -0.1925004,
+       44.92959036
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0606 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0606 (contenance 7016 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Terre 2500 m2; Vignes 4516 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 1.744
+  },
+  {
+   "name": "Pomerol section B parcel 607 (LAFLEUR)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19164068,
+       44.92994135
+      ],
+      [
+       -0.19176398,
+       44.9301018
+      ],
+      [
+       -0.19186244,
+       44.93023153
+      ],
+      [
+       -0.192045,
+       44.93046579
+      ],
+      [
+       -0.19218035,
+       44.93064618
+      ],
+      [
+       -0.1923115,
+       44.93081974
+      ],
+      [
+       -0.19206718,
+       44.93085533
+      ],
+      [
+       -0.19165418,
+       44.93091828
+      ],
+      [
+       -0.19141477,
+       44.93059437
+      ],
+      [
+       -0.19109247,
+       44.93016705
+      ],
+      [
+       -0.1914259,
+       44.93003015
+      ],
+      [
+       -0.19164068,
+       44.92994135
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0607 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0607 (contenance 5180 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 5180 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 1.281
+  },
+  {
+   "name": "Pomerol section B parcel 608 (LAFLEUR)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19109247,
+       44.93016705
+      ],
+      [
+       -0.19141477,
+       44.93059437
+      ],
+      [
+       -0.19165418,
+       44.93091828
+      ],
+      [
+       -0.19144945,
+       44.93096066
+      ],
+      [
+       -0.19129442,
+       44.93100269
+      ],
+      [
+       -0.19108091,
+       44.93106253
+      ],
+      [
+       -0.19063728,
+       44.93120025
+      ],
+      [
+       -0.19057955,
+       44.93121344
+      ],
+      [
+       -0.19055201,
+       44.93121549
+      ],
+      [
+       -0.19053074,
+       44.93121611
+      ],
+      [
+       -0.19049717,
+       44.93121482
+      ],
+      [
+       -0.19047328,
+       44.93121181
+      ],
+      [
+       -0.19039347,
+       44.93120022
+      ],
+      [
+       -0.19033801,
+       44.93118866
+      ],
+      [
+       -0.19026706,
+       44.93117024
+      ],
+      [
+       -0.19017539,
+       44.93114197
+      ],
+      [
+       -0.19009369,
+       44.93111287
+      ],
+      [
+       -0.19001977,
+       44.93108669
+      ],
+      [
+       -0.18992652,
+       44.93105089
+      ],
+      [
+       -0.18969276,
+       44.93095317
+      ],
+      [
+       -0.1895376,
+       44.93089275
+      ],
+      [
+       -0.18941545,
+       44.93085264
+      ],
+      [
+       -0.18993195,
+       44.93064236
+      ],
+      [
+       -0.19018012,
+       44.93054071
+      ],
+      [
+       -0.19045872,
+       44.93042539
+      ],
+      [
+       -0.1907398,
+       44.93031135
+      ],
+      [
+       -0.19105753,
+       44.93018166
+      ],
+      [
+       -0.19109247,
+       44.93016705
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0608 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0608 (contenance 10815 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Terre 10815 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 2.636
+  },
+  {
+   "name": "Pomerol section B parcel 609 (DE LUSSAC)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1911194,
+       44.93113261
+      ],
+      [
+       -0.19107834,
+       44.93131833
+      ],
+      [
+       -0.19110133,
+       44.93132776
+      ],
+      [
+       -0.19107468,
+       44.93142567
+      ],
+      [
+       -0.19094035,
+       44.93138555
+      ],
+      [
+       -0.19083801,
+       44.93135497
+      ],
+      [
+       -0.1906377,
+       44.93129008
+      ],
+      [
+       -0.19083005,
+       44.931224
+      ],
+      [
+       -0.1911194,
+       44.93113261
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0609 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0609 (contenance 617 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Sols 617 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.147
+  },
+  {
+   "name": "Pomerol section B parcel 738 (SAUTE-LOUP)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19554301,
+       44.92925463
+      ],
+      [
+       -0.19503678,
+       44.92961783
+      ],
+      [
+       -0.19502747,
+       44.92959232
+      ],
+      [
+       -0.1948227,
+       44.92937591
+      ],
+      [
+       -0.19455289,
+       44.92909983
+      ],
+      [
+       -0.1943881,
+       44.92893029
+      ],
+      [
+       -0.19426981,
+       44.92882448
+      ],
+      [
+       -0.19416984,
+       44.9287085
+      ],
+      [
+       -0.1940273,
+       44.92857554
+      ],
+      [
+       -0.19395516,
+       44.92851166
+      ],
+      [
+       -0.19485483,
+       44.92813662
+      ],
+      [
+       -0.19496303,
+       44.92832138
+      ],
+      [
+       -0.19512055,
+       44.92856817
+      ],
+      [
+       -0.19535749,
+       44.92895964
+      ],
+      [
+       -0.19554301,
+       44.92925463
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0738 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0738 (contenance 10001 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 10001 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 2.353
+  },
+  {
+   "name": "Pomerol section B parcel 739 (SAUTE-LOUP)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1947686,
+       44.92799024
+      ],
+      [
+       -0.19485483,
+       44.92813662
+      ],
+      [
+       -0.19395516,
+       44.92851166
+      ],
+      [
+       -0.19368732,
+       44.92823434
+      ],
+      [
+       -0.19352131,
+       44.92804772
+      ],
+      [
+       -0.19339996,
+       44.92793488
+      ],
+      [
+       -0.19328044,
+       44.92781406
+      ],
+      [
+       -0.19363544,
+       44.927633
+      ],
+      [
+       -0.19432134,
+       44.92724879
+      ],
+      [
+       -0.1947686,
+       44.92799024
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0739 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0739 (contenance 9497 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 9497 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 2.266
+  },
+  {
+   "name": "Pomerol section B parcel 844 (LAFLEUR)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1911194,
+       44.93113261
+      ],
+      [
+       -0.19134,
+       44.93107022
+      ],
+      [
+       -0.19139607,
+       44.93105699
+      ],
+      [
+       -0.19128229,
+       44.9314871
+      ],
+      [
+       -0.19107468,
+       44.93142567
+      ],
+      [
+       -0.19110133,
+       44.93132776
+      ],
+      [
+       -0.19107834,
+       44.93131833
+      ],
+      [
+       -0.1911194,
+       44.93113261
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0844 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0844 (contenance 757 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 757 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.191
+  },
+  {
+   "name": "Pomerol section B parcel 880 (LE GAZIN)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1902202,
+       44.92945285
+      ],
+      [
+       -0.19168809,
+       44.92863737
+      ],
+      [
+       -0.19170703,
+       44.92863133
+      ],
+      [
+       -0.19181667,
+       44.92856312
+      ],
+      [
+       -0.19185078,
+       44.92859638
+      ],
+      [
+       -0.19204828,
+       44.92877011
+      ],
+      [
+       -0.19220691,
+       44.92890495
+      ],
+      [
+       -0.1923869,
+       44.92906072
+      ],
+      [
+       -0.19254228,
+       44.92919655
+      ],
+      [
+       -0.19283511,
+       44.92945162
+      ],
+      [
+       -0.19261835,
+       44.92954327
+      ],
+      [
+       -0.1925004,
+       44.92959036
+      ],
+      [
+       -0.19238251,
+       44.92963862
+      ],
+      [
+       -0.19222721,
+       44.9297003
+      ],
+      [
+       -0.19202326,
+       44.92978546
+      ],
+      [
+       -0.19164068,
+       44.92994135
+      ],
+      [
+       -0.1914259,
+       44.93003015
+      ],
+      [
+       -0.19109247,
+       44.93016705
+      ],
+      [
+       -0.19105753,
+       44.93018166
+      ],
+      [
+       -0.1902202,
+       44.92945285
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0880 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0880 (contenance 18770 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 18770 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 4.579
+  },
+  {
+   "name": "Pomerol section B parcel 884 (SAUTE-LOUP)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19312576,
+       44.92733425
+      ],
+      [
+       -0.19338613,
+       44.92723116
+      ],
+      [
+       -0.19363544,
+       44.927633
+      ],
+      [
+       -0.19328044,
+       44.92781406
+      ],
+      [
+       -0.19273929,
+       44.92809651
+      ],
+      [
+       -0.1922773,
+       44.9283256
+      ],
+      [
+       -0.19181667,
+       44.92856303
+      ],
+      [
+       -0.19170703,
+       44.92863133
+      ],
+      [
+       -0.1914564,
+       44.9283755
+      ],
+      [
+       -0.1912036,
+       44.92809261
+      ],
+      [
+       -0.19142988,
+       44.92801429
+      ],
+      [
+       -0.1917312,
+       44.92789282
+      ],
+      [
+       -0.19212547,
+       44.92773533
+      ],
+      [
+       -0.19312576,
+       44.92733425
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0884 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B0884 (contenance 11636 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 11636 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 2.817
+  },
+  {
+   "name": "Pomerol section B parcel 1071 (LAFLEUR)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19272266,
+       44.93133047
+      ],
+      [
+       -0.19252693,
+       44.93133484
+      ],
+      [
+       -0.1925344,
+       44.93131462
+      ],
+      [
+       -0.19272266,
+       44.93133047
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1071 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B1071 (contenance 25 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Prés 25 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.004
+  },
+  {
+   "name": "Pomerol section B parcel 1257 (DE LUSSAC)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19230689,
+       44.9308925
+      ],
+      [
+       -0.19248018,
+       44.93087266
+      ],
+      [
+       -0.19279547,
+       44.93083368
+      ],
+      [
+       -0.19275682,
+       44.9311618
+      ],
+      [
+       -0.19270835,
+       44.93116607
+      ],
+      [
+       -0.19272266,
+       44.93133047
+      ],
+      [
+       -0.1925344,
+       44.93131462
+      ],
+      [
+       -0.19252693,
+       44.93133484
+      ],
+      [
+       -0.19228824,
+       44.93134025
+      ],
+      [
+       -0.192306,
+       44.93108843
+      ],
+      [
+       -0.19230689,
+       44.9308925
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1257 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B1257 (contenance 1827 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Sols 1827 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.457
+  },
+  {
+   "name": "Pomerol section B parcel 1260 (LAFLEUR)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19272266,
+       44.93133047
+      ],
+      [
+       -0.19270835,
+       44.93116607
+      ],
+      [
+       -0.19275682,
+       44.9311618
+      ],
+      [
+       -0.19273698,
+       44.93133015
+      ],
+      [
+       -0.19272266,
+       44.93133047
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre; ownership from DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1260 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "verified",
+   "why": "Cadastral parcel 333280000B1260 (contenance 43 m2) is listed in the DGFiP legal-entity parcel register for Pomerol (INSEE 33328) with owner denomination 'PETRUS' (societe civile, SIREN 429143050), right: proprietaire; fiscal land use: Vignes 43 m2. The locator pin falls inside parcel B605, which OSM tags as building 'Petrus' (craft=winery).",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.011
+  }
+ ],
+ "zones": [
+  {
+   "name": "Vineyard block B603 (Petrus-Arnaud)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19181667,
+       44.92856312
+      ],
+      [
+       -0.1922773,
+       44.9283256
+      ],
+      [
+       -0.19273929,
+       44.92809651
+      ],
+      [
+       -0.19328044,
+       44.92781406
+      ],
+      [
+       -0.19339996,
+       44.92793488
+      ],
+      [
+       -0.19352131,
+       44.92804772
+      ],
+      [
+       -0.19368732,
+       44.92823434
+      ],
+      [
+       -0.19395516,
+       44.92851166
+      ],
+      [
+       -0.1940273,
+       44.92857554
+      ],
+      [
+       -0.19416984,
+       44.9287085
+      ],
+      [
+       -0.19283511,
+       44.92945162
+      ],
+      [
+       -0.19254228,
+       44.92919655
+      ],
+      [
+       -0.1923869,
+       44.92906072
+      ],
+      [
+       -0.19220691,
+       44.92890495
+      ],
+      [
+       -0.19204828,
+       44.92877011
+      ],
+      [
+       -0.19185078,
+       44.92859638
+      ],
+      [
+       -0.19181667,
+       44.92856312
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0603 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B603; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 4.234
+  },
+  {
+   "name": "Vineyard block B604 (Petrus-Arnaud)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19283511,
+       44.92945162
+      ],
+      [
+       -0.19416984,
+       44.9287085
+      ],
+      [
+       -0.19426981,
+       44.92882448
+      ],
+      [
+       -0.1943881,
+       44.92893029
+      ],
+      [
+       -0.19455289,
+       44.92909983
+      ],
+      [
+       -0.1948227,
+       44.92937591
+      ],
+      [
+       -0.19502747,
+       44.92959232
+      ],
+      [
+       -0.19494857,
+       44.92964587
+      ],
+      [
+       -0.19462381,
+       44.9299058
+      ],
+      [
+       -0.19451012,
+       44.93000548
+      ],
+      [
+       -0.19441591,
+       44.93008632
+      ],
+      [
+       -0.19428828,
+       44.93020614
+      ],
+      [
+       -0.19422131,
+       44.93027087
+      ],
+      [
+       -0.19408097,
+       44.93039691
+      ],
+      [
+       -0.19387114,
+       44.93058821
+      ],
+      [
+       -0.19376514,
+       44.93068254
+      ],
+      [
+       -0.1937527,
+       44.93068893
+      ],
+      [
+       -0.19372859,
+       44.93069107
+      ],
+      [
+       -0.19362442,
+       44.93069289
+      ],
+      [
+       -0.19333627,
+       44.93069604
+      ],
+      [
+       -0.19324946,
+       44.93069763
+      ],
+      [
+       -0.19310195,
+       44.93044848
+      ],
+      [
+       -0.192896,
+       44.9304918
+      ],
+      [
+       -0.19289497,
+       44.93048931
+      ],
+      [
+       -0.19287078,
+       44.93043422
+      ],
+      [
+       -0.1928609,
+       44.93041216
+      ],
+      [
+       -0.1925004,
+       44.92959036
+      ],
+      [
+       -0.19261835,
+       44.92954327
+      ],
+      [
+       -0.19283511,
+       44.92945162
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0604 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B604; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 6.117
+  },
+  {
+   "name": "Vineyard block B607 (Lafleur)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19164068,
+       44.92994135
+      ],
+      [
+       -0.19176398,
+       44.9301018
+      ],
+      [
+       -0.19186244,
+       44.93023153
+      ],
+      [
+       -0.192045,
+       44.93046579
+      ],
+      [
+       -0.19218035,
+       44.93064618
+      ],
+      [
+       -0.1923115,
+       44.93081974
+      ],
+      [
+       -0.19206718,
+       44.93085533
+      ],
+      [
+       -0.19165418,
+       44.93091828
+      ],
+      [
+       -0.19141477,
+       44.93059437
+      ],
+      [
+       -0.19109247,
+       44.93016705
+      ],
+      [
+       -0.1914259,
+       44.93003015
+      ],
+      [
+       -0.19164068,
+       44.92994135
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0607 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B607; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 1.281
+  },
+  {
+   "name": "Vineyard block B738 (Saute-Loup)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19554301,
+       44.92925463
+      ],
+      [
+       -0.19503678,
+       44.92961783
+      ],
+      [
+       -0.19502747,
+       44.92959232
+      ],
+      [
+       -0.1948227,
+       44.92937591
+      ],
+      [
+       -0.19455289,
+       44.92909983
+      ],
+      [
+       -0.1943881,
+       44.92893029
+      ],
+      [
+       -0.19426981,
+       44.92882448
+      ],
+      [
+       -0.19416984,
+       44.9287085
+      ],
+      [
+       -0.1940273,
+       44.92857554
+      ],
+      [
+       -0.19395516,
+       44.92851166
+      ],
+      [
+       -0.19485483,
+       44.92813662
+      ],
+      [
+       -0.19496303,
+       44.92832138
+      ],
+      [
+       -0.19512055,
+       44.92856817
+      ],
+      [
+       -0.19535749,
+       44.92895964
+      ],
+      [
+       -0.19554301,
+       44.92925463
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0738 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B738; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 2.353
+  },
+  {
+   "name": "Vineyard block B739 (Saute-Loup)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1947686,
+       44.92799024
+      ],
+      [
+       -0.19485483,
+       44.92813662
+      ],
+      [
+       -0.19395516,
+       44.92851166
+      ],
+      [
+       -0.19368732,
+       44.92823434
+      ],
+      [
+       -0.19352131,
+       44.92804772
+      ],
+      [
+       -0.19339996,
+       44.92793488
+      ],
+      [
+       -0.19328044,
+       44.92781406
+      ],
+      [
+       -0.19363544,
+       44.927633
+      ],
+      [
+       -0.19432134,
+       44.92724879
+      ],
+      [
+       -0.1947686,
+       44.92799024
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0739 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B739; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 2.266
+  },
+  {
+   "name": "Vineyard block B880 (Le Gazin)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1902202,
+       44.92945285
+      ],
+      [
+       -0.19168809,
+       44.92863737
+      ],
+      [
+       -0.19170703,
+       44.92863133
+      ],
+      [
+       -0.19181667,
+       44.92856312
+      ],
+      [
+       -0.19185078,
+       44.92859638
+      ],
+      [
+       -0.19204828,
+       44.92877011
+      ],
+      [
+       -0.19220691,
+       44.92890495
+      ],
+      [
+       -0.1923869,
+       44.92906072
+      ],
+      [
+       -0.19254228,
+       44.92919655
+      ],
+      [
+       -0.19283511,
+       44.92945162
+      ],
+      [
+       -0.19261835,
+       44.92954327
+      ],
+      [
+       -0.1925004,
+       44.92959036
+      ],
+      [
+       -0.19238251,
+       44.92963862
+      ],
+      [
+       -0.19222721,
+       44.9297003
+      ],
+      [
+       -0.19202326,
+       44.92978546
+      ],
+      [
+       -0.19164068,
+       44.92994135
+      ],
+      [
+       -0.1914259,
+       44.93003015
+      ],
+      [
+       -0.19109247,
+       44.93016705
+      ],
+      [
+       -0.19105753,
+       44.93018166
+      ],
+      [
+       -0.1902202,
+       44.92945285
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0880 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B880; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 4.579
+  },
+  {
+   "name": "Vineyard block B884 (Saute-Loup)",
+   "kind": "vineyard",
+   "crop": "grape (Merlot per published estate description)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19312576,
+       44.92733425
+      ],
+      [
+       -0.19338613,
+       44.92723116
+      ],
+      [
+       -0.19363544,
+       44.927633
+      ],
+      [
+       -0.19328044,
+       44.92781406
+      ],
+      [
+       -0.19273929,
+       44.92809651
+      ],
+      [
+       -0.1922773,
+       44.9283256
+      ],
+      [
+       -0.19181667,
+       44.92856303
+      ],
+      [
+       -0.19170703,
+       44.92863133
+      ],
+      [
+       -0.1914564,
+       44.9283755
+      ],
+      [
+       -0.1912036,
+       44.92809261
+      ],
+      [
+       -0.19142988,
+       44.92801429
+      ],
+      [
+       -0.1917312,
+       44.92789282
+      ],
+      [
+       -0.19212547,
+       44.92773533
+      ],
+      [
+       -0.19312576,
+       44.92733425
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0884 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "verified",
+   "why": "Whole cadastral parcel B884; DGFiP fiscal land use 'Vignes'; IGN BD TOPO classes the ground as 'Vigne' and OSM maps landuse=vineyard over most of it. Zone = parcel, no internal split invented.",
+   "area_acres": 2.817
+  },
+  {
+   "name": "Vineyard block B608 (Lafleur)",
+   "kind": "vineyard",
+   "crop": "grape",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19109247,
+       44.93016705
+      ],
+      [
+       -0.19141477,
+       44.93059437
+      ],
+      [
+       -0.19165418,
+       44.93091828
+      ],
+      [
+       -0.19144945,
+       44.93096066
+      ],
+      [
+       -0.19129442,
+       44.93100269
+      ],
+      [
+       -0.19108091,
+       44.93106253
+      ],
+      [
+       -0.19063728,
+       44.93120025
+      ],
+      [
+       -0.19057955,
+       44.93121344
+      ],
+      [
+       -0.19055201,
+       44.93121549
+      ],
+      [
+       -0.19053074,
+       44.93121611
+      ],
+      [
+       -0.19049717,
+       44.93121482
+      ],
+      [
+       -0.19047328,
+       44.93121181
+      ],
+      [
+       -0.19039347,
+       44.93120022
+      ],
+      [
+       -0.19033801,
+       44.93118866
+      ],
+      [
+       -0.19026706,
+       44.93117024
+      ],
+      [
+       -0.19017539,
+       44.93114197
+      ],
+      [
+       -0.19009369,
+       44.93111287
+      ],
+      [
+       -0.19001977,
+       44.93108669
+      ],
+      [
+       -0.18992652,
+       44.93105089
+      ],
+      [
+       -0.18969276,
+       44.93095317
+      ],
+      [
+       -0.1895376,
+       44.93089275
+      ],
+      [
+       -0.18941545,
+       44.93085264
+      ],
+      [
+       -0.18993195,
+       44.93064236
+      ],
+      [
+       -0.19018012,
+       44.93054071
+      ],
+      [
+       -0.19045872,
+       44.93042539
+      ],
+      [
+       -0.1907398,
+       44.93031135
+      ],
+      [
+       -0.19105753,
+       44.93018166
+      ],
+      [
+       -0.19109247,
+       44.93016705
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0608 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee ; https://data.geopf.fr/wfs/ows (BDTOPO_V3:batiment, BDTOPO_V3:zone_de_vegetation)",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Whole cadastral parcel B608. DGFiP fiscal land use is 'Terre' (arable) but both IGN BD TOPO (Vigne, ~0.99 ha of 1.07 ha) and OSM landuse=vineyard show vines now; fiscal class probably not updated after replanting. Kind taken from the current land-cover sources, hence 'estimated'.",
+   "area_acres": 2.636
+  },
+  {
+   "name": "Chai and chateau buildings (B605 + built part of B606)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19264791583484148,
+       44.930764755409456,
+       42.1
+      ],
+      [
+       -0.19264607,
+       44.93076507,
+       42.1
+      ],
+      [
+       -0.19262562,
+       44.9307179,
+       42.1
+      ],
+      [
+       -0.19228319685805514,
+       44.93078228446576,
+       41.52359475601168
+      ],
+      [
+       -0.19225298389787066,
+       44.93074230153499,
+       41.78427816087513
+      ],
+      [
+       -0.19220651,
+       44.93062001,
+       42.6
+      ],
+      [
+       -0.19217389,
+       44.93062636,
+       42.6
+      ],
+      [
+       -0.19213699,
+       44.93051298,
+       42.6
+      ],
+      [
+       -0.19216449,
+       44.93050588,
+       42.6
+      ],
+      [
+       -0.19213091,
+       44.93042845,
+       42.6
+      ],
+      [
+       -0.19221509,
+       44.93041432,
+       42.6
+      ],
+      [
+       -0.1922122,
+       44.93040809,
+       42.6
+      ],
+      [
+       -0.19249671,
+       44.93034765,
+       42.6
+      ],
+      [
+       -0.1925841,
+       44.93034514,
+       42.6
+      ],
+      [
+       -0.19262606,
+       44.93045838,
+       42.1
+      ],
+      [
+       -0.19280167,
+       44.93042359,
+       42.1
+      ],
+      [
+       -0.1928021999282322,
+       44.930424378523014,
+       42.1
+      ],
+      [
+       -0.19262684,
+       44.93046088,
+       42.104
+      ],
+      [
+       -0.1928609,
+       44.93041216,
+       42.17314285714286
+      ],
+      [
+       -0.19287078,
+       44.93043422,
+       42.17314285714286
+      ],
+      [
+       -0.19289497,
+       44.93048931,
+       42.205179885931045
+      ],
+      [
+       -0.192896,
+       44.9304918,
+       42.205179885931045
+      ],
+      [
+       -0.19310195,
+       44.93044848,
+       42.205179885931045
+      ],
+      [
+       -0.19324946,
+       44.93069763,
+       42.205179885931045
+      ],
+      [
+       -0.19308826,
+       44.93071146,
+       42.205179885931045
+      ],
+      [
+       -0.1929749,
+       44.93072553,
+       42.205179885931045
+      ],
+      [
+       -0.19274154,
+       44.9307599,
+       42.1
+      ],
+      [
+       -0.19265122,
+       44.93077322,
+       42.1
+      ],
+      [
+       -0.19256092,
+       44.93054189,
+       42.104
+      ],
+      [
+       -0.19264791583484148,
+       44.930764755409456,
+       42.1
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr + IGN BD TOPO batiment",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0605 ; https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0606 ; https://data.geopf.fr/wfs/ows (BDTOPO_V3:batiment, BDTOPO_V3:zone_de_vegetation)",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "estimated",
+   "why": "Parcel B605 (DGFiP fiscal use 'Sols' = built land; OSM building named 'Petrus', craft=winery) plus the part of parcel B606 covered by the IGN BD TOPO building footprint. Building outline is from BD TOPO; exact yard limits unknown.",
+   "area_acres": 0.7
+  },
+  {
+   "name": "Vineyard beside the chai (rest of B606) part 1 of 2",
+   "kind": "vineyard",
+   "crop": "grape",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.1928609,
+       44.93041216,
+       42.26428571428573
+      ],
+      [
+       -0.1928021999282322,
+       44.930424378523014,
+       42.1
+      ],
+      [
+       -0.19280167,
+       44.93042359,
+       42.1
+      ],
+      [
+       -0.19262606,
+       44.93045838,
+       42.1
+      ],
+      [
+       -0.1925841,
+       44.93034514,
+       42.6
+      ],
+      [
+       -0.19249671,
+       44.93034765,
+       42.6
+      ],
+      [
+       -0.1922122,
+       44.93040809,
+       42.6
+      ],
+      [
+       -0.19221509,
+       44.93041432,
+       42.6
+      ],
+      [
+       -0.19213091,
+       44.93042845,
+       42.6
+      ],
+      [
+       -0.19216449,
+       44.93050588,
+       42.6
+      ],
+      [
+       -0.19213699,
+       44.93051298,
+       42.6
+      ],
+      [
+       -0.19217389,
+       44.93062636,
+       42.6
+      ],
+      [
+       -0.19220651,
+       44.93062001,
+       42.6
+      ],
+      [
+       -0.19225298389787066,
+       44.93074230153499,
+       41.78427816087513
+      ],
+      [
+       -0.19218035,
+       44.93064618,
+       42.104
+      ],
+      [
+       -0.192045,
+       44.93046579,
+       42.104
+      ],
+      [
+       -0.19186244,
+       44.93023153,
+       40.89562758620689
+      ],
+      [
+       -0.19176398,
+       44.9301018,
+       40.89562758620689
+      ],
+      [
+       -0.19164068,
+       44.92994135,
+       40.89562758620689
+      ],
+      [
+       -0.19202326,
+       44.92978546,
+       40.89562758620689
+      ],
+      [
+       -0.19222721,
+       44.9297003,
+       40.89562758620689
+      ],
+      [
+       -0.19238251,
+       44.92963862,
+       40.89562758620689
+      ],
+      [
+       -0.1925004,
+       44.92959036,
+       40.89562758620689
+      ],
+      [
+       -0.1928609,
+       44.93041216,
+       42.26428571428573
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0606 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee ; https://data.geopf.fr/wfs/ows (BDTOPO_V3:batiment, BDTOPO_V3:zone_de_vegetation)",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Parcel B606 minus the BD TOPO building footprint. DGFiP lists B606 as 4516 m2 'Vignes' + 2500 m2 'Terre' (no geometry for the fiscal subdivisions); BD TOPO shows ~0.47 ha 'Vigne' here. Remainder may include yard/access, so estimated. The remainder falls into 2 separate pieces, kept as separate zones.",
+   "area_acres": 1.357
+  },
+  {
+   "name": "Vineyard beside the chai (rest of B606) part 2 of 2",
+   "kind": "vineyard",
+   "crop": "grape",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19265122,
+       44.93077322,
+       42.104
+      ],
+      [
+       -0.19259557,
+       44.93078058,
+       42.104
+      ],
+      [
+       -0.1923115,
+       44.93081974,
+       42.104
+      ],
+      [
+       -0.19228319685805514,
+       44.93078228446576,
+       41.52359475601168
+      ],
+      [
+       -0.19262562,
+       44.9307179,
+       42.1
+      ],
+      [
+       -0.19264607,
+       44.93076507,
+       42.1
+      ],
+      [
+       -0.19264791583484148,
+       44.930764755409456,
+       42.1
+      ],
+      [
+       -0.19265122,
+       44.93077322,
+       42.104
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr; cross-checked with IGN BD TOPO zone_de_vegetation and OpenStreetMap landuse=vineyard",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0606 ; https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee ; https://data.geopf.fr/wfs/ows (BDTOPO_V3:batiment, BDTOPO_V3:zone_de_vegetation)",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ ; OSM used only as corroboration: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ - (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Parcel B606 minus the BD TOPO building footprint. DGFiP lists B606 as 4516 m2 'Vignes' + 2500 m2 'Terre' (no geometry for the fiscal subdivisions); BD TOPO shows ~0.47 ha 'Vigne' here. Remainder may include yard/access, so estimated. The remainder falls into 2 separate pieces, kept as separate zones.",
+   "area_acres": 0.037
+  },
+  {
+   "name": "Outbuildings north-east (B609 + B844)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19134,
+       44.93107022
+      ],
+      [
+       -0.19139607,
+       44.93105699
+      ],
+      [
+       -0.19128229,
+       44.9314871
+      ],
+      [
+       -0.19107468,
+       44.93142567
+      ],
+      [
+       -0.19094035,
+       44.93138555
+      ],
+      [
+       -0.19083801,
+       44.93135497
+      ],
+      [
+       -0.1906377,
+       44.93129008
+      ],
+      [
+       -0.19083005,
+       44.931224
+      ],
+      [
+       -0.1911194,
+       44.93113261
+      ],
+      [
+       -0.19134,
+       44.93107022
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr + IGN BD TOPO batiment",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0609 ; https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0844 ; https://data.geopf.fr/wfs/ows (BDTOPO_V3:batiment, BDTOPO_V3:zone_de_vegetation)",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "estimated",
+   "why": "B609 is fiscal 'Sols' (built land) and B844, although fiscal 'Vignes', is mostly covered by BD TOPO/OSM building footprints (~320 of 771 m2). Grouped as one small built zone.",
+   "area_acres": 0.338
+  },
+  {
+   "name": "North plot with buildings and trees (B1257 + B1071 + B1260)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.19248018,
+       44.93087266
+      ],
+      [
+       -0.19279547,
+       44.93083368
+      ],
+      [
+       -0.19275682,
+       44.9311618
+      ],
+      [
+       -0.19273698,
+       44.93133015
+      ],
+      [
+       -0.19272266,
+       44.93133047
+      ],
+      [
+       -0.19252693,
+       44.93133484
+      ],
+      [
+       -0.19228824,
+       44.93134025
+      ],
+      [
+       -0.192306,
+       44.93108843
+      ],
+      [
+       -0.19230689,
+       44.9308925
+      ],
+      [
+       -0.19248018,
+       44.93087266
+      ]
+     ]
+    ]
+   },
+   "source": "Plan cadastral informatise (DGFiP), served by IGN API Carto module cadastre + DGFiP Fichiers des locaux et des parcelles des personnes morales (situation 1 Jan 2026), unified parquet on data.gouv.fr + IGN BD TOPO batiment/zone_de_vegetation",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1257 ; https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1071 ; https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1260 ; https://data.geopf.fr/wfs/ows (BDTOPO_V3:batiment, BDTOPO_V3:zone_de_vegetation)",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+   "confidence": "estimated",
+   "why": "B1257 fiscal 'Sols' with BD TOPO buildings (~0.03 ha) and a BD TOPO 'Bois' patch; B1071 (fiscal 'Pres', 25 m2) and B1260 (fiscal 'Vignes', 43 m2) are adjoining slivers merged here because they are too small to manage separately.",
+   "area_acres": 0.473
+  }
+ ],
+ "mapped_acres": 29.19,
+ "zone_acres": 29.19,
+ "area_method": "Areas computed with shapely after projecting WGS84 to EPSG:6933 (WGS 84 / NSIDC EASE-Grid 2.0 Global, equal-area) via pyproj; cross-check in Lambert-93 differs by <0.2%. 1 acre = 4046.8564224 m2.",
+ "acreage_note": "Mapped 29.19 acres (11.81 ha) = the 15 cadastral parcels that the DGFiP legal-entity register lists under owner 'PETRUS' (SC, SIREN 429143050) in Pomerol; published 28.17 acres (11.4 ha, Wikipedia). Gap +1.02 acres (+3.6%) is explained by owned non-vine land inside the mapped parcels: chai/chateau buildings, outbuildings and yards (~1.51 acres in building zones). Vineyard zones total 27.68 acres (11.20 ha), close to the published 11.4 ha; the residual difference comes from headlands, tracks and yard inside vine parcels and from the B606 remainder possibly not being fully planted. Nothing was resized to match. Ownership-based: any vines Petrus farms under lease or via another entity would not appear, and parcels held by other group entities are not included.",
+ "missing": [
+  "No published estate block map was found to cite, so vineyard zones follow cadastral parcel lines; actual planting blocks, row direction and grape-variety splits inside parcels are not traced.",
+  "France RPG 2023/2024 (IGN API Carto rpg/v2) has no declared parcels on the Petrus land (only one 0.07 ha VRC parcel touching parcel edges by <25 m2), so no RPG crop codes or RPG-based zones are available.",
+  "DGFiP fiscal subdivisions of B606 (Vignes 4516 m2 / Terre 2500 m2) have no geometry; the split of B606 uses the BD TOPO building footprint instead.",
+  "DGFiP fiscal land use for B608 is 'Terre' while current land-cover sources show vines; treated as vineyard (estimated).",
+  "Leased or third-party-held land farmed by Petrus (if any) cannot be identified from open sources."
+ ],
+ "sources_tried": [
+  {
+   "name": "Locator pin and published area (Wikipedia: Chateau Petrus)",
+   "url": "https://en.wikipedia.org/wiki/Ch%C3%A2teau_P%C3%A9trus",
+   "result": "used"
+  },
+  {
+   "name": "IGN API Carto cadastre (Plan cadastral informatise, DGFiP) - parcel geometry",
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle",
+   "result": "used"
+  },
+  {
+   "name": "DGFiP Fichiers des parcelles des personnes morales, unified parquet (range-read of the Pomerol row group only, ~2 MB of 383 MB; licence Licence Ouverte 2.0)",
+   "url": "https://www.data.gouv.fr/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales-version-unifiee",
+   "result": "used"
+  },
+  {
+   "name": "data.economie.gouv.fr Opendatasoft API for the DGFiP personnes morales dataset",
+   "url": "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/fichiers-des-locaux-et-des-parcelles-des-personnes-morales",
+   "result": "empty"
+  },
+  {
+   "name": "IGN API Carto RPG v2 (Registre parcellaire graphique 2023, 2024)",
+   "url": "https://apicarto.ign.fr/api/rpg/v2",
+   "result": "empty"
+  },
+  {
+   "name": "IGN BD TOPO V3 WFS (batiment, zone_de_vegetation), Licence Ouverte 2.0",
+   "url": "https://data.geopf.fr/wfs/ows",
+   "result": "used"
+  },
+  {
+   "name": "OpenStreetMap via Overpass (overpass-api.de: 429/runtime error; overpass.kumi.systems: HTML error; overpass.private.coffee: ok)",
+   "url": "https://overpass.private.coffee/api/interpreter",
+   "result": "used"
+  }
+ ],
+ "retrieved": "2026-12-21"
+}
