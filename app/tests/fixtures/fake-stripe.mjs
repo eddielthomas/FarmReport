@@ -6,6 +6,7 @@
 //   await fake.postEvent(apiUrl, secret, { type: 'customer.subscription.updated', object: {...} });
 //   fake.requests   every call, with its form fields, idempotency key and API version
 //   fake.failNext   'GET /v1/subscriptions' → how many such calls answer 500 first
+//   fake.failAfter  'POST /v1/subscriptions' → how many such calls do their work, then answer 500
 //   fake.delayMs    'GET /v1/subscriptions' → answer such calls this much later (bursts)
 //
 // Covers what the app calls today: customers, checkout sessions (create, read with
@@ -16,9 +17,25 @@
 //   fake.price({ unit_amount, interval })   a price as Stripe returns it, stored
 //   fake.paySession(id)                     what paying a checkout page does to it
 //   fake.completeSetup(id, { fingerprint }) finishing a setup-mode page with a card
+//
+// Changes in the middle of a period (docs/core/pay-proration.md): subscription updates
+// prorate as Stripe documents it (the unused part of the old amount credited, the rest
+// of the period at the new amount charged, both as proration lines) and
+//   always_invoice     → an invoice at once, paid (or open when fake.declineNext > 0;
+//                        with payment_behavior pending_if_incomplete the change then waits
+//                        in sub.pending_update and is not applied)
+//   create_prorations  → lines left in fake.pendingItems for the next invoice
+//   none               → nothing
+// Invoice previews (POST /v1/invoices/create_preview), subscription schedules (create
+// from a subscription, read, update phases, release) and:
+//   fake.renew(subId)   the period ends: the schedule's next phase starts, a renewal
+//                       invoice is made for the full new amount (plus any pending lines)
+//   fake.balances       customer → credit left on their balance (negative: owed to them)
+//   fake.taxRate        tax added to a positive invoice (0 by default)
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
+import { stripeTotal } from '../../api/v1/billing/pricing.mjs';
 
 const id = (prefix) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 14)}`;
 const now = () => Math.floor(Date.now() / 1000);
@@ -27,8 +44,35 @@ export async function startFakeStripe(port) {
   const fake = {
     requests: [], customers: new Map(), sessions: new Map(), subscriptions: new Map(), invoices: new Map(),
     setupIntents: new Map(), paymentMethods: new Map(),
-    prices: new Map(), products: new Map(), portalConfigs: new Map(),
-    failNext: {}, delayMs: {},
+    prices: new Map(), products: new Map(), portalConfigs: new Map(), schedules: new Map(),
+    pendingItems: [], balances: new Map(), taxRate: 0, declineNext: 0,
+    failNext: {}, failAfter: {}, delayMs: {},
+    // The period ends: the schedule's next phase (if any) starts, and the renewal invoice
+    // charges the full amount of what the subscription now holds. → { sub, invoice }
+    renew(subId) {
+      const sub = fake.subscriptions.get(subId);
+      const item = sub.items.data[0];
+      const start = item.current_period_end;
+      const sch = sub.schedule ? fake.schedules.get(sub.schedule) : null;
+      if (sch?.status === 'active') {
+        const next = sch.phases.find((p) => p.start_date === start);
+        if (next) {
+          item.price = fake.prices.get(next.items[0].price) ?? { id: next.items[0].price, object: 'price' };
+          item.quantity = next.items[0].quantity;
+          sch.current_phase = { start_date: next.start_date, end_date: next.end_date };
+        } else if (sch.end_behavior !== 'cancel') {
+          Object.assign(sch, { status: 'released', released_subscription: sub.id }); sub.schedule = null;
+        }
+      }
+      item.current_period_start = start;
+      item.current_period_end = start + periodSeconds(fake.prices.get(item.price.id));
+      const pending = fake.pendingItems.filter((l) => l.subscription === sub.id);
+      fake.pendingItems = fake.pendingItems.filter((l) => l.subscription !== sub.id);
+      const invoice = makeInvoice({ customer: sub.customer, subscription: sub.id, reason: 'subscription_cycle',
+        lines: [line(costOf(item.price.id, item.quantity), false, `${item.quantity} × ${item.price.id}`, sub.id), ...pending] });
+      sub.latest_invoice = invoice.id;
+      return { sub, invoice };
+    },
     // The customer finishes a setup-mode checkout page with a card: a payment method
     // attached to the customer, a succeeded SetupIntent, the session complete. → the session.
     completeSetup(sessionId, { fingerprint = id('fp'), wallet = null, type = 'card' } = {}) {
@@ -71,6 +115,7 @@ export async function startFakeStripe(port) {
     subscription({ id: subId = id('sub'), customer, price, status = 'active', start = now(), end = now() + 30 * 86_400, metadata = {} }) {
       return {
         id: subId, object: 'subscription', customer, status, metadata, cancel_at_period_end: false, canceled_at: null, trial_end: null,
+        schedule: null, pending_update: null, latest_invoice: null,
         items: { object: 'list', data: [{ id: id('si'), object: 'subscription_item', price: { id: price, object: 'price' }, quantity: 1,
           current_period_start: start, current_period_end: end }] },
       };
@@ -87,6 +132,46 @@ export async function startFakeStripe(port) {
     close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }),
   };
   const idem = new Map();
+  // ---- prorations and invoices, as Stripe documents them ----
+  const periodSeconds = (price) => (price?.recurring?.interval === 'month' ? 30 : 365) * 86_400;
+  const costOf = (priceId, qty) => stripeTotal(fake.prices.get(priceId), qty) ?? 0;
+  const line = (amount, proration, description, subscription) => ({ id: id('il'), object: 'line_item', amount, currency: 'usd', description,
+    parent: { type: 'subscription_item_details', subscription_item_details: { proration, subscription } } });
+  // The unused part of what each changed item bills, credited, and the rest of the period
+  // at the new amount, charged (two proration lines per changed item).
+  function prorationLines(sub, changes, at) {
+    const out = [];
+    for (const it of changes) {
+      const item = sub.items.data.find((i) => i.id === it.id);
+      if (!item) continue;
+      const newPrice = it.price ?? item.price.id; const newQty = it.quantity != null ? Number(it.quantity) : item.quantity;
+      if (newPrice === item.price.id && newQty === item.quantity) continue;
+      const { current_period_start: start, current_period_end: end } = item;
+      const frac = Math.max(0, Math.min(1, (end - at) / (end - start)));
+      out.push(line(-Math.round(costOf(item.price.id, item.quantity) * frac), true, `Unused time on ${item.quantity} × ${item.price.id}`, sub.id),
+        line(Math.round(costOf(newPrice, newQty) * frac), true, `Remaining time on ${newQty} × ${newPrice}`, sub.id));
+    }
+    return out;
+  }
+  let invoiceNo = 0;
+  function makeInvoice({ customer, subscription, lines, reason, paid = true, preview = false }) {
+    const subtotal = lines.reduce((a, l) => a + l.amount, 0);
+    const tax = subtotal > 0 ? Math.round(subtotal * fake.taxRate) : 0;
+    const total = subtotal + tax;
+    const inv = { id: preview ? `upcoming_${id('in')}` : id('in'), object: 'invoice', customer, subscription, billing_reason: reason, currency: 'usd',
+      lines: { object: 'list', data: lines, has_more: false }, subtotal, total, amount_due: Math.max(0, total),
+      amount_paid: !preview && paid ? Math.max(0, total) : 0, status: preview ? 'draft' : paid ? 'paid' : 'open',
+      number: preview ? null : `FAKE-${++invoiceNo}`, hosted_invoice_url: preview ? null : `https://invoice.stripe.test/${randomUUID()}`,
+      invoice_pdf: null, created: now(), period_start: now(), period_end: now() };
+    if (!preview) {
+      // A negative invoice leaves a credit on the customer's balance, as Stripe does.
+      if (total < 0) fake.balances.set(customer, (fake.balances.get(customer) ?? 0) + total);
+      fake.invoices.set(inv.id, inv);
+    }
+    return inv;
+  }
+  const withExpand = (sub, body) => (Array.isArray(body.expand) && body.expand.includes('latest_invoice')
+    ? { ...sub, latest_invoice: fake.invoices.get(sub.latest_invoice) ?? null } : sub);
   const send = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'content-type': 'application/json', ...headers });
     res.end(JSON.stringify(body));
@@ -111,7 +196,12 @@ export async function startFakeStripe(port) {
     // Stripe replays the first answer for a repeated key.
     const key = call.idempotencyKey && req.method === 'POST' ? `${url.pathname} ${call.idempotencyKey}` : null;
     if (key && idem.has(key)) return send(res, 200, idem.get(key), { 'idempotent-replayed': 'true' });
-    const created = (body) => { if (key) idem.set(key, body); return send(res, 200, body); };
+    const created = (body) => {
+      if (key) idem.set(key, body);
+      // The change was made but the answer is lost on the way back (fake.failAfter).
+      if (fake.failAfter[route] > 0) { fake.failAfter[route] -= 1; return error(res, 500, 'api_error', 'stand-in failure after the change'); }
+      return send(res, 200, body);
+    };
 
     if (req.method === 'POST' && url.pathname === '/v1/customers') {
       const c = { id: id('cus'), object: 'customer', email: form.email ?? null, name: form.name ?? null };
@@ -186,13 +276,27 @@ export async function startFakeStripe(port) {
     if (upd) {
       const x = fake.subscriptions.get(upd[1]);
       if (!x) return error(res, 404, 'resource_missing', `No such subscription: '${upd[1]}'`);
-      for (const it of body.items ?? []) {
+      const changes = body.items ?? [];
+      for (const it of changes) if (!x.items.data.some((i) => i.id === it.id)) return error(res, 400, 'resource_missing', `No such item: '${it.id}'`);
+      const how = body.proration_behavior ?? 'create_prorations';
+      const lines = how === 'none' ? [] : prorationLines(x, changes, body.proration_date ? Number(body.proration_date) : now());
+      if (how === 'always_invoice' && lines.length) {
+        const declined = fake.declineNext > 0;
+        if (declined) fake.declineNext -= 1;
+        const inv = makeInvoice({ customer: x.customer, subscription: x.id, lines, reason: 'subscription_update', paid: !declined });
+        x.latest_invoice = inv.id;
+        if (declined && body.payment_behavior === 'pending_if_incomplete') {
+          x.pending_update = { expires_at: now() + 23 * 3600,
+            subscription_items: changes.map((it) => ({ id: it.id, price: it.price, quantity: it.quantity != null ? Number(it.quantity) : undefined })) };
+          return created(withExpand(x, body));
+        }
+      } else if (how === 'create_prorations') fake.pendingItems.push(...lines);
+      for (const it of changes) {
         const item = x.items.data.find((i) => i.id === it.id);
-        if (!item) return error(res, 400, 'resource_missing', `No such item: '${it.id}'`);
         if (it.price) item.price = fake.prices.get(it.price) ?? { id: it.price, object: 'price' };
         if (it.quantity != null) item.quantity = Number(it.quantity);
       }
-      return send(res, 200, x);
+      return created(withExpand(x, body));
     }
     if (req.method === 'POST' && url.pathname === '/v1/billing_portal/sessions') {
       return created({ id: id('bps'), object: 'billing_portal.session', customer: form.customer, url: `https://billing.stripe.test/${randomUUID()}` });
@@ -252,6 +356,80 @@ export async function startFakeStripe(port) {
       if (!x.customer) return error(res, 400, null, 'The payment method you provided is not attached to a customer so detachment is impossible.');
       x.customer = null;
       return send(res, 200, x);
+    }
+    // What an invoice would be, nothing changed. always_invoice: the invoice raised at once
+    // (the proration lines only); otherwise the next renewal invoice with them added.
+    if (req.method === 'POST' && url.pathname === '/v1/invoices/create_preview') {
+      const s = fake.subscriptions.get(body.subscription);
+      if (!s) return error(res, 404, 'resource_missing', `No such subscription: '${body.subscription}'`);
+      const d = body.subscription_details ?? {};
+      const at = d.proration_date ? Number(d.proration_date) : now();
+      const lines = d.proration_behavior === 'none' ? [] : prorationLines(s, d.items ?? [], at);
+      if (d.proration_behavior !== 'always_invoice') {
+        for (const i of s.items.data) {
+          const ch = (d.items ?? []).find((x) => x.id === i.id);
+          const price = ch?.price ?? i.price.id; const qty = ch?.quantity != null ? Number(ch.quantity) : i.quantity;
+          lines.push(line(costOf(price, qty), false, `${qty} × ${price}`, s.id));
+        }
+      }
+      return send(res, 200, makeInvoice({ customer: s.customer, subscription: s.id, lines, reason: 'upcoming', preview: true }));
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/subscription_schedules') {
+      const s = fake.subscriptions.get(body.from_subscription);
+      if (!s) return error(res, 404, 'resource_missing', `No such subscription: '${body.from_subscription}'`);
+      if (s.schedule) return error(res, 400, 'subscription_schedule_exists', 'This subscription is already attached to a schedule.');
+      const it = s.items.data[0];
+      const sch = { id: id('sub_sched'), object: 'subscription_schedule', subscription: s.id, customer: s.customer, status: 'active',
+        metadata: {}, end_behavior: 'release', current_phase: { start_date: it.current_period_start, end_date: it.current_period_end },
+        phases: [{ start_date: it.current_period_start, end_date: it.current_period_end, items: [{ price: it.price.id, quantity: it.quantity }],
+          automatic_tax: { enabled: true }, discounts: [], proration_behavior: 'create_prorations' }] };
+      fake.schedules.set(sch.id, sch);
+      s.schedule = sch.id;
+      return created(sch);
+    }
+    const schGet = req.method === 'GET' && url.pathname.match(/^\/v1\/subscription_schedules\/([^/]+)$/);
+    if (schGet) {
+      const x = fake.schedules.get(schGet[1]);
+      return x ? send(res, 200, x) : error(res, 404, 'resource_missing', `No such subscription schedule: '${schGet[1]}'`);
+    }
+    const schUpd = req.method === 'POST' && url.pathname.match(/^\/v1\/subscription_schedules\/([^/]+)$/);
+    if (schUpd) {
+      const x = fake.schedules.get(schUpd[1]);
+      if (!x) return error(res, 404, 'resource_missing', `No such subscription schedule: '${schUpd[1]}'`);
+      if (x.status !== 'active' && x.status !== 'not_started') return error(res, 400, 'schedule_not_active', `The schedule is ${x.status}.`);
+      if (body.phases) {
+        let prev = null;
+        x.phases = body.phases.map((p) => {
+          const start = p.start_date ? Number(p.start_date) : prev?.end_date;
+          const end = p.end_date ? Number(p.end_date)
+            : p.duration ? start + (p.duration.interval === 'month' ? 30 : 365) * 86_400 * Number(p.duration.interval_count ?? 1) : null;
+          prev = { start_date: start, end_date: end, items: p.items.map((i) => ({ price: i.price, quantity: Number(i.quantity ?? 1) })),
+            proration_behavior: p.proration_behavior ?? 'create_prorations',
+            automatic_tax: p.automatic_tax ? { enabled: p.automatic_tax.enabled === 'true' } : null, discounts: p.discounts ?? [] };
+          return prev;
+        });
+        // The current phase's items are the subscription's: a change to them changes it.
+        const cur = x.phases.find((p) => p.start_date === x.current_phase.start_date);
+        const s = fake.subscriptions.get(x.subscription);
+        if (cur && s) {
+          const it = s.items.data[0];
+          it.price = fake.prices.get(cur.items[0].price) ?? { id: cur.items[0].price, object: 'price' };
+          it.quantity = cur.items[0].quantity;
+        }
+      }
+      if (body.metadata) Object.assign(x.metadata, body.metadata);
+      if (body.end_behavior) x.end_behavior = body.end_behavior;
+      return created(x);
+    }
+    const schRel = req.method === 'POST' && url.pathname.match(/^\/v1\/subscription_schedules\/([^/]+)\/release$/);
+    if (schRel) {
+      const x = fake.schedules.get(schRel[1]);
+      if (!x) return error(res, 404, 'resource_missing', `No such subscription schedule: '${schRel[1]}'`);
+      if (x.status !== 'active' && x.status !== 'not_started') return error(res, 400, 'schedule_not_active', `The schedule is ${x.status}.`);
+      Object.assign(x, { status: 'released', released_subscription: x.subscription });
+      const s = fake.subscriptions.get(x.subscription);
+      if (s) s.schedule = null;
+      return created(x);
     }
     return error(res, 404, 'unknown_route', `The stand-in has no ${req.method} ${url.pathname}`);
   });

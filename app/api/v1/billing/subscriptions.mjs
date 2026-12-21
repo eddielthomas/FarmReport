@@ -6,9 +6,9 @@
 //   GET  /billing/invoices        the tenant's invoices (from Stripe; our copy if it fails)
 //   POST /billing/checkout        {plan_key, interval?} → hosted Stripe Checkout URL
 //   POST /billing/portal          → hosted Stripe Customer Portal URL
-//   POST /billing/change-plan     {plan_key, interval?} → the portal's page confirming a
-//                                 switch to that plan, at the price and quantity THIS
-//                                 account should pay (the portal itself offers no switch)
+//   POST /billing/change-plan     {plan_key, interval?, confirm?} → what a switch to that
+//                                 plan would charge now or when it starts; with confirm,
+//                                 makes it (docs/core/pay-proration.md)
 // Reads: any authenticated tenant user. Mutations (checkout/portal): an owner of
 // this account (account:owner or billing.manage). Staff never pay for a customer.
 // =============================================================================
@@ -20,6 +20,8 @@ import { linksOf, usageOf } from './plans.mjs';
 import { planSlots, quote } from './pricing.mjs';
 import { sellablePlans } from '../platform/catalogue.mjs';
 import { getStripe, stripeConfigured, createCheckoutSession, createPortalSession, portalConfiguration } from './stripe.mjs';
+import { planChange, applyChange, quantityOutlook, STRIPE_CALL } from './plan-change.mjs';
+import { decodeQuote } from './proration.mjs';
 import { mayPay, blocksNewCheckout } from './rules.mjs';
 import { scopeOf } from '../farm/supplier-scope.mjs';
 
@@ -73,7 +75,8 @@ export async function current(req, res) {
   const data = await withTenantConn(req, async (c) => {
     const sub = await c.query(
       `SELECT plan_key, status, quantity, current_period_start, current_period_end,
-              cancel_at_period_end, canceled_at, trial_end, stripe_subscription_id
+              cancel_at_period_end, canceled_at, trial_end, stripe_subscription_id,
+              (SELECT p.billing_interval FROM billing.stripe_price p WHERE p.stripe_price_id = billing.subscription.stripe_price_id) AS billing_interval
          FROM billing.subscription
         WHERE tenant_id = $1
         -- The live one first (as plan_for); then one that still exists at Stripe and
@@ -83,11 +86,23 @@ export async function current(req, res) {
                  created_at DESC LIMIT 1`, [req.tenant.id]);
     const cust = await c.query('SELECT stripe_customer_id, email FROM billing.customer WHERE tenant_id = $1', [req.tenant.id]);
     const all = await c.query('SELECT status FROM billing.subscription WHERE tenant_id = $1', [req.tenant.id]);
+    // A switch to a cheaper plan waiting for the renewal (billing/plan-change.mjs).
+    const sw = await c.query(
+      `SELECT w.plan_key, w.takes_effect FROM billing.plan_switch w
+         JOIN billing.subscription s ON s.stripe_subscription_id = w.stripe_subscription_id AND s.tenant_id = w.tenant_id
+        WHERE w.tenant_id = $1 AND w.status = 'scheduled' AND s.status IN ('active','trialing','past_due')
+        ORDER BY w.created_at DESC LIMIT 1`, [req.tenant.id]);
     return { subscription: sub.rows[0] ?? null, customer: cust.rows[0] ?? null,
-      blocksCheckout: all.rows.some((r) => blocksNewCheckout(r.status)) };
+      blocksCheckout: all.rows.some((r) => blocksNewCheckout(r.status)), pendingSwitch: sw.rows[0] ?? null };
   });
   const active = data.subscription && ['active', 'trialing', 'past_due'].includes(data.subscription.status);
+  // What a change of land or supplier farms will do (charged now, or from the renewal):
+  // only for the people who may pay, and not for someone limited to one supplier (it
+  // would tell them the whole account's size).
+  const outlook = active && canManageBilling(req) && !scopeOf(req) ? await outlookFor(req, data.subscription.stripe_subscription_id) : null;
   ok(res, {
+    pendingSwitch: data.pendingSwitch,
+    outlook,
     configured: stripeConfigured(),
     hasCustomer: !!data.customer,
     subscription: data.subscription,
@@ -98,6 +113,47 @@ export async function current(req, res) {
     blocksCheckout: data.blocksCheckout,
     canManage: canManageBilling(req),
   });
+}
+
+// Asked of Stripe (the subscription, and an invoice preview only when more land would be
+// charged), and kept a minute per account, so reloading the screen (or asking in a loop)
+// does not use up the platform's Stripe request allowance, which webhooks and checkouts
+// share. The answer is kept against what it depends on, read from our own tables: the
+// subscription as last synced, what was paid this period (raised by every pro-rata charge),
+// a waiting plan switch, and the account's land and supplier farms. When any of these
+// changes, Stripe is asked again, so a charge once made is never shown as still to come.
+// If Stripe does not answer, the last good answer for the same state is shown; otherwise
+// no outlook (never an error). Only owners' billing screens ask.
+const OUTLOOK_CACHE_MS = 60_000;
+const outlookCache = new Map();   // tenant id → { at, key, value }
+export const forgetOutlook = (tenantId) => outlookCache.delete(tenantId);
+async function outlookFor(req, subId) {
+  const stripe = stripeConfigured() ? await getStripe() : null;
+  if (!stripe || !subId) return null;
+  const tenantId = req.tenant.id;
+  // Our own tables, on the platform connection (billing.quantity_peak is not readable by
+  // the customer's), always filtered by the account from the session.
+  const { rows: [st] } = await q(
+    `SELECT s.stripe_price_id, s.quantity, s.status, s.cancel_at_period_end, s.current_period_start, s.updated_at,
+            (SELECT p.peak_cents FROM billing.quantity_peak p
+              WHERE p.stripe_subscription_id = s.stripe_subscription_id AND p.period_start = s.current_period_start)::text AS peak,
+            (SELECT string_agg(w.status || ':' || w.stripe_price_id || 'x' || w.quantity, ',' ORDER BY w.created_at)
+               FROM billing.plan_switch w WHERE w.stripe_subscription_id = s.stripe_subscription_id) AS switches
+       FROM billing.subscription s WHERE s.stripe_subscription_id = $1 AND s.tenant_id = $2`, [subId, tenantId]);
+  const usage = await usageFor(req);
+  const key = JSON.stringify([subId, st ?? null, Math.round(usage.acres ?? 0), usage.supplierFarms ?? 0]);
+  const kept = outlookCache.get(tenantId);
+  if (kept && kept.key === key && Date.now() - kept.at < OUTLOOK_CACHE_MS) return kept.value;
+  try {
+    const value = await quantityOutlook(stripe, await stripe.subscriptions.retrieve(subId, {}, { timeout: 5_000, maxNetworkRetries: 0 }),
+      { timeout: 5_000, maxNetworkRetries: 0 });
+    if (outlookCache.size > 5000) outlookCache.clear();
+    outlookCache.set(tenantId, { at: Date.now(), key, value });
+    return value;
+  } catch (err) {
+    console.error('[billing] outlook from Stripe failed:', err?.message ?? err);
+    return kept && kept.key === key ? kept.value : null;
+  }
 }
 
 // GET /billing/invoices: Stripe's own list when it answers, so an invoice whose webhook
@@ -203,24 +259,50 @@ export async function portal(req, res) {
   }
 }
 
-// POST /billing/change-plan {plan_key, interval?}
-// Switching plans is done here, not in the portal's own plan list, because only the app
-// knows the right quantity (acres, supplier farms) and Pro band for the new plan: the
-// portal would carry over the old quantity, or let a customer pick a smaller band. The
-// change is worked out here and the customer confirms it on Stripe's portal page, which
-// shows what will be charged and handles card checks. No proration: the portal
-// configuration says none (billing/setup.mjs). Owner of this account only.
+// POST /billing/change-plan {plan_key, interval?, confirm?}
+// Switching plans is done here, not in the portal (its plan list is off), because only the
+// app knows the right quantity (acres, supplier farms) and Pro band for the new plan.
+// The owner's rule of 2026-12-21 (billing/plan-change.mjs, docs/core/pay-proration.md):
+//   without `confirm`: a preview, nothing changed. { kind: 'now', charge, quote } (a dearer
+//     plan: what Stripe will charge now, pro-rata, with tax), { kind: 'at_renewal',
+//     takesEffect, quote } (cheaper, or another renewal schedule: from the renewal, nothing
+//     charged or credited), or { kind: 'keep', quote } (back to the current plan: the
+//     switch waiting for the renewal is dropped).
+//   with `confirm: <quote>`: makes exactly that change, or 409 change_differs when anything
+//     changed since (the screen shows the new preview).
+// Owner of this account only. At most CHANGE_PLAN_PER_MINUTE requests a minute per account
+// (each asks Stripe; the allowance is shared with webhooks and checkouts): 429 above that.
+// The count is kept by each API process.
+export const CHANGE_PLAN_PER_MINUTE = 30;
+const changeCalls = new Map();   // tenant id → { start, n }
+function overChangeLimit(tenantId, nowMs = Date.now()) {
+  const w = changeCalls.get(tenantId);
+  if (!w || nowMs - w.start >= 60_000) {
+    if (changeCalls.size > 5000) changeCalls.clear();
+    changeCalls.set(tenantId, { start: nowMs, n: 1 });
+    return false;
+  }
+  w.n += 1;
+  return w.n > CHANGE_PLAN_PER_MINUTE;
+}
 export async function changePlan(req, res) {
-  if (!canManageBilling(req)) return send(res, 403, { success: false, error: 'billing_admin_required' });
+  // Someone limited to one supplier's farms sees list prices only (GET /billing/plans): a
+  // preview here would tell them the whole account's acres and farms.
+  if (!canManageBilling(req) || scopeOf(req)) return send(res, 403, { success: false, error: 'billing_admin_required' });
+  if (overChangeLimit(req.tenant.id)) return send(res, 429, { success: false, error: 'too_many_requests' });
   if (!stripeConfigured()) return notConfigured(res);
   const stripe = await getStripe();
   if (!stripe) return notConfigured(res);
-  const configuration = await portalConfiguration();
-  if (!configuration) return send(res, 503, { success: false, error: 'portal_not_set_up' });
 
   const body = (await readBody(req)) || {};
   if (typeof body.plan_key !== 'string' || body.plan_key.length > 40) return badReq(res, 'plan_key_invalid');
   if (body.interval !== undefined && body.interval !== 'month' && body.interval !== 'year') return badReq(res, 'interval_invalid');
+  let confirm = null;
+  if (body.confirm !== undefined) {
+    confirm = decodeQuote(body.confirm);
+    if (!confirm) return badReq(res, 'confirm_invalid');
+    if (confirm.expired) return send(res, 409, { success: false, error: 'quote_expired' });
+  }
   const planKey = body.plan_key.trim();
   const sale = await onSale(planKey);
   if (!sale) return badReq(res, 'plan_not_for_sale');
@@ -236,28 +318,33 @@ export async function changePlan(req, res) {
   const quoted = quote(sale.slots, await usageFor(req), body.interval ?? null);
   if (quoted.error === 'too_large_for_plan') return send(res, 409, { success: false, error: 'too_large_for_plan' });
   if (quoted.error) return badReq(res, quoted.error);
-  const priceId = sale.links[quoted.slot].stripe_price_id;
+  const target = { priceId: sale.links[quoted.slot].stripe_price_id, quantity: quoted.quantity,
+    interval: quoted.interval, totalCents: quoted.totalCents };
 
   try {
     let sub;
-    try { sub = await stripe.subscriptions.retrieve(live[0].id); }
+    try { sub = await stripe.subscriptions.retrieve(live[0].id, {}, STRIPE_CALL); }
     catch (err) { if (err?.code === 'resource_missing') return send(res, 409, { success: false, error: 'no_subscription_to_change' }); throw err; }
     if (!['active', 'trialing'].includes(sub.status)) return send(res, 409, { success: false, error: 'no_subscription_to_change' });
     if (sub.cancel_at_period_end) return send(res, 409, { success: false, error: 'subscription_ending' });
-    const items = sub.items?.data ?? [];
-    // Stripe's confirm page changes one item, on a subscription with one item.
-    if (items.length !== 1) return send(res, 409, { success: false, error: 'subscription_needs_staff' });
-    if (items[0].price?.id === priceId && items[0].quantity === quoted.quantity) {
-      return send(res, 409, { success: false, error: 'already_on_this_plan' });
+    // One item per subscription is all the app sells.
+    if ((sub.items?.data ?? []).length !== 1) return send(res, 409, { success: false, error: 'subscription_needs_staff' });
+
+    if (!confirm) {
+      const p = await planChange(stripe, sub, target, { tenantId: req.tenant.id });
+      if (p.error) return send(res, 409, { success: false, error: p.error });
+      return ok(res, { plan_key: planKey, interval: quoted.interval, quantity: quoted.quantity, ...p });
     }
-    const session = await createPortalSession(req, stripe, configuration, {
-      type: 'subscription_update_confirm',
-      subscription_update_confirm: { subscription: sub.id, items: [{ id: items[0].id, price: priceId, quantity: quoted.quantity }] },
-    });
-    recordAudit({ req, action: 'billing.plan.change_start', resource: 'billing.subscription', resourceId: null,
-      payload: { plan_key: planKey, version: sale.version.version, slot: quoted.slot, quantity: quoted.quantity } });
-    ok(res, { url: session.url });
+    const r = await applyChange(stripe, sub, target, confirm, { tenantId: req.tenant.id, planKey });
+    forgetOutlook(req.tenant.id);
+    if (r.error) return send(res, r.error === 'confirm_invalid' ? 400 : 409, { success: false, error: r.error });
+    recordAudit({ req, action: r.done === 'scheduled' ? 'billing.plan.change_scheduled' : r.done === 'kept' ? 'billing.plan.change_dropped'
+      : 'billing.plan.changed', resource: 'billing.subscription', resourceId: null,
+      payload: { plan_key: planKey, version: sale.version.version, slot: quoted.slot, quantity: quoted.quantity, outcome: r.done,
+        charged_cents: r.charge?.totalCents ?? null, takes_effect: r.takesEffect ?? null } });
+    ok(res, { plan_key: planKey, ...r });
   } catch (err) {
+    if (confirm) forgetOutlook(req.tenant.id);
     console.error('[billing] plan change error:', err?.message ?? err);
     send(res, 502, { success: false, error: 'stripe_error' });
   }

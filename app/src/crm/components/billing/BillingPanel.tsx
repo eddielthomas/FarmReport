@@ -6,9 +6,13 @@
 // packs with their expiry, a "Manage billing" button (hosted Stripe Customer Portal),
 // and the invoice history from Stripe. Degrades to an honest, actionable empty-state
 // when Stripe isn't configured (no keys / SDK) instead of erroring.
+// Mid-period changes (docs/core/pay-proration.md): a plan switch is shown before it is
+// confirmed, with what is charged now (Stripe's invoice preview) or the date it starts;
+// a change of land or supplier farms says what will be charged now or from when.
 // =============================================================================
 
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, ExternalLink, Check, Loader2, ReceiptText, ShieldAlert } from 'lucide-react';
 import { apiGet, apiPost, ApiError } from '@crm/lib/api';
 import { planPrice } from '@crm/lib/plan-price';
@@ -33,14 +37,32 @@ interface Credits {
   lots: { source: 'plan' | 'pack' | 'adjustment'; credits: number; remaining: number; created_at: string; expires_at: string }[];
   recent: { at: string; name: string; farm: string | null; used: number; charged: boolean; status: 'held' | 'settled' }[];
 }
+// What a change would charge now (cents, from Stripe's invoice preview).
+interface Charge { subtotalCents: number; taxCents: number; totalCents: number; currency: string }
 interface SubStatus {
   configured: boolean; hasCustomer: boolean; canManage: boolean;
   activePlanKey: string | null;
   blocksCheckout?: boolean;
   subscription: null | {
     plan_key: string | null; status: string; current_period_end: string | null;
-    cancel_at_period_end: boolean;
+    cancel_at_period_end: boolean; billing_interval?: 'month' | 'year' | null;
   };
+  // A switch to a cheaper plan waiting for the renewal.
+  pendingSwitch?: null | { plan_key: string; takes_effect: string | null };
+  // The account's land or supplier farms differ from what the subscription bills.
+  outlook?: null | {
+    kind: 'increase' | 'decrease' | 'at_switch'; basis: 'per_acre' | 'per_supplier_farm' | 'acre_band'; quantity: number; bandUpTo?: number;
+    charge?: Charge | null; takesEffect?: string | null;
+  };
+}
+// A plan switch as the server works it out, before it is confirmed.
+interface Offer {
+  plan_key: string; interval?: 'month' | 'year'; quantity: number; quote: string;
+  kind: 'now' | 'at_renewal' | 'keep'; charge?: Charge; takesEffect?: string | null;
+}
+interface Switched {
+  done: 'switched' | 'payment_needed' | 'scheduled' | 'kept'; invoiceUrl?: string | null; takesEffect?: string | null; charge?: Charge;
+  switchDropped?: boolean;
 }
 interface Invoice {
   stripe_invoice_id: string; number: string | null; status: string | null;
@@ -66,11 +88,24 @@ const CHECKOUT_ERRORS: Record<string, string> = {
   subscription_ending: 'Your subscription is set to end. Restart it in Manage billing before changing plans.',
   subscription_needs_staff: "This subscription can't be changed online. Please contact us and we'll change it for you.",
   already_on_this_plan: "You're already on this plan at this price.",
+  already_switching: 'This switch is already set for your renewal.',
+  payment_pending: 'A plan change is waiting for its payment. Pay the open invoice, or wait a day for it to lapse, then try again.',
+  change_differs: 'Something changed since you looked (your land, or the plan). Check the amount again before you confirm.',
+  quote_expired: 'That amount was out of date. Check the amount again before you confirm.',
+  confirm_invalid: 'Choose the plan again to see what it costs now.',
+  too_many_requests: 'Too many tries in a short time. Please wait a minute, then try again.',
   billing_admin_required_pack: 'Only an owner of this account can buy credits.',
 };
-const checkoutError = (e: unknown) =>
-  (e instanceof ApiError && Object.hasOwn(CHECKOUT_ERRORS, e.message) ? CHECKOUT_ERRORS[e.message]
-    : "Couldn't start checkout. Please try again in a minute.");
+const errorWords = (e: unknown, fallback: string) =>
+  (e instanceof ApiError && Object.hasOwn(CHECKOUT_ERRORS, e.message) ? CHECKOUT_ERRORS[e.message] : fallback);
+const checkoutError = (e: unknown) => errorWords(e, "Couldn't start checkout. Please try again in a minute.");
+// A plan switch: a preview that failed changed nothing; a confirmation that failed may
+// still have gone through at Stripe (its answer lost), so the owner is told to look first.
+const previewError = (e: unknown) => errorWords(e, "Couldn't work out what the switch costs. Please try again in a minute.");
+const confirmError = (e: unknown) => errorWords(e,
+  "We couldn't confirm the switch. Reload this page to see whether your plan changed before you try again.");
+// Refusals after which the screen asks for a fresh amount by itself.
+const STALE_OFFER = ['change_differs', 'quote_expired', 'confirm_invalid'];
 
 const money = (minor: number | null, cur = 'usd') =>
   minor == null ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: cur.toUpperCase() }).format(minor / 100);
@@ -100,6 +135,40 @@ function choiceLine(c: Choice): { amount: string; why: string } {
       return { amount, why: c.interval === 'month' ? 'Billed every month.' : 'Billed once a year.' };
   }
 }
+// A plan switch before it is confirmed, in words.
+function offerTitle(o: Offer, name: (key: string | null) => string): string {
+  if (o.kind === 'keep') return `Keep ${name(o.plan_key)}`;
+  return o.kind === 'now' ? `Switch to ${name(o.plan_key)} now` : `Switch to ${name(o.plan_key)} at your renewal`;
+}
+function offerLine(o: Offer, current: string, renews: string | null): string {
+  if (o.kind === 'keep') return `You stay on ${current} and the switch set for your renewal is cancelled. Nothing is charged.`;
+  if (o.kind === 'now' && o.charge) {
+    const c = o.charge;
+    return `${money(c.totalCents, c.currency)} is charged today for the rest of this period`
+      + (c.taxCents ? ` (${money(c.subtotalCents, c.currency)} plus ${money(c.taxCents, c.currency)} tax)` : '')
+      + `: the new plan's price less what is left of ${current}. From your renewal you pay the new plan's full price. Nothing is refunded.`;
+  }
+  const when = o.takesEffect ?? renews;
+  return `You keep ${current} until ${when ? day(when) : 'your renewal'}, then the new plan starts. Nothing is charged or refunded now.`;
+}
+// The account's land or supplier farms differ from what it is billed for.
+function outlookLine(o: NonNullable<SubStatus['outlook']>): string {
+  const now = o.basis === 'per_supplier_farm' ? `You now have ${count(o.quantity)} supplier farms.`
+    : o.basis === 'acre_band' ? `Your zones now fall in the price for up to ${count(o.bandUpTo ?? 0)} acres.`
+    : `Your zones now measure ${count(o.quantity)} acres.`;
+  if (o.kind === 'at_switch') {
+    const at = o.basis === 'per_supplier_farm' ? `${count(o.quantity)} supplier farms`
+      : o.basis === 'acre_band' ? `the price for up to ${count(o.bandUpTo ?? 0)} acres` : `${count(o.quantity)} acres`;
+    return `${now} Your new plan starts${o.takesEffect ? ` on ${day(o.takesEffect)}` : ' at your renewal'} at ${at}. Nothing changes before then.`;
+  }
+  if (o.kind === 'decrease') {
+    return `${now} The lower amount starts at your renewal${o.takesEffect ? ` on ${day(o.takesEffect)}` : ''}. Nothing is refunded for this period.`;
+  }
+  return o.charge
+    ? `${now} The difference for the rest of this period, ${money(o.charge.totalCents, o.charge.currency)}${o.charge.taxCents ? ' with tax' : ''}, is charged within a day.`
+    : `${now} The difference above what you have paid this period is charged within a day.`;
+}
+
 // A subscription that still exists at Stripe but gives no plan: say why, and what to do.
 const STUCK: Record<string, string> = {
   unpaid: "Your last payment didn't go through, so your plan is on hold.",
@@ -142,11 +211,30 @@ export function BillingPanel() {
     mutationFn: () => apiPost<{ url: string }>('/billing/portal', {}),
     onSuccess: (d) => { if (d.url) window.location.href = d.url; },
   });
-  // Switching plan: the server works out the price and quantity, Stripe's page confirms it.
+  // Switching plan: the server works out the price and quantity and what it costs now (or
+  // when it starts); the owner sees that, then confirms with the quote they were shown.
+  const qc = useQueryClient();
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [done, setDone] = useState<Switched | null>(null);
   const change = useMutation({
-    mutationFn: (v: { plan_key: string; interval?: 'month' | 'year' }) => apiPost<{ url: string }>('/billing/change-plan', v),
-    onSuccess: (d) => { if (d.url) window.location.href = d.url; },
+    mutationFn: (v: { plan_key: string; interval?: 'month' | 'year' }) => apiPost<Offer>('/billing/change-plan', v),
+    onSuccess: (d, v) => { setDone(null); setOffer({ ...d, interval: v.interval }); },
+    // A preview that failed: no old offer stays on screen to be confirmed.
+    onError: () => setOffer(null),
   });
+  const confirm = useMutation({
+    mutationFn: (o: Offer) => apiPost<Switched>('/billing/change-plan', { plan_key: o.plan_key, interval: o.interval, confirm: o.quote }),
+    onSuccess: (d) => { setOffer(null); setDone(d); qc.invalidateQueries({ queryKey: ['billing'] }); },
+    // The switch may have gone through even when the answer did not arrive: show the
+    // subscription as it is now. An out-of-date amount is worked out again at once.
+    onError: (e, o) => {
+      qc.invalidateQueries({ queryKey: ['billing'] });
+      if (e instanceof ApiError && STALE_OFFER.includes(e.message)) change.mutate({ plan_key: o.plan_key, interval: o.interval });
+      else setOffer(null);
+    },
+  });
+  // The owner asks for a new switch: earlier refusals no longer apply.
+  const preview = (v: { plan_key: string; interval?: 'month' | 'year' }) => { confirm.reset(); change.mutate(v); };
 
   const s = status.data;
   const configured = s?.configured ?? plansQ.data?.configured ?? false;
@@ -215,6 +303,16 @@ export function BillingPanel() {
                       {s.subscription.cancel_at_period_end ? '. You keep everything until then; there are no refunds for the rest of the period.' : ''}
                     </div>
                   )}
+                  {s.pendingSwitch && (
+                    <div className="text-[12px] text-[var(--fg-muted)] mt-1 max-w-[70ch]">
+                      Switching to {planName(s.pendingSwitch.plan_key)} {s.pendingSwitch.takes_effect ? `on ${day(s.pendingSwitch.takes_effect)}` : 'at your renewal'}.
+                      {canManage && active && (
+                        <button onClick={() => preview({ plan_key: active, interval: s.subscription?.billing_interval ?? undefined })}
+                          disabled={change.isPending} className="ml-2 font-semibold text-[var(--accent)] disabled:opacity-50">Keep my current plan</button>
+                      )}
+                    </div>
+                  )}
+                  {s.outlook && <p className="text-[12px] text-[var(--fg-muted)] mt-1 max-w-[70ch]">{outlookLine(s.outlook)}</p>}
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] px-3 py-1 text-[12px] font-semibold"
                   style={{ color: statusTint(s.subscription.status), background: `color-mix(in oklch, ${statusTint(s.subscription.status)} 15%, transparent)` }}>
@@ -242,17 +340,49 @@ export function BillingPanel() {
           )}
           <p className="mt-1 text-[12px] text-[var(--fg-muted)]">
             Prices are before sales tax, which is added at checkout for your billing address. Plans priced by acres or supplier farms
-            follow your account: when that changes, the new amount starts at your next renewal, with nothing charged or refunded in between.
-            Acres are the land your zones cover, counted once where zones overlap.
+            follow your account: more land or more supplier farms are charged straight away for the rest of the period, and less
+            starts at your next renewal, with nothing refunded. Removing land and drawing it again in the same period is not charged
+            twice. Acres are the land your zones cover, counted once where zones overlap.
           </p>
           {active && canManage && (
             <p className="mt-1 text-[12px] text-[var(--fg-muted)]">
-              Switching plans: Stripe shows you the new price before you confirm. The new plan starts straight away. If it renews on the same
-              schedule, its price starts at your next renewal. If it renews on a different schedule (monthly to yearly, or back), its first
-              payment is taken when you switch and a new period starts then. Nothing is refunded for the rest of the current period.
+              Switching plans: you see what it costs before you confirm. A plan that costs you more starts straight away, and the
+              difference for the rest of this period is charged now. A plan that costs less, or one paid on a different schedule
+              (monthly or yearly), starts at your next renewal; nothing is charged or refunded until then.
             </p>
           )}
           {plansQ.isError && <p role="alert" className="mt-2 text-[13px] text-[var(--risk-high)]">Couldn't load the plans. Reload the page to try again.</p>}
+          {offer && (
+            <Card className="mt-3 border-[var(--accent)]">
+              <div role="dialog" aria-label="Confirm plan change">
+                <p className="text-[14px] font-semibold">{offerTitle(offer, planName)}</p>
+                <p className="mt-1 max-w-[70ch] text-[13px] text-[var(--fg-muted)]">{offerLine(offer, planName(active), s?.subscription?.current_period_end ?? null)}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button onClick={() => confirm.mutate(offer)} disabled={confirm.isPending}
+                    className="inline-flex items-center gap-2 rounded-[var(--radius-full)] bg-[var(--accent)] px-4 py-2 text-[13px] font-semibold text-[var(--fg-on-accent)] disabled:opacity-50">
+                    {confirm.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                    {offer.kind === 'now' ? `Switch and pay ${money(offer.charge?.totalCents ?? 0, offer.charge?.currency)}`
+                      : offer.kind === 'keep' ? 'Keep my current plan' : 'Switch at my renewal'}
+                  </button>
+                  <button onClick={() => setOffer(null)} disabled={confirm.isPending}
+                    className="rounded-[var(--radius-full)] border border-[var(--border-strong)] px-4 py-2 text-[13px] font-semibold disabled:opacity-50">Not now</button>
+                </div>
+                {confirm.isError && <p role="alert" className="mt-2 text-[13px] text-[var(--risk-high)]">{confirmError(confirm.error)}</p>}
+              </div>
+            </Card>
+          )}
+          {done && (
+            <p role="status" className="mt-3 text-[13px]">
+              {done.done === 'switched' ? `Your plan has changed. ${money(done.charge?.totalCents ?? 0, done.charge?.currency)} was charged for the rest of this period.`
+                : done.done === 'scheduled' ? `Your plan changes ${done.takesEffect ? `on ${day(done.takesEffect)}` : 'at your renewal'}. Nothing was charged.`
+                : done.done === 'kept' ? 'You keep your current plan. The switch at your renewal is cancelled.'
+                : <>Your card needs attention, so the plan has not changed yet.{' '}
+                  {done.invoiceUrl
+                    ? <><a href={done.invoiceUrl} target="_blank" rel="noreferrer" className="font-semibold text-[var(--accent)]">Pay the invoice</a> to finish the switch.</>
+                    : 'Pay the open invoice in Manage billing to finish the switch.'}
+                  {done.switchDropped ? ' The switch you had set for your renewal was cancelled.' : ''}</>}
+            </p>
+          )}
           <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(plansQ.data?.plans ?? []).map((p) => {
               const price = planPrice(p.price);
@@ -295,7 +425,7 @@ export function BillingPanel() {
                         {p.choices.filter((c) => !c.error).map((c) => (
                           <button
                             key={c.slot}
-                            onClick={() => change.mutate({ plan_key: p.key, interval: c.interval })} disabled={change.isPending}
+                            onClick={() => preview({ plan_key: p.key, interval: c.interval })} disabled={change.isPending}
                             className="inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-full)] border border-[var(--border-strong)] py-2 text-[13px] font-semibold hover:border-[var(--accent)] disabled:opacity-50"
                           >
                             {change.isPending && change.variables?.plan_key === p.key && change.variables?.interval === c.interval ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -324,7 +454,7 @@ export function BillingPanel() {
           </div>
         </div>
         {checkout.isError && <p role="alert" className="text-[13px] text-[var(--risk-high)]">{checkoutError(checkout.error)}</p>}
-        {change.isError && <p role="alert" className="text-[13px] text-[var(--risk-high)]">{checkoutError(change.error)}</p>}
+        {change.isError && <p role="alert" className="text-[13px] text-[var(--risk-high)]">{previewError(change.error)}</p>}
 
         {/* Invoices */}
         <Card>

@@ -73,11 +73,14 @@ Stripe prices charge exactly the approved amounts (checked with Stripe at that m
   tax ids accepted, `customer_update {address, name: auto}` so Stripe Tax has the address
   for later invoices, **promotion codes on** unless `STRIPE_PROMOTION_CODES=0`.
 
-### The quantity follows the account, never prorated
+### The quantity follows the account
 
-`refreshQuantity` (`billing/stripe.mjs`) sets the subscription item to the quantity (acres,
-supplier farms) or Pro band the account has now, with `proration_behavior: none`: nothing
-is charged or credited now, and the next invoice uses the new amount. A Pro account past
+**Superseded on 2026-12-21 by `docs/core/pay-proration.md`:** more acres, supplier farms or
+a higher Pro band are now charged straight away, pro-rata; less waits for the renewal and is
+never credited. What follows about when it runs still holds.
+
+`refreshQuantity` (`billing/stripe.mjs`) brings the subscription item to the quantity (acres,
+supplier farms) or Pro band the account has now. A Pro account past
 the top band stays on the top band (the plan's limits stop more land). It runs:
 - after every subscription change Stripe tells us of (a new subscription, a plan switch),
   as a handler in `handlers.mjs`;
@@ -124,26 +127,21 @@ second (duplicate) live subscription alone for staff.
   `platform.setting 'stripe_portal_configuration'`. It allows: updating the card, invoice
   history, cancelling **at the end of the paid period** (no refunds, no proration). Its
   own plan list is **off** (`subscription_update.enabled: false`, proration `none`).
-- **Switching plans starts on the billing screen** (`POST /billing/change-plan
-  {plan_key, interval?}`, owners only). The server works out the new price and the
-  quantity or Pro band from the account, then opens the portal's
-  `subscription_update_confirm` page for exactly that change; Stripe shows the customer
-  the amount and handles card checks, and returns to the billing screen. Why not the
+- **Switching plans is done on the billing screen** (`POST /billing/change-plan
+  {plan_key, interval?, confirm?}`, owners only). The server works out the new price and the
+  quantity or Pro band from the account. Since 2026-12-21 it no longer opens the portal's
+  confirm page: it previews the switch (what is charged now, or when it starts) and makes it
+  itself on confirmation, under the rule in `docs/core/pay-proration.md`. Why not the
   portal's own list: a switch there keeps the old quantity, so Basic (1) to Business would
   invoice one acre's minimum for a whole year, Business (acres) to Basic could invoice
   acres x Basic, and a Pro customer could pick a smaller band. Refused: no active
   subscription, one set to end (`subscription_ending`), more than one item or more than
   one live subscription (`subscription_needs_staff`), the same price and quantity
   (`already_on_this_plan`).
-- What a switch costs, with no proration (as Stripe documents it; not tried against real
-  Stripe): the same renewal schedule (yearly to yearly) changes the price from the next
-  renewal, nothing charged now; a different schedule (monthly to yearly or back) starts a
-  new period at once and its first payment is taken then, with nothing refunded for the
-  rest of the old period. The screen says this. **Money exposure for the owner to know:**
-  a yearly Basic customer switching to Business mid-year gets Business at the Basic price
-  until renewal. Change: the confirm page follows the configuration's proration setting
-  (`setup.mjs`); `always_invoice` would charge the difference now but would also credit
-  downgrades, which decision 4 rules out.
+- What a switch costs: see `docs/core/pay-proration.md` (a dearer plan is charged the
+  difference now; a cheaper one, or a change of renewal schedule, starts at the renewal with
+  nothing credited). The money exposure this section used to describe (Business at the Basic
+  price until renewal) is closed.
 - Without the stored configuration, `POST /billing/portal` answers 503 `portal_not_set_up`
   rather than using Stripe's default configuration, which could allow more.
 
@@ -192,7 +190,8 @@ other plan has a "Switch to this plan" button (see the portal section).
    `stripe-setup.mjs prices`, then approve each, then `stripe-setup.mjs portal`.
 4. Terms of service: say there are no refunds, that cancelling ends at the period end, that
    bought credits expire after 12 months, and that per-acre and per-farm plans follow the
-   account from the next renewal.
+   account: more is charged straight away for the rest of the period, less from the next
+   renewal (docs/core/pay-proration.md).
 
 ## Decisions taken here (cautious, easy to change)
 
@@ -208,8 +207,8 @@ other plan has a "Switch to this plan" button (see the portal section).
 - **Plan switches go through the app, not the portal's own plan list** (see above).
 - **Pro over 2,000 acres** is refused at checkout and kept on the top band if it grows
   later (limits stop it growing past 2,000 in practice).
-- **Changes follow from the next invoice only**, also upward. A Business customer who doubles
-  their acres the day after renewing pays for them at the following renewal.
+- ~~Changes follow from the next invoice only~~: replaced by the owner's rule of 2026-12-21
+  (`docs/core/pay-proration.md`): increases are charged now, pro-rata.
 - **Draft plan edits do not unlink prices**; approval re-checks the amounts, so a stale link
   refuses approval with the reason. Draft pack edits do unlink (the pack has one price).
 - **Prices are "tax exclusive"** (tax added on top); a price set "inclusive" or

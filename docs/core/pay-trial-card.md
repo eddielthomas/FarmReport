@@ -90,17 +90,20 @@ where the trial-land check runs today (`catalogue.mjs`, `plan.plan_key === 'tria
 
     SELECT platform.trial_card_checked($1) AS ok   -- $1 = req.tenant.id
 
-`false` → refuse drawing zones and running scans with **402 `trial_card_needed`** and
-`detail: TRIAL_CARD_WORDS.needed` (from `billing/trial-card-rules.mjs`). The wizard already
+`false` → refuse drawing zones and running scans with **402 `card_check_required`** and
+`detail: cardRequiredDetail(configured)` (from `platform/account-rules.mjs`). The wizard already
 shows that code in words (`farm-words.ts` `createProblemText`, which uses `detail` when sent). Inside a customer transaction
 the function answers only for that account (it raises otherwise); on the platform connection
 (workers) it answers for any account. It says only whether a check is done: you decide that
 the account is on a trial.
 
-Suggested: enforce only while the card check can actually run (`cardCheckOn()` exported by
-`billing/trial-card.mjs`: Stripe and `TRIAL_CARD_SECRET` set), the same rule the card step uses to show
-itself; otherwise no trial could ever draw a zone on a server without Stripe. Trial accounts
-that exist before this ships have no check and would be held at the card step too.
+Enforcement is **always on** (owner's decision 2: the card check is required; it is never
+treated as done when the server cannot run it). Only the refusal's words and the card step's
+button depend on `cardCheckOn()` (`billing/trial-card.mjs`: Stripe and `TRIAL_CARD_SECRET`
+set): when the check can run, the words say "Add a card..." and the card step offers its
+button; when it cannot, both say card checks aren't working right now (see
+`docs/core/join-pay.md`). Trial accounts that exist before this ships have no check and are
+held at the card step too.
 
 ## Apple Pay and Google Pay
 
@@ -167,11 +170,12 @@ after leaving the trial; no limit on starts (burst and card testing); refusal wo
 the card was known; sign-up wording that was wrong (asked "after you sign in") and shown even
 when the check is off; no loading or failure state on the onboarding gate; a word lookup
 without an own-property guard; claims for one account not serialised; no words for 402
-`trial_card_needed`. Left: enforcement in `catalogue.mjs` (lifecycle engineer; merge blocker).
+`trial_card_needed` (the refusal is now `card_check_required`). Enforcement in `catalogue.mjs`:
+**done** (pay-lifecycle, always on; `docs/core/join-pay.md`).
 
 ## Left out
 
-- Enforcement in the access rules (lifecycle engineer, above).
+- ~~Enforcement in the access rules~~: done in `catalogue.mjs` by pay-lifecycle (always on).
 - A staff page to clear a wrongly refused card (by hand today: delete the row in
   `platform.trial_card` whose `account` is the first trial).
 - A test that the screens render (no browser runs here); the screens were type-checked only.

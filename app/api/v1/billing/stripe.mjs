@@ -16,6 +16,7 @@ import { withTenantConn, q } from '../db/pool.mjs';
 import { repeat } from '../ops/lifecycle.mjs';
 import { linkOfPrice, linksOf, usageOf } from './plans.mjs';
 import { planSlots, wantedItem } from './pricing.mjs';
+import { quantityStep, inRenewalWindow, costOf, renewalPhases } from './proration.mjs';
 import { stripeClientOptions, subscriptionFields, promotionCodesAllowed, blocksNewCheckout,
   checkoutIdempotencyKey, customerIdempotencyKey, LIVE_STATUSES, WEBHOOK_STRIPE_CALL } from './rules.mjs';
 
@@ -150,15 +151,14 @@ export async function createPackCheckout(req, stripe, { priceId, packId, bought 
 
 // The portal runs on the configuration the setup script made (scripts/billing/stripe-setup.mjs
 // portal): card, invoices, cancel at the period end, no refunds or prorations. Plan
-// switches start in the app (subscriptions.mjs changePlan) and are confirmed there.
+// switches are made by the app (billing/plan-change.mjs), never in the portal.
 // Without it, no portal: Stripe's default could allow more.
 export async function portalConfiguration() {
   const { rows: [r] } = await q(`SELECT value->>'id' AS id FROM platform.setting WHERE key = 'stripe_portal_configuration'`);
   return r?.id ?? null;
 }
 
-// flowData: a portal page for one task (billing/subscriptions.mjs changePlan), which
-// returns to the billing screen when done.
+// flowData: a portal page for one task, which returns to the billing screen when done.
 export async function createPortalSession(req, stripe, configuration, flowData = null) {
   const customerId = await ensureCustomer(req, stripe);
   const back = `${APP_ORIGIN()}/operations.html?billing=portal`;
@@ -278,53 +278,176 @@ export async function syncInvoice(inv) {
 
 // ---- quantity follows the account --------------------------------------------------
 // A per-acre or per-farm subscription is billed for what the account has; a Pro one for
-// the acre band its zones fall in. When that changes, the subscription item is changed
-// with NO proration: nothing is charged or credited now, and the next invoice uses the new
-// quantity or band. Runs after every subscription sync, before each renewal
-// (invoice.upcoming) and once a day (startQuantityWorker). Safe to run again: it only
-// writes when something differs. Returns an outcome for the webhook record.
-export async function refreshQuantity(stripe, subscriptionId, opts = WEBHOOK_STRIPE_CALL) {
-  let sub;
-  try { sub = await stripe.subscriptions.retrieve(subscriptionId, {}, opts); }
-  catch (err) { if (err?.code === 'resource_missing') return 'not_found_at_stripe'; throw err; }
-  if (!LIVE_STATUSES.includes(sub.status) || sub.cancel_at_period_end) return undefined;
+// the acre band its zones fall in. The owner's rule of 2026-12-21 (billing/proration.mjs,
+// docs/core/pay-proration.md): more than this period was ever billed at is charged now,
+// pro-rata, on an invoice Stripe collects at once; less waits for the renewal and is
+// written then with no proration, so nothing is ever credited. Runs after every
+// subscription sync, before each renewal (invoice.upcoming, renewal: true) and once a day
+// (startQuantityWorker). Safe to run again: it only writes when something differs, and a
+// charge carries an idempotency key. Returns an outcome for the webhook record.
+
+const unix = (iso) => Math.floor(Date.parse(iso) / 1000);
+
+// What the account should be billed at against what the subscription bills now, or null
+// when the app has nothing to do with this subscription (unknown price or customer, a
+// second live subscription left for staff, a plan shape this code cannot sell).
+export async function quantityState(sub) {
   const item = sub.items?.data?.[0];
   const link = await linkOfPrice(item?.price?.id);
-  if (!link?.plan_version_id || !item) return undefined;
+  if (!link?.plan_version_id || !item) return null;
   const tenantId = await tenantForCustomer(idOf(sub.customer));
-  if (!tenantId) return undefined;
+  if (!tenantId) return null;
   // A second live subscription for the account is left as it is for staff to sort out
   // (syncSubscription records it as duplicate_subscription).
   const { rows: [dup] } = await q(
     `SELECT 1 AS x FROM billing.subscription WHERE tenant_id = $1 AND stripe_subscription_id <> $2 AND status = ANY($3) LIMIT 1`,
     [tenantId, sub.id, LIVE_STATUSES]);
-  if (dup) return undefined;
+  if (dup) return null;
   let slots;
-  try { slots = planSlots(link.plan_price); } catch { return undefined; }
+  try { slots = planSlots(link.plan_price); } catch { return null; }
   const want = wantedItem(slots, link.slot, await usageOf(tenantId));
-  const price = want.slot === link.slot ? link.stripe_price_id
-    : (await linksOf({ kind: 'plan', row: { id: link.plan_version_id } }))[want.slot]?.stripe_price_id;
-  if (!price) return undefined;
-  if (price === item.price.id && want.quantity === item.quantity) return undefined;
-  await stripe.subscriptions.update(sub.id, {
-    items: [{ id: item.id, price, quantity: want.quantity }],
-    proration_behavior: 'none',
-  }, opts);
-  return 'quantity_updated';
+  const links = await linksOf({ kind: 'plan', row: { id: link.plan_version_id } });
+  const price = links[want.slot]?.stripe_price_id;
+  if (!price) return null;
+  const f = subscriptionFields(sub);
+  return { tenantId, item, link, slots, links, want, price, f,
+    same: price === item.price.id && want.quantity === item.quantity,
+    itemCents: costOf(slots, link.slot, item.quantity), wantCents: costOf(slots, want.slot, want.quantity) };
 }
 
-// Every live subscription billed by acres or farms, once a day. One that fails does not
-// stop the rest.
+// The most this period has been billed at, raised to `cents` if that is more. Whatever
+// the subscription item has been seen to bill this period was paid for this period (at
+// the renewal, or by a pro-rata charge), so it counts.
+export async function raisePeak(subId, st, priceId, quantity, cents) {
+  await q(
+    `INSERT INTO billing.quantity_peak (stripe_subscription_id, period_start, tenant_id, stripe_price_id, quantity, peak_cents)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (stripe_subscription_id, period_start) DO UPDATE SET
+       stripe_price_id = EXCLUDED.stripe_price_id, quantity = EXCLUDED.quantity, peak_cents = EXCLUDED.peak_cents, updated_at = now()
+     WHERE billing.quantity_peak.peak_cents < EXCLUDED.peak_cents`,
+    [subId, st.f.periodStart, st.tenantId, priceId, quantity, cents]);
+  const { rows: [r] } = await q(
+    `SELECT stripe_price_id, quantity, peak_cents::float8 AS peak_cents FROM billing.quantity_peak
+      WHERE stripe_subscription_id = $1 AND period_start = $2`, [subId, st.f.periodStart]);
+  return r;
+}
+
+// What a plan switch waiting for the renewal should start at, for the land or supplier
+// farms the account has now: the same plan version as the switch's price (`priceId`), with
+// the quantity or Pro band worked out again. Only a price linked to that approved version
+// is ever used. → { priceId, quantity, interval, slot } or null.
+export async function switchTarget(priceId, tenantId) {
+  const link = await linkOfPrice(priceId);
+  if (!link?.plan_version_id) return null;
+  let slots;
+  try { slots = planSlots(link.plan_price); } catch { return null; }
+  const want = wantedItem(slots, link.slot, await usageOf(tenantId));
+  const s = slots.find((x) => x.slot === want.slot);
+  const links = await linksOf({ kind: 'plan', row: { id: link.plan_version_id } });
+  const price = links[want.slot]?.stripe_price_id;
+  return price && s ? { priceId: price, quantity: want.quantity, interval: s.interval, slot: s } : null;
+}
+
+// A switch to a cheaper plan waits in a Stripe subscription schedule this app made
+// (billing.plan_switch). 'pending': it has not started; the subscription is left as it
+// is until then. 'released': it has started (or the schedule is over), so the schedule is
+// let go and the subscription follows the account again. 'foreign': a schedule this app
+// did not make (staff's): left alone.
+async function scheduleState(stripe, sub, opts) {
+  const id = idOf(sub.schedule);
+  if (!id) return { state: 'released' };
+  const { rows: [mine] } = await q('SELECT * FROM billing.plan_switch WHERE stripe_schedule_id = $1', [id]);
+  if (!mine) return { state: 'foreign' };
+  const sch = await stripe.subscriptionSchedules.retrieve(id, {}, opts);
+  const last = sch.phases?.at(-1);
+  const started = !['active', 'not_started'].includes(sch.status)
+    || (sch.current_phase && last && sch.current_phase.start_date >= last.start_date);
+  if (!started) return { state: 'pending', sch, mine };
+  if (['active', 'not_started'].includes(sch.status)) {
+    await stripe.subscriptionSchedules.release(id, {}, { ...opts, idempotencyKey: `release:${id}` });
+  }
+  await q(`UPDATE billing.plan_switch SET status = 'done', updated_at = now() WHERE stripe_schedule_id = $1 AND status = 'scheduled'`, [id]);
+  return { state: 'released' };
+}
+export async function settleSchedule(stripe, sub, opts = WEBHOOK_STRIPE_CALL) {
+  return (await scheduleState(stripe, sub, opts)).state;
+}
+
+// While a switch waits, the account's land or supplier farms may change. The new plan's
+// phase is kept at what the account has, so the renewal invoice charges that: land removed
+// meanwhile is not billed for the whole next period, land added is billed from the switch.
+// Written with proration none (the phase starts at the period end; nothing is charged or
+// credited now). Runs on every subscription event, before the renewal (invoice.upcoming)
+// and in the daily pass. → 'switch_updated', or 'change_scheduled' when nothing differs.
+async function followSwitch(stripe, sch, mine, opts) {
+  if (mine.status !== 'scheduled') return 'change_scheduled';
+  const next = sch.phases?.at(-1);
+  const item = next?.items?.[0];
+  if (!item) return 'change_scheduled';
+  const t = await switchTarget(idOf(item.price), mine.tenant_id);
+  if (!t || (t.priceId === idOf(item.price) && t.quantity === (item.quantity ?? 1))) return 'change_scheduled';
+  const phases = renewalPhases(sch, t);
+  // Setting the phases twice gives the same result: no key needed.
+  await stripe.subscriptionSchedules.update(sch.id, { phases, proration_behavior: 'none', end_behavior: 'release' }, opts);
+  await q(`UPDATE billing.plan_switch SET stripe_price_id = $2, quantity = $3, updated_at = now()
+            WHERE stripe_schedule_id = $1 AND status = 'scheduled'`, [sch.id, t.priceId, t.quantity]);
+  return 'switch_updated';
+}
+
+export async function refreshQuantity(stripe, subscriptionId, opts = WEBHOOK_STRIPE_CALL, { renewal = false } = {}) {
+  let sub;
+  try { sub = await stripe.subscriptions.retrieve(subscriptionId, {}, opts); }
+  catch (err) { if (err?.code === 'resource_missing') return 'not_found_at_stripe'; throw err; }
+  if (!LIVE_STATUSES.includes(sub.status) || sub.cancel_at_period_end) return undefined;
+  if (sub.schedule) {
+    const s = await scheduleState(stripe, sub, opts);
+    if (s.state === 'pending') return followSwitch(stripe, s.sch, s.mine, opts);
+    if (s.state === 'foreign') return undefined;
+  }
+  // A switch to a dearer plan waiting for its payment: Stripe applies it once paid.
+  if (sub.pending_update) return undefined;
+  const st = await quantityState(sub);
+  if (!st || st.same || !st.f.periodStart || st.itemCents == null || st.wantCents == null) return undefined;
+  const peak = await raisePeak(sub.id, st, st.item.price.id, st.item.quantity, st.itemCents);
+  let { step, restore } = quantityStep({ itemCents: st.itemCents, peakCents: peak?.peak_cents ?? null, wantCents: st.wantCents,
+    renewal: renewal || inRenewalWindow(st.f.periodEnd) });
+  if (step === 'wait') return 'decrease_waits_for_renewal';
+  // The price paid at the peak must still be one of this plan's: otherwise the charge
+  // cannot start from it, and nothing is charged (the customer's favour, never twice).
+  const peakSlot = restore ? Object.values(st.links).find((l) => l.stripe_price_id === peak.stripe_price_id) : null;
+  if (restore && !peakSlot) step = 'set';
+  const item = (price, quantity) => [{ id: st.item.id, price, quantity }];
+  if (step === 'set') {
+    await stripe.subscriptions.update(sub.id, { items: item(st.price, st.want.quantity), proration_behavior: 'none' }, opts);
+    return 'quantity_updated';
+  }
+  const period = unix(st.f.periodStart);
+  if (restore) {
+    await stripe.subscriptions.update(sub.id, { items: item(peak.stripe_price_id, peak.quantity), proration_behavior: 'none' },
+      { ...opts, idempotencyKey: `quantity-restore:${sub.id}:${period}:${peak.stripe_price_id}x${peak.quantity}` });
+  }
+  // Stripe prorates from what the item bills now to the new amount, for the rest of the
+  // period, and invoices it at once (always_invoice). The key: a retry is the same charge.
+  await stripe.subscriptions.update(sub.id, { items: item(st.price, st.want.quantity), proration_behavior: 'always_invoice' },
+    { ...opts, idempotencyKey: `quantity:${sub.id}:${period}:${st.price}x${st.want.quantity}` });
+  await raisePeak(sub.id, st, st.price, st.want.quantity, st.wantCents);
+  return 'quantity_charged';
+}
+
+// Every live subscription billed by acres or farms (or with a plan switch waiting), once
+// a day. One that fails does not stop the rest.
 export async function refreshAllQuantities() {
   const stripe = await getStripe();
   if (!stripe) return 0;
   const { rows } = await q(
     `SELECT s.stripe_subscription_id AS id FROM billing.subscription s
        JOIN billing.stripe_price p ON p.stripe_price_id = s.stripe_price_id
-      WHERE s.status = ANY($1) AND NOT s.cancel_at_period_end AND p.shape <> 'flat'`, [LIVE_STATUSES]);
+      WHERE s.status = ANY($1) AND NOT s.cancel_at_period_end
+        AND (p.shape <> 'flat' OR EXISTS (SELECT 1 FROM billing.plan_switch w
+                                           WHERE w.stripe_subscription_id = s.stripe_subscription_id AND w.status = 'scheduled'))`, [LIVE_STATUSES]);
   let changed = 0;
   for (const r of rows) {
-    try { if (await refreshQuantity(stripe, r.id, { timeout: 10_000 }) === 'quantity_updated') changed += 1; }
+    try { if (['quantity_updated', 'quantity_charged', 'switch_updated'].includes(await refreshQuantity(stripe, r.id, { timeout: 10_000 }))) changed += 1; }
     catch (err) { console.error('[billing] quantity refresh failed for', r.id, ':', err?.message ?? err); }
   }
   return changed;

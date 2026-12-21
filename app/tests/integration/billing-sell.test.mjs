@@ -1,7 +1,7 @@
 // Selling plans and credit packs (docs/core/pay-sell.md), end to end against the stand-in
 // Stripe: prices made and linked, approval checked with Stripe, checkout with the quantity
-// from the account, tax and promotion codes, the quantity following the account without
-// proration, credit packs granted once with a 12-month expiry, the named portal, and
+// from the account, tax and promotion codes, the quantity following the account (more
+// charged now, pro-rata: docs/core/pay-proration.md), credit packs granted once with a 12-month expiry, the named portal, and
 // invoices read from Stripe.
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -172,7 +172,7 @@ describe('checkout for a plan priced by the account', () => {
   });
 });
 
-describe('the quantity follows the account, from the next invoice, never prorated', () => {
+describe('the quantity follows the account: more is charged now, pro-rata (pay-proration.md)', () => {
   let subId;
   const updates = () => fake.requests.filter((r) => r.method === 'POST' && r.path === `/v1/subscriptions/${subId}`);
   before(async () => { subId = (await one('SELECT stripe_subscription_id AS id FROM billing.subscription WHERE tenant_id = $1', [owner.tenant])).id; });
@@ -183,7 +183,7 @@ describe('the quantity follows the account, from the next invoice, never prorate
     assert.equal(updates().length, 0);
   });
 
-  test('more acres measured: the subscription item gets the new quantity, with no proration', async () => {
+  test('more acres measured: the subscription item gets the new quantity, charged now', async () => {
     const farm = (await one('SELECT id FROM farm.farm_profile WHERE tenant_id = $1 LIMIT 1', [owner.tenant])).id;
     await db.query(`INSERT INTO farm.zone (tenant_id, farm_id, name, type, geom) VALUES ($1, $2, 'Big field', 'crop', ST_GeomFromGeoJSON($3)::geography)`,
       [owner.tenant, farm, JSON.stringify(square(-93.9, 42.3, 0.036))]);
@@ -191,9 +191,9 @@ describe('the quantity follows the account, from the next invoice, never prorate
     assert.ok(acres > 2400, 'past the minimum');
     const r = await fake.postEvent(HOOK, SECRET, { type: 'invoice.upcoming', object: { object: 'invoice', customer: customerId(), subscription: subId } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal((await eventRow(r.id)).outcome, 'quantity_updated');
+    assert.equal((await eventRow(r.id)).outcome, 'quantity_charged');
     const [u] = updates();
-    assert.deepEqual([u.form['items[0][quantity]'], u.form.proration_behavior], [String(Math.round(acres)), 'none']);
+    assert.deepEqual([u.form['items[0][quantity]'], u.form.proration_behavior], [String(Math.round(acres)), 'always_invoice']);
     assert.equal(fake.subscriptions.get(subId).items.data[0].quantity, Math.round(acres));
     // Stripe tells us the subscription changed: synced, and nothing more to change.
     const again = await fake.postEvent(HOOK, SECRET, { type: 'customer.subscription.updated', object: fake.subscriptions.get(subId) });
@@ -391,7 +391,7 @@ describe('every plan shape at checkout, with the quantity from the account', () 
     assert.deepEqual([checkouts().at(-1).form['line_items[0][price]'], checkouts().at(-1).form['line_items[0][quantity]']], [priceOf('starter', 'yearly'), '1']);
   });
 
-  test('Pro: more land moves the subscription to the next band at renewal, never prorated', async () => {
+  test('Pro: more land moves the subscription to the next band now, the difference charged pro-rata', async () => {
     const r = await rival.post('/billing/checkout', { plan_key: 'growth' });
     assert.equal(r.status, 200, r.text);
     fake.paySession(r.data.id);
@@ -404,9 +404,9 @@ describe('every plan shape at checkout, with the quantity from the account', () 
     const acres = Math.round(await landAcres(rival.tenant));
     assert.ok(acres > 160 && acres <= 640, String(acres));
     const up = await fake.postEvent(HOOK, SECRET, { type: 'invoice.upcoming', object: { object: 'invoice', customer: fake.subscriptions.get(subId).customer, subscription: subId } });
-    assert.equal((await eventRow(up.id)).outcome, 'quantity_updated');
+    assert.equal((await eventRow(up.id)).outcome, 'quantity_charged');
     const u = fake.requests.filter((x) => x.method === 'POST' && x.path === `/v1/subscriptions/${subId}`).at(-1).form;
-    assert.deepEqual([u['items[0][price]'], u['items[0][quantity]'], u.proration_behavior], [priceOf('growth', 'band:640'), '1', 'none']);
+    assert.deepEqual([u['items[0][price]'], u['items[0][quantity]'], u.proration_behavior], [priceOf('growth', 'band:640'), '1', 'always_invoice']);
   });
 });
 
@@ -416,9 +416,10 @@ describe('the customer portal', () => {
     assert.deepEqual([r.status, r.json.error], [503, 'portal_not_set_up']);
   });
 
-  test('without its named configuration there is no plan switch either', async () => {
+  test('switching plans does not need the portal: the app makes the switch itself', async () => {
     const r = await owner.post('/billing/change-plan', { plan_key: 'buyer' });
-    assert.deepEqual([r.status, r.json.error], [503, 'portal_not_set_up']);
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.data.kind, 'now', 'a dearer plan is a preview of what is charged now');
   });
 
   test('the setup script makes it once: card, invoices, cancel at period end, no plan list, no proration', async () => {
@@ -442,9 +443,10 @@ describe('the customer portal', () => {
   });
 });
 
-describe('switching plans: worked out here, confirmed on Stripe\'s page', () => {
-  const lastPortal = () => fake.requests.filter((x) => x.path === '/v1/billing_portal/sessions').at(-1).form;
+describe('switching plans: worked out here, with the quantity from the account', () => {
+  // Previews only here: what is charged and when is tested in pay-proration.test.mjs.
   const ownerSub = async () => fake.subscriptions.get((await one(`SELECT stripe_subscription_id AS id FROM billing.subscription WHERE tenant_id = $1 AND status = 'active'`, [owner.tenant])).id);
+  const updatesOf = (sub) => fake.requests.filter((x) => x.method === 'POST' && x.path === `/v1/subscriptions/${sub.id}`).length;
 
   test('only an owner, only an approved plan, and not the plan they already have', async () => {
     for (const who of [manager, viewer, staff]) assert.equal((await who.post('/billing/change-plan', { plan_key: 'buyer' })).status, 403);
@@ -454,28 +456,25 @@ describe('switching plans: worked out here, confirmed on Stripe\'s page', () => 
     assert.deepEqual([same.status, same.json.error], [409, 'already_on_this_plan']);
   });
 
-  test('Business to Buyer: the new price with the supplier-farm count as quantity', async () => {
-    const sub = await ownerSub();
+  test('Business to Buyer: the supplier-farm count as quantity, whatever the body says; nothing changed by a preview', async () => {
+    const sub = await ownerSub(); const calls = updatesOf(sub);
     const farms = (await one('SELECT count(*)::int AS n FROM farm.farm_profile WHERE tenant_id = $1 AND supplier_id IS NOT NULL', [owner.tenant])).n;
     const r = await owner.post('/billing/change-plan', { plan_key: 'buyer', quantity: 1 });
     assert.equal(r.status, 200, r.text);
-    const f = lastPortal();
-    assert.deepEqual([f['flow_data[type]'], f['flow_data[subscription_update_confirm][subscription]'], f['flow_data[subscription_update_confirm][items][0][id]'],
-      f['flow_data[subscription_update_confirm][items][0][price]'], f['flow_data[subscription_update_confirm][items][0][quantity]'], f['flow_data[after_completion][type]']],
-    ['subscription_update_confirm', sub.id, sub.items.data[0].id, plan('buyer', 'approved').stripe_prices.per_supplier_farm, String(Math.max(1, farms)), 'redirect']);
-    assert.equal(f.configuration, [...fake.portalConfigs.keys()][0]);
+    assert.deepEqual([r.data.kind, r.data.quantity], ['now', Math.max(1, farms)]);
+    // '<kind>.<time>.<price>.<quantity>.<cents shown>.<signature>' (billing/proration.mjs).
+    assert.match(r.data.quote, new RegExp(`^now\\.\\d+\\.${plan('buyer', 'approved').stripe_prices.per_supplier_farm}\\.${Math.max(1, farms)}\\.${r.data.charge.totalCents}\\.[\\w-]{43}$`));
+    assert.equal(updatesOf(sub), calls);
   });
 
-  test('to Business: the acres as quantity; to Basic monthly: 1, whatever the old quantity was', async () => {
+  test('to Business: the acres as quantity; to Basic monthly: 1, from the renewal', async () => {
     const r = await rival.post('/billing/change-plan', { plan_key: 'enterprise' });
     assert.equal(r.status, 200, r.text);
-    const f = lastPortal();
-    assert.deepEqual([f['flow_data[subscription_update_confirm][items][0][price]'], f['flow_data[subscription_update_confirm][items][0][quantity]']],
-      [plan('enterprise', 'approved').stripe_prices.per_acre, String(Math.round(await landAcres(rival.tenant)))]);
+    assert.deepEqual([r.data.kind, r.data.quantity], ['now', Math.round(await landAcres(rival.tenant))]);
     const basic = await owner.post('/billing/change-plan', { plan_key: 'starter', interval: 'month' });
     assert.equal(basic.status, 200, basic.text);
-    assert.deepEqual([lastPortal()['flow_data[subscription_update_confirm][items][0][price]'], lastPortal()['flow_data[subscription_update_confirm][items][0][quantity]']],
-      [plan('starter', 'approved').stripe_prices.monthly, '1']);
+    assert.deepEqual([basic.data.kind, basic.data.quantity, basic.data.interval], ['at_renewal', 1, 'month']);
+    assert.match(basic.data.quote, new RegExp(`\\.${plan('starter', 'approved').stripe_prices.monthly}\\.1\\.0\\.[\\w-]{43}$`));
   });
 
   test('a subscription set to end is not switched', async () => {
@@ -487,6 +486,10 @@ describe('switching plans: worked out here, confirmed on Stripe\'s page', () => 
 });
 
 describe('invoices', () => {
+  // The pro-rata charges made above (more land) are invoices in the stand-in too; these
+  // tests start from none.
+  before(() => { for (const [k, v] of fake.invoices) if (v.billing_reason === 'subscription_update') fake.invoices.delete(k); });
+
   test('from our own copy when Stripe does not answer', async () => {
     // The rival has a Stripe customer (its checkouts) and nothing kept from Stripe yet.
     fake.failNext['GET /v1/invoices'] = 1;

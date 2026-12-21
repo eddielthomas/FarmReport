@@ -230,7 +230,7 @@ Two reviews (general, security) tried to break this. Fixed, each with a test in
     node scripts/dev/test.mjs tests/integration/account-lifecycle.test.mjs
 
 The integration test covers: the 14-day end and the days left; the card check before zones and
-scans (with the stub switched to "no"); "ends in 3 days" and "ended" once each with a moved
+scans (the real platform.trial_card_checked, with no row and then a checked row in platform.trial_card_check); "ends in 3 days" and "ended" once each with a moved
 clock; read-only (look, share, export work; new farms, zones, reports, schedules refused with
 words; workers and the scheduler refused; the catalogue says `read_only`); the first payment
 making a trial active; past due keeping full access and one email per failed attempt (repeated

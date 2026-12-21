@@ -9,10 +9,10 @@
 //   setupPortal(stripe)      The customer portal configuration, made or brought up to date:
 //                            update the card, see invoices, cancel at the end of the paid
 //                            period; no refunds, no proration. Its own plan list is off:
-//                            switching plans starts on the billing screen, which works out
-//                            the price and quantity (acres, supplier farms, Pro band) and
-//                            opens the portal's confirm page for exactly that change
-//                            (subscriptions.mjs changePlan).
+//                            switching plans is done on the billing screen, which works out
+//                            the price and quantity (acres, supplier farms, Pro band), shows
+//                            what is charged now or when it starts, and makes the change
+//                            itself (billing/plan-change.mjs, docs/core/pay-proration.md).
 import { createHash } from 'node:crypto';
 import { q, withTx } from '../db/pool.mjs';
 import { slotsFor, linksOf, checkWithStripe, saveLinks, slotLabel } from './plans.mjs';
@@ -114,10 +114,9 @@ export async function setupPortal(stripe, log = console.log) {
       subscription_cancel: { enabled: true, mode: 'at_period_end', proration_behavior: 'none' },
       // The portal's own plan list stays off. A switch chosen there would keep the old
       // quantity: Basic (1) to Business would bill one acre's minimum for a whole year,
-      // and a Pro customer could pick a smaller band than their land. The billing screen
-      // works out the switch and the customer confirms it on the portal's confirm page;
-      // that page follows this proration setting: nothing credited or charged for the
-      // rest of the period.
+      // and a Pro customer could pick a smaller band than their land; and it could not
+      // follow the owner's rule (dearer now, cheaper at the renewal, never a credit). The
+      // billing screen works out and makes every switch (billing/plan-change.mjs).
       subscription_update: { enabled: false, proration_behavior: 'none' },
     },
     metadata: { made_by: 'scripts/billing/stripe-setup.mjs' },
