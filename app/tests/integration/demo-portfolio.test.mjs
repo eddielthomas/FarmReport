@@ -327,7 +327,9 @@ describe('the banner', () => {
 
 describe('the staff "Switch demo plan" menu', () => {
   test('with the switch off, there is no list, even for staff', async () => {
-    assert.equal((await admin.get('/farm/demo/accounts')).status, 404);
+    const r = await admin.get('/farm/demo/accounts');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data, []);
   });
 
   test('with the switch on, staff get the seven accounts in plan order, and nobody else does', async () => {

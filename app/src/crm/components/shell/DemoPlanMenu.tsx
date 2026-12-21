@@ -4,8 +4,8 @@
 // Lists the seven demo accounts (one per plan) that scripts/demo/load-portfolio.mjs made,
 // and moves the staff member into one with the existing staff account switch (the same
 // setTenant call TenantSwitcher makes). It shows only to platform staff (TopNav checks
-// the role) and only while the demo switch is on: with it off, the server has no
-// /farm/demo/accounts and this draws nothing. Notes: docs/core/demo-portfolio.md.
+// the role) and only while the demo switch is on: with it off, the server's
+// /farm/demo/accounts lists nothing and this draws nothing. Notes: docs/core/demo-portfolio.md.
 // =============================================================================
 
 import { useEffect, useRef, useState } from 'react';

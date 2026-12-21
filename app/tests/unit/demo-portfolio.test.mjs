@@ -302,17 +302,14 @@ describe('what the screens draw', () => {
       assert.equal(demoMenuShown(roles, accounts), false, String(roles));
       assert.equal(isStaff(roles), false);
     }
-    // The switch off: the route answers 404, nothing is listed, nothing is drawn, even for staff.
+    // The switch off: the route answers an empty list, nothing is listed, nothing is drawn, even for staff.
     for (const none of [undefined, null, []]) assert.equal(demoMenuShown(['platform:admin'], none), false);
   });
 });
 
 describe('the staff "Switch demo plan" menu', () => {
-  test('its route exists only with the switch on, and is for staff only', async () => {
+  test('its route is for staff only (with the switch off it lists nothing)', async () => {
     const { routesFor } = await import('../../api/v1/farm/features/demo-portfolio/feature.mjs');
-    assert.deepEqual(routesFor({}), []);
-    assert.deepEqual(routesFor({ NODE_ENV: 'production', DEMO_PORTFOLIO: '1' }), []);
-    assert.deepEqual(routesFor({ NODE_ENV: 'development', DEMO_PORTFOLIO: '0' }), []);
     const on = routesFor(DEV);
     assert.equal(on.length, 1);
     assert.equal(on[0].path, '/farm/demo/accounts');
