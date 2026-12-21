@@ -25,7 +25,8 @@ export function CloseAccount({ account }: { account: string }) {
       <h2 id="close-h" className="text-[16px] font-semibold">Close this account</h2>
       <p className="mt-1 max-w-[62ch] text-[13px] text-[var(--fg-muted)]">
         Everyone in it is signed out straight away and nobody can sign in again. Its farms, readings, alerts and reports
-        are kept for 30 days in case this is a mistake, then erased for good. Download anything you want to keep first.
+        are kept for 30 days in case this is a mistake, then erased for good;
+        copies in our backups are deleted within a further 35 days. Download anything you want to keep first.
         If you pay for a plan, it stops now and you are not charged again; time already paid for is not refunded.
       </p>
       {!open ? (

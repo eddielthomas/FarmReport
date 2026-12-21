@@ -32,7 +32,7 @@ const ERRORS: Record<string, string> = {
   no_access: 'You signed in, but this email has no Report.Farm account. Ask the owner of your account to invite you.',
   try_again: 'Sign-in did not finish. Please try again.',
   not_configured: 'Sign-in is not set up on this server yet.',
-  closed: 'Your account is closed. Its data is kept for 30 days, then erased. If this was a mistake, contact us before then.',
+  closed: 'Your account is closed. Its data is kept for 30 days, then erased; copies in our backups are deleted within a further 35 days. If this was a mistake, contact us before then.',
 };
 
 export function LoginPage() {

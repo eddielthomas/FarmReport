@@ -310,7 +310,7 @@ export function accountClosed({ account, erase_on, by, reason, cancelled }) {
         ? 'This account was closed because its plan ended more than 30 days ago and was not renewed. Nobody can sign in to it any more.'
         : `${by || 'An owner'} closed this account. Nobody can sign in to it any more.` },
       ...(cancelled ? [{ kind: 'paragraph', text: 'Its subscription is cancelled, so you will not be charged again. Time already paid for is not refunded.' }] : []),
-      { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good.` },
+      { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good. Copies in our backups are deleted within a further 35 days.` },
       { kind: 'paragraph', text: 'If you did not mean to close it, reply to this email before then and we will open it again.' },
     ],
     cta: { label: 'Contact us', href: `${base}/contact.html` },
