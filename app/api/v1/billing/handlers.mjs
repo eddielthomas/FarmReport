@@ -15,7 +15,7 @@
 //   - Return a short outcome ('synced', 'unknown_customer', 'not_mine', ...) to record
 //     what happened. Several handlers may share one type (checkout.session.completed
 //     covers subscriptions, packs and card checks): each checks the object is its own.
-import { syncSubscriptionById, syncInvoiceById } from './stripe.mjs';
+import { syncSubscriptionById, syncInvoiceById, refreshQuantity } from './stripe.mjs';
 import * as packs from './packs.mjs';
 import * as trialCard from './trial-card.mjs';
 import * as lifecycle from './lifecycle-handlers.mjs';
@@ -42,6 +42,23 @@ for (const t of ['customer.subscription.created', 'customer.subscription.updated
   // version: always read the subscription as it is now.
   on(t, async (event, { stripe }) => syncSubscriptionById(stripe, event.data.object.id));
 }
+// The subscription is billed for what the account has now (acres, supplier farms, the Pro
+// band), from the next invoice on, never prorated: after any change to the subscription
+// (a new one, or a plan switched in the portal) and just before each renewal.
+const subscriptionOf = (o) => (typeof o?.subscription === 'string' ? o.subscription : o?.subscription?.id ?? null);
+on('checkout.session.completed', async (event, { stripe }) => {
+  const s = event.data.object;
+  return s.mode === 'subscription' && subscriptionOf(s) ? refreshQuantity(stripe, subscriptionOf(s)) : undefined;
+});
+for (const t of ['customer.subscription.created', 'customer.subscription.updated']) {
+  on(t, async (event, { stripe }) => refreshQuantity(stripe, event.data.object.id));
+}
+on('invoice.upcoming', async (event, { stripe }) => {
+  // Stripe's own subscription field moved in newer versions; read both places.
+  const o = event.data.object;
+  const sub = subscriptionOf(o) ?? o?.parent?.subscription_details?.subscription ?? null;
+  return sub ? refreshQuantity(stripe, typeof sub === 'string' ? sub : sub.id) : undefined;
+});
 for (const t of ['invoice.paid', 'invoice.payment_failed', 'invoice.finalized', 'invoice.updated']) {
   // Read again from Stripe, like subscriptions: invoice events arrive out of order too.
   on(t, async (event, { stripe }) => syncInvoiceById(stripe, event.data.object.id));

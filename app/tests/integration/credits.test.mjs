@@ -5,6 +5,8 @@ import { writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startFakeStripe } from '../fixtures/fake-stripe.mjs';
+import { approvePlan } from '../fixtures/stripe-plans.mjs';
 
 const MODE = join(tmpdir(), `fake-reader-credits-${process.pid}`);
 process.env.PYTHON_BIN = process.execPath;
@@ -15,7 +17,7 @@ const { start, stop, login } = harness;
 const db = { query: (...a) => harness.db.query(...a) };
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
 
-let admin, ops, req, farm, credits, engine;
+let admin, ops, req, farm, credits, engine, stripe;
 const left = async () => (await one(`SELECT COALESCE(sum(remaining),0)::int AS n FROM billing.credit_lot WHERE tenant_id = $1 AND expires_at > now()`, [req.tenant.id])).n;
 const lot = async (n, expires, ref) => {
   const { id } = await one(`INSERT INTO billing.credit_lot (tenant_id, source, ref, credits, remaining, expires_at) VALUES ($1,'pack',$2,$3,$3, now() + $4::interval) RETURNING id`, [req.tenant.id, ref, n, expires]);
@@ -30,6 +32,9 @@ const balanced = async () => assert.deepEqual((await db.query(
 
 before(async () => {
   writeFileSync(MODE, 'ok');
+  // Approving a plan asks Stripe whether its prices match (docs/core/pay-sell.md).
+  stripe = await startFakeStripe(harness.fakePort(1));
+  Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_API_BASE: `http://127.0.0.1:${harness.fakePort(1)}` });
   await start();
   credits = await import('../../api/v1/billing/credits.mjs');
   engine = await import('../../api/v1/farm/scans/engine.mjs');
@@ -39,7 +44,7 @@ before(async () => {
   farm = (await one('SELECT id FROM farm.farm_profile WHERE tenant_id = $1', [ops.tenant])).id;
   await harness.giveReading(farm);
 });
-after(async () => { await stop(); rmSync(MODE, { force: true }); });
+after(async () => { await stop(); await stripe?.close(); rmSync(MODE, { force: true }); });
 
 // Runs the crop scan as if it had last looked `n` days ago.
 async function scanAsIfLastSeen(n) {
@@ -66,7 +71,7 @@ describe('once a plan is approved', () => {
     assert.equal((await admin.put(`/platform/plans/${p.id}`, { included: ['scan.radar', 'scan.lband'] })).status, 400, 'must be in the plan');
     // Charge for it here, so the rules for charged scans are tested too.
     assert.equal((await admin.put(`/platform/plans/${p.id}`, { included: [] })).status, 200);
-    assert.equal((await admin.post(`/platform/plans/${p.id}/approve`, { confirm: 'Buyer portfolio' })).status, 200);
+    assert.equal((await approvePlan(admin, stripe, p)).status, 200);
   });
   test('the plan\'s credits arrive once', async () => {
     for (let i = 0; i < 3; i++) assert.equal((await ops.get('/billing/credits')).data.available, 300);   // one supplier farm

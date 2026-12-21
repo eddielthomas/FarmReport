@@ -1,6 +1,6 @@
 // Stripe, end to end against a stand-in (tests/fixtures/fake-stripe.mjs): checkout,
 // the webhook (signature, retries, duplicates, out-of-order events), subscription sync,
-// who may pay, the routes not built yet, and what the database lets customers do.
+// who may pay, the buying routes, and what the database lets customers do.
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { startFakeStripe } from '../fixtures/fake-stripe.mjs';
@@ -10,7 +10,6 @@ const { start, stop, login, fakePort, PORT } = harness;
 const SECRET = 'whsec_test_secret';
 Object.assign(process.env, {
   STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_API_BASE: `http://127.0.0.1:${fakePort(1)}`,
-  STRIPE_PRICE_STARTER: 'price_starter', STRIPE_PRICE_GROWTH: 'price_growth',
   // A small pool, so a burst of webhook events would deadlock it if a delivery held a
   // connection while its handlers asked for another (review finding, 2026-12-20).
   PGPOOL_MAX: '3',
@@ -29,8 +28,18 @@ let fake, owner, manager, viewer, staff, rival;
 before(async () => {
   fake = await startFakeStripe(fakePort(1));
   await start();
-  // Test database only: two plans approved so they can be sold.
-  await db.query(`UPDATE platform.plan_version SET status = 'approved', approved_at = now() WHERE plan_key IN ('starter','growth') AND version = 1`);
+  // Test database only: three plans approved, with their Stripe prices linked, so they can
+  // be sold (approval through the control page is tested in billing-sell.test.mjs). The
+  // demo account measures about 2,700 acres: too large for Pro, so checkouts use Basic
+  // and Business.
+  await db.query(`UPDATE platform.plan_version SET status = 'approved', approved_at = now() WHERE plan_key IN ('starter','growth','enterprise') AND version = 1`);
+  await db.query(
+    `INSERT INTO billing.stripe_price (plan_version_id, slot, shape, stripe_price_id, stripe_product_id, currency, billing_interval)
+     SELECT p.id, l.slot, l.shape, l.price, 'prod_test', 'usd', l.iv FROM platform.plan_version p
+       JOIN (VALUES ('starter','monthly','flat','price_starter','month'), ('starter','yearly','flat','price_starter_y','year'),
+                    ('growth','band:160','acre_band','price_growth','year'), ('growth','band:640','acre_band','price_growth_640','year'),
+                    ('growth','band:2000','acre_band','price_growth_2000','year'), ('enterprise','per_acre','per_acre','price_business','year')) AS l(plan_key, slot, shape, price, iv)
+         ON l.plan_key = p.plan_key AND p.version = 1`);
   [owner, manager, viewer, staff, rival] = await Promise.all([
     login('owner', 'demo-buyer'), login('manager', 'demo-buyer'), login('viewer', 'demo-buyer'),
     login('admin', 'demo-buyer'), login('owner', 'acme-produce')]);
@@ -49,11 +58,11 @@ describe('checkout', () => {
   });
 
   test('a plan that is not approved is not for sale', async () => {
-    assert.equal((await owner.post('/billing/checkout', { plan_key: 'enterprise' })).status, 400);
+    assert.equal((await owner.post('/billing/checkout', { plan_key: 'buyer' })).status, 400);
     assert.equal((await owner.post('/billing/checkout', { plan_key: 'x'.repeat(5000) })).status, 400);
   });
 
-  test('opens a Stripe checkout with the pinned version, keys, and no promotion codes', async () => {
+  test('opens a Stripe checkout with the pinned version, keys, tax and promotion codes', async () => {
     const a = await owner.post('/billing/checkout', { plan_key: 'starter' });
     assert.equal(a.status, 200, a.text);
     const b = await owner.post('/billing/checkout', { plan_key: 'starter' });
@@ -63,8 +72,10 @@ describe('checkout', () => {
     const calls = fake.requests.filter((r) => r.method === 'POST');
     assert.ok(calls.every((r) => r.idempotencyKey && r.apiVersion === '2026-06-24.dahlia'), JSON.stringify(calls));
     const s = calls.find((r) => r.path === '/v1/checkout/sessions').form;
-    assert.equal(s.allow_promotion_codes, 'false');
+    assert.equal(s.allow_promotion_codes, 'true');
+    assert.deepEqual([s['automatic_tax[enabled]'], s.billing_address_collection, s['tax_id_collection[enabled]']], ['true', 'required', 'true']);
     assert.equal(s['line_items[0][price]'], 'price_starter');
+    assert.equal(s['line_items[0][quantity]'], '1');
     const cust = await one('SELECT stripe_customer_id FROM billing.customer WHERE tenant_id = $1', [owner.tenant]);
     assert.equal(cust.stripe_customer_id, [...fake.customers.keys()][0]);
   });
@@ -73,7 +84,7 @@ describe('checkout', () => {
 
   test('choosing another plan closes the first checkout page, so both can never be paid', async () => {
     const starter = [...fake.sessions.values()][0];
-    const g = await owner.post('/billing/checkout', { plan_key: 'growth' });
+    const g = await owner.post('/billing/checkout', { plan_key: 'enterprise' });
     assert.equal(g.status, 200, g.text);
     assert.notEqual(g.data.id, starter.id);
     assert.equal(fake.sessions.get(starter.id).status, 'expired');
@@ -90,7 +101,7 @@ describe('checkout', () => {
     fake.subscriptions.set('sub_ghost', fake.subscription({ id: 'sub_ghost', customer, price: 'price_growth', status: 'active' }));
     try {
       const before = fake.sessions.size;
-      const r = await owner.post('/billing/checkout', { plan_key: 'growth' });
+      const r = await owner.post('/billing/checkout', { plan_key: 'enterprise' });
       assert.deepEqual([r.status, r.json.error], [409, 'already_subscribed']);
       assert.equal(fake.sessions.size, before, 'no new checkout page');
     } finally { fake.subscriptions.delete('sub_ghost'); }
@@ -105,7 +116,7 @@ describe('checkout', () => {
 
   test("a Stripe failure says stripe_error and does not pass Stripe's own message on", async () => {
     fake.failNext['POST /v1/checkout/sessions'] = 1;
-    const r = await owner.post('/billing/checkout', { plan_key: 'growth' });
+    const r = await owner.post('/billing/checkout', { plan_key: 'enterprise' });
     assert.equal(r.status, 502);
     assert.deepEqual(Object.keys(r.json).sort(), ['error', 'success']);
     assert.equal(r.json.error, 'stripe_error');
@@ -289,7 +300,7 @@ describe('the webhook', () => {
 describe('after subscribing', () => {
   test('a second checkout is refused while the subscription lives', async () => {
     const before = fake.sessions.size;
-    const r = await owner.post('/billing/checkout', { plan_key: 'growth' });
+    const r = await owner.post('/billing/checkout', { plan_key: 'enterprise' });
     assert.equal(r.status, 409);
     assert.equal(r.json.error, 'already_subscribed');
     assert.equal(fake.sessions.size, before);
@@ -300,19 +311,13 @@ describe('after subscribing', () => {
   });
 });
 
-describe('routes not built yet', () => {
-  test('buying through them is for an owner only, already now', async () => {
+describe('buying routes', () => {
+  test('buying through them is for an owner only', async () => {
     for (const who of [manager, viewer, staff]) {
       for (const p of ['/billing/packs/checkout', '/billing/trial/card']) {
         const r = await who.post(p, {});
         assert.deepEqual([r.status, r.json.error], [403, 'billing_admin_required'], p);
       }
-    }
-  });
-  test('answer 501 not available yet', async () => {
-    for (const [m, p] of [['get', '/billing/packs'], ['post', '/billing/packs/checkout']]) {
-      const r = await owner[m](p, m === 'post' ? {} : undefined);
-      assert.deepEqual([r.status, r.json.error], [501, 'not_available_yet'], `${m} ${p}`);
     }
   });
 });

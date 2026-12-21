@@ -85,10 +85,10 @@ test('the same checkout within ten minutes reuses its key', () => {
   assert.ok(checkoutIdempotencyKey('t'.repeat(36), 'p'.repeat(40), t0, Array(500).fill('cs_x')).length <= 255);
 });
 
-test('promotion codes are off unless switched on', () => {
-  assert.equal(promotionCodesAllowed({}), false);
-  assert.equal(promotionCodesAllowed({ STRIPE_PROMOTION_CODES: 'true' }), false);
+test('promotion codes are on unless switched off (decision 7)', () => {
+  assert.equal(promotionCodesAllowed({}), true);
   assert.equal(promotionCodesAllowed({ STRIPE_PROMOTION_CODES: '1' }), true);
+  assert.equal(promotionCodesAllowed({ STRIPE_PROMOTION_CODES: '0' }), false);
 });
 
 test('webhook calls to Stripe are short and leave retrying to Stripe', () => {
