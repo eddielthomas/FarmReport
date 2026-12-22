@@ -166,6 +166,15 @@ export async function interruptOpen() {
 }
 onStop('scans', interruptOpen);
 
+// What a measurement can be. A value outside it is a reader fault, never a reading: it
+// is not stored, from any adapter (docs/core/reader-fix.md; 630_reader_invalid_ndvi.sql
+// set aside the ones stored before this check).
+const POSSIBLE = { ndvi: [-1, 1] };
+export const impossible = (v) => {
+  const range = POSSIBLE[v.measurement];
+  return !!range && !(v.value >= range[0] && v.value <= range[1]);
+};
+
 // Stores one reading row for a zone of the farm, in the customer's own transaction.
 // runId is the farm.scan row, or null when past seasons are read (history.mjs), which
 // keeps the scan a reading first came from. → true when any value was new.
@@ -175,6 +184,11 @@ export async function storeReading(req, { adapterId, runId, farmId, row }) {
   await withTenantConn(req, async (c) => {
     for (const v of row.values) {
       if (!Number.isFinite(v.value)) throw new Error(`${v.measurement} is not a number`);
+      if (impossible(v)) {
+        // Not stored, and said so: history.mjs calls this without checking first.
+        console.warn('[scans] impossible value not stored', adapterId, v.measurement, v.value, row.zone_id, row.date, row.scene_id ?? '');
+        continue;
+      }
       const saved = await c.query(
         `INSERT INTO farm.observation
            (tenant_id, scan_id, farm_id, zone_id, external_id, measurement, value, unit, cloud_pct,
@@ -215,6 +229,7 @@ async function run(req, adapter, farmId, runId, job, { zones, cap, holdId }) {
       if (!zone) throw new Error('reading for a zone that was not asked for');
       if (row.type === 'withheld') { count.withheld++; return; }
       if (row.type !== 'reading') { count.errors++; firstError ??= row.message; return; }
+      if (row.values.some(impossible)) { count.withheld++; return; }
       for (const v of row.values) signals.add(v.measurement);
       const isNew = await storeReading(req, { adapterId: adapter.id, runId, farmId, row });   // a pass seen before is updated, never charged again
       count.readings++;

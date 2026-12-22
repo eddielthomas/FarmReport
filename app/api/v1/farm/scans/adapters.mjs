@@ -22,7 +22,9 @@
 //   { type: 'error', zone_id, date?, message }       one image failed; the rest go on
 //
 // read() must reject if it could not finish. A run that ends early is never reported
-// as complete.
+// as complete. A reader that prints nothing for IDLE_LIMIT_MS is stopped and the run
+// fails with 'reader_stalled' (docs/core/reader-fix.md); a reader may print
+// {"type":"progress"} lines to show it is still working, and they go no further.
 // =============================================================================
 
 import { spawn } from 'node:child_process';
@@ -30,6 +32,11 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const RUN_LIMIT_MS = 45 * 60_000;
+// No output at all for this long and a reader is taken as hung (no CPU, waiting on
+// nothing that will come): it is stopped, alone, and the run fails. The crop reader
+// prints progress at least every 30 s while files arrive, and gives up on one file
+// after a few minutes, so a working reader never comes near it.
+export const IDLE_LIMIT_MS = 10 * 60_000;
 const EXIT_GRACE_MS = 5_000;   // a reader that has said it is done has no reason to stay
 
 // Reader programs running now. stopReaders() ends them when the API stops (scans/engine.mjs).
@@ -69,26 +76,40 @@ export function readerEnv(env = process.env) {
 }
 
 // Runs a reader script that takes the job on stdin and prints one JSON row per line,
-// ending with {"type":"done"}.
-export function runReader(command, args, job, onRow) {
+// ending with {"type":"done"}. `idleMs` is for tests; the app always uses IDLE_LIMIT_MS.
+export function runReader(command, args, job, onRow, { idleMs = IDLE_LIMIT_MS } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: readerEnv() });
     children.add(child);
     let errText = ''; let finished = false; let lingering = null; let letGo = false; let work = Promise.resolve(); let failure = null;
     const timer = setTimeout(() => { failure = new Error('reader_timed_out'); child.kill(); }, RUN_LIMIT_MS);
+    // Re-armed by every line the reader prints. Stops this reader only; others run on.
+    let idle = null;
+    const awake = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        if (finished) return;   // the exit grace above handles a reader that is done
+        failure ??= new Error(`reader_stalled: no output for ${Math.round(idleMs / 1000)} s, stopped`);
+        console.warn('[scans] reader silent, stopping it', child.pid, errText.trim().slice(-4000));
+        child.kill();
+      }, idleMs);
+    };
+    awake();
     child.on('error', (e) => { failure ??= e; });
     child.stdin.on('error', () => { /* the exit code reports it */ });
-    child.stderr.on('data', (d) => { errText = (errText + d).slice(-2000); });
+    child.stderr.on('data', (d) => { errText = (errText + d).slice(-8000); });
     const lines = createInterface({ input: child.stdout });
     const drained = new Promise((r) => { lines.on('close', r); });
     lines.on('line', (line) => {
+      awake();
       let row; try { row = JSON.parse(line); } catch { return; }
+      if (row.type === 'progress') return;
       if (row.type === 'done') { finished = true; lingering = setTimeout(() => { letGo = true; child.kill(); }, EXIT_GRACE_MS); return; }
       work = work.then(() => (failure ? null : onRow(row))).catch((e) => { failure ??= e; child.kill(); });
     });
     child.on('close', async (code) => {
       children.delete(child);
-      clearTimeout(timer); clearTimeout(lingering);
+      clearTimeout(timer); clearTimeout(lingering); clearTimeout(idle);
       await drained;
       await work;
       if (failure) return reject(failure);
@@ -100,6 +121,26 @@ export function runReader(command, args, job, onRow) {
   });
 }
 
+// The crop reader's reading in the shape every adapter gives. NDVI cannot leave -1..1 and
+// is not worth storing from fewer than 25 pixels; the reader already holds those back
+// (services/crop-reader), and this is the last check before anything is stored.
+export const MIN_NDVI_PIXELS = 25;
+export function opticalRow(r) {
+  if (r.type !== 'reading') return r;
+  if (!(Number.isFinite(r.ndvi_mean) && r.ndvi_mean >= -1 && r.ndvi_mean <= 1)) {
+    return { type: 'withheld', zone_id: r.zone_id, date: r.date, scene_id: r.scene_id, clear_fraction: r.clear_fraction, reason: 'invalid_ndvi' };
+  }
+  if (!(r.pixels >= MIN_NDVI_PIXELS)) {
+    return { type: 'withheld', zone_id: r.zone_id, date: r.date, scene_id: r.scene_id, clear_fraction: r.clear_fraction, reason: 'too_few_pixels' };
+  }
+  return {
+    type: 'reading', zone_id: r.zone_id, date: r.date, acquired_at: r.acquired_at, scene_id: r.scene_id,
+    clear_fraction: r.clear_fraction, provider: 'Copernicus', collection: 'sentinel-2-l2a',
+    values: [{ measurement: 'ndvi', value: r.ndvi_mean, unit: 'index',
+      detail: { median: r.ndvi_median, p10: r.ndvi_p10, p90: r.ndvi_p90, pixels: r.pixels } }],
+  };
+}
+
 const optical = {
   id: 'scan.optical',
   firstRunDays: 120,
@@ -107,12 +148,7 @@ const optical = {
   read(job, onRow) {
     const script = process.env.CROP_READER_SCRIPT
       ?? fileURLToPath(new URL('../../../../services/crop-reader/crop_reader.py', import.meta.url));
-    return runReader(process.env.PYTHON_BIN ?? 'python', [script], job, (r) => onRow(r.type !== 'reading' ? r : {
-      type: 'reading', zone_id: r.zone_id, date: r.date, acquired_at: r.acquired_at, scene_id: r.scene_id,
-      clear_fraction: r.clear_fraction, provider: 'Copernicus', collection: 'sentinel-2-l2a',
-      values: [{ measurement: 'ndvi', value: r.ndvi_mean, unit: 'index',
-        detail: { median: r.ndvi_median, p10: r.ndvi_p10, p90: r.ndvi_p90, pixels: r.pixels } }],
-    }));
+    return runReader(process.env.PYTHON_BIN ?? 'python', [script], job, (r) => onRow(opticalRow(r)));
   },
 };
 

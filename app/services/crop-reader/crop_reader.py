@@ -6,6 +6,7 @@ Out (stdout, one JSON object per line):
     {"type":"reading","zone_id","date","acquired_at","scene_id","ndvi_mean","ndvi_median","ndvi_p10","ndvi_p90","pixels","clear_fraction"}
     {"type":"withheld","zone_id","date","scene_id","clear_fraction","reason"}
     {"type":"error","zone_id","date"?,"message"}
+    {"type":"progress"}      now and then while work is getting done, so a silent reader can be told from a slow one
     {"type":"done","zones":n}
 
 It knows nothing about customers, farms or the database, so anything that speaks the
@@ -13,14 +14,23 @@ same two formats can replace it.
 
 NDVI = (near infrared - red) / (near infrared + red), averaged over the 10 m pixels whose
 centre falls inside the outline. Pixels the image's own scene map marks as cloud, cloud
-shadow, snow, saturated or empty are left out. Nothing is reported when fewer than 80% of
-the outline's pixels are clear. No field measurements stand behind these numbers: they are
-an index, not an accuracy-tested estimate of plant health.
+shadow, snow, saturated or empty are left out. So is any pixel whose red or near infrared
+is the file's nodata value, saturated, or not above zero once scaled. Reflectance is the
+file's value times its scale and nothing more: Earth Search's files already have the
+processing baseline 04.00 offset (-0.1) taken off, even where the item's metadata still
+lists it and earthsearch:boa_offset_applied is false. Taking it off a second time made dark
+winter ground negative and stored NDVI far above 1 (docs/core/reader-fix.md). Every NDVI
+reported is within -1..1. Nothing is reported when fewer than 80% of the outline's pixels are
+clear, or fewer than 25 pixels are left. No field measurements stand behind these
+numbers: they are an index, not an accuracy-tested estimate of plant health.
 """
+import faulthandler
 import json
 import math
 import os
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 # Another install's projection files break rasterio; use the ones it ships with.
@@ -31,6 +41,9 @@ for _k, _v in {
     "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif", "GDAL_HTTP_MULTIRANGE": "YES",
     "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES", "GDAL_HTTP_TIMEOUT": "60",
     "GDAL_HTTP_MAX_RETRY": "3", "GDAL_HTTP_RETRY_DELAY": "1",
+    # A connection that never opens, or a transfer that stalls, is given up on instead of
+    # waited on: the reader must never sit silent on one image (docs/core/reader-fix.md).
+    "GDAL_HTTP_CONNECTTIMEOUT": "20", "GDAL_HTTP_LOW_SPEED_TIME": "30", "GDAL_HTTP_LOW_SPEED_LIMIT": "1",
 }.items():
     os.environ.setdefault(_k, _v)
 
@@ -46,9 +59,39 @@ from shapely.geometry import shape
 SEARCH = "https://earth-search.aws.element84.com/v1/search"
 NOT_CLEAR = (0, 1, 3, 8, 9, 10, 11)  # empty, saturated, cloud shadow, cloud x2, thin cloud, snow
 MIN_CLEAR = 0.8
-MIN_PIXELS = 25          # a quarter hectare: below this, edges dominate
+# Earth Search v1 files hold reflectance x 10000 with the baseline 04.00 offset already taken
+# off, whatever the item says. Measured 2026-12-21 (docs/core/reader-fix.md): the same pass
+# as baseline 02.14 (no offset) and as 05.00 (flag true) has the same values, and passes
+# flagged false look the same as their neighbours flagged true; most of their pixels are
+# below 1000, which unshifted data cannot be. So the listed offset is never added.
+OFFSET_IN_FILES = True
+MIN_PIXELS = 25          # a quarter hectare: below this, edges dominate. Counted after every mask.
 MAX_SIDE = 4000          # 40 km: an outline this large is a mistake, not a field
 THREADS = int(os.environ.get("CROP_READER_THREADS", "6"))
+SEARCH_TIMEOUT = (20, 60)  # seconds to connect, seconds between bytes
+PROGRESS_EVERY = 30        # seconds: at most one progress line this often
+STALL_DUMP = 240           # seconds without output: write every thread's stack to stderr
+
+_out = threading.Lock()
+_last_out = [0.0]
+_live = [False]  # set by main(): measure() called from a test prints nothing
+
+
+def emit(row):
+    with _out:
+        sys.stdout.write(json.dumps(row) + "\n")
+        sys.stdout.flush()
+        _last_out[0] = time.monotonic()
+        # Re-armed on every line, so it only fires when nothing at all has been printed for
+        # STALL_DUMP seconds; the stacks then end up in the run's error log.
+        faulthandler.dump_traceback_later(STALL_DUMP, exit=False)
+
+
+def progress():
+    """Called whenever a piece of work finishes (a search, a file read): tells the app the
+    reader is not stuck. Throttled, so it costs nothing."""
+    if _live[0] and time.monotonic() - _last_out[0] >= PROGRESS_EVERY:
+        emit({"type": "progress"})
 
 
 def search(geometry, start, end):
@@ -57,8 +100,9 @@ def search(geometry, start, end):
             "query": {"eo:cloud_cover": {"lt": 90}}}
     items = []
     for _ in range(20):
-        r = requests.post(SEARCH, json=body, timeout=60)
+        r = requests.post(SEARCH, json=body, timeout=SEARCH_TIMEOUT)
         r.raise_for_status()
+        progress()
         page = r.json()
         items += page["features"]
         nxt = next((l for l in page.get("links", []) if l.get("rel") == "next"), None)
@@ -76,10 +120,40 @@ def by_date(items):
     return sorted(days.items())
 
 
+def _band(asset):
+    return (asset.get("raster:bands") or [{}])[0]
+
+
 def _reflectance(asset, raw, offset_applied):
-    band = (asset.get("raster:bands") or [{}])[0]
+    band = _band(asset)
     offset = 0.0 if offset_applied else band.get("offset", 0.0)
     return raw.astype("f8") * band.get("scale", 1e-4) + offset
+
+
+def has_data(asset, raw):
+    """Pixels that hold a measurement: not the file's nodata value (0 when it names none)
+    and not saturated (the top of an integer file's range)."""
+    nodata = _band(asset).get("nodata", 0)
+    ok = np.ones(raw.shape, bool) if nodata is None else raw != nodata
+    if np.issubdtype(raw.dtype, np.integer):
+        ok &= raw < np.iinfo(raw.dtype).max
+    return ok
+
+
+def ndvi(red_asset, red_raw, nir_asset, nir_raw, offset_applied):
+    """-> (valid, values). NDVI where red and near infrared both hold data and are both above
+    zero after scale and offset, so the denominator is positive and every valid value lies
+    within -1..1. `values` is 0 wherever `valid` is False."""
+    r = _reflectance(red_asset, red_raw, offset_applied)
+    n = _reflectance(nir_asset, nir_raw, offset_applied)
+    valid = has_data(red_asset, red_raw) & has_data(nir_asset, nir_raw) & np.isfinite(r) & np.isfinite(n)
+    valid &= (r > 0) & (n > 0)
+    den = n + r
+    valid &= den > 0
+    values = np.zeros(den.shape, "f8")
+    np.divide(n - r, den, out=values, where=valid)
+    valid &= np.abs(values) <= 1  # cannot trip after the masks above; kept so no change can store an impossible value
+    return valid, values
 
 
 def measure(item, geometry):
@@ -100,23 +174,31 @@ def measure(item, geometry):
         red = ds.read(1, window=win, boundless=True, fill_value=0)
         box = window_bounds(win, ds.transform)
 
+    progress()
+
     def same_grid(href, how):
         with rasterio.open(href) as d:
-            return d.read(1, window=from_bounds(*box, d.transform), out_shape=size,
-                          boundless=True, fill_value=0, resampling=how)
+            out = d.read(1, window=from_bounds(*box, d.transform), out_shape=size,
+                         boundless=True, fill_value=0, resampling=how)
+        progress()
+        return out
 
     scene_map = same_grid(a["scl"]["href"], Resampling.nearest)
-    clear = inside & ~np.isin(scene_map, NOT_CLEAR) & (red > 0)
+    clear = inside & ~np.isin(scene_map, NOT_CLEAR) & has_data(a["red"], red)
     if clear.sum() < MIN_CLEAR * total:  # skip the third download
         return {"reason": "not_clear", "clear_fraction": round(float(clear.sum()) / total, 3)}
     nir = same_grid(a["nir"]["href"], Resampling.nearest)
-    applied = bool(item["properties"].get("earthsearch:boa_offset_applied"))
-    r, n = _reflectance(a["red"], red, applied), _reflectance(a["nir"], nir, applied)
-    ok = clear & (nir > 0) & (n + r > 0)
+    valid, values = ndvi(a["red"], red, a["nir"], nir, OFFSET_IN_FILES)
+    ok = clear & valid
     fraction = round(float(ok.sum()) / total, 3)
     if ok.sum() < MIN_CLEAR * total:
-        return {"reason": "not_clear", "clear_fraction": fraction}
-    v = (n[ok] - r[ok]) / (n[ok] + r[ok])
+        # Clear on the scene map, but too many pixels with no usable reflectance
+        # (saturated, or not above zero): say so, rather than blame cloud.
+        seen = int((clear & has_data(a["nir"], nir)).sum())
+        return {"reason": "not_clear" if seen < MIN_CLEAR * total else "invalid_reflectance", "clear_fraction": fraction}
+    if ok.sum() < MIN_PIXELS:
+        return {"reason": "too_few_pixels", "clear_fraction": fraction, "pixels": int(ok.sum())}
+    v = values[ok]
     p10, p50, p90 = (round(float(x), 4) for x in np.percentile(v, (10, 50, 90)))
     return {"ndvi_mean": round(float(v.mean()), 4), "ndvi_median": p50, "ndvi_p10": p10, "ndvi_p90": p90,
             "pixels": int(ok.sum()), "clear_fraction": fraction}
@@ -142,11 +224,8 @@ def read_day(zone, date, scenes):
 
 def main():
     job = json.load(sys.stdin)
-
-    def emit(row):
-        sys.stdout.write(json.dumps(row) + "\n")
-        sys.stdout.flush()
-
+    _live[0] = True
+    faulthandler.dump_traceback_later(STALL_DUMP, exit=False)
     with ThreadPoolExecutor(THREADS) as pool:
         for zone in job["zones"]:
             try:
@@ -157,6 +236,7 @@ def main():
             for row in pool.map(lambda d, z=zone: read_day(z, *d), days):
                 emit(row)
     emit({"type": "done", "zones": len(job["zones"])})
+    faulthandler.cancel_dump_traceback_later()
 
 
 if __name__ == "__main__":
