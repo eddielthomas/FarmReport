@@ -12,12 +12,15 @@ const MODE = join(tmpdir(), `fake-reader-invalid-${process.pid}`);
 process.env.PYTHON_BIN = process.execPath;
 process.env.CROP_READER_SCRIPT = fileURLToPath(new URL('../fixtures/fake-reader.mjs', import.meta.url));
 process.env.FAKE_READER_MODE_FILE = MODE;
+// Stands in for scan.optical: one impossible value and one real one per zone (history test).
+process.env.SCAN_ADAPTERS = fileURLToPath(new URL('../fixtures/impossible-adapter.mjs', import.meta.url));
 const harness = await import('./harness.mjs');
 const { start, stop, login } = harness;
 const db = { query: (...a) => harness.db.query(...a) };
 const all = async (sql, p) => (await db.query(sql, p)).rows;
 const { checkFarm } = await import('../../api/v1/farm/change-alerts.mjs');
 const { storeReading } = await import('../../api/v1/farm/scans/engine.mjs');
+const history = await import('../../api/v1/farm/history.mjs');
 const MIGRATION = readFileSync(fileURLToPath(new URL('../../api/v1/db/sql/630_reader_invalid_ndvi.sql', import.meta.url)), 'utf8');
 
 let ops; let farm; let zone; let scan;
@@ -126,5 +129,43 @@ describe('readings the old reader got wrong', () => {
     assert.deepEqual(await all(`SELECT 1 FROM farm.observation WHERE external_id = $1`, [`ndvi:${zone}:2025-02-22`]), []);
     row.values[0].value = 0.31;
     assert.equal(await storeReading({ tenant: { id: ops.tenant } }, { adapterId: 'scan.optical', runId: scan, farmId: farm, row }), true);
+  });
+
+  test('the readings list leaves set-aside rows out, unless staff ask for them', async () => {
+    const admin = await login('admin', 'demo-buyer');
+    const has = (r) => r.data.some((x) => x.measurement === 'ndvi_invalid');
+    for (const path of [`/farm/observations?farm_id=${farm}`, `/farm/observations?farm_id=${farm}&measurement=ndvi_invalid`,
+      `/farm/observations?farm_id=${farm}&include_set_aside=1`]) {
+      const r = await ops.get(path);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(has(r), false, `a customer never gets them: ${path}`);
+    }
+    const plain = await admin.get(`/farm/observations?farm_id=${farm}`);
+    assert.equal(plain.status, 200, plain.text);
+    assert.equal(has(plain), false, 'staff get them only when they ask');
+    assert.ok(plain.data.some((x) => x.measurement === 'ndvi'));
+    const asked = await admin.get(`/farm/observations?farm_id=${farm}&measurement=ndvi_invalid&limit=5000`);
+    assert.ok(asked.data.length >= 2 && asked.data.every((x) => x.measurement === 'ndvi_invalid'));
+    assert.ok(JSON.stringify(asked.data).includes('97705212254824'));
+    const every = await admin.get(`/farm/observations?farm_id=${farm}&include_set_aside=1&limit=5000`);
+    assert.ok(has(every) && every.data.some((x) => x.measurement === 'ndvi'));
+  });
+
+  test('the history backfill does not count a refused impossible value as read', async () => {
+    const [{ id }] = await all(
+      `INSERT INTO farm.history_chunk (tenant_id, farm_id, zone_id, season, starts, ends, status, attempts, started_at)
+       VALUES ($1, $2, $3, 2019, '2019-01-01', '2019-12-31', 'running', 0, now()) RETURNING id`, [ops.tenant, farm, zone]);
+    const said = []; const warn = console.warn; console.warn = (...a) => said.push(a.join(' '));
+    let r;
+    try {
+      r = await history.read({ tenantId: ops.tenant, farmId: farm, season: 2019, start: '2019-01-01', end: '2019-12-31',
+        chunks: [{ id, zone_id: zone, attempts: 0 }] });
+    } finally { console.warn = warn; }
+    assert.deepEqual(r, { error: null, readings: 1, done: 1, refused: 1 });
+    assert.ok(said.some((l) => /\[history\] impossible value not stored .*2019-01-01 IMP2019-01-01/.test(l)), said.join('\n'));
+    const [chunk] = await all('SELECT status, readings, errors FROM farm.history_chunk WHERE id = $1', [id]);
+    assert.deepEqual(chunk, { status: 'done', readings: 1, errors: 0 });
+    const stored = await all(`SELECT external_id, value::float8 AS value FROM farm.observation WHERE zone_id = $1 AND acquired_at >= '2019-01-01' AND acquired_at < '2020-01-01'`, [zone]);
+    assert.deepEqual(stored, [{ external_id: `ndvi:${zone}:2019-12-31`, value: 0.31 }]);
   });
 });

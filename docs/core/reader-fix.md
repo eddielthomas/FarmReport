@@ -38,7 +38,7 @@ The first version of this fix (before the review) assumed the offset handling wa
 **Defence in depth.**
 
 - `opticalRow()` in `scans/adapters.mjs` turns a reading outside -1..1 (or not a number), or one with fewer than 25 pixels, into a held-back row (`invalid_ndvi` or `too_few_pixels`). This covers the scan engine and the history backfill.
-- `storeReading()` in `scans/engine.mjs` never stores NDVI outside -1..1, whichever adapter sent it, and logs `[scans] impossible value not stored` with the value, zone, date and scene. The scan run counts it as held back. `history.mjs` calls `storeReading` without checking first, and still counts the row as read. Only the log shows it there. `history.mjs` is outside this change; returning a skipped count to it is a small follow-up.
+- `storeReading()` in `scans/engine.mjs` never stores NDVI outside -1..1, whichever adapter sent it, and logs `[scans] impossible value not stored` with the value, zone, date and scene. The scan run counts it as held back. `history.mjs` now checks first as well (2026-12-22): a refused impossible value is not stored, not counted as read, logged as `[history] impossible value not stored`, and counted in `read()`'s new `refused`.
 
 **Readings already stored: `app/api/v1/db/sql/630_reader_invalid_ndvi.sql`.** Nothing is deleted. A reading is set aside when it came from one of the affected passes, or when its stored numbers show it is wrong:
 
@@ -68,7 +68,7 @@ Every view, alert, report, export and the history planner selects `measurement =
 
 Left open, such an alert could never recover, because its "before" could be 1e14, and it would block every real alert in that zone. In `farm_demo_test` no alert of any status points at a set-aside reading (dry run), so nothing would close there. The development database `farm` was not looked at. Reports show the closed alert's outcome as plain "Closed", and the data export shows "invalid reading". A wording of its own would go in the report features' `CLOSED` maps, which are outside this change.
 
-**The raw observations list.** Called with no `measurement` filter, `GET /farm/observations` still returns the set-aside rows as `ndvi_invalid`, with their impossible values. This is kept as evidence. No page in `src/` or `public/` calls this endpoint. Hiding `*_invalid` unless asked would be a change to `observations.mjs`, which is outside this change, so it is left for the owner to decide.
+**The raw observations list (changed 2026-12-22).** `GET /farm/observations` leaves out set-aside rows (any measurement ending `_invalid`). Only platform staff get them, and only when they ask: `?measurement=ndvi_invalid`, or `?include_set_aside=1` for every measurement. A customer asking either way gets the list without them. The rows stay in the database as evidence.
 
 **Not covered: other databases.** The list of 29 scenes is what `farm_demo_test` had read. A database that read other flag-false passes still has their readings as `ndvi`, unless they are out of range or have too few pixels. To find them, look up each stored `scene_id`'s `earthsearch:boa_offset_applied` on Earth Search, then add the scenes to the list in a later migration or read those seasons again. To get true values back for the set-aside passes, read them again with the fixed reader, for example by putting the affected `farm.history_chunk` seasons back in the queue. That changes data, so it is the owner's decision, and the migration does not do it.
 
@@ -130,7 +130,9 @@ Left open, such an alert could never recover, because its "before" could be 1e14
 
 ## 3. Follow-up: NDRE/NDMI on `wave5/acr01-prep`
 
-The branch `wave5/acr01-prep` (worktree `D:/Projects/FarmReport-wt/acr01-prep`) was read only, not changed.
+**Done 2026-12-22** on that branch (commit `62cdcb6`, not merged): `OFFSET_IN_FILES`, `has_data()` on every band and each B08 pixel, one `ratio()` with `where=` and the -1..1 check for NDVI, NDRE and NDMI, 25 NDVI pixels after the masks, the clearest image per day (NDVI is measured for each image, the 20 m bands are read for the kept one only), the adapter's last check, and the exporter's duplicate rule moved to the clearest image (`acr01-export-r3`, reader `crop_reader.acr01-r2`). Its engine still has no `POSSIBLE` check of its own; main's (NDVI only) arrives at the merge, and NDRE/NDMI should then be added to it. The notes below are what was found before.
+
+When the notes below were written, the branch `wave5/acr01-prep` (worktree `D:/Projects/FarmReport-wt/acr01-prep`) had only been read.
 
 - **Its offset handling has the same double subtraction, in NDVI and in NDRE/NDMI.** `_reflectance()` adds the listed offset when `earthsearch:boa_offset_applied` is false (`crop_reader.py` line 129). Its tests `test_offset_is_added_only_when_the_file_lacks_it` (in both `test_crop_reader.py` and `test_crop_reader_coarse.py`) encode the bug. Take this branch's `OFFSET_IN_FILES` rule and change those tests the same way. Its test of "B05 below the offset" needs the same rewrite.
 - **`measure()` on that branch still has the old NDVI mask.** It uses `ok = clear & (nir > 0) & (n + r > 0)`. When the branches meet, take this branch's `has_data()`, `ndvi()` and the `invalid_reflectance` / `too_few_pixels` reasons. The extra `indices` part should only run after a valid NDVI reading, as it does now.
@@ -139,3 +141,22 @@ The branch `wave5/acr01-prep` (worktree `D:/Projects/FarmReport-wt/acr01-prep`) 
   2. B08 at 20 m is the mean of four 10 m pixels, and only their raw DN is checked. All four should hold data and be above 0, not just their mean.
   3. The division has no explicit denominator check or `abs(v) <= 1` guard. It should share `ndvi()`'s pattern (divide with `where=`, then the final check), with tests like the NDVI ones (no double offset, nodata, saturation, zero denominator, under 25 pixels).
 - **Defence on that branch.** Once NDRE and NDMI are stored as their own measurements, add them to `POSSIBLE` in `scans/engine.mjs` (both within -1..1). If any were stored from the 29 passes before the fix, extend 630's rule to them in a later migration.
+
+## 4. More than one image of a zone on one day: the clearest is kept (owner, 2026-12-22)
+
+Neighbouring Sentinel-2 tiles overlap, and a pass is sometimes published twice (`_0_` and `_1_` scene ids), so a zone can have several images on one UTC day. The store keeps one reading per zone and day (`ndvi:<zone>:<day>`).
+
+- **Before:** `read_day` sorted the day's scenes by `s2:nodata_pixel_percentage` (ties in the catalogue's order) and stored the first that gave a reading. Which scene that was could depend on the order the catalogue listed them in.
+- **Now (`crop_reader.py` `clearest()` / `read_day`):** every scene of the day is measured, and the one with the most usable 10 m pixels over the zone after every mask is kept. Equal counts go to the lowest scene id. A reading always beats a withheld image; when none gives a reading, the withheld one with the highest clear fraction is reported (equal fractions to the lowest scene id). A scene that fails to read is skipped if another gives a reading.
+- **One image on a day:** the reading is that image's, exactly as before (tested: same numbers as `measure()` on it).
+- **The adapter (`scans/adapters.mjs` `clearer()`, `keepClearest()`):** the same rule for any reader that sends one zone and day twice in a run. A later reading goes on only when it is clearer (it then replaces the stored row, which has the same id); a less clear one is dropped.
+- **Cost:** a day with several images now reads each of them instead of stopping at the first good one: more downloads on overlap days. Nothing else changes.
+- **Not determined across runs:** the rule holds within one run only. `storeReading` (`scans/engine.mjs`) overwrites the stored row whatever its pixel count, so the most recent run's choice wins in both directions: if the clearest image fails to download on a later run, that run stores the next image and replaces a clearer stored reading; if it failed earlier and succeeds later, the clearer one replaces the less clear. The upsert was left unconditional on purpose, so a corrected reader can still replace an older reading. On the ACR-01 branch the exporter's last stage cannot repair this, because only one row per zone and day is stored.
+- **Tests:** `test_crop_reader.py` (the clearest kept, not the first; equal counts to the lowest scene id in either order; one image unchanged; a reading beats a withheld image and a broken file is skipped; the clearest withheld reported; `clearest()` alone), `tests/unit/reader-fix.test.mjs` (`clearer`, `keepClearest`, one image unchanged).
+
+## 5. `farm_demo_test` after 630 and the re-read (2026-12-22)
+
+- **630 applied** with the migrator pointed at `farm_demo_test` (it was the only pending migration). It set aside 438 readings, as the dry run said: 427 from the 29 passes (347 of them outside -1..1) and 11 with too few pixels from flag-true passes. `ndvi` rows went from 22,655 to 22,217. No alert rested on them, so none was closed.
+- **Re-read** with the fixed reader through `history.read()` (reader, adapter, `storeReading`), one farm at a time, only for the set-aside zone-days (other days in each window were dropped before the store step; `farm.history_chunk` was not touched). 423 of the 427 zone-days from the 29 passes now hold a valid reading with at least 25 pixels; 4 are withheld as `too_few_pixels`. None of the 11 small-pixel zone-days gained a reading (all withheld as `too_few_pixels` again). No reader errors; no impossible value refused. 8 of the 423 come from a different scene than the set-aside row (the clearest of that day). `ndvi` rows: 22,640; the 438 set-aside rows stay.
+- Per-farm counts: `demo/acceptance/acceptance.md` ("The re-read after the reader fix").
+- The development database `farm` was not touched.

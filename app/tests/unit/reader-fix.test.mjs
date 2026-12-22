@@ -2,7 +2,7 @@
 // (docs/core/reader-fix.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runReader, opticalRow, IDLE_LIMIT_MS } from '../../api/v1/farm/scans/adapters.mjs';
+import { runReader, opticalRow, IDLE_LIMIT_MS, clearer, keepClearest } from '../../api/v1/farm/scans/adapters.mjs';
 
 const run = async (code, idleMs) => {
   const rows = [];
@@ -71,4 +71,38 @@ test('rows that are not readings pass through as they are', () => {
   for (const r of [{ type: 'withheld', zone_id: 'z', reason: 'invalid_reflectance' }, { type: 'error', zone_id: 'z', message: 'x' }]) {
     assert.equal(opticalRow(r), r);
   }
+});
+
+// More than one image of a zone on one day: the clearest is kept (owner, 2026-12-22).
+test('the clearest reading of a day wins: most pixels, then the lowest scene id', () => {
+  const r = (scene_id, pixels) => opticalRow(reading({ scene_id, pixels }));
+  assert.equal(clearer(r('S2B_b', 120), r('S2A_a', 119)), true);
+  assert.equal(clearer(r('S2A_a', 119), r('S2B_b', 120)), false);
+  assert.equal(clearer(r('S2A_a', 120), r('S2B_b', 120)), true);
+  assert.equal(clearer(r('S2B_b', 120), r('S2A_a', 120)), false);
+});
+
+test('a run passes on a day again only when the new reading is clearer', () => {
+  const passed = [];
+  const pass = keepClearest((row) => { passed.push(row); return 'stored'; });
+  const r = (scene_id, pixels, over = {}) => opticalRow(reading({ scene_id, pixels, ...over }));
+  assert.equal(pass(r('S2B_x', 100)), 'stored');
+  assert.equal(pass(r('S2A_y', 90)), undefined);                      // less clear: dropped
+  assert.equal(pass(r('S2C_z', 100)), undefined);                     // as clear, higher id: dropped
+  assert.equal(pass(r('S2A_w', 100)), 'stored');                      // as clear, lower id: replaces
+  assert.equal(pass(r('S2A_v', 130)), 'stored');                      // clearer: replaces
+  assert.equal(pass(r('S2A_u', 10, { date: '2025-02-23' })), 'stored'); // another day: its own
+  assert.equal(pass(r('S2A_t', 10, { zone_id: 'other' })), 'stored');  // another zone: its own
+  const w = { type: 'withheld', zone_id: 'z', date: '2025-02-22', reason: 'not_clear' };
+  assert.equal(pass(w), 'stored');                                    // not a reading: untouched
+  assert.deepEqual(passed.map((x) => x.scene_id ?? x.reason), ['S2B_x', 'S2A_w', 'S2A_v', 'S2A_u', 'S2A_t', 'not_clear']);
+});
+
+test('one image a day passes through unchanged', () => {
+  const passed = [];
+  const pass = keepClearest((row) => { passed.push(row); });
+  const one = opticalRow(reading());
+  pass(one);
+  assert.equal(passed[0], one);
+  assert.equal(passed[0].values[0].value, 0.42);
 });

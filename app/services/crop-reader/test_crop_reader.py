@@ -120,6 +120,62 @@ class Reader(unittest.TestCase):
         m = cr.measure(self.scene(red=red), outline)
         self.assertEqual((m["reason"], m["pixels"], m["clear_fraction"]), ("too_few_pixels", 24, 0.96))
 
+    # --- more than one image of the zone on one day: the clearest is kept (owner, 2026-12-22)
+
+    def day(self, *scenes):
+        days = cr.by_date(list(scenes))
+        self.assertEqual(len(days), 1)
+        return cr.read_day({"id": "z", "geometry": square(200)}, *days[0])
+
+    def test_the_clearest_image_of_the_day_is_kept_not_the_first(self):
+        hazy = np.full((50, 50), 4, "uint8")
+        hazy[10:11, 10:20] = 9  # a little cloud over the square: still readable, fewer pixels
+        first = self.scene(red=1000, nir=3000, scl=hazy, sid="S2B_first", nodata=0)  # listed first (fullest tile)
+        clearer = self.scene(red=2000, nir=4000, sid="S2A_clearer", nodata=30)
+        row = self.day(first, clearer)
+        self.assertEqual((row["type"], row["scene_id"]), ("reading", "S2A_clearer"))
+        self.assertAlmostEqual(row["ndvi_mean"], 0.2 / 0.6, places=4)
+        self.assertEqual(row["pixels"], self.inside(square(200)))
+
+    def test_equal_clear_pixels_go_to_the_lowest_scene_id_in_any_order(self):
+        a = lambda: self.scene(red=1000, nir=3000, sid="S2B_10SEH_20250222_0_L2A", nodata=5)
+        b = lambda: self.scene(red=2000, nir=4000, sid="S2B_10SEH_20250222_1_L2A", nodata=1)
+        for scenes in ((a(), b()), (b(), a())):
+            row = self.day(*scenes)
+            self.assertEqual(row["scene_id"], "S2B_10SEH_20250222_0_L2A")
+            self.assertAlmostEqual(row["ndvi_mean"], 0.5, places=4)
+
+    def test_one_image_on_a_day_gives_the_same_reading_as_before(self):
+        s = self.scene(red=900, nir=3000, applied=False, sid="only")
+        expected = cr.measure(s, square(200))
+        row = self.day(s)
+        self.assertEqual({k: row[k] for k in expected}, expected)
+        self.assertEqual((row["type"], row["scene_id"]), ("reading", "only"))
+
+    def test_a_reading_beats_a_clearer_looking_withheld_image_and_errors_are_skipped(self):
+        broken = self.scene(sid="S2A_broken", nodata=0)
+        broken["assets"]["nir"]["href"] = os.path.join(self.dir.name, "missing.tif")
+        cloudy = self.scene(scl=9, sid="S2A_cloudy", nodata=1)
+        good = self.scene(sid="S2B_good", nodata=50)
+        row = self.day(broken, cloudy, good)
+        self.assertEqual((row["type"], row["scene_id"]), ("reading", "S2B_good"))
+
+    def test_with_no_reading_the_clearest_withheld_image_is_reported(self):
+        some, more = np.full((50, 50), 4, "uint8"), np.full((50, 50), 9, "uint8")
+        some[10:15, :] = 9  # about half the square cloudy
+        row = self.day(self.scene(scl=more, sid="S2A_all_cloud"), self.scene(scl=some, sid="S2B_half"))
+        self.assertEqual((row["type"], row["reason"], row["scene_id"]), ("withheld", "not_clear", "S2B_half"))
+        self.assertGreater(row["clear_fraction"], 0)
+
+    def test_clearest_on_its_own(self):
+        r = lambda sid, px: {"scene_id": sid, "ndvi_mean": 0.5, "pixels": px, "clear_fraction": 1.0}
+        w = lambda sid, f: {"scene_id": sid, "reason": "not_clear", "clear_fraction": f}
+        self.assertEqual(cr.clearest([r("b", 400), r("a", 399)])["scene_id"], "b")
+        self.assertEqual(cr.clearest([r("b", 400), r("a", 400)])["scene_id"], "a")
+        self.assertEqual(cr.clearest([w("a", 0.99), r("z", 30)])["scene_id"], "z")
+        self.assertEqual(cr.clearest([w("b", 0.5), w("a", 0.5), w("c", None)])["scene_id"], "a")
+        self.assertIsNone(cr.clearest([]))
+
     def test_unreadable_file_is_an_error_not_a_number(self):
         s = self.scene()
         s["assets"]["red"]["href"] = os.path.join(self.dir.name, "missing.tif")

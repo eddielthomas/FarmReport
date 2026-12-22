@@ -141,6 +141,32 @@ export function opticalRow(r) {
   };
 }
 
+// One reading per zone per day: when more than one image covers a zone on one day, the
+// clearest is kept (owner, 2026-12-22): the most usable pixels after every mask, equal
+// counts to the lowest scene id. The crop reader already measures every image of a day
+// and sends only that one (services/crop-reader read_day); this is the same rule for any
+// reader that sends a day twice. Returns true when reading `a` should be kept over `b`.
+const pixelsOf = (r) => r.values?.[0]?.detail?.pixels ?? r.pixels ?? 0;
+export function clearer(a, b) {
+  const pa = pixelsOf(a); const pb = pixelsOf(b);
+  if (pa !== pb) return pa > pb;
+  return String(a.scene_id ?? '') < String(b.scene_id ?? '');
+}
+// Wraps onRow for one run: a later reading of a zone and day already passed on goes on
+// only when it is clearer (it then replaces the stored one, which has the same id); a
+// less clear one is dropped. Everything else passes untouched.
+export function keepClearest(onRow) {
+  const kept = new Map();
+  return (row) => {
+    if (row.type !== 'reading') return onRow(row);
+    const key = `${row.zone_id}|${row.date}`;
+    const before = kept.get(key);
+    if (before && !clearer(row, before)) return undefined;
+    kept.set(key, row);
+    return onRow(row);
+  };
+}
+
 const optical = {
   id: 'scan.optical',
   firstRunDays: 120,
@@ -148,7 +174,8 @@ const optical = {
   read(job, onRow) {
     const script = process.env.CROP_READER_SCRIPT
       ?? fileURLToPath(new URL('../../../../services/crop-reader/crop_reader.py', import.meta.url));
-    return runReader(process.env.PYTHON_BIN ?? 'python', [script], job, (r) => onRow(opticalRow(r)));
+    const pass = keepClearest(onRow);
+    return runReader(process.env.PYTHON_BIN ?? 'python', [script], job, (r) => pass(opticalRow(r)));
   },
 };
 

@@ -13,8 +13,9 @@ It knows nothing about customers, farms or the database, so anything that speaks
 same two formats can replace it.
 
 NDVI = (near infrared - red) / (near infrared + red), averaged over the 10 m pixels whose
-centre falls inside the outline. Pixels the image's own scene map marks as cloud, cloud
-shadow, snow, saturated or empty are left out. So is any pixel whose red or near infrared
+centre falls inside the outline. When more than one image covers a zone on one day, each is
+measured and the clearest is kept (most usable pixels; ties to the lowest scene id). Pixels
+the image's own scene map marks as cloud, cloud shadow, snow, saturated or empty are left out. So is any pixel whose red or near infrared
 is the file's nodata value, saturated, or not above zero once scaled. Reflectance is the
 file's value times its scale and nothing more: Earth Search's files already have the
 processing baseline 04.00 offset (-0.1) taken off, even where the item's metadata still
@@ -113,7 +114,8 @@ def search(geometry, start, end):
 
 
 def by_date(items):
-    """Scenes grouped by day, fullest tile first: neighbouring tiles overlap."""
+    """Scenes grouped by day (UTC), fullest tile first: neighbouring tiles overlap. The order
+    no longer decides which is kept (read_day measures them all), only which is read first."""
     days = {}
     for it in sorted(items, key=lambda i: i["properties"].get("s2:nodata_pixel_percentage", 0)):
         days.setdefault(it["properties"]["datetime"][:10], []).append(it)
@@ -204,8 +206,25 @@ def measure(item, geometry):
             "pixels": int(ok.sum()), "clear_fraction": fraction}
 
 
+def clearest(measured):
+    """The measurement kept for one zone on one day when more than one image covers it
+    (neighbouring tiles overlap, and a pass can be published twice). Owner's rule of
+    2026-12-22: the clearest image, meaning the most usable pixels over the zone after
+    every mask; equal counts go to the lowest scene id, so the same images always give the
+    same answer, whatever order the catalogue lists them in. A reading always beats a
+    withheld image; among withheld ones the highest clear fraction is reported."""
+    readings = [m for m in measured if "ndvi_mean" in m]
+    if readings:
+        return min(readings, key=lambda m: (-m["pixels"], m["scene_id"]))
+    if measured:
+        return min(measured, key=lambda m: (-(m["clear_fraction"] or 0), m["scene_id"]))
+    return None
+
+
 def read_day(zone, date, scenes):
-    best, last_error = None, None
+    """Every image of the day is measured and the clearest kept (clearest()). With one image
+    the reading is that image's, exactly as before."""
+    measured, last_error = [], None
     for item in scenes:
         try:
             m = measure(item, zone["geometry"])
@@ -213,10 +232,10 @@ def read_day(zone, date, scenes):
             last_error = f"{type(e).__name__}: {e}"[:300]
             continue
         m["scene_id"], m["acquired_at"] = item["id"], item["properties"]["datetime"]
-        if "ndvi_mean" in m:
-            return {"type": "reading", "zone_id": zone["id"], "date": date, **m}
-        if best is None or (m["clear_fraction"] or 0) > (best["clear_fraction"] or 0):
-            best = m
+        measured.append(m)
+    best = clearest(measured)
+    if best and "ndvi_mean" in best:
+        return {"type": "reading", "zone_id": zone["id"], "date": date, **best}
     if best:
         return {"type": "withheld", "zone_id": zone["id"], "date": date, **best}
     return {"type": "error", "zone_id": zone["id"], "date": date, "message": last_error or "no scene"}

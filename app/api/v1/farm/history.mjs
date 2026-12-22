@@ -18,7 +18,7 @@
 
 import { q, withTx, withTenantConn } from '../db/pool.mjs';
 import { adapterFor } from './scans/adapters.mjs';
-import { enqueue, scanIdle, storeReading } from './scans/engine.mjs';
+import { enqueue, scanIdle, storeReading, impossible } from './scans/engine.mjs';
 import { repeat } from '../ops/lifecycle.mjs';
 import { EARLIEST_YEAR, firstReadYear, seasonsToRead, budgetLeft, progress } from './history-rules.mjs';
 
@@ -128,7 +128,8 @@ export async function claim(budget = perHour()) {
 //   - some passes could not be read             → tried again; on the last try it is kept
 //     as read with `errors` set, and the page says so;
 //   - a reading outside the season asked for    → not stored.
-// → { error, readings, done }: done is how many zone-seasons are finished as read.
+//   - a value no reading can have (impossible)  → not stored, not counted as read.
+// → { error, readings, done, refused }: done is how many zone-seasons are finished as read.
 export async function read(work) {
   const req = { tenant: { id: work.tenantId } };
   const adapter = adapterFor(SCAN);
@@ -143,6 +144,7 @@ export async function read(work) {
   const dayErrors = new Map();
   const zoneError = new Map();
   let outside = 0;
+  let refused = 0;
   let error = null;
   try {
     if (!adapter) throw new Error('not_built');
@@ -164,6 +166,13 @@ export async function read(work) {
         }
         if (row.type !== 'reading') return;   // withheld: cloudy, nothing to report
         if (!(typeof row.date === 'string' && row.date >= work.start && row.date <= work.end)) { outside++; return; }
+        // A value no reading can have (NDVI outside -1..1) is refused by storeReading; it
+        // is not read either, so it is not counted (docs/core/reader-fix.md).
+        if (row.values.some(impossible)) {
+          refused++;
+          console.warn('[history] impossible value not stored', work.farmId, row.zone_id, row.date, row.scene_id ?? '');
+          return;
+        }
         await storeReading(req, { adapterId: adapter.id, runId: null, farmId: work.farmId, row });
         count.set(row.zone_id, (count.get(row.zone_id) ?? 0) + 1);
       });
@@ -193,7 +202,7 @@ export async function read(work) {
       done += r.rowCount;
     }
   });
-  return { error, readings: [...count.values()].reduce((a, n) => a + n, 0), done };
+  return { error, readings: [...count.values()].reduce((a, n) => a + n, 0), done, refused };
 }
 
 // One pass of the worker: plan, then read until the line is empty or the hour's budget
