@@ -4,10 +4,11 @@
 // The harness pins the API process to a gateway that does not exist (port 9), so the
 // relay is exercised here in this process instead: the real /api/v1 router, real
 // sign-in and the test database, with the gateway origin pointed at a stand-in.
-import test, { before, after, beforeEach, describe } from 'node:test';
+import test, { before, after, beforeEach, afterEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createHmac } from 'node:crypto';
 
 const harness = await import('./harness.mjs');
 const { start, stop, login, fakePort } = harness;
@@ -31,7 +32,7 @@ const gwServer = http.createServer((req, res) => {
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
     const u = new URL(req.url, 'http://x');
-    const call = { method: req.method, path: u.pathname, query: u.searchParams, auth: req.headers.authorization, body: body ? JSON.parse(body) : null };
+    const call = { method: req.method, path: u.pathname, query: u.searchParams, auth: req.headers.authorization, tenant: req.headers['x-farm-tenant'], claim: req.headers['x-farm-claim'], body: body ? JSON.parse(body) : null };
     gw.calls.push(call);
     const h = gw.on[u.pathname];
     if (h) return h(call, res);
@@ -132,6 +133,61 @@ describe('whose customer id the gateway sees', () => {
     assert.equal(gw.calls[0].query.get('tenant_id'), null);
     assert.equal(gw.calls[0].query.get('bbox'), '-93.7,41.5,-93.6,41.6');
     assert.equal(gw.calls[0].query.get('limit'), '5');
+  });
+});
+
+describe('the signed customer claim', () => {
+  const KEY = 'relay-claim-key';
+  const sign = (tenant, method, path, ts) =>
+    createHmac('sha256', KEY).update(['v1', ts, tenant, method, path].join('\n')).digest('hex');
+  const check = (c, method, path) => {
+    const [v, ts, mac] = String(c.claim).split(':');
+    assert.equal(v, 'v1');
+    assert.ok(Math.abs(Number(ts) - Date.now() / 1000) < 5, 'fresh timestamp');
+    assert.equal(mac, sign(c.tenant, method, path, ts));
+  };
+  afterEach(() => { delete process.env.ALPHAGEO_FARM_CLAIM_KEY; });
+
+  test('no key: no claim headers go out', async () => {
+    delete process.env.ALPHAGEO_FARM_CLAIM_KEY;
+    await call(owner, 'POST', '/farm/gw/scan', { aoi_id: 'aoi-1' });
+    assert.equal(gw.calls[0].tenant, undefined);
+    assert.equal(gw.calls[0].claim, undefined);
+  });
+  test('with a key: scan, job, twin, signals and events are signed for the session\'s customer', async () => {
+    process.env.ALPHAGEO_FARM_CLAIM_KEY = KEY;
+    const s = await call(owner, 'POST', '/farm/gw/scan', { aoi_id: 'aoi-1', tenant_id: OTHER });
+    assert.equal(s.status, 200, s.text);
+    assert.equal(gw.calls[0].tenant, owner.tenant);
+    check(gw.calls[0], 'POST', '/api/farm/scan');
+    const j = await call(owner, 'GET', '/farm/gw/jobs/job-1');
+    assert.equal(j.status, 200, j.text);
+    check(gw.calls[1], 'GET', '/api/farm/jobs/job-1');
+    const t = await call(owner, 'GET', '/farm/gw/twins/aoi-1');
+    assert.equal(t.status, 200, t.text);
+    check(gw.calls[2], 'GET', '/api/farm/twins/aoi-1');
+    const g = await call(owner, 'GET', '/farm/gw/signals-by-bbox?bbox=-93.7,41.5,-93.6,41.6&project_id=farm:someone-else');
+    assert.equal(g.status, 200, g.text);
+    assert.equal(gw.calls[3].query.get('project_id'), null);
+    check(gw.calls[3], 'GET', '/api/farm/signals-by-bbox');
+    gw.on['/api/farm/jobs/job-1/events'] = (_c, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('event: farm.complete\ndata: {}\n\n'); };
+    const e = await call(owner, 'GET', '/farm/gw/jobs/job-1/events');
+    assert.equal(e.status, 200, e.text);
+    check(gw.calls[4], 'GET', '/api/farm/jobs/job-1/events');
+  });
+  test('with a key: routes outside /api/farm/ carry no claim', async () => {
+    process.env.ALPHAGEO_FARM_CLAIM_KEY = KEY;
+    await call(owner, 'POST', '/farm/gw/aoi/from-geom', { name: 'North', geom_geojson: { type: 'Polygon', coordinates: [] } });
+    assert.equal(gw.calls[0].claim, undefined);
+    assert.equal(gw.calls[0].tenant, undefined);
+  });
+  test('the gateway refusing our claim is "not answering", never a success', async () => {
+    process.env.ALPHAGEO_FARM_CLAIM_KEY = KEY;
+    gw.on['/api/farm/jobs/job-1'] = answer(401, { detail: 'invalid X-Farm-Claim' });
+    const r = await call(owner, 'GET', '/farm/gw/jobs/job-1');
+    assert.equal(r.status, 502, r.text);   // our credentials, not the customer's: "not answering"
+    assert.match(r.text, /gateway_not_answering/);
+    assert.doesNotMatch(r.text, /relay-claim-key/);
   });
 });
 

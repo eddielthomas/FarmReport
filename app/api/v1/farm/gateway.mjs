@@ -8,7 +8,8 @@
 // launches orbiters + run_harvest, and emits farm.* named SSE events with the
 // exact harvest tick shape. We MUST NOT redo any of that — we only:
 //   (a) map /api/v1/farm/gw/* → gateway /api/farm/*,
-//   (b) inject Authorization: Bearer <ALPHAGEO_HARVEST_TOKEN>,
+//   (b) inject Authorization: Bearer <ALPHAGEO_HARVEST_TOKEN>, and on /api/farm/*
+//       the signed customer claim (gateway/claim.mjs, off until ALPHAGEO_FARM_CLAIM_KEY),
 //   (c) gate every handler with farmGate (tenant/permission scoping),
 //   (d) passthrough JSON or SSE, with the rules in gateway/rules.mjs:
 //       - every call has a deadline (DEADLINES);
@@ -47,6 +48,7 @@ import {
   unreachableAnswer, validId, withoutTenant, withoutTenantQuery,
 } from './gateway/rules.mjs';
 import { owns, remember } from './gateway/owners.mjs';
+import { claimHeaders, withoutProjectQuery } from './gateway/claim.mjs';
 import { corsOrigin, isDevelopment } from '../lib/hardening.mjs';
 
 const ORIGIN = corsOrigin(process.env);
@@ -85,16 +87,22 @@ function logFailure(label, what) {
 // Basic retry mirrors server.mjs gatewayFetch for a prod nginx auth mismatch.
 // One deadline covers both attempts and reading the answer.
 //   → { status, ok, text }  or  { failed: true, timedOut }
-async function callGateway(gwPath, { method = 'GET', body = null } = {}) {
+// opts.tenant: the session's customer id, signed into the farm claim (gateway/claim.mjs).
+async function callGateway(gwPath, { method = 'GET', body = null, tenant = null } = {}) {
   const target = `${GATEWAY_ORIGIN}${gwPath}`;
   const basic = process.env.ALPHAGEO_GATEWAY_BASIC || '';
   const signal = AbortSignal.timeout(DEADLINES.callMs);
+  let claim;
+  try { claim = claimHeaders({ tenant, method, path: gwPath }); } catch {
+    return { failed: true, timedOut: false, why: 'no_customer_for_claim' };
+  }
   const attempt = (authHeader) => fetch(target, {
     method,
     headers: {
       accept: 'application/json',
       ...(body != null ? { 'content-type': 'application/json' } : {}),
       ...(authHeader ? { authorization: authHeader } : {}),
+      ...claim,
     },
     ...(body != null ? { body } : {}),
     signal,
@@ -155,7 +163,7 @@ const queryOf = (req, url) => withoutTenantQuery(url?.search ?? (req.url.include
 async function jsonRelay(req, res, gwPath, label, opts = {}) {
   if (!farmGate(req, res, 'farm.profile.read', 'farm:view')) return;
   if (!configured()) return unconfigured(res);
-  return relay(res, await callGateway(gwPath, opts), label);
+  return relay(res, await callGateway(gwPath, { ...opts, tenant: req.tenant?.id }), label);
 }
 
 // An AOI or job id from the address: it must look like an id (400) and belong to
@@ -181,14 +189,15 @@ export async function twins(req, res, aoiId) {
   if (!farmGate(req, res, 'farm.profile.read', 'farm:view')) return;
   if (!configured()) return unconfigured(res);
   if (!(await ownedId(req, res, 'aoi', aoiId))) return;
-  return relay(res, await callGateway(`/api/farm/twins/${encodeURIComponent(aoiId)}`), 'farm_twins');
+  return relay(res, await callGateway(`/api/farm/twins/${encodeURIComponent(aoiId)}`, { tenant: req.tenant?.id }), 'farm_twins');
 }
 
 // --- GET /farm/gw/signals-by-bbox?bbox=W,S,E,N&… ---------------------------
-// Forward the query string (minus any customer id) — the gateway owns the mapping
+// Forward the query string (minus any customer id and any project_id: the gateway
+// fixes the project from the signed customer) — the gateway owns the mapping
 // layer and returns an honest {type:'FeatureCollection',…,schema:'farm.signal.v1'}.
 export async function signalsByBbox(req, res, url) {
-  return jsonRelay(req, res, `/api/farm/signals-by-bbox${queryOf(req, url)}`, 'farm_signals');
+  return jsonRelay(req, res, `/api/farm/signals-by-bbox${withoutProjectQuery(queryOf(req, url))}`, 'farm_signals');
 }
 
 // GET /farm/gw/surface/menu — the gateway's self-describing capability menu
@@ -244,7 +253,7 @@ export async function scan(req, res) {
     if (Object.hasOwn(body, k) && body[k] != null && !(await ownedId(req, res, 'aoi', String(body[k])))) return;
   }
   const payload = scanBody(body, req.tenant.id);
-  const result = await callGateway('/api/farm/scan', { method: 'POST', body: JSON.stringify(payload) });
+  const result = await callGateway('/api/farm/scan', { method: 'POST', body: JSON.stringify(payload), tenant: req.tenant.id });
   await rememberIds(req, result);
   return relay(res, result, 'farm_scan', { scan: true });
 }
@@ -310,7 +319,7 @@ export async function job(req, res, jobId) {
   if (!farmGate(req, res, 'farm.profile.read', 'farm:view')) return;
   if (!configured()) return unconfigured(res);
   if (!(await ownedId(req, res, 'job', jobId))) return;
-  return relay(res, await callGateway(`/api/farm/jobs/${encodeURIComponent(jobId)}`), 'farm_job');
+  return relay(res, await callGateway(`/api/farm/jobs/${encodeURIComponent(jobId)}`, { tenant: req.tenant?.id }), 'farm_job');
 }
 
 // --- GET /farm/gw/jobs/:jobId/events ---------------------------------------
@@ -342,14 +351,23 @@ export async function jobEvents(req, res, jobId) {
   let left = false;
   res.on('close', () => { left = true; clearTimeout(timer); ac.abort(); });
 
+  const gwPath = `/api/farm/jobs/${encodeURIComponent(jobId)}/events`;
+  let claim;
+  try { claim = claimHeaders({ tenant: req.tenant?.id, method: 'GET', path: gwPath }); } catch {
+    clearTimeout(timer);
+    logFailure(label, 'no customer id to sign the farm claim');
+    const a = unreachableAnswer({ timedOut: false });
+    return send(res, a.status, a.body);
+  }
   let upstream;
   try {
     upstream = await fetch(
-      `${GATEWAY_ORIGIN}/api/farm/jobs/${encodeURIComponent(jobId)}/events`,
+      `${GATEWAY_ORIGIN}${gwPath}`,
       {
         headers: {
           accept: 'text/event-stream',
           ...(HARVEST_TOKEN ? { authorization: `Bearer ${HARVEST_TOKEN}` } : {}),
+          ...claim,
         },
         signal: ac.signal,
       },
