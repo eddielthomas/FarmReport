@@ -75,6 +75,10 @@ function aoiCenter(p: FarmProperty): [number, number] {
   if (p.aoi_west != null && p.aoi_east != null && p.aoi_south != null && p.aoi_north != null) return [(p.aoi_west + p.aoi_east) / 2, (p.aoi_south + p.aoi_north) / 2];
   return [-93.63, 42.03];
 }
+/** A farm with neither an outline nor an area has no place on the map yet. */
+function unplaced(p: FarmProperty): boolean {
+  return !p.boundaries && (p.aoi_west == null || p.aoi_east == null || p.aoi_south == null || p.aoi_north == null);
+}
 function metersBetween(a: [number, number], b: [number, number]): number {
   const R = 6371000, r = (d: number) => (d * Math.PI) / 180;
   const dLat = r(b[1] - a[1]), dLng = r(b[0] - a[0]);
@@ -544,7 +548,8 @@ export function StudioMap() {
     const bounds = b ? boundaryBounds(b) : null;
     if (bounds) map.fitBounds(bounds, { padding: { top: 55, bottom: 150, left: 45, right: 45 }, maxZoom: 18, duration: 800 });
     else if (property.aoi_west != null && property.aoi_east != null && property.aoi_south != null && property.aoi_north != null) map.fitBounds([[property.aoi_west, property.aoi_south], [property.aoi_east, property.aoi_north]], { padding: 90, maxZoom: 16, duration: 900 });
-    else map.flyTo({ center: aoiCenter(property), zoom: 15 });
+    // No outline and no area: stay put rather than fly to a made-up place (a note says so).
+    else if (!unplaced(property)) map.flyTo({ center: aoiCenter(property), zoom: 15 });
     // Default the studio to a spotlighted single-parcel view: the operator is
     // looking at ONLY their parcel while they author twins. They can toggle it off.
     if (b) setIsolate(true);
@@ -707,6 +712,13 @@ export function StudioMap() {
 
           {!failed && isolate && property?.boundaries && (
             <p className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center text-[12px] text-white/80">The soil layers are an illustration, not a survey of this farm.</p>
+          )}
+
+          {!failed && property && unplaced(property) && (
+            <div role="status" className="absolute left-1/2 top-4 z-20 w-[min(92%,460px)] -translate-x-1/2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
+              <p className="font-semibold">{property.name} has no outline yet</p>
+              <p className="mt-1 text-[var(--fg-muted)]">So the map can't show where it is, and the picture behind this note is not this farm. Draw the farm's edge with the parcel tool on the left to place it.</p>
+            </div>
           )}
 
           {deletedName && (

@@ -21,7 +21,7 @@ import { BrandMark } from '@crm/components/ui/brand-mark';
 import { SurfaceModeToggle } from '@crm/components/ui/surface-mode-toggle';
 import {
   Globe2, Users2, ClipboardCheck, BarChart3, Building,
-  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard, FileText,
+  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard, FileText, Boxes,
 } from 'lucide-react';
 
 interface NavLink {
@@ -51,6 +51,8 @@ interface NavLink {
 // file pending removal.
 const LINKS: NavLink[] = [
   { href: '/operations.html', label: 'Farms',      icon: <LayoutDashboard className="size-3.5" />, key: 'operations', surface: 'operations.html' },
+  // The farm map and digital twins (studio.html), for customers whose plan has them.
+  { href: '/studio.html', label: 'Farm map', icon: <Boxes className="size-3.5" />, key: 'studio', surface: 'operations.html', capability: 'twin-layers' },
   { href: '/tenants.html?view=platform', label: 'Control', icon: <ToggleRight className="size-3.5" />, key: 'platform', surface: 'tenants.html' },
   { href: '/sales.html',      label: 'Buyers',     icon: <Users2 className="size-3.5" />,         key: 'sales',      surface: 'sales.html' },
   { href: '/pm.html',         label: 'Programs',   icon: <ClipboardCheck className="size-3.5" />, key: 'pm',         surface: 'pm.html' },
