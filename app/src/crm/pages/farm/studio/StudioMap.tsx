@@ -28,7 +28,7 @@ import { launchScanJob, scanStartFailureText, scanStartUnknown, SCAN_UNKNOWN_HOL
 /** The line under the build button. failed: said as an alert. hold: the button waits (a build may have started). */
 type ScanMsg = { text: string; failed?: boolean; hold?: boolean };
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
-import { StudioHeader, BrowserOnlyNote } from './studio-ui';
+import { StudioHeader, TwinSaveNote } from './studio-ui';
 import { recordDetails, detailsWords } from '@crm/lib/studio-record';
 import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } from './weekly-schedule';
 import { useHasRole } from '@crm/lib/auth-store';
@@ -834,11 +834,12 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
   onUpdate: (id: string, patch: Partial<Twin>) => void; onDelete: (id: string) => void; onDuplicate: (id: string) => void; onOpenLibrary: () => void;
   signals: SignalsState; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null; bbox: [number, number, number, number] | null;
 }) {
+  const canEdit = useHasRole('farm:onboard');
   if (!sel) {
     return (
       <div className="p-4">
-        <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3><button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button></div>
-        <BrowserOnlyNote className="mb-3" />
+        <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3>{canEdit && <button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button>}</div>
+        <TwinSaveNote className="mb-3" />
         {/* live signals for the property */}
         <SignalsCard signals={signals} bbox={bbox} scanOpts={scanOpts} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} />
         <div className="mt-3 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">On this property · {twins.length}</div>
@@ -856,18 +857,18 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
         <div className="flex size-12 items-center justify-center rounded-lg text-2xl" style={{ background: t.color + '22', border: `1px solid ${t.color}55` }}>{t.icon}</div>
         <div className="flex-1"><input value={t.name} onChange={(e) => onUpdate(t.id, { name: e.target.value })} className="w-full bg-transparent text-base font-medium text-[var(--fg)] outline-none" /><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind} · {g.type}{geomAreaAcres(g) != null ? ` · ${geomAreaAcres(g)!.toFixed(1)} ac` : ''}</div></div>
       </div>
-      <div className="mb-3 grid grid-cols-3 gap-1">
+      {canEdit && <div className="mb-3 grid grid-cols-3 gap-1">
         <button onClick={() => onDuplicate(t.id)} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)] hover:border-[var(--accent)]">Duplicate</button>
         <button onClick={() => onDelete(t.id)} className="rounded-md border border-[color-mix(in_oklch,var(--risk-critical)_40%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_40%,transparent)] px-2 py-1 text-[11px] text-[var(--risk-critical)]">Delete</button>
         <label className="flex items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)]"><input type="checkbox" checked={t.status.online} onChange={(e) => onUpdate(t.id, { status: { ...t.status, online: e.target.checked } })} /> In service</label>
-      </div>
+      </div>}
       <div className="mb-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2.5 text-[12px] text-[var(--fg-muted)]">{detailsWords(recordDetails(t))}</div>
       {g.type === 'rect' && <div className="mb-3 grid grid-cols-3 gap-2">{num('Width (m)', g.widthM, (v) => onUpdate(t.id, { geom: { ...g, widthM: v } }))}{num('Height (m)', g.heightM, (v) => onUpdate(t.id, { geom: { ...g, heightM: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
       {g.type === 'circle' && <div className="mb-3">{num('Radius (m)', g.radiusM, (v) => onUpdate(t.id, { geom: { ...g, radiusM: v } }))}</div>}
       {g.type === 'point' && <div className="mb-3 grid grid-cols-2 gap-2">{num('Scale', g.scale, (v) => onUpdate(t.id, { geom: { ...g, scale: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
       {t.status.readings.length > 0 && <div className="mb-3"><div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Readings</div><div className="grid grid-cols-2 gap-1">{t.status.readings.map((r, i) => <div key={i} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-xs"><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div><div className="text-[var(--fg)]">{r.value}{r.unit && <span className="ml-1 text-[var(--fg-muted)]">{r.unit}</span>}</div></div>)}</div></div>}
       <a href={`/studio.html?twin=${t.id}`} className="block rounded-md bg-[var(--accent)] px-3 py-2 text-center text-xs font-semibold text-[var(--fg-on-accent)]">Edit specs · maintenance · docs →</a>
-      <BrowserOnlyNote className="mt-2" />
+      <TwinSaveNote className="mt-2" />
     </div>
   );
 }

@@ -11,14 +11,15 @@ import {
   Plus, X, Check, LayoutGrid,
 } from 'lucide-react';
 import {
-  useTwins, CATEGORY_LABEL,
+  useTwins, useTwinSync, CATEGORY_LABEL,
   type Twin, type MaintenanceEntry, type TwinDoc, type CalendarEvent,
 } from '@crm/lib/twins-store';
 import { recordDetails, buildDateWords } from '@crm/lib/studio-record';
+import { useHasRole } from '@crm/lib/auth-store';
 import { ParcelCutaway } from '@crm/components/farm/studio/ParcelCutaway';
 import {
   StudioHeader, GhostBtn, PrimaryBtn, Card, Field, Input, Textarea, Select,
-  StatusPill, MetricStat, EmptyState, timeAgo, BrowserOnlyNote,
+  StatusPill, MetricStat, EmptyState, timeAgo, TwinSaveNote,
 } from './studio-ui';
 
 type Tab = 'overview' | 'telemetry' | 'maintenance' | 'calendar' | 'docs';
@@ -31,7 +32,10 @@ const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
 ];
 
 export function TwinDetail({ twinId }: { twinId: string }) {
-  const { twins, updateTwin, removeTwin, duplicateTwin } = useTwins();
+  const { twins, updateTwin, removeTwin, duplicateTwin, flush, phase } = useTwins();
+  const sync = useTwinSync();
+  const canEdit = useHasRole('farm:onboard');
+  const [deleting, setDeleting] = React.useState(false);
   const twin = React.useMemo(() => twins.find((t) => t.id === twinId), [twins, twinId]);
   const [tab, setTab] = React.useState<Tab>('overview');
   const [saving, setSaving] = React.useState<null | 'saving' | 'saved'>(null);
@@ -47,13 +51,34 @@ export function TwinDetail({ twinId }: { twinId: string }) {
     saveTimer.current = window.setTimeout(() => setSaving('saved'), 400);
   };
 
+  // Deleting waits for the server before leaving the page, so it is not lost on the way out.
+  const deleteNow = async () => {
+    if (!twin) return;
+    setDeleting(true);
+    removeTwin(twin.id);
+    if (await flush()) { window.location.href = '/studio.html?view=explorer&deleted=1'; return; }
+    setDeleting(false);
+    setConfirmDelete(false);
+  };
+
+  if (!twin && (phase === 'loading' || phase === 'failed' || phase === 'signed-out')) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[var(--bg)] text-[var(--fg)]">
+        <div className="max-w-md text-center">
+          <TwinSaveNote className="text-sm" />
+          <a href="/studio.html" className="mt-4 inline-block rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--accent)] hover:border-[var(--accent)]">Back to Studio</a>
+        </div>
+      </div>
+    );
+  }
+
   if (!twin) {
     return (
       <div className="grid min-h-screen place-items-center bg-[var(--bg)] text-[var(--fg)]">
         <div className="max-w-md text-center">
           <Layers3 className="mx-auto size-8 text-[var(--fg-subtle)]" />
           <div className="mt-3 text-lg font-medium">Twin not found</div>
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">Twins are saved only in the browser they were made in, for the person who made them, and are removed on sign-out or when the sign-in runs out. Head back to the explorer to see the ones here.</p>
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">It may have been deleted, or it is on a farm you don't have access to. Head back to the explorer to see your team's twins.</p>
           <a href="/studio.html" className="mt-4 inline-block rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--accent)] hover:border-[var(--accent)]">Back to Studio</a>
         </div>
       </div>
@@ -72,8 +97,8 @@ export function TwinDetail({ twinId }: { twinId: string }) {
             <span className="text-[var(--fg)]">{twin.name}</span>
             {saving && (
               <span className="ml-3 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">
-                <span className={`h-1.5 w-1.5 rounded-full ${saving === 'saving' ? 'animate-pulse bg-[var(--accent)]' : 'bg-[var(--risk-healthy)]'}`} />
-                {saving === 'saving' ? 'Saving' : 'Saved in this browser'}
+                <span className={`h-1.5 w-1.5 rounded-full ${sync.saveError ? 'bg-[var(--risk-high)]' : saving === 'saving' || sync.unsaved > 0 ? 'animate-pulse bg-[var(--accent)]' : 'bg-[var(--risk-healthy)]'}`} />
+                {sync.saveError ? 'Not saved' : saving === 'saving' || sync.unsaved > 0 ? 'Saving' : 'Saved for your team'}
               </span>
             )}
           </>
@@ -81,14 +106,14 @@ export function TwinDetail({ twinId }: { twinId: string }) {
         right={
           <>
             <a href="/studio.html" className="inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--accent)]"><ArrowLeft className="size-3.5" /> Explorer</a>
-            <GhostBtn onClick={() => duplicateTwin(twin.id)}><Copy className="size-3.5" /> Duplicate</GhostBtn>
-            <button
+            {canEdit && <GhostBtn onClick={() => duplicateTwin(twin.id)}><Copy className="size-3.5" /> Duplicate</GhostBtn>}
+            {canEdit && <button
               onClick={() => setConfirmDelete(true)}
               disabled={confirmDelete}
               className="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklch,var(--risk-critical)_50%,transparent)] bg-[color-mix(in_oklch,var(--risk-critical-fill)_50%,transparent)] px-3 py-1.5 text-xs text-[var(--risk-critical)] hover:brightness-110"
             >
               <Trash2 className="size-3.5" /> Delete
-            </button>
+            </button>}
           </>
         }
       />
@@ -98,7 +123,7 @@ export function TwinDetail({ twinId }: { twinId: string }) {
           <div role="group" aria-label="Delete this twin?" className="mb-4 rounded-[var(--radius-lg)] border border-[color-mix(in_oklch,var(--risk-critical)_50%,transparent)] bg-[var(--surface)] p-3 text-[13px] text-[var(--fg)]">
             <p>Delete "{twin.name}"? Its readings, maintenance log, documents and calendar go with it. This cannot be undone.</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button onClick={() => { removeTwin(twin.id); window.location.href = '/studio.html?view=explorer&deleted=1'; }} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--risk-critical)] px-3 text-[12px] font-semibold text-white">Delete it</button>
+              <button onClick={() => { void deleteNow(); }} disabled={deleting} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--risk-critical)] px-3 text-[12px] font-semibold text-white">{deleting ? 'Deleting…' : 'Delete it'}</button>
               <button onClick={() => setConfirmDelete(false)} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)]">Keep it</button>
             </div>
           </div>
@@ -134,7 +159,7 @@ export function TwinDetail({ twinId }: { twinId: string }) {
             </div>
           </div>
         </section>
-        <BrowserOnlyNote className="mt-2" />
+        <TwinSaveNote className="mt-2" />
 
         {/* Tabs */}
         <div className="mt-6 flex flex-wrap gap-1 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] p-1 text-xs">

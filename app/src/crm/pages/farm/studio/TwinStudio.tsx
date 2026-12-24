@@ -13,12 +13,14 @@ import {
   useTwins, CATALOG, CATEGORY_LABEL, makeTwinFromCatalog,
   type TwinCategory, type CatalogItem,
 } from '@crm/lib/twins-store';
-import { StudioHeader, PrimaryBtn, EmptyState, BrowserOnlyNote } from './studio-ui';
+import { StudioHeader, PrimaryBtn, EmptyState, TwinSaveNote } from './studio-ui';
+import { useHasRole } from '@crm/lib/auth-store';
 
 const CATS: (TwinCategory | 'all')[] = ['all', 'structure', 'equipment', 'crop', 'livestock', 'water'];
 
 export function TwinStudio() {
-  const { twins, addTwin, removeTwin } = useTwins();
+  const { twins, addTwin, removeTwin, flush, phase } = useTwins();
+  const canEdit = useHasRole('farm:onboard');
   const [filter, setFilter] = React.useState<TwinCategory | 'all'>('all');
   const [q, setQ] = React.useState('');
   const [creating, setCreating] = React.useState(false);
@@ -40,11 +42,17 @@ export function TwinStudio() {
     return c;
   }, [twins]);
 
-  const create = (item: CatalogItem) => {
+  // Opens the new twin once the server has it, so it is not lost on the way to its page.
+  const create = async (item: CatalogItem) => {
     const twin = makeTwinFromCatalog(item);
     addTwin(twin);
     setCreating(false);
-    window.location.href = `/studio.html?twin=${twin.id}`;
+    if (await flush()) window.location.href = `/studio.html?twin=${twin.id}`;
+  };
+  const remove = async (d: { id: string; name: string }) => {
+    removeTwin(d.id);
+    setAskDelete(null);
+    if (await flush()) setDeleted(`"${d.name}" was deleted.`);
   };
 
   return (
@@ -54,7 +62,7 @@ export function TwinStudio() {
         right={
           <>
             <a href="/operations.html" className="text-xs text-[var(--fg-muted)] hover:text-[var(--accent)]">← Portfolio</a>
-            <PrimaryBtn onClick={() => setCreating(true)}><Plus className="size-3.5" /> New twin</PrimaryBtn>
+            {canEdit && <PrimaryBtn onClick={() => setCreating(true)}><Plus className="size-3.5" /> New twin</PrimaryBtn>}
           </>
         }
       />
@@ -66,12 +74,12 @@ export function TwinStudio() {
         <h1 className="mb-6 text-[26px] font-semibold tracking-[var(--tracking-tight)] font-[var(--font-display)]">
           Your farm, digitized
         </h1>
-        <BrowserOnlyNote className="-mt-4 mb-6" />
+        <TwinSaveNote className="-mt-4 mb-6" />
         {askDelete && (
           <div role="group" aria-label="Delete this twin?" className="mb-4 rounded-[var(--radius-lg)] border border-[color-mix(in_oklch,var(--risk-critical)_50%,transparent)] bg-[var(--surface)] p-3 text-[13px] text-[var(--fg)]">
             <p>Delete "{askDelete.name}"? Its readings, maintenance log, documents and calendar go with it. This cannot be undone.</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button onClick={() => { removeTwin(askDelete.id); setDeleted(`"${askDelete.name}" was deleted.`); setAskDelete(null); }} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--risk-critical)] px-3 text-[12px] font-semibold text-white">Delete it</button>
+              <button onClick={() => { void remove(askDelete); }} className="inline-flex h-8 items-center rounded-[var(--radius-md)] bg-[var(--risk-critical)] px-3 text-[12px] font-semibold text-white">Delete it</button>
               <button onClick={() => setAskDelete(null)} className="inline-flex h-8 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] text-[var(--fg)]">Keep it</button>
             </div>
           </div>
@@ -107,8 +115,8 @@ export function TwinStudio() {
         {filtered.length === 0 ? (
           <EmptyState>
             <div className="text-3xl">🌱</div>
-            <div className="mt-3">No twins yet. Create your first structure, sensor, crop bed or water asset.</div>
-            <div className="mt-4"><PrimaryBtn onClick={() => setCreating(true)}><Plus className="size-3.5" /> New twin</PrimaryBtn></div>
+            <div className="mt-3">{phase === 'loading' ? 'Loading your twins…' : phase !== 'ready' ? 'Your twins could not be shown. See the message above.' : canEdit ? 'No twins yet. Create your first structure, sensor, crop bed or water asset.' : 'No twins yet. An owner or manager can add them.'}</div>
+            {canEdit && phase === 'ready' && <div className="mt-4"><PrimaryBtn onClick={() => setCreating(true)}><Plus className="size-3.5" /> New twin</PrimaryBtn></div>}
           </EmptyState>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -142,12 +150,12 @@ export function TwinStudio() {
                 )}
                 <div className="mt-1 flex items-center justify-between text-[10px] text-[var(--fg-subtle)]">
                   <span>Updated {new Date(t.updatedAt).toLocaleDateString()}</span>
-                  <button
+                  {canEdit && <button
                     onClick={(e) => { e.preventDefault(); setDeleted(null); setAskDelete({ id: t.id, name: t.name }); }}
                     className="inline-flex items-center gap-1 opacity-0 transition group-hover:opacity-100 hover:text-[var(--risk-critical)]"
                   >
                     <Trash2 className="size-3" /> Delete
-                  </button>
+                  </button>}
                 </div>
               </a>
             ))}
@@ -193,7 +201,7 @@ function CreateSheet({ onClose, onCreate }: { onClose: () => void; onCreate: (it
           ))}
         </div>
         <p className="mt-4 text-[11px] text-[var(--fg-subtle)]">
-          A new twin starts at a placeholder spot. Move it onto your land on the property map. Saved only in this browser.
+          A new twin starts at a placeholder spot. Move it onto your land on the property map. Saved for your team.
         </p>
       </div>
     </div>

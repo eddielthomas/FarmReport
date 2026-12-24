@@ -7,14 +7,15 @@
 // geometry, readings the person typed in (nothing is live), a maintenance
 // timeline, docs, and calendar/routines/yields/treatments.
 //
-// Twins are not on the server yet: they are kept only in this browser, under a
-// key for one customer and one person, and removed on sign-out
-// (studio-storage.ts). Field geometry + observations come from the farm.* API.
+// Twins are kept on the server for the whole account (features/twin-store): everyone
+// in it sees them, owners and managers change them. Twins an earlier version kept in
+// this browser are uploaded once and then cleared (studio-upload.ts). Field geometry +
+// observations come from the farm.* API.
 // =============================================================================
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { readList } from './studio-storage';
-import { currentStudioKey, onScopeChange } from './studio-scope';
+import { createSyncedList, type SyncView } from './studio-sync';
+import { wireId } from './studio-upload';
 
 export type TwinCategory =
   | 'structure' | 'equipment' | 'crop' | 'field' | 'livestock' | 'water' | 'infra';
@@ -243,72 +244,81 @@ export function makeTwinFromCatalog(item: CatalogItem, parcelId: string | null =
   };
 }
 
-// ---- localStorage-backed external store -------------------------------------
-// One key per customer and person. With nobody known the list lives only on this page.
+// ---- the store: on the server (features/twin-store), shared by the account ------------
+// studio-sync.ts does the loading, the one-time upload of browser twins and the saving.
 
-const CHANGE_EVENT = 'rf:twins:change';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-let cachedKey: string | null | undefined;
-let cachedRaw: string | null | undefined;
-let cachedTwins: Twin[] = [];
-let pageOnly: Twin[] = [];
+/** A twin as the server keeps it. */
+export type TwinWire = { id: string; farmId: string | null; kind: string; name: string; geometry: TwinGeom; data: Record<string, unknown> };
 
-function loadTwins(): Twin[] {
-  if (typeof window === 'undefined') return [];
-  const key = currentStudioKey('twins');
-  if (!key) return pageOnly;
-  let raw: string | null = null;
-  try { raw = window.localStorage.getItem(key); } catch { /* storage blocked */ }
-  if (key === cachedKey && raw === cachedRaw) return cachedTwins;
-  if (key !== cachedKey) { undoStack = []; redoStack = []; }   // never undo into someone else's list
-  cachedKey = key;
-  cachedRaw = raw;
-  cachedTwins = readList<Twin>(raw);
-  return cachedTwins;
-}
-
-function serverSnapshot(): Twin[] { return []; }
-
-function subscribe(cb: () => void) {
-  if (typeof window === 'undefined') return () => undefined;
-  window.addEventListener(CHANGE_EVENT, cb);
-  window.addEventListener('storage', cb);
-  const off = onScopeChange(cb);
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, cb);
-    window.removeEventListener('storage', cb);
-    off();
+export function twinToWire(t: Twin): TwinWire | null {
+  const id = wireId(t?.id);
+  if (!id || !t.geom) return null;
+  const { id: _id, name, kind, parcelId, geom, ...rest } = t;
+  void _id;
+  return {
+    id,
+    farmId: typeof parcelId === 'string' && UUID_RE.test(parcelId) ? parcelId.toLowerCase() : null,
+    kind: typeof kind === 'string' && /^[a-z0-9_-]{1,40}$/.test(kind) ? kind : 'other',
+    // A twin needs a name on the server; one cleared to nothing is kept as "Untitled".
+    name: (typeof name === 'string' ? name.trim().slice(0, 200) : '') || 'Untitled',
+    geometry: geom,
+    data: { ...rest, linkedTwinIds: (rest.linkedTwinIds ?? []).map(wireId).filter((x): x is string => !!x) },
   };
 }
 
-function persist(twins: Twin[]) {
-  if (typeof window === 'undefined') return;
-  const key = currentStudioKey('twins');
-  if (!key) pageOnly = twins;
-  else {
-    const raw = JSON.stringify(twins);
-    cachedKey = key;
-    cachedRaw = raw;
-    cachedTwins = twins;
-    try { window.localStorage.setItem(key, raw); } catch { /* full or blocked: kept on this page */ }
-  }
-  window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+export function twinFromWire(row: unknown): Twin | null {
+  const w = row as Partial<TwinWire> & { createdAt?: string; updatedAt?: string } | null;
+  if (!w || typeof w.id !== 'string' || !w.geometry || typeof w.name !== 'string') return null;
+  const d = (w.data && typeof w.data === 'object' ? w.data : {}) as Partial<Twin>;
+  const ms = (v: unknown, at: unknown) => (typeof v === 'number' ? v : Date.parse(String(at ?? '')) || Date.now());
+  return {
+    category: 'structure', icon: '📍', color: '#6E97FF', specs: {}, status: { online: false, readings: [] },
+    maintenance: [], docs: [], linkedTwinIds: [],
+    ...d,
+    id: w.id,
+    name: w.name,
+    kind: String(w.kind ?? 'other'),
+    parcelId: w.farmId ?? null,
+    geom: w.geometry,
+    createdAt: ms(d.createdAt, w.createdAt),
+    updatedAt: ms(d.updatedAt, w.updatedAt),
+  };
 }
+
+const store = createSyncedList<Twin, TwinWire>({
+  kind: 'twins', base: '/farm/twins', field: 'twins', noun: 'twin',
+  toWire: twinToWire, fromWire: twinFromWire, writes: 'create', saveDelayMs: 600,
+});
+
+const serverSnapshot = (): SyncView<Twin> => ({ phase: 'loading', items: [], loadError: null, saveError: null, unsaved: 0, notice: null });
 
 const HISTORY_LIMIT = 50;
 let undoStack: Twin[][] = [];
 let redoStack: Twin[][] = [];
+let hasHistory = false;
+
+/** Where the twins stand: loading, loaded, failed, and whether changes are saved. */
+export function useTwinSync() {
+  const view = useSyncExternalStore(store.subscribe, store.snapshot, serverSnapshot);
+  return { ...view, retry: store.flush, reload: store.reload, dismissNotice: store.dismissNotice };
+}
 
 export function useTwins() {
-  const twins = useSyncExternalStore(subscribe, loadTwins, serverSnapshot);
+  const view = useSyncExternalStore(store.subscribe, store.snapshot, serverSnapshot);
+  const twins = view.items;
+  // Never undo into another customer's or person's list: history starts again when the list is reloaded.
+  if (view.phase !== 'ready' && hasHistory) { undoStack = []; redoStack = []; hasHistory = false; }
 
   const commit = useCallback((next: Twin[] | ((prev: Twin[]) => Twin[])) => {
-    const prev = loadTwins();
+    const prev = store.snapshot().items;
     const value = typeof next === 'function' ? (next as (p: Twin[]) => Twin[])(prev) : next;
+    if (!store.apply(value)) return;
+    hasHistory = true;
     undoStack.push(prev);
     if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
     redoStack = [];
-    persist(value);
   }, []);
 
   const addTwin = useCallback((twin: Twin) => commit((p) => [...p, twin]), [commit]);
@@ -326,23 +336,32 @@ export function useTwins() {
     return [...p, { ...src, id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, name: `${src.name} copy`, createdAt: Date.now(), updatedAt: Date.now() }];
   }), [commit]);
 
-  const undo = useCallback(() => { const prev = undoStack.pop(); if (!prev) return; redoStack.push(loadTwins()); persist(prev); }, []);
-  const redo = useCallback(() => { const next = redoStack.pop(); if (!next) return; undoStack.push(loadTwins()); persist(next); }, []);
+  const undo = useCallback(() => {
+    const prev = undoStack.pop(); if (!prev) return;
+    const now = store.snapshot().items;
+    if (store.apply(prev)) redoStack.push(now); else undoStack.push(prev);
+  }, []);
+  const redo = useCallback(() => {
+    const next = redoStack.pop(); if (!next) return;
+    const now = store.snapshot().items;
+    if (store.apply(next)) undoStack.push(now); else redoStack.push(next);
+  }, []);
 
-  return { twins, addTwin, updateTwin, removeTwin, duplicateTwin, undo, redo };
+  return { twins, addTwin, updateTwin, removeTwin, duplicateTwin, undo, redo, flush: store.flush, phase: view.phase };
 }
 
 export function getTwinById(id: string): Twin | null {
-  return loadTwins().find((t) => t.id === id) ?? null;
+  return store.snapshot().items.find((t) => t.id === id) ?? null;
 }
 
 /** Add-or-replace a twin from outside the React tree (e.g. the background scan
- *  runner materializing a backend-composed parcel twin). Persists + notifies;
- *  does not touch the undo stack. */
-export function upsertTwinExternal(twin: Twin) {
-  const list = loadTwins();
+ *  runner materializing a backend-composed parcel twin). Waits for the list to load,
+ *  then saves it; does not touch the undo stack. → whether it was taken. */
+export async function upsertTwinExternal(twin: Twin): Promise<boolean> {
+  if (!(await store.ready())) return false;
+  const list = store.snapshot().items;
   const idx = list.findIndex((t) => t.id === twin.id);
-  persist(idx >= 0 ? list.map((t) => (t.id === twin.id ? twin : t)) : [...list, twin]);
+  return store.apply(idx >= 0 ? list.map((t) => (t.id === twin.id ? twin : t)) : [...list, twin]);
 }
 
 export function geomCenter(g: TwinGeom): [number, number] {

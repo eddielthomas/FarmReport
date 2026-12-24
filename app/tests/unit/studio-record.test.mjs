@@ -52,16 +52,20 @@ test('the twin built from satellite images keeps the notes and no internal names
   assert.match(src, /mergeBuildReadings\(base\?\.status\.readings/);
 });
 
-test('the browser-only note says twins also go when the sign-in runs out, as long as that is what happens', () => {
+// Twins moved to the server on 2026-12-24 (features/twin-store). The note used to say they
+// were "Saved only in this browser"; it must now say what is true, and no studio screen may
+// still say the old words.
+test('the save note says twins are saved for the team, and no screen says browser-only', () => {
   const ui = readFileSync(new URL('../../src/crm/pages/farm/studio/studio-ui.tsx', import.meta.url), 'utf8');
-  const auth = readFileSync(new URL('../../src/crm/lib/auth-store.ts', import.meta.url), 'utf8');
-  const clearsOnAnyEnd = /clear:\s*\(\)\s*=>\s*\{[^}]*clearStudioStorage/.test(auth);
-  const text = /BROWSER_ONLY_TEXT = '([^']+)'/.exec(ui)?.[1] ?? '';
-  assert.match(text, /Saved only in this browser/);
-  assert.match(text, /sign out/);
-  // useAuthStore.clear() runs on a 401 and when the page finds nobody signed in, so the
-  // words must say so. If clearing moves to sign-out only, change the words with it.
-  if (clearsOnAnyEnd) assert.match(text, /sign-in runs out/);
+  const text = /SAVED_TEXT = '([^']+)'/.exec(ui)?.[1] ?? '';
+  assert.match(text, /Saved for your team/);
+  assert.match(text, /owners and managers/);
+  for (const f of ['studio-ui.tsx', 'StudioMap.tsx', 'TwinDetail.tsx', 'TwinStudio.tsx']) {
+    const src = readFileSync(new URL(`../../src/crm/pages/farm/studio/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /[Ss]aved only in this browser|Saved in this browser/, f);
+  }
+  // A change that did not reach the server is said in words, with a way to try again.
+  assert.match(ui, /role="alert"[\s\S]*saveError[\s\S]*Try again/);
 });
 
 test('no browser confirm() dialogs left in the studio screens', () => {

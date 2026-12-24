@@ -2,9 +2,9 @@
 // scan-jobs.ts — background HD-twin build jobs.
 // -----------------------------------------------------------------------------
 // An HD parcel twin takes 5+ minutes to compose on the AlphaGeo backend. The app
-// must NOT block while it runs: launching a scan records a job here (kept in this
-// browser under a key for one customer and person, removed on sign-out:
-// studio-storage.ts), returns immediately, and a runner (ScanJobsRunner) drives it to
+// must NOT block while it runs: launching a scan records a job here (kept on the
+// server for the person who started it: features/twin-store, studio-sync.ts),
+// returns immediately, and a runner (ScanJobsRunner) drives it to
 // completion in the background — surviving navigation away from and back to the
 // studio, since the gateway job outlives any one page.
 //
@@ -24,9 +24,9 @@ import {
   CATALOG, makeTwinFromCatalog, upsertTwinExternal, getTwinById,
   type Twin,
 } from './twins-store';
-import { readList } from './studio-storage';
+import { wireId } from './studio-upload';
 import { buildReadings, mergeBuildReadings } from './studio-record';
-import { currentStudioKey, onScopeChange } from './studio-scope';
+import { createSyncedList, canEditStudio, type SyncView } from './studio-sync';
 
 export type ScanJobStatus = 'running' | 'complete' | 'error';
 
@@ -48,55 +48,50 @@ export interface ScanJob {
   resultTwinId?: string;            // materialized twin id on complete
 }
 
-// ---- localStorage-backed store (mirrors twins-store) ------------------------
+// ---- the store: on the server (features/twin-store), the starter's own ------------
+// A build belongs to the person who started it, as it does on the scanning service, so
+// only they follow it. studio-sync.ts does the loading, the one-time upload and saving.
 
-const CHANGE_EVENT = 'rf:scanjobs:change';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-let cachedKey: string | null | undefined;
-let cachedRaw: string | null | undefined;
-let cachedJobs: ScanJob[] = [];
-let pageOnly: ScanJob[] = [];
+type JobWire = { id: string; farmId: string | null; data: Record<string, unknown> };
 
-function loadJobs(): ScanJob[] {
-  if (typeof window === 'undefined') return [];
-  const key = currentStudioKey('scanjobs');
-  if (!key) return pageOnly;
-  let raw: string | null = null;
-  try { raw = window.localStorage.getItem(key); } catch { /* storage blocked */ }
-  if (key === cachedKey && raw === cachedRaw) return cachedJobs;
-  cachedKey = key;
-  cachedRaw = raw;
-  cachedJobs = readList<ScanJob>(raw);
-  return cachedJobs;
-}
-
-function serverSnapshot(): ScanJob[] { return []; }
-
-function subscribe(cb: () => void) {
-  if (typeof window === 'undefined') return () => undefined;
-  window.addEventListener(CHANGE_EVENT, cb);
-  window.addEventListener('storage', cb);
-  const off = onScopeChange(cb);
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, cb);
-    window.removeEventListener('storage', cb);
-    off();
+function jobToWire(j: ScanJob): JobWire | null {
+  const id = wireId(j?.id);
+  if (!id) return null;
+  const { id: _id, propertyId, ...rest } = j;
+  void _id;
+  return {
+    id,
+    farmId: typeof propertyId === 'string' && UUID_RE.test(propertyId) ? propertyId.toLowerCase() : null,
+    // The twins they point at are renamed the same way when uploaded (wireId).
+    data: { ...rest, twinId: rest.twinId ? wireId(rest.twinId) : null, resultTwinId: rest.resultTwinId ? wireId(rest.resultTwinId) ?? undefined : undefined },
   };
 }
 
-function persist(jobs: ScanJob[]) {
-  if (typeof window === 'undefined') return;
-  const key = currentStudioKey('scanjobs');
-  if (!key) pageOnly = jobs;
-  else {
-    const raw = JSON.stringify(jobs);
-    cachedKey = key;
-    cachedRaw = raw;
-    cachedJobs = jobs;
-    try { window.localStorage.setItem(key, raw); } catch { /* full or blocked: kept on this page */ }
-  }
-  window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+function jobFromWire(row: unknown): ScanJob | null {
+  const w = row as Partial<JobWire> | null;
+  if (!w || typeof w.id !== 'string' || !w.data || typeof w.data !== 'object') return null;
+  const d = w.data as Partial<ScanJob>;
+  if (typeof d.jobId !== 'string') return null;
+  return {
+    aoiId: null, twinId: null, label: 'Satellite build', signals: [], boundary: null, status: 'error', pct: 0,
+    startedAt: Date.now(), updatedAt: Date.now(),
+    ...d,
+    jobId: d.jobId,
+    id: w.id,
+    propertyId: w.farmId ?? null,
+  };
 }
+
+const store = createSyncedList<ScanJob, JobWire>({
+  kind: 'scanjobs', base: '/farm/twin-scans', field: 'jobs', noun: 'build',
+  toWire: jobToWire, fromWire: jobFromWire, writes: 'upsert', saveDelayMs: 1500,
+});
+
+const serverSnapshot = (): SyncView<ScanJob> => ({ phase: 'loading', items: [], loadError: null, saveError: null, unsaved: 0, notice: null });
+const loadJobs = (): ScanJob[] => store.snapshot().items;
+const persist = (jobs: ScanJob[]) => store.apply(jobs);
 
 /** Patch a job by id from anywhere (the runner lives outside the hook). */
 export function patchJob(id: string, patch: Partial<ScanJob>) {
@@ -129,7 +124,7 @@ const OLD_BUILD_NOTE = /^HD twin composed by AlphaGeo\b/;
 export function materializeParcelTwin(job: ScanJob, composite: CompositeTwin): Twin {
   const field = CATALOG.find((c) => c.kind === 'field') ?? CATALOG[0];
   const base = job.twinId ? getTwinById(job.twinId) : null;
-  const id = base?.id ?? `t_gw_${job.aoiId ?? job.jobId}`;
+  const id = base?.id ?? wireId(`t_gw_${job.aoiId ?? job.jobId}`) ?? `t_gw_${Date.now()}`;
   const ring = ringFromComposite(composite) ?? job.boundary;
   const seed = base ?? makeTwinFromCatalog(field, job.propertyId);
   const now = Date.now();
@@ -271,6 +266,9 @@ export async function launchScanJob(args: {
   twinId?: string | null;
   label: string;
 }): Promise<ScanJob | null> {
+  // The build is recorded on the server: without the list loaded (or for a viewer) it
+  // could not be, so it is not started at all rather than started and then lost.
+  if (!(await store.ready()) || !canEditStudio()) throw Object.assign(new Error('scan_not_started'), { status: 400 });
   // AOI polygon: the operator's refined ring if present, else the property bbox.
   const ring = args.ring && args.ring.length >= 3 ? closeRing(args.ring) : bboxRing(args.bbox);
   const geom: GeoJSON.Polygon = { type: 'Polygon', coordinates: [ring] };
@@ -285,7 +283,7 @@ export async function launchScanJob(args: {
   if (!res.configured) return null;
   const now = Date.now();
   const job: ScanJob = {
-    id: `sj_${now}_${String(res.ack.jobId).slice(0, 10)}`,
+    id: wireId(`sj_${now}_${String(res.ack.jobId).slice(0, 10)}`) ?? `sj_${now}`,
     jobId: String(res.ack.jobId),
     aoiId: aoi.aoiId,
     propertyId: args.propertyId,
@@ -300,6 +298,7 @@ export async function launchScanJob(args: {
     updatedAt: now,
   };
   persist([...loadJobs(), job]);
+  void store.flush();
   return job;
 }
 
@@ -315,7 +314,7 @@ async function completeFromTwin(localId: string): Promise<boolean> {
   const tw = await fetchTwins(job.aoiId);
   if (!tw.configured) return false;
   const twin = materializeParcelTwin(job, tw.twin);
-  upsertTwinExternal(twin);
+  if (!(await upsertTwinExternal(twin))) return false;
   patchJob(localId, { status: 'complete', pct: 100, resultTwinId: twin.id, message: SCAN_READY_TEXT });
   return true;
 }
@@ -379,8 +378,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 // ---- hook -------------------------------------------------------------------
 
 export function useScanJobs() {
-  const jobs = useSyncExternalStore(subscribe, loadJobs, serverSnapshot);
-  const remove = useCallback((id: string) => persist(loadJobs().filter((j) => j.id !== id)), []);
-  const clearFinished = useCallback(() => persist(loadJobs().filter((j) => j.status === 'running')), []);
-  return { jobs, remove, clearFinished };
+  const view = useSyncExternalStore(store.subscribe, store.snapshot, serverSnapshot);
+  const remove = useCallback((id: string) => { persist(loadJobs().filter((j) => j.id !== id)); }, []);
+  const clearFinished = useCallback(() => { persist(loadJobs().filter((j) => j.status === 'running')); }, []);
+  return { jobs: view.items, remove, clearFinished, phase: view.phase, saveError: view.saveError, notice: view.notice, retry: store.flush, dismissNotice: store.dismissNotice };
 }

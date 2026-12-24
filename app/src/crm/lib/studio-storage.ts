@@ -1,10 +1,12 @@
 // =============================================================================
 // studio-storage.ts — where the Twin Studio keeps things in this browser.
 // -----------------------------------------------------------------------------
-// Twins and scan jobs are not on the server yet. What is kept in the browser
-// belongs to one customer and one person: the key carries both, so someone else
-// signing in on the same computer, or staff looking at another customer, starts
-// with an empty studio. Everything under the prefix is removed on sign-out.
+// Since 2026-12-24 twins and scan jobs are kept on the server (features/twin-store).
+// The browser keys below are only read once more: what they still hold is uploaded
+// and then cleared (studio-upload.ts). They belong to one customer and one person:
+// the key carries both, so someone else signing in on the same computer, or staff
+// looking at another customer, never uploads another's twins. Everything under the
+// prefix is removed on sign-out.
 //
 // Keys used before 2026-12-20 had neither ('rf.studio.twins.v1'). They are moved
 // once, to the first person who opens the studio afterwards, and then deleted.

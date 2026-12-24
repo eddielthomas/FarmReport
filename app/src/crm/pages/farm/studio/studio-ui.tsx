@@ -5,6 +5,8 @@
 // =============================================================================
 
 import * as React from 'react';
+import { useTwinSync } from '@crm/lib/twins-store';
+import { useHasRole } from '@crm/lib/auth-store';
 
 export function StudioHeader({ crumbs, right }: { crumbs: React.ReactNode; right?: React.ReactNode }) {
   return (
@@ -115,14 +117,46 @@ export function StatusPill({ online, onToggle }: { online: boolean; onToggle?: (
 }
 
 /**
- * Said wherever twins are edited: nothing here reaches the server yet. The browser copy is
- * cleared by useAuthStore.clear(), which runs on sign-out and also whenever the sign-in ends
- * by itself (a 401, or the page finding nobody signed in). The words must say both.
+ * Said wherever twins are edited: where they are kept now (features/twin-store). Twins are
+ * on the server for the whole account; owners and managers change them. The note also says
+ * when they are loading, when they did not load, and when a change has not reached the
+ * server, so an edit is never lost without a word.
  */
-export const BROWSER_ONLY_TEXT = 'Saved only in this browser. Not shared with your team. Removed when you sign out, and when your sign-in runs out (after a day unused), so keep anything important somewhere else too.';
+export const SAVED_TEXT = 'Saved for your team: everyone in your account sees these twins, and owners and managers can change them.';
+export const SAVED_READ_ONLY_TEXT = 'Saved for your team: everyone in your account sees these twins. Only owners and managers can change them.';
 
-export function BrowserOnlyNote({ className = '' }: { className?: string }) {
-  return <p className={`text-[12px] text-[var(--fg-muted)] ${className}`}>{BROWSER_ONLY_TEXT}</p>;
+export function TwinSaveNote({ className = '' }: { className?: string }) {
+  const s = useTwinSync();
+  const canEdit = useHasRole('farm:onboard');
+  const small = `text-[12px] ${className}`;
+  if (s.phase === 'loading') return <p className={`${small} text-[var(--fg-muted)]`}>Loading your team's twins…</p>;
+  if (s.phase === 'signed-out') return <p role="alert" className={`${small} text-[var(--risk-high)]`}>You are signed out in this browser. Sign in again to see and change twins.</p>;
+  if (s.phase === 'failed') {
+    return (
+      <div role="alert" className={`${small} text-[var(--risk-high)]`}>
+        <p>{s.loadError}</p>
+        <button type="button" onClick={s.reload} className="mt-1 text-[var(--accent)] hover:underline">Try again</button>
+      </div>
+    );
+  }
+  return (
+    <div className={small}>
+      {s.saveError
+        ? (
+          <div role="alert" className="text-[var(--risk-high)]">
+            <p>{s.saveError}</p>
+            {s.unsaved > 0 && <button type="button" onClick={() => { void s.retry(); }} className="mt-1 text-[var(--accent)] hover:underline">Try again</button>}
+          </div>
+        )
+        : <p className="text-[var(--fg-muted)]">{canEdit ? SAVED_TEXT : SAVED_READ_ONLY_TEXT}{s.unsaved > 0 ? ' Saving…' : ''}</p>}
+      {s.notice && (
+        <p role="status" className="mt-1 text-[var(--fg)]">
+          {s.notice}{' '}
+          <button type="button" onClick={s.dismissNotice} className="text-[var(--accent)] hover:underline">OK</button>
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function MetricRing({ label, value, color }: { label: string; value: number; color: string }) {
