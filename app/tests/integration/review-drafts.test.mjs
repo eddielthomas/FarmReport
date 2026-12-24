@@ -231,6 +231,15 @@ describe('who sees what', () => {
     const demo = (await listOf()).drafts;
     assert.deepEqual(demo.map((d) => d.origin).sort(), ['observed', 'public_reference', 'simulated']);
   });
+  test('a customer: a newer simulated alert on the same zone and rule does not take the observed one\'s draft', async () => {
+    await raise({ ago: 1, category: 'probe-check', title: 'Observed probe check' });
+    await raise({ ago: 0, category: 'probe-check', title: 'Simulated probe check', evidence: { origin: 'simulated' } });
+    assert.equal((await refresh()).data.added, 1);
+    const drafts = (await listOf()).drafts;
+    assert.deepEqual(drafts.map((d) => [d.zone_id, d.rule, d.origin]), [[zone, 'probe-check', 'observed']]);
+    assert.match(drafts[0].title, /Observed probe check/);
+    assert.deepEqual((await all('SELECT rule, last_day::text AS day FROM farm.review_draft_state')).map((r) => r.rule), ['probe-check']);
+  });
   test('FARM_RF2 off: every route answers 404', async () => {
     await raise(); await refresh();
     const [d] = (await listOf()).drafts;

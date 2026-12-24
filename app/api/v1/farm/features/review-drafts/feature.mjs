@@ -18,7 +18,7 @@
 // =============================================================================
 
 import {
-  q, withTenantConn, readBody, ok, badReq, notFound, send, recordAudit, actor, UUID_RE, farmOf, farmsWith,
+  withTenantConn, readBody, ok, badReq, notFound, send, recordAudit, actor, UUID_RE, farmOf, farmsWith,
 } from '../../kit.mjs';
 import { rf2On, visibleOrigins } from '../_rf2/shared.mjs';
 import {
@@ -29,11 +29,9 @@ const CAP = 'review-drafts';
 const LIST = 100;           // newest drafts shown for one farm
 const ALERTS_MAX = 2000;    // open alerts read for one farm in one run
 
-// The origins this account may see. The tenant role may not read platform.demo_account,
-// so that one question goes through the pool, with the tenant id from the signed-in
-// request only (as field-watch does; reported to the platform: a GRANT would let it run
-// in the tenant connection).
-const originsFor = (tenantId, c = null) => visibleOrigins(c ?? { query: (sql, p) => q(sql, p) }, tenantId);
+// The origins this account may see, asked in the tenant connection (650 grants it
+// platform.demo_account).
+const originsFor = (tenantId, c) => visibleOrigins(c, tenantId);
 
 // Every route is as if absent unless the RF2 family is switched on.
 const rf2 = (handler) => (req, res, params) => (rf2On() ? handler(req, res, params) : notFound(res));
@@ -54,7 +52,7 @@ export async function build(c, tenantId, farmId) {
   // Drafts are made only from what this account may see: a customer's from observed data
   // only; a demo account's from all three origins, labelled (visibleOrigins). An alert of
   // another origin is not drafted and does not move the cooldown.
-  const origins = await originsFor(tenantId);
+  const origins = await originsFor(tenantId, c);
   const { rows: alerts } = await c.query(
     `SELECT * FROM (
        SELECT a.id, a.zone_id AS "zoneId", a.category AS rule, a.severity, a.title, a.summary, z.name AS "zoneName",

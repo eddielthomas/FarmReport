@@ -36,7 +36,7 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 - **outdated**: the newest row not withdrawn names an older version. The screen asks the owner to agree to the new words.
 - **not_given**: no row, or every row withdrawn.
 
-`consentOf()` (shared, not this package's) returns the live row whatever its version. While `v1` is the only version this makes no difference; see "Needs from the platform".
+`consentOf()` (shared, not this package's) counts only an agreement to the current words (`CONSENT_VERSION`). An agreement to older words counts as none, so every view answers `no_consent` until the owner agrees again. `liveAgreement()` returns the live row whatever its version; only this consent page uses it, to show "outdated" and replace the old agreement.
 
 ## The agreement, version v1 (DRAFT)
 
@@ -74,7 +74,6 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 
 ## Needs from the platform
 
-- **`consentOf()` should check the version** (or return it so callers do; it does return it). When a `v2` exists, an agreement to `v1` should probably count as no agreement for new uses. Today every view that calls it treats any live row as consent.
 - **The screen cannot tell whether `FARM_RF2` is on.** With the flag off and the capability switched on, the panel would show and say the agreement is not available here. A flag the screens can read (for example in the catalogue answer) would let RF2 panels hide instead.
 
 ## Tests
