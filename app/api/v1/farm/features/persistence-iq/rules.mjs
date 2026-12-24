@@ -30,7 +30,6 @@ export const NEED = 4;            // kit: four of the five (provisional)
 export const STALE_DAYS = 14;     // kit: older than this is stale (provisional)
 export const MIN_PEERS = 2;       // ours: one neighbour alone could itself be the odd one out (provisional)
 export const MAX_SERIES = 200;    // deficits returned per zone at most (newest kept)
-const EPS = 1e-9;                 // so 0.50 - 0.60 counts as -0.10, as written
 
 const DAY = 86_400_000;
 const dayNo = (ymd) => Date.parse(`${ymd}T00:00:00Z`) / DAY;
@@ -70,7 +69,9 @@ export function deficits(zones) {
     out.set(z.id, [...z.days].map(([day, value]) => {
       const vals = others.map((o) => o.days.get(day)).filter((v) => v !== undefined && v !== null);
       const peer = vals.length >= MIN_PEERS ? median(vals) : null;
-      return { day, value: r3(value), peer: peer === null ? null : r3(peer), peers: vals.length, deficit: peer === null ? null : r3(value - peer) };
+      const row = { day, value: r3(value), peer: peer === null ? null : r3(peer), peers: vals.length, deficit: peer === null ? null : r3(value - peer) };
+      // The unrounded gap, kept out of what is shown or sent: judge() decides on it.
+      return Object.defineProperty(row, 'raw', { value: peer === null ? null : value - peer, enumerable: false });
     }));
   }
   return out;
@@ -85,7 +86,9 @@ export function judge(series, today) {
   if (!valid.length) return { state: 'no_reference', flag: null, judgedOn: null, window: [], counts };
   const last = valid.at(-1).day;
   const window = valid.filter((s) => dayNo(last) - dayNo(s.day) <= WINDOW_DAYS).slice(-WINDOW_N)
-    .map((s) => ({ ...s, below: s.deficit <= DEFICIT + EPS }));
+    // Judged on the unrounded gap, exactly as the kit does (x <= -0.10), so the two always agree;
+    // the rounded gap is only for showing. In floating point 0.60 - 0.70 is just above -0.10.
+    .map((s) => ({ ...s, below: (s.raw ?? s.deficit) <= DEFICIT }));
   const below = window.filter((s) => s.below).length;
   const full = { ...counts, window: window.length, below };
   if (dayNo(today) - dayNo(last) > STALE_DAYS) return { state: 'stale', flag: null, judgedOn: last, window, counts: full };

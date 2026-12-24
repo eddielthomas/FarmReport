@@ -43,8 +43,8 @@ test(`fewer than ${MIN_PEERS} neighbours: no reference`, () => {
   assert.deepEqual([a.state, a.reason], ['unavailable', 'no_reference']);
 });
 
-test('four of the last five at -0.10 or lower is flagged; exactly -0.10 counts', () => {
-  const s = deficits(farm([0.7, 0.6, 0.6, 0.65, 0.6, 0.6])).get('t');
+test('four of the last five at -0.10 or lower is flagged', () => {
+  const s = deficits(farm([0.7, 0.55, 0.55, 0.65, 0.55, 0.55])).get('t');
   const j = judge(s, '2026-11-27');
   assert.equal(j.state, 'judged');
   assert.equal(j.window.length, WINDOW_N);
@@ -60,7 +60,7 @@ test('four of the last five at -0.10 or lower is flagged; exactly -0.10 counts',
 });
 
 test('three of five is not flagged, and says so', () => {
-  const j = judge(deficits(farm([0.7, 0.6, 0.6, 0.65, 0.65, 0.6])).get('t'), '2026-11-27');
+  const j = judge(deficits(farm([0.7, 0.55, 0.55, 0.65, 0.65, 0.55])).get('t'), '2026-11-27');
   assert.deepEqual([j.state, j.flag, j.counts.below], ['judged', false, 3]);
   const a = answer('North', j, { finding, unavailable });
   assert.match(a.inference, /not flagged/);
@@ -108,4 +108,18 @@ test('readings set aside, or with no value, are never used; no data stays no dat
 
 test('two readings of one zone on one day are taken as their median', () => {
   assert.deepEqual([...byDay([ok('2026-11-01', 0.4), { date: '2026-11-01T18:00:00Z', value: 0.6, status: 'ok' }])], [['2026-11-01', 0.5]]);
+});
+
+test('judged on the unrounded gap, as the kit does: 0.60 against 0.70 is just short of -0.10', () => {
+  // In floating point 0.6 - 0.7 is -0.09999999999999998; the kit's x <= -0.10 says no, and so do we.
+  const s = deficits(farm([0.7, 0.6, 0.6, 0.6, 0.6, 0.6])).get('t');
+  const j = judge(s, '2026-11-27');
+  assert.equal(j.state, 'judged');
+  assert.deepEqual(j.window.map((w) => w.below), [false, false, false, false, false]);
+  assert.equal(j.flag, false);
+  assert.equal(j.window[0].deficit, -0.1); // still shown rounded
+  assert.equal('raw' in j.window[0], false);
+  // A gap of -0.0996 rounds to -0.100 for showing but does not count.
+  const t = deficits(farm([0.7, 0.6004, 0.6004, 0.6004, 0.6004, 0.6004])).get('t');
+  assert.equal(judge(t, '2026-11-27').flag, false);
 });

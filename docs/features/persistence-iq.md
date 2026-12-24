@@ -19,7 +19,7 @@ From `panel()` in the kit's `farm.py` (AGEO board, 2026-12-23):
 - **flag** when at least 4 of those 5 are -0.10 or lower;
 - **stale** when the day judged is more than 14 days before today (the kit's "Stale · refresh coverage").
 
-The day judged is the zone's newest day with a valid deficit. Exactly -0.10 counts (a tolerance of 1e-9 stops 0.50 - 0.60 from missing by rounding).
+The day judged is the zone's newest day with a valid deficit. A pass counts when the unrounded gap is -0.10 or lower, compared exactly as the RF2 kit does (`x <= -.10`), so the app and the kit always agree (owner decision, 2026-12-24). Gaps are shown rounded to 3 decimals, so a shown -0.100 can be a gap that just misses (for example 0.60 against 0.70, which is -0.09999999999999998 in floating point).
 
 Each zone answers in the RF2 frame:
 

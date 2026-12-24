@@ -296,6 +296,23 @@ describe('the one-time upload from a browser', () => {
   });
 });
 
+describe('deleting a farm', () => {
+  test('keeps its twins and builds, on no farm', async () => {
+    const made = await owner.post('/farm/farms', { name: 'Short-lived farm', boundaries: square(-93.3, 42.3) });
+    assert.equal(made.status, 201, made.text);
+    const gone = made.data.id;
+    const t = twin({ farmId: gone, name: 'Shed on the farm that goes' });
+    assert.equal((await owner.post('/farm/twins', t)).status, 201);
+    assert.equal((await owner.put('/farm/twin-scans/sj_gone', { id: 'sj_gone', farmId: gone, data: { status: 'complete' } })).status, 200);
+    await harness.db.query('DELETE FROM farm.farm_profile WHERE id = $1', [gone]);
+    assert.deepEqual(await one('SELECT farm_id, name FROM farm.twin WHERE tenant_id = $1 AND id = $2', [tenant, t.id]), { farm_id: null, name: 'Shed on the farm that goes' });
+    assert.deepEqual(await one('SELECT farm_id FROM farm.twin_scan_job WHERE tenant_id = $1 AND id = $2', [tenant, 'sj_gone']), { farm_id: null });
+    assert.ok((await owner.get('/farm/twins')).data.twins.some((x) => x.id === t.id));
+    assert.equal((await owner.del('/farm/twin-scans/sj_gone')).status, 200);
+    assert.equal((await owner.del(`/farm/twins/${t.id}`)).status, 200);
+  });
+});
+
 describe('paused', () => {
   test('reading keeps working; changes are refused', async () => {
     await state('paused');

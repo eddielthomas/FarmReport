@@ -62,8 +62,8 @@ which Postgres cannot keep: 400 `bad_character`.
 `farm.twin` (tenant_id, id, farm_id NULL, kind, name, geometry jsonb, data jsonb, created_by/at,
 updated_by/at), key (tenant_id, id). `farm.twin_scan_job` (tenant_id, user_id, id, farm_id NULL,
 data jsonb, created/updated at), key (tenant_id, user_id, id). Both have the `tenant_iso` policy
-and are used only through `withTenantConn` (role `farm_app`). Deleting a farm deletes the twins
-and builds on it.
+and are used only through `withTenantConn` (role `farm_app`). Deleting a farm keeps its twins
+and builds in the account on no farm (migration 669, owner decision 2026-12-24).
 
 `data` holds everything else the studio keeps about a twin (readings people typed, maintenance
 log, documents, calendar, routines, yields, treatments). The server checks its size (200 KB a
@@ -100,8 +100,8 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 
 ## Left for the owner (found in review, 2026-12-24)
 
-- **Deleting a farm deletes its twins and builds** (`ON DELETE CASCADE`). Whether they should be
-  kept on no farm instead is the owner's decision.
+- **Deleting a farm** (decided 2026-12-24): its twins and builds are kept on no farm
+  (`ON DELETE SET NULL`, migration 669), so nothing is lost by accident.
 - **The last try on the way out** (`keepalive`) is limited by browsers to about 64 KB in all; a
   large twin may not arrive that way. The page still asks before leaving.
 - **Builds are kept per person by the handler** (`user_id` in every query), not by a database
