@@ -50,6 +50,27 @@ import {
 import { owns, remember } from './gateway/owners.mjs';
 import { claimHeaders, withoutProjectQuery } from './gateway/claim.mjs';
 import { corsOrigin, isDevelopment } from '../lib/hardening.mjs';
+// RF2 (added 2026-12-23, server-side only): twinInventory() below.
+import { TWIN_MAX_BYTES, checkTwin, validAoi, validProject } from './gateway/twins-check.mjs';
+import { rf2On } from './features/_rf2/shared.mjs';
+import { access } from '../platform/catalogue.mjs';
+
+// The most a relayed answer may hold. Larger answers are refused as not answering.
+const RELAY_MAX_BYTES = 16 * 1024 * 1024;
+// The body as text, or null when it is larger than max (reading stops there).
+async function cappedText(upstream, max) {
+  if (!upstream.body) return '';
+  const reader = upstream.body.getReader();
+  const parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { await reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  return Buffer.concat(parts.map((p) => Buffer.from(p))).toString('utf8');
+}
 
 const ORIGIN = corsOrigin(process.env);
 
@@ -106,6 +127,8 @@ async function callGateway(gwPath, { method = 'GET', body = null, tenant = null 
     },
     ...(body != null ? { body } : {}),
     signal,
+    // Never follow a redirect: it would carry the bearer token and the claim elsewhere.
+    redirect: 'manual',
   });
   try {
     let upstream = await attempt(HARVEST_TOKEN ? `Bearer ${HARVEST_TOKEN}` : '');
@@ -113,7 +136,12 @@ async function callGateway(gwPath, { method = 'GET', body = null, tenant = null 
       await upstream.body?.cancel().catch(() => {});
       upstream = await attempt(`Basic ${Buffer.from(basic).toString('base64')}`);
     }
-    const text = await upstream.text();
+    if (upstream.status >= 300 && upstream.status < 400 || upstream.type === 'opaqueredirect') {
+      await upstream.body?.cancel().catch(() => {});
+      return { failed: true, timedOut: false, why: 'redirect_refused' };
+    }
+    const text = await cappedText(upstream, RELAY_MAX_BYTES);
+    if (text === null) return { failed: true, timedOut: false, why: 'answer_too_large' };
     return { status: upstream.status, ok: upstream.ok, text };
   } catch (err) {
     return { failed: true, timedOut: signal.aborted, why: String(err?.cause?.code ?? err?.name ?? 'error') };
@@ -370,6 +398,7 @@ export async function jobEvents(req, res, jobId) {
           ...claim,
         },
         signal: ac.signal,
+        redirect: 'manual',   // never carry the token and claim to another address
       },
     );
   } catch (err) {
@@ -385,7 +414,7 @@ export async function jobEvents(req, res, jobId) {
     try { text = await upstream.text(); } catch { /* deadline still applies */ }
     clearTimeout(timer);
     if (left) return;
-    const status = upstream.ok ? 502 : upstream.status;
+    const status = upstream.ok || (upstream.status >= 300 && upstream.status < 400) ? 502 : upstream.status;
     if (isStreamRefusal(status)) {
       logFailure(label, `gateway refused the stream: ${status}`);
       res.writeHead(200, { ...SSE_HEAD, 'access-control-allow-origin': ORIGIN });
@@ -447,4 +476,86 @@ export async function jobEvents(req, res, jobId) {
     }
     finish();
   }
+}
+
+// =============================================================================
+// RF2: twinInventory(req, { aoiId, projectId }) — server-side only, no route.
+// -----------------------------------------------------------------------------
+// The RF2 kit's gateway.connect, ported (C:\…\RF2\gateway.py, read-only copy). RF2 code
+// calls this to ask "what does the gateway list for this AOI?" and gets counts only:
+//   → { ok: true, aoiId, projectId, inventory: { signals, rasters, orbiters, repeatedRasters } }
+//   → { ok: false, reason }   (reason codes: twins-check.mjs REFUSALS, plus the ones below)
+// It never reads a measurement out of the twin. Readings come from the scoped readers.
+//
+// Who may ask is settled before the gateway is called, and nothing about the gateway
+// reaches the caller but a reason code:
+//   * FARM_RF2=1, else 'off';
+//   * the session's customer may use 'gateway-scan', else 'not_allowed';
+//   * the AOI is one this customer (and their supplier) registered, else 'not_found';
+//   * projectId is the project the SERVER holds for that AOI. It is never taken from a
+//     browser. The app keeps no AOI→project record yet (docs/features/rf2-gateway.md);
+//   * the signed farm claim must be configured (ALPHAGEO_FARM_CLAIM_KEY), else
+//     'claim_unconfigured': the kit requires authorization, X-Farm-Tenant and X-Farm-Claim.
+// Unlike the relay above (which follows fetch's default), a redirect here is refused and
+// never followed, and the answer is read no further than 4 MB.
+// =============================================================================
+
+// Reads at most `max` + 1 bytes of a body, then lets go of the rest.
+async function readCapped(body, max) {
+  if (!body) return Buffer.alloc(0);
+  const parts = []; let n = 0;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); n += value.byteLength;
+      if (n > max) break;
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+  return Buffer.concat(parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)));
+}
+
+export async function twinInventory(req, { aoiId, projectId } = {}) {
+  if (!rf2On()) return { ok: false, reason: 'off' };
+  const tenant = String(req?.tenant?.id ?? '');
+  if (!tenant) return { ok: false, reason: 'not_allowed' };
+  if (!validAoi(aoiId) || !validProject(projectId)) return { ok: false, reason: 'bad_request' };
+  if ((await access(req, 'gateway-scan', { reading: true, looking: true })) !== 'ok') return { ok: false, reason: 'not_allowed' };
+  if (!configured()) return { ok: false, reason: 'gateway_unconfigured' };
+  if (!(await owns(req, 'aoi', aoiId))) return { ok: false, reason: 'not_found' };
+  const gwPath = `/api/farm/twins/${encodeURIComponent(aoiId)}`;
+  let claim;
+  try { claim = claimHeaders({ tenant, method: 'GET', path: gwPath }); } catch { return { ok: false, reason: 'not_allowed' }; }
+  if (claim['x-farm-tenant'] !== tenant || !claim['x-farm-claim']) return { ok: false, reason: 'claim_unconfigured' };
+
+  const signal = AbortSignal.timeout(DEADLINES.callMs);
+  let upstream; let bytes;
+  try {
+    upstream = await fetch(`${GATEWAY_ORIGIN}${gwPath}`, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { accept: 'application/json', authorization: `Bearer ${HARVEST_TOKEN}`, ...claim },
+      signal,
+    });
+    const status = upstream.status;
+    if (status >= 300 && status < 400) {
+      await upstream.body?.cancel().catch(() => {});
+      logFailure('rf2_twin_inventory', `refused a redirect (${status})`);
+      return { ok: false, reason: 'redirect' };
+    }
+    bytes = await readCapped(upstream.body, TWIN_MAX_BYTES);
+  } catch (err) {
+    const timedOut = signal.aborted;
+    logFailure('rf2_twin_inventory', timedOut ? `no answer within ${DEADLINES.callMs} ms` : `unreachable (${err?.cause?.code ?? err?.name ?? 'error'})`);
+    return { ok: false, reason: timedOut ? 'timeout' : 'unreachable' };
+  }
+  const verdict = checkTwin({
+    status: upstream.status, contentType: upstream.headers.get('content-type'),
+    redirected: upstream.redirected, bytes, aoiId, projectId,
+  });
+  if (!verdict.ok) logFailure('rf2_twin_inventory', `twin not used: ${verdict.reason} (gateway status ${upstream.status})`);
+  return verdict;
 }

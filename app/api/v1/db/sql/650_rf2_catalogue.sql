@@ -70,3 +70,12 @@ DROP POLICY IF EXISTS tenant_iso ON farm.farm_consent;
 CREATE POLICY tenant_iso ON farm.farm_consent
   USING (tenant_id = current_setting('rwr.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('rwr.tenant_id', true)::uuid);
+
+-- RF2 views ask "is this a demo account?" inside the customer's own connection
+-- (_rf2/shared.mjs visibleOrigins), where the tenant role runs. Reading it only.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'farm_app')
+     AND to_regclass('platform.demo_account') IS NOT NULL THEN
+    GRANT SELECT ON platform.demo_account TO farm_app;
+  END IF;
+END $$;

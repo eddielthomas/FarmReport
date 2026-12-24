@@ -6,6 +6,9 @@
 //   POST /farm/farms/:farmId/action-cards/:alertId/notes       { text }
 //   PUT  /farm/farms/:farmId/action-cards/value                { zone_id: id|null, value_per_acre: dollars|null }
 //
+// Field visits (RF2, behind FARM_RF2=1) are part of this feature too: visits.mjs. They
+// use the same capability and leave everything above as it was.
+//
 // A card is worked out when it is asked for: the checklist for the alert's kind
 // (checklists.mjs), the ticks and notes people left, and what is at stake (rules.mjs).
 // Nothing is stored until someone ticks, writes or enters a figure.
@@ -22,6 +25,8 @@
 
 import { ok, created, badReq, notFound, send, readBody, withTenantConn, farmOf, access, actor, recordAudit, UUID_RE } from '../../kit.mjs';
 import { card, isRepeat, kindsByCapability, stepOf, readNote, readValue, MAX_NOTES } from './rules.mjs';
+import { visitRoutes } from './visits.mjs';
+import { rf2On } from '../_rf2/shared.mjs';
 
 const CAP = 'action-cards';
 const BODY = { limit: 8 * 1024 };
@@ -190,5 +195,7 @@ export default {
     { method: 'PUT', path: '/farm/farms/:farmId/action-cards/:alertId/steps/:step(slug)', capability: CAP, needs: 'alerts', handler: tick },
     { method: 'POST', path: '/farm/farms/:farmId/action-cards/:alertId/notes', capability: CAP, needs: 'alerts', handler: note },
     { method: 'PUT', path: '/farm/farms/:farmId/action-cards/value', capability: CAP, needs: 'alerts', handler: setValue },
+    // Field visits are added only with FARM_RF2=1; off, they are not there at all (404).
+    ...(rf2On() ? visitRoutes : []),
   ],
 };

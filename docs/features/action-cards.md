@@ -172,3 +172,103 @@ Fixed:
 2. Open the Overview tab of a farm with an open alert, as a manager and as a viewer, at phone width.
 3. Have an agronomist read the lists in `checklists.mjs`.
 4. When the kit can say which alert kinds a customer may read, let other features' alerts have a card (decision 10).
+
+## Field visits (RF2, added 2026-12-23)
+
+**State: built and tested, behind `FARM_RF2=1`, not switched on.** Owner's decision of 2026-12-23: field visits grow action cards instead of being a feature of their own, so they use the `action-cards` capability and add no catalogue row. Everything above works as before; with `FARM_RF2` off the feature adds no visit route at all (404) and the action cards' own four routes and tests are unchanged. Not seen in a browser.
+
+Source: the RF2 board directive, "Notification and field loop" and the ScoutIQ row: "For each inspection save assigned, acknowledged, visited, verified finding, normal, unknown, action and recheck as separate fields with event times and reviewer. Preserve negative visits. [...] Randomly sample unflagged areas as well." and "Build persistent authenticated assignments, offline conflict handling, photo consent, inspection outcomes, due dates, release and revisit states."
+
+### What it does
+
+A "Field visits" panel on the farm's Overview tab, under the action cards.
+
+- **A visit** is someone going to one zone of the farm to look. It may name an alert it is about (the alert must be on that zone, or about the whole farm, and of a kind the customer may read), and it may name an earlier visit it follows (a return visit).
+- **Each part is its own field, with its own person and time:** given to (assigned, to a manager or owner of the account), seen by the person it was given to (acknowledged), visited, finding (**problem seen on the ground** `verified`, **nothing wrong found** `normal`, or **couldn't tell** `unknown`, with an optional note), what was done (action taken), look again by (recheck due day), and reviewed. Giving the visit to someone else, or releasing it, clears "seen by", because the new person has not seen it.
+- **Order:** a finding or "what was done" needs the visit first; a review needs a finding; "seen by" needs someone it was given to, and only that person can record it.
+- **Nothing is deleted.** A visit that found nothing is kept like any other. A correction records the new value with its own person and time; the audit log keeps what was there before (not the words of notes).
+- **A random check of a quiet zone** ("sample" visit): see below.
+- **Export:** a JSON file of the farm's visits for passing on.
+
+### Routes
+
+All under `/api/v1`, all behind `FARM_RF2=1`, all with capability `action-cards`.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /farm/farms/:farmId/visits` | everyone in the account; still answers while paused | `{ visits, more, zones, limits, photos: 'not_collected' }`. Open visits first (no finding yet), then the soonest recheck, then the newest; at most 200. |
+| `GET /farm/farms/:farmId/visits/people` | managers and owners | who a visit can be given to |
+| `GET /farm/farms/:farmId/visits/export` | managers and owners (`reports`); still answers while paused | JSON for passing on (below) |
+| `POST /farm/farms/:farmId/visits` | managers and owners | `{ client_id, zone_id, alert_id?, follows_id?, assign_to? }` |
+| `POST /farm/farms/:farmId/visits/sample` | managers and owners | `{ client_id, assign_to? }` a random quiet zone |
+| `PUT /farm/farms/:farmId/visits/:visitId/:step` | managers and owners | `{ version, ... }`; steps `assign {user_id or null}`, `acknowledge {at?}`, `visit {at?}`, `finding {finding, note?, at?}`, `action {text, at?}`, `recheck {due or null}`, `review {}` |
+
+Viewers read and change nothing. Another customer gets 404 everywhere. Table: `farm.field_visit` (`655_feat_action-cards-visits.sql`).
+
+### Offline and conflicts
+
+- **`client_id`** is made by the device when the form opens. A visit sent twice (a retry, or sent again after coming back online) is stored once; the second answer is 200 with the same visit. A `client_id` already used on another farm is refused (409 `client_id_used`).
+- **`version`** goes up by one with every change. A change names the version it was made from. If the visit has changed since, the answer is **409 `stale_version`** with the visit as it is now, and the screen reloads it and says so. Sending a change that is already what is stored is not a conflict: it answers 200 with `changed: false`, whatever version it names.
+- **`at`** (for seen, visited, finding and what was done) is when it happened, as the device says, with a time zone. It may be up to one hour ahead of the server (clock drift) and up to 400 days old (entered late). Without it, the server's time is used. Assigning, the recheck day and the review always use the server's time.
+
+### The random check of a quiet zone
+
+A "quiet" zone has no open or acknowledged alert of any kind and no open visit (one with no finding yet) on a customer's real rows. One is picked at random so quiet zones are looked at too and missed problems can be counted.
+
+**How the randomness is chosen and recorded:** the server draws 16 random bytes from the operating system's generator (`crypto.randomBytes`) as the seed. The quiet zones' ids are sorted; the chosen zone is number (seed read as a whole number) mod (how many quiet zones there were). The seed, the count and a SHA-256 of the sorted ids joined by commas are stored with the visit and shown, so anyone can redo the choice and see it was not picked by hand (`pickSample` in `visits-rules.mjs`; a unit test redoes it, and checks that every zone is picked about equally often). No quiet zone: 409 `no_unflagged_zone`.
+
+**Not blind.** The RF2 directive asks to "blind assessors to scores on the evaluation subset". The visit shows no greenness score, but it does say it is a random check, so the person going knows the zone was quiet. Hiding that from the person going is a design decision left for the owner.
+
+### The export
+
+`GET .../visits/export` gives `{ farm, exported_at, count, more, leaves_out, visits }`, oldest first, at most 5,000. Each visit: its number in the file, the zone's name, kind, origin, stage, the times of each part, the finding word, whether a note and an action were recorded (not their words), the recheck day, the sample's seed, count and digest, and `follows` as the number of an earlier visit in the same file. **It leaves out** people's names and ids, notes, the words of what was done, and ids of visits, zones and alerts, because a file can be passed on. Each export is written to the audit log.
+
+### What customers see
+
+Rows carry `origin`: `observed`, `public_reference` or `simulated`. Visits made through the API are always `observed`. A customer sees and changes only `observed` rows; a demonstration account (`platform.demo_account`) sees all three, each labelled in words on the screen. Tested.
+
+### Limits we chose
+
+Starting points, not findings:
+
+| What | Value | Why |
+|---|---|---|
+| Note on a finding | 1,000 characters | The same as a card note. |
+| What was done | 500 characters | A line or two. |
+| Visits on the page | 200, open first | The same as the cards. |
+| Visits in one export | 5,000 | More than a season's visits on a large farm. |
+| Visits kept per farm | 20,000 | Stops a runaway script. |
+| Device time ahead of the server | 1 hour | Clock drift on phones. |
+| Device time in the past | 400 days | About a season and a half offline or entered late. |
+| Recheck day | from yesterday to a year ahead | The farm's day can be behind the server's. |
+| Request body | 8 KB | Larger is refused. |
+
+### Left out, and why
+
+- **Photos.** They need the farm's agreement to pictures (the data agreement does not cover them yet) and a storage design. The answer says `photos: 'not_collected'` and the panel says photos can't be added yet.
+- **Capture of application depth, meter reading, weather, intervention and competing causes** (RF2 directive). Not asked for in this package; "what was done" and the note hold free words for now.
+- **Feeding de-identified visit summaries into the discovery ledger**, with prediction lock and correction history (RF2 directive). The export is the first step; the ledger is outside this app.
+- **Blinding** (see above).
+- **Notifications or reminders** when a visit is given or a recheck is due. RF2 notifications are review-only drafts and belong to `review-drafts`.
+- **Offline storage on the device.** The server handles the conflicts; the screen does not yet keep changes while offline.
+- **Changing the catalogue wording of action cards** to mention visits. It stays as it is until visits are switched on for customers, so nobody is told about something they cannot use.
+
+### Needs from the platform
+
+- **`farm_app` cannot read `platform.demo_account`.** `visibleOrigins()` fails inside `withTenantConn` with "permission denied". Like `field-watch` and `farm-instruments`, visits ask through the pool (`q`) with the signed-in request's tenant id, before the transaction opens. A `GRANT SELECT ON platform.demo_account TO farm_app` would let it run in the tenant connection.
+- **The migration's name binds it to a feature called `action-cards-visits`**, as the RF2 contract fixes it. Tests of action cards alone (`--features action-cards`) therefore leave the visits table out; the visits tests use `--features action-cards,action-cards-visits`. Named `655_feat_action-cards__visits.sql` it would go with action cards.
+- **The capability check comes before the RF2 flag.** With `FARM_RF2` off no visit route exists, so the answer is 404. (Were routes registered while off, a switched-off capability would answer 403 before the handler's own 404.)
+- **The screen cannot tell whether `FARM_RF2` is on.** With it off and action cards on, the "Field visits" panel shows and says visits are not available on this farm yet. A flag the screens can read would let it hide.
+
+### Tests
+
+- `node --test tests/unit/visits.test.mjs`: reading every step's body (versions, times with zones, clock drift, recheck days, findings, notes, actions); what may be recorded when; when a change is the same again; the columns each step writes; stages; the random sample (redone from the seed, order and duplicates do not matter, every zone about equally likely); what the page shows (people unnamed when gone, staff unnamed); the export leaves out names, ids, notes and action words; ranking; with `FARM_RF2` off no visit route exists and every handler answers 404 without touching the database. **20 of 20 pass.**
+- `node scripts/dev/test.mjs --features action-cards,action-cards-visits tests/integration/action-cards-visits.test.mjs`: making visits (empty parts stay empty; sent twice stored once, also at the same moment; a client id from another farm refused); from an alert (another zone, an unreadable kind, an unknown alert refused); return visits; every part with its own person and time through to reviewed, and a negative visit kept; the same change again changes nothing even with an old version; a stale version answers 409 with the current visit; order rules; only the assignee acknowledges; reassigning or releasing clears it; only managers and owners of this account can be given visits; someone who left stays unnamed; a removed zone leaves the visit; the random sample picks only quiet zones and can be redone from what is stored, is idempotent, and answers 409 when no zone is quiet; the export leaves out names, notes, action words and ids, and only managers and owners get it; a viewer changes nothing; another customer gets 404 on every route, both ways; switched off refuses everything; paused keeps reading and exporting; bad input refused and nothing stored; a customer sees observed rows only and cannot change others, a demo account sees all three; simulated visits do not make a zone busy for the sample; the migration runs twice, has row-level security, and under `farm_app` another customer sees nothing. **27 of 27 pass.**
+- The original `tests/unit/action-cards.test.mjs` (35 of 35) and `tests/integration/action-cards.test.mjs` (31 of 31, without `FARM_RF2`) still pass.
+- `node scripts/dev/typecheck.mjs src/crm/features/action-cards`: no new type errors.
+
+### Not verified
+
+- The panel has not been opened in a browser, at any width, as any role.
+- The device's own clock and time zone on a phone in the field.
+- Audit entries other than `farm.visit.finding`, `farm.visit.created` and `farm.visit.exported` were not read back in the tests.
