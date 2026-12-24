@@ -33,6 +33,19 @@ value double precision NULL (NULL = failed reading, never 0),
 observed_at timestamptz (UTC), local_day date (farm-local), quality_ok boolean,
 origin text, source_id text, import_id uuid`.
 
+`farm.irrigation_window` and `farm.irrigation_window_probe` (package C, migration 657): one
+row per watering ("event") or rain-free comparison period ("control"), and one row per probe
+in it. ResponseIQ and the irrigation receipt read these. C derives them from
+`instrument_reading`; the Gallipoli loader (F) inserts the research data's own windows
+directly (`derived_from = 'imported'`).
+`irrigation_window`: `id uuid, tenant_id uuid, farm_id uuid, zone_id uuid NULL,
+kind text ('event' | 'control'), starts_at timestamptz, local_day date, rain_mm double precision NULL,
+litres double precision NULL, origin text, source_id text, derived_from text ('readings' | 'imported')`.
+`irrigation_window_probe`: `window_id uuid, tenant_id uuid, probe_label text, depth_cm int,
+rise double precision NULL (volumetric fraction change), onset_h double precision NULL`.
+The kit's orchard rule (farm.py `hit`): a depth "responds" when at least 2 of its 3 probes
+rise by 0.003 or more. Gallipoli ports 1, 3, 5 are 30 cm; 2, 4, 6 are 60 cm (check the kit).
+
 `farm.science_estimate` (package D, migration 662):
 `id uuid, tenant_id uuid, farm_id uuid, zone_id uuid,
 kind text ('thermal_contrast_k' | 'moisture_theta' | 'los_mm'), value double precision NULL,
