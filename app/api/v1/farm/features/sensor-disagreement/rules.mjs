@@ -85,6 +85,7 @@ export function compare(estimate, reading, pair) {
   if (reading.origin !== estimate.origin) return { ...unavailable('no_reference', { detail: 'origins_differ' }), ...meta };
   if (!fraction(reading.value)) return { ...unavailable('no_data', { detail: 'probe_out_of_range' }), ...meta };
 
+  if (!(typeof estimate.uncertainty === 'number' && estimate.uncertainty > 0)) return { ...unavailable('not_qualified', { detail: 'no_uncertainty' }), ...meta };
   const e = estimate.value; const r = reading.value;
   const diff = e - r;
   const flagged = Math.abs(diff) > DIFF + 1e-12;

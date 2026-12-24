@@ -45,7 +45,12 @@ async function show(req, res, { farmId }) {
     const tenantId = req.tenant.id;
     if (!(await farmOf(c, farmId, tenantId))) return null;
     const { rows: [{ timezone: tz }] } = await c.query('SELECT timezone FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, tenantId]);
-    const p = periodOf(query, todayIn(tz));
+    // With no end day asked for, the period ends at the newest reading (or today, if sooner).
+    const { rows: [{ newest }] } = await c.query(
+      `SELECT max(local_day)::text AS newest FROM farm.instrument_reading WHERE tenant_id = $1 AND farm_id = $2 AND origin = ANY($3)`,
+      [tenantId, farmId, await originsFor(tenantId, c)]);
+    const today0 = todayIn(tz);
+    const p = periodOf(query, newest && newest < today0 ? newest : today0);
     if (p.error) return { error: p.error };
     const base = { period: p, audience: 'For whoever looks after the instruments. These are not alerts and nothing is sent.', settings: SETTINGS, provisional: true };
     if (!(await consentOf(c, farmId, tenantId))) return { ...base, consent: false, ...unavailable('no_consent'), instruments: [] };

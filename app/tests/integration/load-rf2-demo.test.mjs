@@ -126,8 +126,9 @@ describe('loading the made-up files', () => {
     let r = await viewer.get(`/farm/farms/${pivot}/sensor-disagreement`);
     assert.equal(r.status, 200, r.text);
     const [z] = r.data.zones;
-    assert.deepEqual([r.data.demo, z.zone_name, z.state, z.origin, z.flagged, z.probe_theta, z.pair.origin], [true, 'West', 'shown', 'simulated', true, 0.21, 'simulated']);
-    assert.equal(z.comparisons[1].flagged, false, '0.30 against an estimate of about 0.30');
+    // The kit's made-up estimates carry no uncertainty, so they are held back like any other (not_qualified).
+    assert.deepEqual([r.data.demo, z.zone_name, z.state, z.reason, z.pair.origin], [true, 'West', 'unavailable', 'not_qualified', 'simulated']);
+    assert.ok(z.comparisons.every((x) => x.state === 'unavailable' && x.reason === 'not_qualified'));
     r = await viewer.get(`/farm/farms/${gal}/response-iq`);
     assert.equal(r.status, 200, r.text);
     assert.deepEqual([r.data.windows.length, new Set(r.data.windows.map((w) => w.origin)).size, r.data.windows[0].origin], [3, 1, 'public_reference']);
@@ -174,7 +175,8 @@ describe('the RF2 kit files', { skip: hasKit ? false : 'set RF2_KIT_DIR to the R
     const pivot = await farmOf('pivot');
     const r = await viewer.get(`/farm/farms/${pivot}/sensor-disagreement`);
     const [z] = r.data.zones;
-    assert.deepEqual([z.zone_name, z.local_day, z.flagged, z.probe_theta], ['East', '2026-08-30', true, 0.171]);
-    assert.deepEqual(z.comparisons.map((x) => x.flagged), [true, false, false, false, false, false]);
+    // The kit flags it, but its made-up estimate has no uncertainty, so it is held back here.
+    assert.deepEqual([z.zone_name, z.local_day, z.state, z.reason], ['East', '2026-08-30', 'unavailable', 'not_qualified']);
+    assert.ok(z.comparisons.every((x) => x.state === 'unavailable' && x.reason === 'not_qualified'));
   });
 });

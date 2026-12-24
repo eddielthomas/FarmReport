@@ -8,7 +8,7 @@ Object.assign(process.env, { PGHOST: '127.0.0.1', PGPORT: '9', PGUSER: 'nobody',
 const { compare, pairProblem, DIFF, NEXT_CHECK, inchesPerFoot } = await import('../../api/v1/farm/features/sensor-disagreement/rules.mjs');
 
 const pair = { probe_label: 'P1', probe_depth_cm: 30, estimate_depth_cm: 30, support_note: 'Probe inside the survey footprint' };
-const est = (o = {}) => ({ value: 0.2445, uncertainty: null, null_reason: null, maturity: 'QUALIFIED', origin: 'observed',
+const est = (o = {}) => ({ value: 0.2445, uncertainty: 0.02, null_reason: null, maturity: 'QUALIFIED', origin: 'observed',
   observed_at: '2026-08-30T21:00:00.000Z', local_day: '2026-08-30', contract_version: '1.0.0', ...o });
 const rd = (o = {}) => ({ value: 0.171, observed_at: '2026-08-30T20:00:00.000Z', origin: 'observed', ...o });
 
@@ -51,7 +51,7 @@ describe('the provisional 0.05 mark', () => {
     assert.match(p.nextCheck, /drift/); assert.match(p.nextCheck, /depth/); assert.match(p.nextCheck, /salt/); assert.match(p.nextCheck, /installed/);
     assert.ok(p.alternatives.length >= 4);
     assert.equal(p.support.hours_apart, 1);
-    assert.equal(p.support.estimate_uncertainty, null);
+    assert.equal(p.support.estimate_uncertainty, 0.02);
     assert.deepEqual([p.estimate_inches_per_foot, p.probe_inches_per_foot], [inchesPerFoot(0.2445), 2.05]);
   });
   test('within 0.05, either way, is not flagged and asks for nothing', () => {
@@ -78,4 +78,9 @@ describe('the RF2 switch', () => {
       assert.equal(status, 404, r.path);
     }
   });
+});
+
+test('a qualified estimate with no uncertainty is not shown, the same bar as ElectricalIQ', () => {
+  const p = compare(est({ uncertainty: null }), rd(), pair);
+  assert.equal(p.state, 'unavailable'); assert.equal(p.reason, 'not_qualified');
 });

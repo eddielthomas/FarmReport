@@ -51,8 +51,9 @@ describe('what the meters delivered', () => {
     await upload(harness, s.manager, s.farm, records(s.zone, { water: [[T0, 3, 6000]] }));
     const z = zoneOf((await s.viewer.get(path(s.farm, '?from=2026-09-01&to=2026-09-05'))).data);
     assert.deepEqual([z.delivered.state, z.delivered.reason, z.rain.reason], ['unavailable', 'no_data', 'no_data']);
-    const before = (await s.viewer.get(path(s.farm, ''))).data;   // the last 30 days: nothing
-    assert.equal(zoneOf(before).delivered.state, 'unavailable');
+    // With no period asked for, it opens on the newest records, not on an empty last 30 days.
+    const opened = (await s.viewer.get(path(s.farm, ''))).data;
+    assert.equal(zoneOf(opened).delivered.state, 'shown');
   });
   test('a failed meter reading keeps the total unknown, with what was readable as "at least"', async () => {
     const text = records(s.zone, { water: [[T0, 3, 6000]], reset: T0 + 2 * H });
