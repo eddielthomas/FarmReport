@@ -11,6 +11,9 @@ interface RequestOpts extends RequestInit {
   skipAuth?: boolean;
   /** Set to true to skip the X-Tenant-Id header (used by /auth/* and /tenants). */
   skipTenant?: boolean;
+  /** Send this customer as X-Tenant-Id instead of the one being looked at now (a change
+   *  queued for one customer must never reach another after a switch: studio-sync.ts). */
+  tenantId?: string;
 }
 
 export class ApiError extends Error {
@@ -38,7 +41,7 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
     if (token) headers.set('authorization', `Bearer ${token}`);
   }
   if (!opts.skipTenant) {
-    const tenantId = useTenantStore.getState().currentTenantId;
+    const tenantId = opts.tenantId ?? useTenantStore.getState().currentTenantId;
     if (tenantId) headers.set('x-tenant-id', tenantId);
   }
 

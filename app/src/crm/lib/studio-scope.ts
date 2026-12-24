@@ -11,6 +11,11 @@ const migrated = new Set<string>();
 
 /** The key for this customer and person, or null when nobody is known. Moves old data once. */
 export function currentStudioKey(kind: StudioKind): string | null {
+  return currentStudioScope(kind)?.key ?? null;
+}
+
+/** The key and the customer (tenant id) whose studio is open, or null when nobody is known. */
+export function currentStudioScope(kind: StudioKind): { key: string; tenant: string } | null {
   if (typeof window === 'undefined') return null;
   const user = useAuthStore.getState().user;
   // Signed out in another tab: this tab still remembers the person, but the browser does
@@ -24,7 +29,7 @@ export function currentStudioKey(kind: StudioKind): string | null {
     migrated.add(key);
     try { migrateLegacy(window.localStorage, kind, tenantId, user.id); } catch { /* storage blocked */ }
   }
-  return key;
+  return key && tenantId ? { key, tenant: tenantId } : null;
 }
 
 /** Calls back when the person or the customer changes, so the studio reads the right key.
