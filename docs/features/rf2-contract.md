@@ -12,7 +12,7 @@ notify.py, gateway.py, fixture.csv, gallipoli.csv). The owner's decisions (2026-
 ## Shared pieces (`app/api/v1/farm/features/_rf2/shared.mjs`)
 
 - `rf2On()`: every RF2 route answers 404 unless `FARM_RF2=1`. Tests set it.
-- `consentOf(c, farmId, tenantId)`: any view that uses the farm's **own instrument records** (meter, probe, electrical, thermal, ground estimates) answers `unavailable('no_consent')` without it. Greenness from public satellite images needs no consent; it is already part of crop health.
+- `consentOf(c, farmId, tenantId)`: any view that uses the farm's **own instrument records** (meter, probe, electrical, thermal, ground estimates) answers `unavailable('no_consent')` without it. Only an agreement to the current words counts (`version = CONSENT_VERSION`); one to older words is treated as none until the owner agrees again. `liveAgreement()` returns the newest agreement whatever its version, for the consent page only. Greenness from public satellite images needs no consent; it is already part of crop health.
 - `unavailable(reason)` and `finding({...})`: every view answers per zone with one or the other. Never zero for unknown.
 - `visibleOrigins(c, tenantId)`: rows have `origin` in `observed | public_reference | simulated`. A customer sees `observed` only; a demo account (`platform.demo_account`) sees all three, each labelled on screen.
 

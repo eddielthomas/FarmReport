@@ -33,7 +33,7 @@ export const qualified = (r) => r?.status === 'ok' && typeof r.value === 'number
   && r.value >= -1 && r.value <= 1;
 
 // checked: one zone's readings from cropHealthByZone (oldest first, with status).
-// → { count, first, latest, history, set_aside, longest_gap_days, long_gaps, more }
+// → { count, first, latest, history, set_aside, pending, longest_gap_days, long_gaps, more }
 //   history: oldest first, [{ date, day, value, low, high, gap_days }]; gap_days is null for the first.
 export function watchZone(checked, { limit = MAX_HISTORY } = {}) {
   const rows = [...(checked ?? [])].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
@@ -54,6 +54,10 @@ export function watchZone(checked, { limit = MAX_HISTORY } = {}) {
     ? [{ from: history[i - 1].day, to: h.day, days: h.gap_days }] : []));
   const gaps = history.map((h) => h.gap_days).filter((g) => g !== null);
   const kept = history.slice(-Math.max(1, Math.min(MAX_HISTORY, limit)));
+  // Held-back drops newer than the newest qualified reading: the ones the next clear pass
+  // can still settle. Rejected readings are settled already; older held-back ones are not "newer".
+  const newest = ok.at(-1) ? Date.parse(ok.at(-1).date) : null;
+  const pending = rows.filter((r) => r.status === 'unconfirmed' && (newest === null || Date.parse(r.date) > newest)).length;
   return {
     count: ok.length,
     first: history[0]?.day ?? null,
@@ -61,6 +65,7 @@ export function watchZone(checked, { limit = MAX_HISTORY } = {}) {
     history: kept,
     more: history.length > kept.length,
     set_aside: setAside,
+    pending,
     longest_gap_days: gaps.length ? Math.max(...gaps) : null,
     long_gaps: longGaps,
   };
@@ -93,7 +98,7 @@ export function zoneAnswer(w, { now, stage = null }) {
       longest_gap_days: w.longest_gap_days, long_gaps: w.long_gaps.length,
     },
     nextCheck: old ? `The newest clear reading is ${age} days old. Wait for the next clear pass before relying on it.`
-      : aside ? `${aside} newer ${aside === 1 ? 'reading was' : 'readings were'} set aside as possibly hazy. The next clear pass will settle ${aside === 1 ? 'it' : 'them'}.`
+      : w.pending ? `${w.pending} newer ${w.pending === 1 ? 'reading was' : 'readings were'} set aside as possibly hazy. The next clear pass will settle ${w.pending === 1 ? 'it' : 'them'}.`
       : 'Compare with what you see in the field on your next visit.',
     provisional: true,
     source: 'Sentinel-2 greenness readings stored by crop health',

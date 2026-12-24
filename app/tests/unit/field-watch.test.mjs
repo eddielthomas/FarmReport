@@ -65,3 +65,20 @@ test('the history limit keeps the newest', () => {
   assert.equal(w.history.at(-1).day, pts.at(-1)[0]);
   assert.equal(w.count, 30);
 });
+
+test('the next check counts only held-back readings newer than the newest clear one', () => {
+  // Oct 20 dropped and bounced back (rejected, settled); Nov 01 dropped with no pass for 25 days
+  // (held back, but older than the Nov 26 clear reading); Dec 01 dropped with no later pass (pending).
+  const w = watchZone(series(['2026-10-01', 0.7], ['2026-10-10', 0.7], ['2026-10-20', 0.4], ['2026-10-25', 0.7],
+    ['2026-11-01', 0.4], ['2026-11-26', 0.7], ['2026-12-01', 0.4]));
+  assert.deepEqual(w.set_aside, { unconfirmed: 2, rejected: 1, no_value: 0 });
+  assert.equal(w.latest.day, '2026-11-26');
+  assert.equal(w.pending, 1);
+  const a = zoneAnswer(w, { now: at('2026-12-02') });
+  assert.match(a.nextCheck, /^1 newer reading was set aside/);
+  assert.equal(a.support.set_aside, 3, 'support still counts everything set aside');
+  // Only settled or older ones: nothing newer is waiting, so no "set aside" next check.
+  const settled = watchZone(series(['2026-10-01', 0.7], ['2026-10-10', 0.7], ['2026-10-20', 0.4], ['2026-10-25', 0.7]));
+  assert.deepEqual([settled.set_aside.rejected, settled.pending], [1, 0]);
+  assert.match(zoneAnswer(settled, { now: at('2026-10-26') }).nextCheck, /next visit/);
+});

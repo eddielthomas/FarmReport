@@ -80,3 +80,68 @@ describe('the RF2 switch', () => {
     assert.equal(status, 404);
   });
 });
+
+describe('rain in the window (the kit judges rain-free waterings only)', () => {
+  const w = (o) => ({ id: 'w', zone_id: 'z', kind: 'event', starts_at: '2026-07-10T06:00:00Z', rain_mm: 0, overlapped: false, ...o });
+  test('rain recorded: the next check says so and does not ask to check the flow or the probes', () => {
+    const [d] = depths(w({ rain_mm: 4 }), ps(0.002, -0.001, 0.0005));
+    assert.match(d.majority.nextCheck, /^Rain fell in this period/);
+    assert.match(d.majority.nextCheck, /next rain-free watering/);
+    assert.match(d.majority.alternatives[0], /Rain fell/);
+    assert.equal(d.majority.support.rain, 'rain');
+    assert.match(d.pre_post.nextCheck, /^Rain fell in this period/);
+    assert.equal(d.pre_post.inference, null, 'the kit asks for a check only after a rain-free watering');
+    const [up] = depths(w({ rain_mm: 4 }), ps(0.01, 0.01, 0.01));
+    assert.match(up.majority.nextCheck, /cannot be put down to the watering/, 'a rise with rain is not credited to the watering either');
+  });
+  test('no gauge: rain cannot be ruled out, and it says so', () => {
+    const [d] = depths(w({ rain_mm: null }), ps(0.002, -0.001, 0.0005));
+    assert.match(d.majority.nextCheck, /No rain gauge covers this period/);
+    assert.equal(d.majority.support.rain, 'unknown');
+  });
+  test('rain-free waterings and controls keep their own next checks', () => {
+    const [dry] = depths(w({}), ps(0.002, -0.001, 0.0005));
+    assert.match(dry.majority.nextCheck, /where the probes sit/);
+    assert.match(dry.pre_post.nextCheck, /contact/);
+    const [ctl] = depths(w({ kind: 'control', rain_mm: null }), ps(0, 0, 0));
+    assert.equal(ctl.majority.nextCheck, null);
+  });
+});
+
+describe('rain and overlaps do not credit or blame the watering', () => {
+  const w = (o) => ({ id: 'w', zone_id: 'z', kind: 'event', starts_at: '2026-07-10T06:00:00Z', rain_mm: 0, overlapped: false, ...o });
+  test('rain and a rise: the inference does not credit the watering', () => {
+    const [rain] = depths(w({ rain_mm: 4 }), ps(0.01, 0.01, 0.01));
+    assert.equal(rain.majority.responds, true);
+    assert.match(rain.majority.inference, /rain fell in the same period, so this cannot be put down to the watering/);
+    assert.doesNotMatch(rain.majority.inference, /after the watering\.$/);
+    const [unknown] = depths(w({ rain_mm: null }), ps(0.01, 0.01, 0.01));
+    assert.match(unknown.majority.inference, /rain cannot be ruled out/);
+    const [dry] = depths(w({}), ps(0.01, 0.01, 0.01));
+    assert.equal(dry.majority.inference, 'The soil at this depth got wetter after the watering.');
+  });
+  test('rain-free but overlapped: no flow or probe check, and it says why', () => {
+    const [d] = depths(w({ overlapped: true }), ps(0.002, -0.001, 0.0005));
+    for (const r of [d.majority, d.pre_post]) {
+      assert.match(r.nextCheck, /^Another watering fell inside this period/);
+      assert.doesNotMatch(r.nextCheck, /where the probes sit|good contact/);
+      assert.match(r.alternatives[0], /Another watering/);
+    }
+    assert.equal(d.pre_post.inference, null, 'the kit asks for a check only after a watering that stood alone');
+    const [up] = depths(w({ overlapped: true }), ps(0.01, 0.01, 0.01));
+    assert.match(up.majority.inference, /cannot be put down to this one alone/);
+    const [both] = depths(w({ overlapped: true, rain_mm: 3 }), ps(0, 0, 0));
+    assert.match(both.majority.nextCheck, /^Rain fell in this period/, 'rain is said first');
+    const [ctl] = depths(w({ kind: 'control', overlapped: true }), ps(0, 0, 0));
+    assert.equal(ctl.majority.nextCheck, null);
+  });
+  test('a rain reading that is not a number, not finite or below zero is unknown, not rain', () => {
+    for (const mm of [NaN, Infinity, -Infinity, -1, -0.2, 'abc', '', undefined, null, true]) assert.equal(rainState(mm), 'unknown', String(mm));
+    assert.deepEqual([rainState(0), rainState('0'), rainState(-0), rainState(1.5), rainState('2.5')], ['dry', 'dry', 'dry', 'rain', 'rain']);
+    const [d] = depths(w({ rain_mm: -1 }), ps(0.002, -0.001, 0.0005));
+    assert.equal(d.majority.support.rain, 'unknown');
+    assert.match(d.majority.nextCheck, /No rain gauge covers this period/);
+    const t = tallies([{ ...w({ rain_mm: NaN }), depths: depths(w({ rain_mm: NaN }), ps(0.01, 0.01, 0)) }]);
+    assert.deepEqual(t, [], 'an unreadable rain record keeps the watering out of the tallies');
+  });
+});

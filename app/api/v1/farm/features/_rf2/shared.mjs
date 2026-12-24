@@ -10,14 +10,23 @@ export const rf2On = (env = process.env) => String(env.FARM_RF2 ?? '') === '1';
 // The current consent version text lives in docs/features/farm-consent.md.
 export const CONSENT_VERSION = 'v1';
 
-// The live agreement for a farm, or null. Call inside withTenantConn; tenantId checked too.
-export async function consentOf(c, farmId, tenantId) {
+// The newest agreement not withdrawn, whatever words it was given to, or null.
+// Only farm-consent itself needs this (to show "outdated" and replace it); views ask consentOf.
+export async function liveAgreement(c, farmId, tenantId) {
   const { rows } = await c.query(
     `SELECT id, version, given_by AS "givenBy", given_at AS "givenAt"
        FROM farm.farm_consent
       WHERE tenant_id = $1 AND farm_id = $2 AND revoked_at IS NULL
       ORDER BY given_at DESC LIMIT 1`, [tenantId, farmId]);
   return rows[0] ?? null;
+}
+
+// The live agreement to the CURRENT words (CONSENT_VERSION), or null. An agreement to older
+// words is no agreement: the view answers no_consent until the owner agrees again.
+// Call inside withTenantConn; tenantId checked too.
+export async function consentOf(c, farmId, tenantId) {
+  const live = await liveAgreement(c, farmId, tenantId);
+  return live && live.version === CONSENT_VERSION ? live : null;
 }
 
 // Why something cannot be shown. Codes are stable; screens turn them into words.

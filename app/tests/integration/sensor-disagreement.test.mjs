@@ -191,6 +191,37 @@ describe('pairing', () => {
     assert.equal((await manager.del(pairPath())).status, 200, 'clearing twice is fine');
     assert.equal((await all('SELECT count(*)::int AS n FROM farm.sensor_pair'))[0].n, 0);
   });
+  test('removing a science import keeps the pairing; a new import is compared again', async () => {
+    await manager.put(pairPath(), PAIR());
+    const digest = 'f'.repeat(64);
+    await db.query(
+      `INSERT INTO farm.science_import (tenant_id, farm_id, contract, contract_version, generated, source_digest, origin, zone_count)
+       VALUES ($1, $2, 'zone_science', '1.0.0', $3, $4, 'observed', 1)`, [manager.tenant, farm, DAY, digest]);
+    await estimate(z1, { digest });
+    assert.equal((await zonesOf()).get(z1).state, 'shown');
+    // An import is removed with its estimates (there is no route for it yet; staff do it by hand).
+    await db.query('DELETE FROM farm.science_estimate WHERE source_digest = $1', [digest]);
+    await db.query('DELETE FROM farm.science_import WHERE source_digest = $1', [digest]);
+    assert.equal((await all('SELECT count(*)::int AS n FROM farm.sensor_pair WHERE zone_id = $1', [z1]))[0].n, 1, 'the pairing stays');
+    const gone = (await zonesOf()).get(z1);
+    assert.deepEqual([gone.state, gone.detail, gone.pair?.probe_id], ['unavailable', 'no_estimate', probe]);
+    await estimate(z1, { digest: 'a'.repeat(64) });
+    assert.equal((await zonesOf()).get(z1).state, 'shown', 'the next import is compared without pairing again');
+    // Nothing in the database ties a pairing to an import or an estimate, so no cascade can reach it.
+    const refs = await all(
+      `SELECT confrelid::regclass::text AS target FROM pg_constraint WHERE contype = 'f' AND conrelid = 'farm.sensor_pair'::regclass`);
+    assert.ok(!refs.some((r) => /science_/.test(r.target)), JSON.stringify(refs));
+  });
+  test('an agreement to older words counts as none', async () => {
+    await manager.put(pairPath(), PAIR());
+    await estimate(z1);
+    await db.query('DELETE FROM farm.farm_consent');
+    await db.query(`INSERT INTO farm.farm_consent (tenant_id, farm_id, version) VALUES ($1, $2, 'v0')`, [manager.tenant, farm]);
+    const r = await viewer.get(base());
+    assert.equal(r.data.consent, false);
+    for (const z of r.data.zones) assert.equal(z.reason, 'no_consent');
+    assert.equal((await manager.put(pairPath(), PAIR())).json?.error, 'no_consent');
+  });
   test('a viewer reads and cannot change anything', async () => {
     assert.equal((await viewer.get(base())).status, 200);
     assert.equal((await viewer.put(pairPath(), PAIR())).status, 403);

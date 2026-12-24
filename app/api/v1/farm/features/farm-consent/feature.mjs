@@ -8,8 +8,8 @@
 //   DELETE /farm/farms/:farmId/consent   owners     withdraw
 //
 // The table is farm.farm_consent (650). A new row each time it is given; withdrawing
-// stamps revoked_at. The live agreement is the newest row not withdrawn (consentOf in
-// _rf2/shared.mjs, which every view that uses the farm's own records asks).
+// stamps revoked_at. The live agreement is the newest row not withdrawn (liveAgreement in
+// _rf2/shared.mjs). Views ask consentOf, which counts it only when it is to the current words.
 //
 // Agreeing must come from an owner of the account, as a person: Report.Farm staff
 // cannot agree on a farm's behalf. Withdrawing is open to owners and to staff (acting
@@ -20,7 +20,7 @@
 // =============================================================================
 
 import { ok, created, badReq, notFound, forbid, readBody, withTenantConn, farmOf, actor, recordAudit, isOperator } from '../../kit.mjs';
-import { rf2On, consentOf, CONSENT_VERSION } from '../_rf2/shared.mjs';
+import { rf2On, liveAgreement, CONSENT_VERSION } from '../_rf2/shared.mjs';
 import { AGREEMENT } from './agreement.mjs';
 import { standing, readGive, HISTORY } from './rules.mjs';
 
@@ -36,7 +36,7 @@ async function show(req, res, { farmId }) {
   const t = req.tenant.id;
   const out = await withTenantConn(req, async (c) => {
     if (!(await farmOf(c, farmId, t))) return null;
-    const live = await consentOf(c, farmId, t);
+    const live = await liveAgreement(c, farmId, t);
     const { rows } = await c.query(
       `SELECT k.id, k.version, k.given_at, k.revoked_at,
               ${who('k.given_by', 'g')} AS given_by, CASE WHEN k.revoked_at IS NULL THEN NULL ELSE ${who('k.revoked_by', 'r')} END AS revoked_by
@@ -64,7 +64,7 @@ async function give(req, res, { farmId }) {
   const out = await withTenantConn(req, async (c) => {
     if (!(await farmOf(c, farmId, t))) return null;
     await lock(c, farmId);
-    const live = await consentOf(c, farmId, t);
+    const live = await liveAgreement(c, farmId, t);
     if (live && live.version === CONSENT_VERSION) return { changed: false, id: live.id, replaced: null };
     // An older version is withdrawn as the new one is given, so one row is live at a time.
     if (live) await c.query('UPDATE farm.farm_consent SET revoked_at = now(), revoked_by = $3 WHERE tenant_id = $1 AND farm_id = $2 AND revoked_at IS NULL', [t, farmId, by]);

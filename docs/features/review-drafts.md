@@ -55,8 +55,10 @@ people's names or numbers from the alert's evidence are copied in.
 - Another customer: 404 on every route.
 - Viewers read; only owners and managers refresh or decide (403 otherwise).
 - Origins: a draft keeps its alert's origin (`evidence.origin`, default `observed`; an
-  unknown origin is not drafted). A customer sees `observed` only; a demo account
-  (`platform.demo_account`) sees `public_reference` and `simulated` too, labelled on screen.
+  unknown origin is not drafted). Drafts are made only from alerts of the origins the
+  account may see (`visibleOrigins`): a customer's from `observed` alerts only, and other
+  origins neither make a draft nor move the cooldown. A demo account
+  (`platform.demo_account`) has `public_reference` and `simulated` drafts too, labelled on screen.
 - Consent (`farm.farm_consent`): **not applied here.** Drafts read only alerts the platform
   already shows the customer; they do not read the farm's own instrument records. A view that
   raises alerts from those records must check consent when it raises them.
@@ -80,7 +82,7 @@ None.
 ## Tests
 
 - `node --test tests/unit/review-drafts.test.mjs` (15 pass, 2026-12-23)
-- `node scripts/dev/test.mjs --features review-drafts tests/integration/review-drafts.test.mjs` (16 pass, 2026-12-23)
+- `node scripts/dev/test.mjs --features review-drafts tests/integration/review-drafts.test.mjs` (16 pass, 2026-12-24)
 - `node scripts/dev/typecheck.mjs src/crm/features/review-drafts` (no new type errors)
 
 ## Known platform gap

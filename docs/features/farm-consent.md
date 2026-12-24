@@ -36,7 +36,7 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 - **outdated**: the newest row not withdrawn names an older version. The screen asks the owner to agree to the new words.
 - **not_given**: no row, or every row withdrawn.
 
-`consentOf()` (shared, not this package's) returns the live row whatever its version. While `v1` is the only version this makes no difference; see "Needs from the platform".
+`consentOf()` (shared, not this package's) counts only an agreement to the current words (`CONSENT_VERSION`). An agreement to older words counts as none, so every view answers `no_consent` until the owner agrees again. `liveAgreement()` returns the live row whatever its version; only this consent page uses it, to show "outdated" and replace the old agreement.
 
 ## The agreement, version v1 (DRAFT)
 
@@ -74,13 +74,12 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 
 ## Needs from the platform
 
-- **`consentOf()` should check the version** (or return it so callers do; it does return it). When a `v2` exists, an agreement to `v1` should probably count as no agreement for new uses. Today every view that calls it treats any live row as consent.
 - **The screen cannot tell whether `FARM_RF2` is on.** With the flag off and the capability switched on, the panel would show and say the agreement is not available here. A flag the screens can read (for example in the catalogue answer) would let RF2 panels hide instead.
 
 ## Tests
 
 - `node --test tests/unit/farm-consent.test.mjs`: where the agreement stands (never given, given, outdated, withdrawn, someone who left); "I agree" must name the current version; the words are v1, a draft, cover the four uses, and are the same here as in code; no promise of savings, yield or safety; with `FARM_RF2` off there are no routes and every handler answers 404 without touching the database. **11 of 11 pass** (2026-12-23).
-- `node scripts/dev/test.mjs --features farm-consent tests/integration/farm-consent.test.mjs` (with `FARM_RF2=1` set by the file): **16 of 16 pass** (2026-12-23). Covers: another customer gets 404 on every route; a manager and a viewer cannot agree or withdraw; staff cannot agree but can withdraw; switched off or not in the plan refuses reading and agreeing but withdrawing still works; paused keeps reading; bad input refused; agreeing or withdrawing twice changes nothing; no agreement stays "not given"; every change is in the audit log; the migration runs twice and does not switch anything on.
+- `node scripts/dev/test.mjs --features farm-consent tests/integration/farm-consent.test.mjs` (with `FARM_RF2=1` set by the file): **17 of 17 pass** (2026-12-24). Covers: another customer gets 404 on every route; a manager and a viewer cannot agree or withdraw; staff cannot agree but can withdraw; switched off or not in the plan refuses reading and agreeing but withdrawing still works; paused keeps reading; bad input refused; agreeing or withdrawing twice changes nothing; no agreement stays "not given"; every change is in the audit log; the migration runs twice and does not switch anything on.
 - `node scripts/dev/typecheck.mjs src/crm/features/farm-consent`: no new type errors.
 - `consentOf()` (shared) is checked against what the owner did: none, given, another customer's id, withdrawn.
 

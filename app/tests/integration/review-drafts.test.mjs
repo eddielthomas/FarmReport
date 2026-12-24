@@ -214,14 +214,31 @@ describe('who sees what', () => {
     await raise({ category: 'sim', evidence: { origin: 'simulated' } });
     await raise({ category: 'ref', evidence: { origin: 'public_reference' } });
     await refresh();
-    assert.equal((await all('SELECT count(*)::int AS n FROM farm.review_draft'))[0].n, 3);
+    assert.deepEqual((await all('SELECT origin FROM farm.review_draft')).map((r) => r.origin), ['observed'],
+      'a customer\'s drafts are made from observed alerts only');
+    assert.deepEqual((await all('SELECT rule FROM farm.review_draft_state ORDER BY rule')).map((r) => r.rule), ['seen'],
+      'other origins do not move the cooldown either');
     const customer = (await listOf()).drafts;
     assert.deepEqual(customer.map((d) => [d.rule, d.origin]), [['seen', 'observed']]);
-    const hidden = (await all(`SELECT id FROM farm.review_draft WHERE origin = 'simulated'`))[0].id;
+    // A draft of another origin stored some other way is still hidden and cannot be decided.
+    const [{ id: hidden }] = await all(
+      `INSERT INTO farm.review_draft (tenant_id, farm_id, draft_key, rule, day, title, body, origin)
+       VALUES ($1, $2, $3, 'sim-old', CURRENT_DATE, 'Simulated', 'Simulated.', 'simulated') RETURNING id`, [manager.tenant, farm, 'e'.repeat(64)]);
     assert.equal((await decide(hidden, 'accepted')).status, 404, 'a hidden draft cannot be decided');
+    await db.query('DELETE FROM farm.review_draft WHERE id = $1', [hidden]);
     await db.query(`INSERT INTO platform.demo_account (tenant_id, scenario) VALUES ($1, 'buyer') ON CONFLICT DO NOTHING`, [manager.tenant]);
+    assert.equal((await refresh()).status, 200);
     const demo = (await listOf()).drafts;
     assert.deepEqual(demo.map((d) => d.origin).sort(), ['observed', 'public_reference', 'simulated']);
+  });
+  test('a customer: a newer simulated alert on the same zone and rule does not take the observed one\'s draft', async () => {
+    await raise({ ago: 1, category: 'probe-check', title: 'Observed probe check' });
+    await raise({ ago: 0, category: 'probe-check', title: 'Simulated probe check', evidence: { origin: 'simulated' } });
+    assert.equal((await refresh()).data.added, 1);
+    const drafts = (await listOf()).drafts;
+    assert.deepEqual(drafts.map((d) => [d.zone_id, d.rule, d.origin]), [[zone, 'probe-check', 'observed']]);
+    assert.match(drafts[0].title, /Observed probe check/);
+    assert.deepEqual((await all('SELECT rule, last_day::text AS day FROM farm.review_draft_state')).map((r) => r.rule), ['probe-check']);
   });
   test('FARM_RF2 off: every route answers 404', async () => {
     await raise(); await refresh();
