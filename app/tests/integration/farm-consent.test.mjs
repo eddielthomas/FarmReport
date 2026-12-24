@@ -194,6 +194,20 @@ test('consentOf, which the other RF2 views ask, follows what the owner did', asy
   assert.equal(await consentOf(c, farm, owner.tenant), null);
 });
 
+test('an agreement to older words is no agreement until it is given again', async () => {
+  const { consentOf, liveAgreement } = await import('../../api/v1/farm/features/_rf2/shared.mjs');
+  const c = { query: (...a) => harness.db.query(...a) };
+  await db.query('DELETE FROM farm.farm_consent');
+  await db.query(`INSERT INTO farm.farm_consent (tenant_id, farm_id, version, given_by) VALUES ($1, $2, 'v0', $3)`, [owner.tenant, farm, owner.id]);
+  assert.equal(await consentOf(c, farm, owner.tenant), null, 'v0 is not the current version');
+  assert.equal((await liveAgreement(c, farm, owner.tenant)).version, 'v0', 'the page still sees it, as outdated');
+  assert.equal((await read()).state, 'outdated');
+  const r = await give();
+  assert.equal(r.status, 201, r.text);
+  assert.equal((await consentOf(c, farm, owner.tenant)).version, 'v1');
+  await withdraw();
+});
+
 test('the migration ships it built, worded honestly, and not switched on', async () => {
   const src = readFileSync(new URL('../../api/v1/db/sql/651_feat_farm-consent.sql', import.meta.url), 'utf8');
   assert.ok(!/state\s*=/.test(src));

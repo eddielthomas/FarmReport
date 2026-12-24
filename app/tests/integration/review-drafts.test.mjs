@@ -214,12 +214,20 @@ describe('who sees what', () => {
     await raise({ category: 'sim', evidence: { origin: 'simulated' } });
     await raise({ category: 'ref', evidence: { origin: 'public_reference' } });
     await refresh();
-    assert.equal((await all('SELECT count(*)::int AS n FROM farm.review_draft'))[0].n, 3);
+    assert.deepEqual((await all('SELECT origin FROM farm.review_draft')).map((r) => r.origin), ['observed'],
+      'a customer\'s drafts are made from observed alerts only');
+    assert.deepEqual((await all('SELECT rule FROM farm.review_draft_state ORDER BY rule')).map((r) => r.rule), ['seen'],
+      'other origins do not move the cooldown either');
     const customer = (await listOf()).drafts;
     assert.deepEqual(customer.map((d) => [d.rule, d.origin]), [['seen', 'observed']]);
-    const hidden = (await all(`SELECT id FROM farm.review_draft WHERE origin = 'simulated'`))[0].id;
+    // A draft of another origin stored some other way is still hidden and cannot be decided.
+    const [{ id: hidden }] = await all(
+      `INSERT INTO farm.review_draft (tenant_id, farm_id, draft_key, rule, day, title, body, origin)
+       VALUES ($1, $2, $3, 'sim-old', CURRENT_DATE, 'Simulated', 'Simulated.', 'simulated') RETURNING id`, [manager.tenant, farm, 'e'.repeat(64)]);
     assert.equal((await decide(hidden, 'accepted')).status, 404, 'a hidden draft cannot be decided');
+    await db.query('DELETE FROM farm.review_draft WHERE id = $1', [hidden]);
     await db.query(`INSERT INTO platform.demo_account (tenant_id, scenario) VALUES ($1, 'buyer') ON CONFLICT DO NOTHING`, [manager.tenant]);
+    assert.equal((await refresh()).status, 200);
     const demo = (await listOf()).drafts;
     assert.deepEqual(demo.map((d) => d.origin).sort(), ['observed', 'public_reference', 'simulated']);
   });

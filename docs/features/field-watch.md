@@ -8,7 +8,7 @@ For every zone of a farm, on the Crop tab:
 
 - the newest **clear** greenness (NDVI) reading, its date and how many days old it is;
 - how many clear readings there are and from when, the longest gap between two of them, and each gap longer than 20 days, in words;
-- how many newer readings were set aside as possibly hazy (not yet confirmed, or thrown out) or had no value;
+- how many readings were set aside as possibly hazy (not yet confirmed, or thrown out) or had no value; the next check counts only the held-back readings newer than the newest clear one (`pending`), since those are the ones the next clear pass can still settle;
 - the crop stage, **only** where the grower stored one in irrigation planning (`farm.irrigation_zone`), with the day it was set. Otherwise the screen says no stage is set. FieldWatch never guesses a stage.
 
 Choosing a zone lists every clear reading the customer's plan shows, newest first, with the days since the one before. Nothing is stored and nothing is alerted.
@@ -63,5 +63,5 @@ None called. The readings were fetched earlier by the crop reader from Sentinel-
 
 ## Tests
 
-- `node --test tests/unit/field-watch.test.mjs` (7) and `node --test tests/unit/field-watch-flag.test.mjs` (3: with the flag off, no routes and every handler answers 404 without the database).
+- `node --test tests/unit/field-watch.test.mjs` (8) and `node --test tests/unit/field-watch-flag.test.mjs` (3: with the flag off, no routes and every handler answers 404 without the database).
 - `node scripts/dev/test.mjs --features field-watch,persistence-iq,irrigation-planning tests/integration/field-watch.test.mjs` (19): another customer 404 on every route, viewer reads and cannot change anything, off refused, paused readable, crop health off refused, not in plan 402, bad input 400, reading twice changes nothing, missing stays missing, plan history limit, stage only where stored, public reference hidden from a customer and shown to a demo account, migration safe to re-run and never sets state.

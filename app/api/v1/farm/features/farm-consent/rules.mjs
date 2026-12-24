@@ -19,7 +19,7 @@ export function readGive(body, current) {
 //          'not_given'  no live agreement (never given, or withdrawn)
 //   live   { version, given_at, given_by } or null
 //   history [{ version, given_at, given_by, revoked_at, revoked_by }], newest first
-// `live` is what consentOf() returned; `history` rows carry names already.
+// `live` is what liveAgreement() returned; `history` rows carry names already.
 export function standing(live, history, current) {
   const at = (t) => (t ? new Date(t).toISOString() : null);
   const row = live ? history.find((h) => h.id === live.id) : null;

@@ -12,7 +12,8 @@
 // transaction as the drafts it allowed. Accepting or dismissing a draft only records the
 // decision: there is no sender, no email, no webhook. Messages hold no coordinates.
 // Only owners and managers decide. Every route answers 404 unless FARM_RF2=1.
-// A customer sees drafts from observed data only; a demo account sees all, labelled.
+// Drafts are made, and shown, from observed data only for a customer; a demo account's
+// from all origins, labelled.
 // Notes: docs/features/review-drafts.md.
 // =============================================================================
 
@@ -50,15 +51,21 @@ export async function build(c, tenantId, farmId) {
             COALESCE(NULLIF(timezone, ''), 'UTC') AS tz
        FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2`, [farmId, tenantId]);
   if (!farm) return 0;
+  // Drafts are made only from what this account may see: a customer's from observed data
+  // only; a demo account's from all three origins, labelled (visibleOrigins). An alert of
+  // another origin is not drafted and does not move the cooldown.
+  const origins = await originsFor(tenantId);
   const { rows: alerts } = await c.query(
-    `SELECT a.id, a.zone_id AS "zoneId", a.category AS rule, a.severity, a.title, a.summary, z.name AS "zoneName",
-            (a.created_at AT TIME ZONE $3)::date::text AS day,
-            COALESCE(CASE WHEN jsonb_typeof(a.evidence) = 'object' THEN NULLIF(a.evidence->>'origin', '') END, 'observed') AS origin
-       FROM farm.alert a
-       LEFT JOIN farm.zone z ON z.id = a.zone_id AND z.tenant_id = a.tenant_id
-      WHERE a.tenant_id = $1 AND a.farm_id = $2 AND a.status IN ('open', 'ack')
-        AND a.created_at > now() - make_interval(days => $4::int)
-      ORDER BY a.created_at DESC, a.id LIMIT ${ALERTS_MAX}`, [tenantId, farmId, farm.tz, STALE_DAYS + 2]);
+    `SELECT * FROM (
+       SELECT a.id, a.zone_id AS "zoneId", a.category AS rule, a.severity, a.title, a.summary, z.name AS "zoneName",
+              a.created_at, (a.created_at AT TIME ZONE $3)::date::text AS day,
+              COALESCE(CASE WHEN jsonb_typeof(a.evidence) = 'object' THEN NULLIF(a.evidence->>'origin', '') END, 'observed') AS origin
+         FROM farm.alert a
+         LEFT JOIN farm.zone z ON z.id = a.zone_id AND z.tenant_id = a.tenant_id
+        WHERE a.tenant_id = $1 AND a.farm_id = $2 AND a.status IN ('open', 'ack')
+          AND a.created_at > now() - make_interval(days => $4::int)) x
+      WHERE x.origin = ANY($5::text[])
+      ORDER BY x.created_at DESC, x.id LIMIT ${ALERTS_MAX}`, [tenantId, farmId, farm.tz, STALE_DAYS + 2, origins]);
   const { rows: had } = await c.query(
     'SELECT zone_key, rule, last_day::text AS last_day FROM farm.review_draft_state WHERE tenant_id = $1 AND farm_id = $2',
     [tenantId, farmId]);
