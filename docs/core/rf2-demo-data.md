@@ -62,8 +62,9 @@ Title: "Data Driven Learning Approaches for Short-Term Soil Moisture Forecasting
 Mediterranean Orchard: Dataset and Code".
 Creators as listed: Selicato, Laura (University of Bari Aldo Moro); Bruni, Mariateresa
 (National Research Council; Water Research Institute); Vivaldi, Gaetano Alessandro;
-**"Vincenzo"** (the page shows only this name: the full name of this creator could not be
-read and must be confirmed before any credit is published outside the demo); Vurro,
+**"Vincenzo"** (checked 2026-12-24: this is the whole name as published, on Zenodo and on
+the creator's public ORCID record 0000-0001-7486-4918, which gives no family name; credit
+him as "Vincenzo" with that ORCID, and do not add a surname); Vurro,
 Michele; Berardi, Marco (Consiglio Nazionale delle Ricerche).
 Licence: **Creative Commons Attribution 4.0 International**, as above.
 It says odd-numbered sensor ports are at 30 cm and even-numbered at 60 cm, which is how the
@@ -90,9 +91,11 @@ non-overlapping windows and worked out each port's rise and onset (kit README). 
 `gallipoli.csv` holds those processed rows, not the raw logger data. This loader stores
 them as they are; it does not reconstruct the raw processing.
 
-**Not verified:** the full name of the creator shown as "Vincenzo" on record 2; whether
-record 2 was published by the same group as a new version of record 1 (the page lists no
-related identifier linking them); and that the kit's processed rows match the raw files
+**Checked 2026-12-24 (Zenodo API):** record 2 is a later version of record 1. Both belong
+to concept record 15745039 (DOI 10.5281/zenodo.15745039); record 1 is the first version.
+Record 1 was published 2025-06-26 and record 2 on 2026-11-13, as cited above.
+
+**Not verified:** that the kit's processed rows match the raw files
 (that is the experimenter's reconciliation, RF2 board step 1). The data is shown in demo
 accounts only until the owner has reviewed this.
 
