@@ -286,6 +286,13 @@ async function loadPivot(c, tenantId, { sha, rows }) {
       [tenantId, farm.id, name, JSON.stringify(PIVOT_OUTLINE(k))])).rows[0].id;
     zones.set(name, id);
   }
+  // The made-up farm's outline is the box around its made-up zones, so its map shows the right spot.
+  await c.query(
+    `UPDATE farm.farm_profile p SET boundaries = ST_Multi(ST_Envelope(e.g))::geography,
+            aoi_west = ST_XMin(e.g), aoi_south = ST_YMin(e.g), aoi_east = ST_XMax(e.g), aoi_north = ST_YMax(e.g)
+       FROM (SELECT ST_SetSRID(ST_Extent(geom::geometry)::geometry, 4326) AS g FROM farm.zone WHERE tenant_id = $1 AND farm_id = $2) e
+      WHERE p.id = $2 AND p.tenant_id = $1 AND p.boundaries IS NULL AND e.g IS NOT NULL`,
+    [tenantId, farm.id]);
   const instrument = async (zoneId, label, kind, mode, depth) => {
     await c.query(
       `INSERT INTO farm.instrument (tenant_id, farm_id, zone_id, label, kind, meter_mode, depth_cm, origin)
