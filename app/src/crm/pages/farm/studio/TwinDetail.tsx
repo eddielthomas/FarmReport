@@ -37,6 +37,8 @@ export function TwinDetail({ twinId }: { twinId: string }) {
   const canEdit = useHasRole('farm:onboard');
   const [deleting, setDeleting] = React.useState(false);
   const twin = React.useMemo(() => twins.find((t) => t.id === twinId), [twins, twinId]);
+  // The server refused this twin's last change: it stays marked until changed again or retried.
+  const notSaved = !!twin && sync.refused.includes(twin.id);
   const [tab, setTab] = React.useState<Tab>('overview');
   const [saving, setSaving] = React.useState<null | 'saving' | 'saved'>(null);
   // Deleting asks first, in the page (docs/14): there is no undo once the page is left.
@@ -95,10 +97,10 @@ export function TwinDetail({ twinId }: { twinId: string }) {
             <a href="/studio.html" className="hover:text-[var(--fg)]">Studio</a>
             <span className="mx-2 opacity-40">/</span>
             <span className="text-[var(--fg)]">{twin.name}</span>
-            {saving && (
+            {(saving || notSaved) && (
               <span className="ml-3 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">
-                <span className={`h-1.5 w-1.5 rounded-full ${sync.saveError ? 'bg-[var(--risk-high)]' : saving === 'saving' || sync.unsaved > 0 ? 'animate-pulse bg-[var(--accent)]' : 'bg-[var(--risk-healthy)]'}`} />
-                {sync.saveError ? 'Not saved' : saving === 'saving' || sync.unsaved > 0 ? 'Saving' : 'Saved for your team'}
+                <span className={`h-1.5 w-1.5 rounded-full ${sync.saveError || notSaved ? 'bg-[var(--risk-high)]' : saving === 'saving' || sync.unsaved > 0 ? 'animate-pulse bg-[var(--accent)]' : 'bg-[var(--risk-healthy)]'}`} />
+                {sync.saveError || notSaved ? 'Not saved' : saving === 'saving' || sync.unsaved > 0 ? 'Saving' : 'Saved for your team'}
               </span>
             )}
           </>

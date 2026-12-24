@@ -57,7 +57,12 @@ describe('switched off', () => {
       assert.equal((await owner.post('/farm/twins/import', { twins: [t] })).status, 403);
       assert.equal((await owner.get('/farm/twin-scans')).status, 403);
       assert.equal((await owner.put('/farm/twin-scans/sj_1', { data: {} })).status, 403);
+      assert.equal((await owner.del('/farm/twin-scans/sj_1')).status, 403);
+      const up = await owner.post('/farm/twin-scans/import', { jobs: [{ id: 'sj_off', data: {} }] });
+      assert.equal(up.status, 403);
+      assert.equal(up.json.error, 'feature_not_available');
       assert.deepEqual(await stored(tenant), []);
+      assert.equal((await one("SELECT count(*)::int AS n FROM farm.twin_scan_job WHERE id IN ('sj_1', 'sj_off')")).n, 0);
     } finally { await state('on'); }
   });
 
@@ -192,6 +197,37 @@ describe("someone who sees one supplier's farms", () => {
     assert.equal(r.json.error, 'whole_account_only');
     assert.equal((await limited.put(`/farm/twins/${mine.id}`, { ...mine, farmId: null })).status, 403);
   });
+
+  test("cannot move another supplier's twin onto their own farm", async () => {
+    const theirs = twin({ farmId: f2, name: 'Their barn' });
+    assert.equal((await owner.post('/farm/twins', theirs)).status, 201);
+    const r = await limited.put(`/farm/twins/${theirs.id}`, { ...theirs, farmId: f1, name: 'Ours now' });
+    assert.equal(r.status, 404, r.text);
+    const [row] = (await stored(tenant)).filter((x) => x.id === theirs.id);
+    assert.equal(row.farm_id, f2);
+    assert.equal(row.name, 'Their barn');
+  });
+});
+
+describe('limits', () => {
+  test('an account at the most twins it may keep is answered 422, not 409', async () => {
+    const { MAX_TWINS } = await import('../../api/v1/farm/features/twin-store/rules.mjs');
+    const have = (await one('SELECT count(*)::int AS n FROM farm.twin WHERE tenant_id = $1', [tenant])).n;
+    await harness.db.query(
+      `INSERT INTO farm.twin (tenant_id, id, farm_id, kind, name, geometry, data)
+       SELECT $1, 'fill_' || g, NULL, 'barn', 'Filler', '{"type":"circle","center":[0,0],"radiusM":1}'::jsonb, '{}'::jsonb
+         FROM generate_series(1, $2::int) g`, [tenant, MAX_TWINS - have]);
+    try {
+      const r = await owner.post('/farm/twins', twin());
+      assert.equal(r.status, 422, r.text);
+      assert.equal(r.json.error, `at_most_${MAX_TWINS}_twins`);
+      const up = await owner.post('/farm/twins/import', { twins: [twin()] });
+      assert.equal(up.data.added, 0);
+      assert.equal(up.data.refused[0].reason, `at_most_${MAX_TWINS}_twins`);
+    } finally {
+      await harness.db.query("DELETE FROM farm.twin WHERE tenant_id = $1 AND id LIKE 'fill\\_%'", [tenant]);
+    }
+  });
 });
 
 describe('the one-time upload from a browser', () => {
@@ -216,6 +252,41 @@ describe('the one-time upload from a browser', () => {
     assert.deepEqual(await stored(tenant), rows);
   });
 
+  test('answers which ids were already saved', async () => {
+    const t = twin();
+    await owner.post('/farm/twins', t);
+    const r = await owner.post('/farm/twins/import', { twins: [t, twin()] });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.data.alreadyIds, [t.id]);
+    const j = await owner.post('/farm/twin-scans/import', { jobs: [{ id: 'sj_al', data: {} }] });
+    const again = await owner.post('/farm/twin-scans/import', { jobs: [{ id: 'sj_al', data: {} }] });
+    assert.equal(j.data.added, 1);
+    assert.deepEqual(again.data.alreadyIds, ['sj_al']);
+    assert.equal((await owner.del('/farm/twin-scans/sj_al')).status, 200);
+  });
+
+  test('one item the database will not take is refused alone; the rest go in', async () => {
+    // A stand-in for any failure inside the database for one item (a trigger on this test copy only).
+    await harness.db.query(`CREATE OR REPLACE FUNCTION farm.test_refuse_boom() RETURNS trigger LANGUAGE plpgsql AS
+      $f$ BEGIN IF NEW.name = 'boom' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $f$`);
+    await harness.db.query('CREATE TRIGGER test_refuse_boom BEFORE INSERT ON farm.twin FOR EACH ROW EXECUTE FUNCTION farm.test_refuse_boom()');
+    try {
+      const good = [twin(), twin()]; const bad = twin({ name: 'boom' });
+      const nul = twin({ data: { notes: 'a\u0000b' } });
+      const r = await owner.post('/farm/twins/import', { twins: [good[0], bad, nul, good[1]] });
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.data.added, 2);
+      assert.deepEqual(r.data.refused, [{ id: bad.id, reason: 'could_not_save' }, { id: nul.id, reason: 'bad_character' }]);
+      const ids = (await stored(tenant)).map((x) => x.id);
+      assert.ok(good.every((t) => ids.includes(t.id)) && !ids.includes(bad.id) && !ids.includes(nul.id));
+      const one1 = await owner.post('/farm/twins', twin({ name: 'x\u0000' }));
+      assert.equal(one1.status, 400);
+      assert.equal(one1.json.error, 'bad_character');
+    } finally {
+      await harness.db.query('DROP TRIGGER IF EXISTS test_refuse_boom ON farm.twin; DROP FUNCTION IF EXISTS farm.test_refuse_boom()');
+    }
+  });
+
   test('a limited person cannot upload twins on no farm or on other farms', async () => {
     const ok1 = twin(); const off = twin({ farmId: f2 }); const loose = twin({ farmId: null });
     const r = await limited.post('/farm/twins/import', { twins: [ok1, off, loose] });
@@ -231,8 +302,11 @@ describe('paused', () => {
     try {
       assert.equal((await owner.get('/farm/twins')).status, 200);
       assert.equal((await owner.get('/farm/twin-scans')).status, 200);
-      assert.notEqual((await owner.post('/farm/twins', twin())).status, 201);
-      assert.notEqual((await owner.put('/farm/twin-scans/sj_paused', { data: {} })).status, 200);
+      for (const r of [await owner.post('/farm/twins', twin()), await owner.put('/farm/twin-scans/sj_paused', { data: {} })]) {
+        assert.equal(r.status, 403, r.text);
+        assert.equal(r.json.error, 'feature_not_available');
+        assert.equal(r.json.reason, 'paused');
+      }
     } finally { await state('on'); }
   });
 });

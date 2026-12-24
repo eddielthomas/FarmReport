@@ -292,7 +292,7 @@ const store = createSyncedList<Twin, TwinWire>({
   toWire: twinToWire, fromWire: twinFromWire, writes: 'create', saveDelayMs: 600,
 });
 
-const serverSnapshot = (): SyncView<Twin> => ({ phase: 'loading', items: [], loadError: null, saveError: null, unsaved: 0, notice: null });
+const serverSnapshot = (): SyncView<Twin> => ({ phase: 'loading', items: [], loadError: null, saveError: null, unsaved: 0, refused: [], notice: null });
 
 const HISTORY_LIMIT = 50;
 let undoStack: Twin[][] = [];

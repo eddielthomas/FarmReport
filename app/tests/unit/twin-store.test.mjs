@@ -3,7 +3,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  wireId, uploadBrowserCopy, uploadNotice, isRefusal,
+  wireId, uploadBrowserCopy, uploadNotice, isRefusal, settleAlready, sameAsSaved,
 } from '../../src/crm/lib/studio-upload.ts';
 import { studioKey } from '../../src/crm/lib/studio-storage.ts';
 import { cleanTwin, cleanJob, cleanGeometry, cleanList, ID_RE } from '../../api/v1/farm/features/twin-store/rules.mjs';
@@ -64,6 +64,31 @@ describe('the one-time upload', () => {
     assert.equal(s.getItem(KEY), null);
   });
 
+  test('what the server already had stays until it is compared with the saved copy', async () => {
+    const items = [{ id: 't1', name: 'same' }, { id: 't2', name: 'mine' }, { id: 't3', name: 'new' }];
+    const s = memoryStore({ [KEY]: JSON.stringify(items) });
+    const o = await uploadBrowserCopy(s, KEY, toWire, async () => ({ added: 1, already: 2, alreadyIds: ['t1', 't2'], refused: [] }));
+    assert.deepEqual(o, { kind: 'saved', added: 1, already: 2, kept: 0, alreadyIds: ['t1', 't2'] });
+    assert.deepEqual(JSON.parse(s.getItem(KEY)), items.slice(0, 2), 'the new one is cleared, the others wait');
+    const saved = new Map([['t1', { id: 't1', name: 'same', createdAt: 'x' }], ['t2', { id: 't2', name: 'theirs' }]]);
+    assert.equal(settleAlready(s, KEY, toWire, o.alreadyIds, saved), 1);
+    assert.deepEqual(JSON.parse(s.getItem(KEY)), [items[1]], 'a different copy is kept, never deleted');
+    assert.equal(settleAlready(s, KEY, toWire, ['t2'], new Map([['t2', { id: 't2', name: 'mine' }]])), 0);
+    assert.equal(s.getItem(KEY), null);
+  });
+
+  test('an already-saved twin this person cannot see is kept', () => {
+    const s = memoryStore({ [KEY]: JSON.stringify([{ id: 't1', name: 'a' }]) });
+    assert.equal(settleAlready(s, KEY, toWire, ['t1'], new Map()), 1);
+    assert.ok(s.getItem(KEY));
+  });
+
+  test('the same copy, whatever order the server keeps the keys in', () => {
+    assert.equal(sameAsSaved({ id: 'a', data: { x: 1, y: { b: 2, a: 1 } } }, { id: 'a', data: { y: { a: 1, b: 2 }, x: 1 }, updatedAt: 'z' }), true);
+    assert.equal(sameAsSaved({ id: 'a', data: { x: 1 } }, { id: 'a', data: { x: 2 } }), false);
+    assert.equal(sameAsSaved({ id: 'a' }, null), false);
+  });
+
   test('what the server refused stays in the browser, exactly as it was', async () => {
     const items = [{ id: 't1', name: 'a' }, { id: 't2', name: 'b', extra: [1, 2] }];
     const s = memoryStore({ [KEY]: JSON.stringify(items) });
@@ -96,7 +121,7 @@ describe('the one-time upload', () => {
       const raw = JSON.stringify([{ id: 't1' }]);
       const s = memoryStore({ [KEY]: raw });
       const o = await uploadBrowserCopy(s, KEY, toWire, fail(status));
-      assert.deepEqual(o, { kind: 'refused', status, kept: 1 });
+      assert.deepEqual(o, { kind: 'refused', status, error: 'x', kept: 1 });
       assert.equal(s.getItem(KEY), raw);
     }
   });
@@ -110,10 +135,15 @@ describe('the one-time upload', () => {
 describe('what the person is told', () => {
   test('saved, partly saved, not saved', () => {
     assert.equal(uploadNotice('twin', { kind: 'nothing' }), null);
-    assert.equal(uploadNotice('twin', { kind: 'saved', added: 0, already: 3, kept: 0 }), null);
+    assert.equal(uploadNotice('twin', { kind: 'saved', added: 0, already: 0, kept: 0 }), null);
+    assert.equal(uploadNotice('twin', { kind: 'saved', added: 0, already: 3, kept: 0 }), '3 twins kept in this browser were already saved for your team, so the saved copies were left as they were.');
+    assert.match(uploadNotice('twin', { kind: 'saved', added: 0, already: 3, kept: 0, differs: 1 }), /already saved.*1 twin in this browser is different from the saved copy, so this browser's copy is kept too\. It stays in this browser/);
     assert.equal(uploadNotice('twin', { kind: 'saved', added: 1, already: 0, kept: 0 }), '1 twin kept in this browser was saved for your team.');
     assert.match(uploadNotice('twin', { kind: 'saved', added: 3, already: 0, kept: 2 }), /^3 twins kept in this browser were saved for your team\. 2 twins could not be saved\. They stay in this browser until you sign out\.$/);
     assert.match(uploadNotice('build', { kind: 'refused', status: 403, kept: 2 }), /only owners and managers can save builds/);
+    assert.match(uploadNotice('build', { kind: 'refused', status: 403, error: 'missing_permission:farm.zone.write', kept: 2 }), /only owners and managers can save builds/);
+    assert.match(uploadNotice('twin', { kind: 'refused', status: 403, error: 'feature_not_available', kept: 1 }), /switched off/);
+    assert.match(uploadNotice('twin', { kind: 'refused', status: 402, error: 'feature_not_in_plan', kept: 1 }), /isn't part of your plan/);
     assert.match(uploadNotice('twin', { kind: 'unreachable', kept: 1 }), /server could not be reached.*reload the page/);
   });
 });
@@ -157,6 +187,15 @@ describe('what the server takes', () => {
   test('the id in the address must match the body', () => {
     assert.equal(cleanTwin({ ...base, id: 'other' }, 't_1').error, 'id_does_not_match');
     assert.ok(cleanTwin({ ...base, id: undefined }, 't_1').twin);
+  });
+  test('the character \\u0000 is refused anywhere: Postgres cannot keep it', () => {
+    assert.equal(cleanTwin({ ...base, name: 'Ba\u0000rn' }).error, 'bad_character');
+    assert.equal(cleanTwin({ ...base, data: { notes: [{ text: 'a\u0000' }] } }).error, 'bad_character');
+    assert.equal(cleanTwin({ ...base, data: { ['k\u0000']: 1 } }).error, 'bad_character');
+    assert.equal(cleanJob({ id: 'sj_1', data: { label: '\u0000' } }).error, 'bad_character');
+    assert.equal(cleanTwin({ ...base, data: { notes: 'half a pair \ud800' } }).error, 'bad_character');
+    assert.ok(cleanTwin({ ...base, name: 'Barn \u{1F404}' }).twin, 'a whole pair (an emoji) is fine');
+    assert.ok(cleanTwin({ ...base, data: { notes: 'a backslash and u0000 typed: \\u0000' } }).twin, 'the typed text is fine');
   });
   test('jobs and lists', () => {
     assert.ok(cleanJob({ id: 'sj_1', data: { a: 1 } }).job);

@@ -45,6 +45,24 @@ async function placeCheck(c, req, farmId) {
   return (await farmOf(c, farmId, req.tenant.id)) ? 'ok' : 'no_farm';
 }
 const refusePlace = (res, why) => (why === 'no_farm' ? notFound(res) : send(res, 403, { success: false, error: why }));
+// The most one account (twins) or one person (builds) may keep: a clear "no" that is not a
+// clash with an existing id (409), so the studio does not try the change another way.
+const tooMany = (res, error) => send(res, 422, { success: false, error });
+
+// One item of an upload, in a savepoint of its own: an item the database will not take
+// is refused by itself and the rest of the upload still goes in. → the row count, or null.
+async function insertOne(c, sql, params) {
+  await c.query('SAVEPOINT upload_item');
+  try {
+    const { rowCount } = await c.query(sql, params);
+    await c.query('RELEASE SAVEPOINT upload_item');
+    return rowCount;
+  } catch (err) {
+    await c.query('ROLLBACK TO SAVEPOINT upload_item');
+    console.error('[twin-store] an uploaded item was not saved:', err?.code ?? err?.message ?? err);
+    return null;
+  }
+}
 
 const TWIN_COLS = `id, farm_id AS "farmId", kind, name, geometry, data, created_at AS "createdAt", updated_at AS "updatedAt"`;
 
@@ -73,7 +91,7 @@ async function createTwin(req, res) {
     return row ?? 'exists';
   });
   if (out === 'exists') return send(res, 409, { success: false, error: 'twin_exists' });
-  if (out === 'too_many') return send(res, 409, { success: false, error: `at_most_${MAX_TWINS}_twins` });
+  if (out === 'too_many') return tooMany(res, `at_most_${MAX_TWINS}_twins`);
   if (typeof out === 'string') return refusePlace(res, out);
   recordAudit({ req, action: 'farm.twin.created', resource: 'farm.twin', resourceId: null, payload: { twin: twin.id, kind: twin.kind } });
   created(res, out);
@@ -105,9 +123,11 @@ async function deleteTwin(req, res, { twinId }) {
 }
 
 // Twins a browser kept before they were saved here. Nothing already saved is changed, so
-// sending the same list twice adds nothing. A twin on a farm that is not (or no longer)
-// this customer's is kept, on no farm, for people who see the whole account; for a person
-// limited to one supplier it is refused, as is any twin on no farm.
+// sending the same list twice adds nothing; the ids already saved are answered (alreadyIds),
+// so the browser can keep its own copy where it differs. A twin on a farm that is not (or
+// no longer) this customer's is kept, on no farm, for people who see the whole account; for
+// a person limited to one supplier it is refused, as is any twin on no farm. Each item goes
+// in a savepoint of its own (insertOne), so one the database will not take is refused alone.
 async function importTwins(req, res) {
   const b = await body(req, res, MANY); if (b === undefined) return;
   const { items, error } = cleanList(b, 'twins', MAX_IMPORT);
@@ -115,7 +135,7 @@ async function importTwins(req, res) {
   const limited = !!scopeOf(req);
   const out = await withTenantConn(req, async (c) => {
     let room = MAX_TWINS - await countTwins(c, req.tenant.id);
-    const result = { added: 0, already: 0, refused: [] };
+    const result = { added: 0, already: 0, alreadyIds: [], refused: [] };
     const farms = new Map();
     for (const item of items) {
       const { twin, error: why } = cleanTwin(item);
@@ -129,11 +149,12 @@ async function importTwins(req, res) {
         }
       } else if (limited) { result.refused.push({ id, reason: 'whole_account_only' }); continue; }
       if (room <= 0) { result.refused.push({ id, reason: `at_most_${MAX_TWINS}_twins` }); continue; }
-      const { rowCount } = await c.query(
+      const rowCount = await insertOne(c,
         `INSERT INTO farm.twin (tenant_id, id, farm_id, kind, name, geometry, data, created_by, updated_by)
          VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $8) ON CONFLICT (tenant_id, id) DO NOTHING`,
         [req.tenant.id, twin.id, twin.farmId, twin.kind, twin.name, JSON.stringify(twin.geometry), JSON.stringify(twin.data), actor(req)]);
-      if (rowCount) { result.added++; room--; } else result.already++;
+      if (rowCount === null) result.refused.push({ id, reason: 'could_not_save' });
+      else if (rowCount) { result.added++; room--; } else { result.already++; result.alreadyIds.push(twin.id); }
     }
     return result;
   });
@@ -174,7 +195,7 @@ async function putJob(req, res, { jobId }) {
        RETURNING ${JOB_COLS}`, [req.tenant.id, me, job.id, job.farmId, JSON.stringify(job.data)]);
     return row;
   });
-  if (out === 'too_many') return send(res, 409, { success: false, error: `at_most_${MAX_JOBS}_builds` });
+  if (out === 'too_many') return tooMany(res, `at_most_${MAX_JOBS}_builds`);
   if (typeof out === 'string') return refusePlace(res, out);
   ok(res, out);
 }
@@ -197,7 +218,7 @@ async function importJobs(req, res) {
   const limited = !!scopeOf(req);
   const out = await withTenantConn(req, async (c) => {
     let room = MAX_JOBS - await countJobs(c, req.tenant.id, me);
-    const result = { added: 0, already: 0, refused: [] };
+    const result = { added: 0, already: 0, alreadyIds: [], refused: [] };
     for (const item of items) {
       const { job, error: why } = cleanJob(item);
       const id = typeof item?.id === 'string' ? item.id.slice(0, 100) : null;
@@ -207,9 +228,10 @@ async function importJobs(req, res) {
         job.farmId = null;
       } else if (!job.farmId && limited) { result.refused.push({ id, reason: 'whole_account_only' }); continue; }
       if (room <= 0) { result.refused.push({ id, reason: `at_most_${MAX_JOBS}_builds` }); continue; }
-      const { rowCount } = await c.query(`${JOB_INSERT} ON CONFLICT (tenant_id, user_id, id) DO NOTHING`,
+      const rowCount = await insertOne(c, `${JOB_INSERT} ON CONFLICT (tenant_id, user_id, id) DO NOTHING`,
         [req.tenant.id, me, job.id, job.farmId, JSON.stringify(job.data)]);
-      if (rowCount) { result.added++; room--; } else result.already++;
+      if (rowCount === null) result.refused.push({ id, reason: 'could_not_save' });
+      else if (rowCount) { result.added++; room--; } else { result.already++; result.alreadyIds.push(job.id); }
     }
     return result;
   });

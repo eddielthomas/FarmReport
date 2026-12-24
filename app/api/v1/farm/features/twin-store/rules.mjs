@@ -49,11 +49,25 @@ export function cleanGeometry(g) {
 
 const bytes = (v) => Buffer.byteLength(JSON.stringify(v), 'utf8');
 
+// Postgres cannot keep the character \u0000 in text or jsonb, nor half of a surrogate pair
+// (JSON.parse lets both through): a string (or a key) holding one would fail the whole
+// save, so it is refused here with a reason instead.
+const badString = (v) => v.includes('\u0000') || !v.isWellFormed();
+export function hasBadText(v, depth = 0) {
+  if (typeof v === 'string') return badString(v);
+  if (v === null || typeof v !== 'object') return false;
+  if (depth > 64) return true;   // nested deeper than the studio ever writes: refused too
+  if (Array.isArray(v)) return v.some((x) => hasBadText(x, depth + 1));
+  for (const [k, x] of Object.entries(v)) if (badString(k) || hasBadText(x, depth + 1)) return true;
+  return false;
+}
+
 // One twin as the studio sends it: { id, farmId, kind, name, geometry, data }.
 // The id comes from the address on a change (`idFromPath`), from the body otherwise.
 // → { twin } or { error: 'reason_in_snake_case' }
 export function cleanTwin(body, idFromPath = null) {
   if (!isObj(body)) return { error: 'twin_must_be_an_object' };
+  if (hasBadText(body)) return { error: 'bad_character' };
   const id = idFromPath ?? body.id;
   if (typeof id !== 'string' || !ID_RE.test(id)) return { error: 'bad_id' };
   if (idFromPath && body.id !== undefined && body.id !== idFromPath) return { error: 'id_does_not_match' };
@@ -74,6 +88,7 @@ export function cleanTwin(body, idFromPath = null) {
 // One scan job: { id, farmId, data }. → { job } or { error }
 export function cleanJob(body, idFromPath = null) {
   if (!isObj(body)) return { error: 'job_must_be_an_object' };
+  if (hasBadText(body)) return { error: 'bad_character' };
   const id = idFromPath ?? body.id;
   if (typeof id !== 'string' || !ID_RE.test(id)) return { error: 'bad_id' };
   if (idFromPath && body.id !== undefined && body.id !== idFromPath) return { error: 'id_does_not_match' };
