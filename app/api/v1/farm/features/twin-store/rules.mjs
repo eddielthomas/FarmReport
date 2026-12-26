@@ -68,6 +68,7 @@ export function hasBadText(v, depth = 0) {
 export function cleanTwin(body, idFromPath = null) {
   if (!isObj(body)) return { error: 'twin_must_be_an_object' };
   if (hasBadText(body)) return { error: 'bad_character' };
+  // `updatedAt` (the version the caller last saw, cleanSeen) is not part of the twin.
   const id = idFromPath ?? body.id;
   if (typeof id !== 'string' || !ID_RE.test(id)) return { error: 'bad_id' };
   if (idFromPath && body.id !== undefined && body.id !== idFromPath) return { error: 'id_does_not_match' };
@@ -99,6 +100,19 @@ export function cleanJob(body, idFromPath = null) {
   if (!isObj(data)) return { error: 'data_must_be_an_object' };
   if (bytes(data) > MAX_JOB_BYTES) return { error: 'job_too_large' };
   return { job: { id, farmId, data } };
+}
+
+// The version of a twin the studio last saw: its updated_at exactly as the server sent it
+// (UTC, to the microsecond; feature.mjs VERSION). It is only ever compared as text, never
+// read as a date, so nothing odd in it can reach the database.
+//   undefined (not sent): no check, the change is saved whatever is there (older callers).
+//   null: the caller has never seen a saved copy (it thinks the twin is new).
+// → { seen } or { error: 'bad_version' }
+const SEEN_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+export function cleanSeen(v) {
+  if (v === undefined) return { seen: undefined };
+  if (v === null) return { seen: null };
+  return typeof v === 'string' && SEEN_RE.test(v) ? { seen: v } : { error: 'bad_version' };
 }
 
 // A list sent in one upload. → { items } or { error }

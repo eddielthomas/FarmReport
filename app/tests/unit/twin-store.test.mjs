@@ -6,7 +6,7 @@ import {
   wireId, uploadBrowserCopy, uploadNotice, isRefusal, settleAlready, sameAsSaved,
 } from '../../src/crm/lib/studio-upload.ts';
 import { studioKey } from '../../src/crm/lib/studio-storage.ts';
-import { cleanTwin, cleanJob, cleanGeometry, cleanList, ID_RE } from '../../api/v1/farm/features/twin-store/rules.mjs';
+import { cleanTwin, cleanJob, cleanGeometry, cleanList, cleanSeen, ID_RE } from '../../api/v1/farm/features/twin-store/rules.mjs';
 
 function memoryStore(init = {}) {
   const m = new Map(Object.entries(init));
@@ -202,5 +202,19 @@ describe('what the server takes', () => {
     assert.equal(cleanJob({ id: 'sj_1', data: [] }).error, 'data_must_be_an_object');
     assert.equal(cleanList({ twins: {} }, 'twins').error, 'twins_must_be_a_list');
     assert.equal(cleanList({ twins: [1, 2, 3] }, 'twins', 2).error, 'at_most_2_at_once');
+  });
+  test('the version a change was made on: as the server sent it, never seen, or not sent; nothing else', () => {
+    assert.deepEqual(cleanSeen('2026-12-26T10:00:00.123456Z'), { seen: '2026-12-26T10:00:00.123456Z' });
+    assert.deepEqual(cleanSeen(null), { seen: null });
+    assert.deepEqual(cleanSeen(undefined), { seen: undefined });
+    for (const bad of ['', 'yesterday', '2026-12-26T10:00:00Z', '2026-12-26T10:00:00.123Z', '2026-12-26 10:00:00.123456Z',
+      '2026-12-26T10:00:00.123456Z ', 42, {}, [], true]) {
+      assert.deepEqual(cleanSeen(bad), { error: 'bad_version' }, JSON.stringify(bad));
+    }
+  });
+  test('the version is not part of the twin', () => {
+    const t = cleanTwin({ id: 't1', kind: 'barn', name: 'Barn', geometry: { type: 'point', lng: 1, lat: 2 }, updatedAt: '2026-12-26T10:00:00.123456Z' }).twin;
+    assert.equal('updatedAt' in t, false);
+    assert.equal('updatedAt' in t.data, false);
   });
 });

@@ -363,3 +363,209 @@ describe('satellite builds (scan jobs)', () => {
     assert.equal((await manager.get('/farm/twin-scans')).data.jobs.length, 2);
   });
 });
+
+describe('two people changing one twin', () => {
+  const VERSION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+  const put = (who, t, updatedAt) => who.put(`/farm/twins/${t.id}`, updatedAt === undefined ? t : { ...t, updatedAt });
+
+  test('the list and every change carry the version; a change made on it is saved with a new one', async () => {
+    const t = twin();
+    const made = await owner.post('/farm/twins', t);
+    assert.equal(made.status, 201, made.text);
+    const v0 = made.data.updatedAt;
+    assert.match(v0, VERSION);
+    assert.equal((await viewer.get('/farm/twins')).data.twins.find((x) => x.id === t.id).updatedAt, v0);
+    const u = await put(manager, { ...t, name: 'Manager barn' }, v0);
+    assert.equal(u.status, 200, u.text);
+    assert.match(u.data.updatedAt, VERSION);
+    assert.notEqual(u.data.updatedAt, v0);
+  });
+
+  test('a change made on an older version is refused with the twin as it is now; nothing is written', async () => {
+    const t = twin();
+    const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;
+    const theirs = await put(manager, { ...t, name: 'Theirs' }, v0);
+    const r = await put(owner, { ...t, name: 'Mine' }, v0);
+    assert.equal(r.status, 409, r.text);
+    assert.equal(r.json.error, 'changed_elsewhere');
+    assert.equal(r.json.current.name, 'Theirs');
+    assert.equal(r.json.current.updatedAt, theirs.data.updatedAt);
+    assert.deepEqual(r.json.current.geometry, t.geometry);
+    assert.equal((await stored(tenant)).find((x) => x.id === t.id).name, 'Theirs');
+    // Keeping mine: sent again on their version, it is saved.
+    const again = await put(owner, { ...t, name: 'Mine' }, r.json.current.updatedAt);
+    assert.equal(again.status, 200, again.text);
+    assert.equal((await stored(tenant)).find((x) => x.id === t.id).name, 'Mine');
+  });
+
+  test('a change sent twice is saved once: one already so is not a conflict', async () => {
+    const t = twin();
+    const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;
+    const first = await put(owner, { ...t, name: 'Twice' }, v0);
+    const second = await put(owner, { ...t, name: 'Twice' }, v0);   // the same change again, on the old version
+    assert.equal(second.status, 200, second.text);
+    assert.equal(second.data.updatedAt, first.data.updatedAt, 'nothing written the second time');
+  });
+
+  test('never seen (null): taken only when it is the same as the saved one', async () => {
+    const t = twin();
+    await owner.post('/farm/twins', t);
+    assert.equal((await put(manager, t, null)).status, 200);
+    const r = await put(manager, { ...t, name: 'Not the same' }, null);
+    assert.equal(r.status, 409, r.text);
+    assert.equal(r.json.current.name, 'Big barn');
+  });
+
+  test('two changes on one version at the same moment: one is saved, the other is told', async () => {
+    const t = twin();
+    const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;
+    const both = await Promise.all([put(owner, { ...t, name: 'One' }, v0), put(manager, { ...t, name: 'Two' }, v0)]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+    const saved = both.find((r) => r.status === 200).data.name;
+    assert.equal(both.find((r) => r.status === 409).json.current.name, saved);
+    assert.equal((await stored(tenant)).find((x) => x.id === t.id).name, saved);
+  });
+
+  test('a delete on an older version is refused; on the current one it deletes', async () => {
+    const t = twin();
+    const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;
+    const v1 = (await put(manager, { ...t, name: 'Changed' }, v0)).data.updatedAt;
+    const stale = await owner.del(`/farm/twins/${t.id}?updatedAt=${encodeURIComponent(v0)}`);
+    assert.equal(stale.status, 409, stale.text);
+    assert.equal(stale.json.current.name, 'Changed');
+    assert.ok((await stored(tenant)).some((x) => x.id === t.id), 'not deleted');
+    assert.equal((await owner.del(`/farm/twins/${t.id}?updatedAt=${encodeURIComponent(v1)}`)).status, 200);
+    assert.ok(!(await stored(tenant)).some((x) => x.id === t.id));
+  });
+
+  test('a version that is not one is refused', async () => {
+    const t = twin();
+    await owner.post('/farm/twins', t);
+    for (const bad of ['yesterday', '2026-12-26T10:00:00Z', 42, '2026-12-26T10:00:00.000001Z; x']) {
+      const r = await put(owner, t, bad);
+      assert.equal(r.status, 400, String(bad));
+      assert.equal(r.json.error, 'bad_version');
+    }
+    assert.equal((await owner.del(`/farm/twins/${t.id}?updatedAt=soon`)).status, 400);
+    assert.ok((await stored(tenant)).some((x) => x.id === t.id));
+  });
+
+  test('a twin that is not there is told apart from a farm that is not', async () => {
+    const t = twin();
+    const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;
+    const farmGone = await put(owner, { ...t, farmId: rivalFarm }, v0);
+    assert.equal(farmGone.status, 404);
+    assert.equal(farmGone.json.error, 'farm_not_found');
+    assert.equal((await owner.del(`/farm/twins/${t.id}`)).status, 200);
+    const twinGone = await put(owner, t, v0);
+    assert.equal(twinGone.status, 404);
+    assert.equal(twinGone.json.error, 'not_found');
+  });
+});
+
+describe('limits, with requests at the same moment', () => {
+  test('adds and uploads at the same moment cannot pass the most twins an account may keep', async () => {
+    const { MAX_TWINS } = await import('../../api/v1/farm/features/twin-store/rules.mjs');
+    const count = async () => (await one('SELECT count(*)::int AS n FROM farm.twin WHERE tenant_id = $1', [tenant])).n;
+    await harness.db.query(
+      `INSERT INTO farm.twin (tenant_id, id, farm_id, kind, name, geometry, data)
+       SELECT $1, 'race_' || g, NULL, 'barn', 'Filler', '{"type":"circle","center":[0,0],"radiusM":1}'::jsonb, '{}'::jsonb
+         FROM generate_series(1, $2::int) g`, [tenant, MAX_TWINS - (await count()) - 1]);
+    try {
+      const adds = await Promise.all(Array.from({ length: 6 }, () => owner.post('/farm/twins', twin({ farmId: null }))));
+      assert.deepEqual(adds.map((r) => r.status).sort(), [201, 422, 422, 422, 422, 422]);
+      assert.equal(await count(), MAX_TWINS);
+      // One place again, and three uploads of two at once: one twin gets in.
+      await harness.db.query("DELETE FROM farm.twin WHERE tenant_id = $1 AND id = 'race_1'", [tenant]);
+      const ups = await Promise.all(Array.from({ length: 3 }, () => manager.post('/farm/twins/import', { twins: [twin({ farmId: null }), twin({ farmId: null })] })));
+      assert.ok(ups.every((r) => r.status === 200), ups.map((r) => r.text).join(' '));
+      assert.equal(ups.reduce((n, r) => n + r.data.added, 0), 1);
+      assert.equal(await count(), MAX_TWINS);
+    } finally {
+      await harness.db.query("DELETE FROM farm.twin WHERE tenant_id = $1 AND id LIKE 'race\\_%'", [tenant]);
+    }
+  });
+
+  test('the same for builds: one person cannot pass the most by starting several at once', async () => {
+    const { MAX_JOBS } = await import('../../api/v1/farm/features/twin-store/rules.mjs');
+    const have = (await one('SELECT count(*)::int AS n FROM farm.twin_scan_job WHERE tenant_id = $1 AND user_id = $2', [tenant, owner.id])).n;
+    await harness.db.query(
+      `INSERT INTO farm.twin_scan_job (tenant_id, user_id, id, farm_id, data)
+       SELECT $1, $2, 'jrace_' || g, NULL, '{}'::jsonb FROM generate_series(1, $3::int) g`, [tenant, owner.id, MAX_JOBS - have - 1]);
+    try {
+      const rs = await Promise.all(Array.from({ length: 5 }, (_, i) => owner.put(`/farm/twin-scans/sj_race_${i}`, { data: {} })));
+      assert.deepEqual(rs.map((r) => r.status).sort(), [200, 422, 422, 422, 422]);
+      const ups = await Promise.all(Array.from({ length: 3 }, (_, i) => owner.post('/farm/twin-scans/import', { jobs: [{ id: `sj_race_up${i}`, data: {} }] })));
+      assert.equal(ups.reduce((n, r) => n + r.data.added, 0), 0, 'already at the most');
+    } finally {
+      await harness.db.query("DELETE FROM farm.twin_scan_job WHERE tenant_id = $1 AND (id LIKE 'jrace\\_%' OR id LIKE 'sj\\_race\\_%')", [tenant]);
+    }
+  });
+});
+
+describe("builds are each person's own, in the database too", () => {
+  test("under the app's role, another person's builds can be neither read nor written", async () => {
+    assert.equal((await owner.put('/farm/twin-scans/sj_owner_only', { data: { status: 'running' } })).status, 200);
+    const c = await harness.db.connect();
+    // As withTenantConn sets it up for one person (db/pool.mjs), with no `user_id = ...` of the handler's.
+    const as = async (who) => {
+      await c.query('BEGIN');
+      await c.query(`SELECT set_config('rwr.tenant_id', $1, true), set_config('app.actor_id', $2, true),
+                            set_config('rwr.supplier_id', '', true), set_config('role', 'farm_app', true)`, [tenant, who]);
+    };
+    try {
+      await as(manager.id);
+      const seen = (await c.query('SELECT id FROM farm.twin_scan_job WHERE tenant_id = $1', [tenant])).rows.map((r) => r.id);
+      assert.ok(!seen.includes('sj_owner_only'), 'not seen');
+      assert.equal((await c.query(`UPDATE farm.twin_scan_job SET data = '{"x":1}'::jsonb WHERE id = 'sj_owner_only'`)).rowCount, 0, 'not changed');
+      assert.equal((await c.query(`DELETE FROM farm.twin_scan_job WHERE id = 'sj_owner_only'`)).rowCount, 0, 'not deleted');
+      await assert.rejects(
+        c.query(`INSERT INTO farm.twin_scan_job (tenant_id, user_id, id, data) VALUES ($1, $2, 'sj_planted', '{}'::jsonb)`, [tenant, owner.id]),
+        /row-level security/, 'not made in their name');
+      await c.query('ROLLBACK');
+      await as('');   // a staff token with no person
+      assert.equal((await c.query('SELECT count(*)::int AS n FROM farm.twin_scan_job')).rows[0].n, 0);
+      await c.query('ROLLBACK');
+      await as(owner.id);
+      assert.ok((await c.query('SELECT id FROM farm.twin_scan_job')).rows.some((r) => r.id === 'sj_owner_only'), 'the owner still sees their own');
+      await c.query('ROLLBACK');
+    } finally {
+      await c.query('ROLLBACK').catch(() => {});
+      c.release();
+    }
+    assert.equal((await owner.del('/farm/twin-scans/sj_owner_only')).status, 200);
+  });
+
+  test("deleting a farm still moves everyone's builds on it to no farm", async () => {
+    const made = await owner.post('/farm/farms', { name: 'Farm that goes too', boundaries: square(-93.2, 42.4) });
+    assert.equal(made.status, 201, made.text);
+    const gone = made.data.id;
+    assert.equal((await manager.put('/farm/twin-scans/sj_mgr_on_gone', { farmId: gone, data: {} })).status, 200);
+    const r = await owner.del(`/farm/farms/${gone}`);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(await one('SELECT farm_id FROM farm.twin_scan_job WHERE tenant_id = $1 AND id = $2', [tenant, 'sj_mgr_on_gone']), { farm_id: null });
+    assert.equal((await manager.del('/farm/twin-scans/sj_mgr_on_gone')).status, 200);
+  });
+});
+
+describe('a plan without twins', () => {
+  test('the list is refused as not in the plan; the catalogue says so; the farm map is not touched', async () => {
+    const status = async (id) => (await owner.get('/farm/catalogue')).data.find((c) => c.id === id)?.status;
+    const layers = await status('twin-layers');
+    const { rows: had } = await harness.db.query("DELETE FROM platform.plan_capability WHERE capability_id = 'twin-objects' RETURNING plan_version_id");
+    try {
+      const r = await owner.get('/farm/twins');
+      assert.equal(r.status, 402, r.text);
+      assert.equal(r.json.error, 'feature_not_in_plan');
+      assert.equal(await status('twin-objects'), 'upgrade');
+      assert.equal(await status('twin-layers'), layers);
+      // The catalogue's words no longer say the last change wins (670).
+      const item = (await owner.get('/farm/catalogue')).data.find((c) => c.id === 'twin-objects');
+      assert.match(item.limits, /the second is told and chooses which version to keep/);
+    } finally {
+      for (const { plan_version_id: p } of had) {
+        await harness.db.query('INSERT INTO platform.plan_capability (plan_version_id, capability_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [p, 'twin-objects']);
+      }
+    }
+  });
+});

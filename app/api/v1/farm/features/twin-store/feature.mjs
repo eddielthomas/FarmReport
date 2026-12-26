@@ -3,8 +3,8 @@
 // -----------------------------------------------------------------------------
 //   GET    /farm/twins                  every twin of the account the caller can see
 //   POST   /farm/twins                  add one        { id, farmId, kind, name, geometry, data }
-//   PUT    /farm/twins/:twinId          change one     (the same body)
-//   DELETE /farm/twins/:twinId          delete one
+//   PUT    /farm/twins/:twinId          change one     (the same body, and updatedAt: the version last seen)
+//   DELETE /farm/twins/:twinId          delete one     (?updatedAt=the version last seen)
 //   POST   /farm/twins/import           the one-time upload of twins kept in a browser { twins: [...] }
 //
 //   GET    /farm/twin-scans             the caller's own satellite builds (scan jobs)
@@ -17,6 +17,10 @@
 // the build itself does on the scanning service. A twin on a farm follows the farm's
 // supplier: a person limited to one supplier sees and changes only twins on its farms,
 // and cannot keep twins that are on no farm (they would read as the whole account's).
+// Two people changing one twin: a change or delete names the version it was made on
+// (updatedAt, as this server sent it); if the twin was changed since, nothing is written
+// and the answer is 409 changed_elsewhere with the twin as it is now, so the studio can ask
+// the person which to keep. A change that is already so (sent twice) is simply saved.
 // Capability twin-objects. Notes: docs/features/twin-store.md
 // =============================================================================
 
@@ -24,7 +28,7 @@ import {
   withTenantConn, acrossAccount, readBody, ok, created, badReq, notFound, send, recordAudit, actor, farmOf, scopeOf,
 } from '../../kit.mjs';
 import {
-  cleanTwin, cleanJob, cleanList, MAX_TWINS, MAX_JOBS, MAX_IMPORT,
+  cleanTwin, cleanJob, cleanList, cleanSeen, MAX_TWINS, MAX_JOBS, MAX_IMPORT,
 } from './rules.mjs';
 
 const CAP = 'twin-objects';
@@ -44,7 +48,10 @@ async function placeCheck(c, req, farmId) {
   if (!farmId) return scopeOf(req) ? 'whole_account_only' : 'ok';
   return (await farmOf(c, farmId, req.tenant.id)) ? 'ok' : 'no_farm';
 }
-const refusePlace = (res, why) => (why === 'no_farm' ? notFound(res) : send(res, 403, { success: false, error: why }));
+// A farm that is not there (for this caller) is told apart from a twin that is not: the
+// studio takes only the second to mean someone else deleted the twin.
+const refusePlace = (res, why) => (why === 'no_farm' ? notFound(res, 'farm_not_found')
+  : why === 'no_twin' ? notFound(res) : send(res, 403, { success: false, error: why }));
 // The most one account (twins) or one person (builds) may keep: a clear "no" that is not a
 // clash with an existing id (409), so the studio does not try the change another way.
 const tooMany = (res, error) => send(res, 422, { success: false, error });
@@ -64,7 +71,16 @@ async function insertOne(c, sql, params) {
   }
 }
 
-const TWIN_COLS = `id, farm_id AS "farmId", kind, name, geometry, data, created_at AS "createdAt", updated_at AS "updatedAt"`;
+// Counting what an account keeps and then adding to it is done one request at a time per
+// account (and per table): otherwise two requests at the same moment could both find room
+// for the last one. Held until the end of the transaction.
+const oneAtATime = (c, table, tenantId) => c.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [table, tenantId]);
+
+// A twin's version: when it was last changed, to the microsecond, as text. The studio sends
+// it back exactly as it got it, and it is only compared as text (rules.mjs cleanSeen).
+const VERSION = `to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const TWIN_COLS = `id, farm_id AS "farmId", kind, name, geometry, data, created_at AS "createdAt", ${VERSION} AS "updatedAt"`;
+const changedElsewhere = (res, current) => send(res, 409, { success: false, error: 'changed_elsewhere', current });
 
 // --- twins ----------------------------------------------------------------------------
 async function listTwins(req, res) {
@@ -83,6 +99,7 @@ async function createTwin(req, res) {
   const out = await withTenantConn(req, async (c) => {
     const place = await placeCheck(c, req, twin.farmId);
     if (place !== 'ok') return place;
+    await oneAtATime(c, 'farm.twin', req.tenant.id);
     if ((await countTwins(c, req.tenant.id)) >= MAX_TWINS) return 'too_many';
     const { rows: [row] } = await c.query(
       `INSERT INTO farm.twin (tenant_id, id, farm_id, kind, name, geometry, data, created_by, updated_by)
@@ -101,24 +118,49 @@ async function updateTwin(req, res, { twinId }) {
   const b = await body(req, res, ONE); if (b === undefined) return;
   const { twin, error } = cleanTwin(b, twinId);
   if (error) return badReq(res, error);
+  const { seen, error: badSeen } = cleanSeen(b.updatedAt);
+  if (badSeen) return badReq(res, badSeen);
+  const fields = [req.tenant.id, twin.id, twin.farmId, twin.kind, twin.name, JSON.stringify(twin.geometry), JSON.stringify(twin.data)];
   const out = await withTenantConn(req, async (c) => {
     const place = await placeCheck(c, req, twin.farmId);
-    if (place !== 'ok') return place;
+    if (place !== 'ok') return { refuse: place };
+    if (seen !== undefined) {
+      // Locked until the end, so a change in between waits and then finds the new version.
+      const { rows: [now] } = await c.query(
+        `SELECT ${TWIN_COLS}, (farm_id IS NOT DISTINCT FROM $3::uuid AND kind = $4 AND name = $5 AND geometry = $6::jsonb AND data = $7::jsonb) AS same
+           FROM farm.twin WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, fields);
+      if (!now) return { refuse: 'no_twin' };
+      const { same, ...row } = now;
+      if (same) return { row };                          // already so: a change sent twice is saved once
+      if (row.updatedAt !== seen) return { changed: row };   // changed since (or never seen): theirs is answered
+    }
+    // clock_timestamp(): each change gets a version of its own, even two in one moment.
     const { rows: [row] } = await c.query(
-      `UPDATE farm.twin SET farm_id = $3, kind = $4, name = $5, geometry = $6::jsonb, data = $7::jsonb, updated_by = $8, updated_at = now()
-        WHERE tenant_id = $1 AND id = $2 RETURNING ${TWIN_COLS}`,
-      [req.tenant.id, twin.id, twin.farmId, twin.kind, twin.name, JSON.stringify(twin.geometry), JSON.stringify(twin.data), actor(req)]);
-    return row ?? 'no_farm';   // not this customer's twin (or not one this person may see): 404
+      `UPDATE farm.twin SET farm_id = $3, kind = $4, name = $5, geometry = $6::jsonb, data = $7::jsonb, updated_by = $8, updated_at = clock_timestamp()
+        WHERE tenant_id = $1 AND id = $2 RETURNING ${TWIN_COLS}`, [...fields, actor(req)]);
+    return row ? { row } : { refuse: 'no_twin' };   // not this customer's twin (or not one this person may see): 404
   });
-  if (typeof out === 'string') return refusePlace(res, out);
-  ok(res, out);
+  if (out.refuse) return refusePlace(res, out.refuse);
+  if (out.changed) return changedElsewhere(res, out.changed);
+  ok(res, out.row);
 }
 
 async function deleteTwin(req, res, { twinId }) {
-  const gone = await withTenantConn(req, async (c) => (await c.query(
-    'DELETE FROM farm.twin WHERE tenant_id = $1 AND id = $2 RETURNING kind', [req.tenant.id, twinId])).rows[0] ?? null);
-  if (!gone) return notFound(res);
-  recordAudit({ req, action: 'farm.twin.deleted', resource: 'farm.twin', resourceId: null, payload: { twin: twinId, kind: gone.kind } });
+  const asked = new URL(req.url ?? '/', 'http://x').searchParams.get('updatedAt');
+  const { seen, error: badSeen } = cleanSeen(asked ?? undefined);
+  if (badSeen) return badReq(res, badSeen);
+  const out = await withTenantConn(req, async (c) => {
+    if (seen !== undefined) {
+      const { rows: [now] } = await c.query(`SELECT ${TWIN_COLS} FROM farm.twin WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [req.tenant.id, twinId]);
+      if (!now) return null;
+      if (now.updatedAt !== seen) return { changed: now };   // changed since the caller saw it: not deleted
+    }
+    const { rows: [gone] } = await c.query('DELETE FROM farm.twin WHERE tenant_id = $1 AND id = $2 RETURNING kind', [req.tenant.id, twinId]);
+    return gone ? { gone } : null;
+  });
+  if (!out) return notFound(res);
+  if (out.changed) return changedElsewhere(res, out.changed);
+  recordAudit({ req, action: 'farm.twin.deleted', resource: 'farm.twin', resourceId: null, payload: { twin: twinId, kind: out.gone.kind } });
   ok(res, { deleted: twinId });
 }
 
@@ -134,6 +176,7 @@ async function importTwins(req, res) {
   if (error) return badReq(res, error);
   const limited = !!scopeOf(req);
   const out = await withTenantConn(req, async (c) => {
+    await oneAtATime(c, 'farm.twin', req.tenant.id);
     let room = MAX_TWINS - await countTwins(c, req.tenant.id);
     const result = { added: 0, already: 0, alreadyIds: [], refused: [] };
     const farms = new Map();
@@ -188,6 +231,7 @@ async function putJob(req, res, { jobId }) {
   const out = await withTenantConn(req, async (c) => {
     const place = await placeCheck(c, req, job.farmId);
     if (place !== 'ok') return place;
+    await oneAtATime(c, 'farm.twin_scan_job', req.tenant.id);
     const { rows: [had] } = await c.query('SELECT 1 FROM farm.twin_scan_job WHERE tenant_id = $1 AND user_id = $2 AND id = $3', [req.tenant.id, me, job.id]);
     if (!had && (await countJobs(c, req.tenant.id, me)) >= MAX_JOBS) return 'too_many';
     const { rows: [row] } = await c.query(
@@ -217,6 +261,7 @@ async function importJobs(req, res) {
   if (error) return badReq(res, error);
   const limited = !!scopeOf(req);
   const out = await withTenantConn(req, async (c) => {
+    await oneAtATime(c, 'farm.twin_scan_job', req.tenant.id);
     let room = MAX_JOBS - await countJobs(c, req.tenant.id, me);
     const result = { added: 0, already: 0, alreadyIds: [], refused: [] };
     for (const item of items) {
