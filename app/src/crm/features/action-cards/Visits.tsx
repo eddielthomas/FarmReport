@@ -7,6 +7,8 @@ import { apiGet, apiPost, apiPut, ApiError } from '@crm/lib/api';
 import { useAuthStore, useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import { Button } from '@crm/components/ui/button';
 import { day, person, type Job } from './types';
 import {
@@ -63,6 +65,7 @@ export function VisitsPanel({ farmId }: { farmId: string }) {
             {d.visits.map((v) => <VisitRow key={v.id} farmId={farmId} visit={v} canAct={canAct} people={people.data?.people ?? []} noteMax={d.limits.note} actionMax={d.limits.action} />)}
           </ul>
         )}
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(d.visits.map((v) => v.origin))} />
     </div>
   );
 }
