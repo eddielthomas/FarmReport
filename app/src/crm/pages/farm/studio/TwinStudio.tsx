@@ -14,13 +14,13 @@ import {
   type TwinCategory, type CatalogItem,
 } from '@crm/lib/twins-store';
 import { StudioHeader, PrimaryBtn, EmptyState, TwinSaveNote, useTwinsBlocked } from './studio-ui';
-import { useHasRole } from '@crm/lib/auth-store';
+import { useCanEditStudio } from '@crm/lib/studio-sync';
 
 const CATS: (TwinCategory | 'all')[] = ['all', 'structure', 'equipment', 'crop', 'livestock', 'water'];
 
 export function TwinStudio() {
   const { twins, addTwin, removeTwin, flush, phase } = useTwins();
-  const canEdit = useHasRole('farm:onboard');
+  const canEdit = useCanEditStudio();
   const blocked = useTwinsBlocked();
   const [filter, setFilter] = React.useState<TwinCategory | 'all'>('all');
   const [q, setQ] = React.useState('');
@@ -153,7 +153,7 @@ export function TwinStudio() {
                   <span>Updated {new Date(t.updatedAt).toLocaleDateString()}</span>
                   {canEdit && <button
                     onClick={(e) => { e.preventDefault(); setDeleted(null); setAskDelete({ id: t.id, name: t.name }); }}
-                    className="inline-flex items-center gap-1 opacity-0 transition group-hover:opacity-100 hover:text-[var(--risk-critical)]"
+                    className="inline-flex items-center gap-1 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--risk-critical)] [@media(hover:none)]:opacity-100"
                   >
                     <Trash2 className="size-3" /> Delete
                   </button>}

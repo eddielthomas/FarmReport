@@ -15,7 +15,7 @@ import {
   type Twin, type MaintenanceEntry, type TwinDoc, type CalendarEvent,
 } from '@crm/lib/twins-store';
 import { recordDetails, buildDateWords } from '@crm/lib/studio-record';
-import { useHasRole } from '@crm/lib/auth-store';
+import { useCanEditStudio } from '@crm/lib/studio-sync';
 import { ParcelCutaway } from '@crm/components/farm/studio/ParcelCutaway';
 import {
   StudioHeader, GhostBtn, PrimaryBtn, Card, Field, Input, Textarea, Select,
@@ -34,7 +34,8 @@ const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
 export function TwinDetail({ twinId }: { twinId: string }) {
   const { twins, updateTwin, removeTwin, duplicateTwin, flush, phase } = useTwins();
   const sync = useTwinSync();
-  const canEdit = useHasRole('farm:onboard');
+  // Viewers see every tab but none of the tools that change the twin (the server refuses them too).
+  const canEdit = useCanEditStudio();
   const [deleting, setDeleting] = React.useState(false);
   const twin = React.useMemo(() => twins.find((t) => t.id === twinId), [twins, twinId]);
   // The server refused this twin's last change, or someone else changed it at the same time:
@@ -147,11 +148,13 @@ export function TwinDetail({ twinId }: { twinId: string }) {
               </div>
               <input
                 value={twin.name}
-                onChange={(e) => patch({ name: e.target.value })}
+                readOnly={!canEdit}
+                aria-label="Twin name"
+                onChange={(e) => { if (canEdit) patch({ name: e.target.value }); }}
                 className="mt-1 w-full bg-transparent text-3xl font-semibold tracking-tight text-[var(--fg)] outline-none focus:text-[var(--accent)]"
               />
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[var(--fg-muted)]">
-                <StatusPill online={twin.status.online} onToggle={(v) => patch({ status: { ...twin.status, online: v } })} />
+                <StatusPill online={twin.status.online} onToggle={canEdit ? (v) => patch({ status: { ...twin.status, online: v } }) : undefined} />
                 <span>Placed {new Date(twin.createdAt).toLocaleDateString()}</span>
                 <span>· Updated {timeAgo(twin.updatedAt)}</span>
               </div>
@@ -183,10 +186,10 @@ export function TwinDetail({ twinId }: { twinId: string }) {
 
         <div className="mt-6">
           {tab === 'overview' && <OverviewPanel twin={twin} onSwitch={setTab} />}
-          {tab === 'telemetry' && <TelemetryPanel twin={twin} onUpdate={patch} />}
-          {tab === 'maintenance' && <MaintenancePanel entries={twin.maintenance} onChange={(next) => patch({ maintenance: next })} />}
-          {tab === 'calendar' && <CalendarPanel events={twin.events ?? []} onChange={(next) => patch({ events: next })} color={twin.color} />}
-          {tab === 'docs' && <DocsPanel docs={twin.docs} onChange={(next) => patch({ docs: next })} />}
+          {tab === 'telemetry' && <TelemetryPanel twin={twin} onUpdate={patch} canEdit={canEdit} />}
+          {tab === 'maintenance' && <MaintenancePanel entries={twin.maintenance} onChange={(next) => patch({ maintenance: next })} canEdit={canEdit} />}
+          {tab === 'calendar' && <CalendarPanel events={twin.events ?? []} onChange={(next) => patch({ events: next })} color={twin.color} canEdit={canEdit} />}
+          {tab === 'docs' && <DocsPanel docs={twin.docs} onChange={(next) => patch({ docs: next })} canEdit={canEdit} />}
         </div>
       </main>
     </div>
@@ -272,55 +275,55 @@ function ReadingCard({ label, value, unit }: { label: string; value: string; uni
   );
 }
 
-function TelemetryPanel({ twin, onUpdate }: { twin: Twin; onUpdate: (p: Partial<Twin>) => void }) {
+function TelemetryPanel({ twin, onUpdate, canEdit }: { twin: Twin; onUpdate: (p: Partial<Twin>) => void; canEdit: boolean }) {
   const [label, setLabel] = React.useState('');
   const [value, setValue] = React.useState('');
   const [unit, setUnit] = React.useState('');
   const set = (readings: Twin['status']['readings']) => onUpdate({ status: { ...twin.status, readings } });
   return (
     <div className="space-y-4">
-      <Card title="In service" action={<StatusPill online={twin.status.online} onToggle={(v) => onUpdate({ status: { ...twin.status, online: v } })} />}>
+      <Card title="In service" action={<StatusPill online={twin.status.online} onToggle={canEdit ? (v) => onUpdate({ status: { ...twin.status, online: v } }) : undefined} />}>
         <p className="text-xs text-[var(--fg-muted)]">Mark whether this is in service. It is not connected to any sensor.</p>
       </Card>
       <Card title="Readings" action={<span className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{twin.status.readings.length} channels</span>}>
         {twin.status.readings.length === 0 ? (
-          <EmptyState>No readings yet. Add your first channel below.</EmptyState>
+          <EmptyState>{canEdit ? 'No readings yet. Add your first channel below.' : 'No readings yet.'}</EmptyState>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {twin.status.readings.map((r, i) => (
               <div key={i} className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
-                <button onClick={() => set(twin.status.readings.filter((_, j) => j !== i))} className="absolute right-2 top-2 text-xs text-[var(--fg-subtle)] hover:text-[var(--risk-critical)]"><X className="size-3" /></button>
+                {canEdit && <button onClick={() => set(twin.status.readings.filter((_, j) => j !== i))} aria-label={`Remove ${r.label}`} className="absolute right-2 top-2 text-xs text-[var(--fg-subtle)] hover:text-[var(--risk-critical)]"><X className="size-3" /></button>}
                 <div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div>
                 <div className="mt-0.5 flex items-baseline gap-1"><span className="text-lg font-semibold text-[var(--fg)] tabular-nums">{r.value}</span>{r.unit && <span className="text-[11px] text-[var(--fg-muted)]">{r.unit}</span>}</div>
               </div>
             ))}
           </div>
         )}
-        <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-sunken)]/40 p-3">
+        {canEdit && <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-sunken)]/40 p-3">
           <Field label="Label"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Moisture" /></Field>
           <Field label="Value"><Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="22" /></Field>
           <Field label="Unit"><Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="%" /></Field>
           <PrimaryBtn onClick={() => { if (!label) return; set([...twin.status.readings, { label, value, unit }]); setLabel(''); setValue(''); setUnit(''); }}><Plus className="size-3.5" /> Add channel</PrimaryBtn>
-        </div>
+        </div>}
       </Card>
     </div>
   );
 }
 
-function MaintenancePanel({ entries, onChange }: { entries: MaintenanceEntry[]; onChange: (next: MaintenanceEntry[]) => void }) {
+function MaintenancePanel({ entries, onChange, canEdit }: { entries: MaintenanceEntry[]; onChange: (next: MaintenanceEntry[]) => void; canEdit: boolean }) {
   const [date, setDate] = React.useState(new Date().toISOString().slice(0, 10));
   const [type, setType] = React.useState('Inspection');
   const [notes, setNotes] = React.useState('');
   return (
     <div className="space-y-4">
-      <Card title="Log a new event">
+      {canEdit && <Card title="Log a new event">
         <div className="grid gap-3 md:grid-cols-4">
           <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Type"><Select value={type} onChange={(e) => setType(e.target.value)}>{['Inspection', 'Repair', 'Service', 'Calibration', 'Replacement'].map((t) => <option key={t}>{t}</option>)}</Select></Field>
           <div className="md:col-span-2"><Field label="Notes"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What was done?" /></Field></div>
         </div>
         <div className="mt-3 flex justify-end"><PrimaryBtn onClick={() => { onChange([{ id: `m_${Date.now()}`, date, type, notes }, ...entries]); setNotes(''); }}><Plus className="size-3.5" /> Log entry</PrimaryBtn></div>
-      </Card>
+      </Card>}
       <Card title={`Timeline · ${entries.length} entries`}>
         {entries.length === 0 ? (
           <EmptyState>No maintenance logged yet.</EmptyState>
@@ -334,7 +337,7 @@ function MaintenancePanel({ entries, onChange }: { entries: MaintenanceEntry[]; 
                     <div className="flex items-center gap-2 text-[11px] text-[var(--fg-muted)]"><span>{e.date}</span><span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 uppercase tracking-wider">{e.type}</span></div>
                     <div className="mt-1 text-sm text-[var(--fg)]">{e.notes || <span className="italic text-[var(--fg-muted)]">no notes</span>}</div>
                   </div>
-                  <button onClick={() => onChange(entries.filter((x) => x.id !== e.id))} className="text-xs text-[var(--fg-subtle)] hover:text-[var(--risk-critical)]"><X className="size-3.5" /></button>
+                  {canEdit && <button onClick={() => onChange(entries.filter((x) => x.id !== e.id))} aria-label="Remove this entry" className="text-xs text-[var(--fg-subtle)] hover:text-[var(--risk-critical)]"><X className="size-3.5" /></button>}
                 </div>
               </li>
             ))}
@@ -345,18 +348,18 @@ function MaintenancePanel({ entries, onChange }: { entries: MaintenanceEntry[]; 
   );
 }
 
-function DocsPanel({ docs, onChange }: { docs: TwinDoc[]; onChange: (next: TwinDoc[]) => void }) {
+function DocsPanel({ docs, onChange, canEdit }: { docs: TwinDoc[]; onChange: (next: TwinDoc[]) => void; canEdit: boolean }) {
   const [name, setName] = React.useState('');
   const [url, setUrl] = React.useState('');
   return (
     <div className="space-y-4">
-      <Card title="Attach a document">
+      {canEdit && <Card title="Attach a document">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Owner's manual" /></Field>
           <div className="md:col-span-2"><Field label="URL"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" /></Field></div>
         </div>
         <div className="mt-3 flex justify-end"><PrimaryBtn onClick={() => { if (!name) return; onChange([...docs, { id: `d_${Date.now()}`, name, url }]); setName(''); setUrl(''); }}><Plus className="size-3.5" /> Attach</PrimaryBtn></div>
-      </Card>
+      </Card>}
       <Card title={`Attachments · ${docs.length}`}>
         {docs.length === 0 ? (
           <EmptyState>No documents attached.</EmptyState>
@@ -368,7 +371,7 @@ function DocsPanel({ docs, onChange }: { docs: TwinDoc[]; onChange: (next: TwinD
                   <div className="flex size-9 items-center justify-center rounded-lg bg-[color-mix(in_oklch,var(--accent)_12%,transparent)]"><FileText className="size-4 text-[var(--accent)]" /></div>
                   <div><div className="font-medium text-[var(--fg)]">{d.url ? <a href={d.url} target="_blank" rel="noreferrer" className="hover:text-[var(--accent)] hover:underline">{d.name}</a> : d.name}</div>{d.url && <div className="max-w-[220px] truncate text-[10px] text-[var(--fg-subtle)]">{d.url}</div>}</div>
                 </div>
-                <button onClick={() => onChange(docs.filter((x) => x.id !== d.id))} className="text-xs text-[var(--fg-subtle)] opacity-0 transition group-hover:opacity-100 hover:text-[var(--risk-critical)]"><X className="size-3.5" /></button>
+                {canEdit && <button onClick={() => onChange(docs.filter((x) => x.id !== d.id))} aria-label={`Remove ${d.name}`} className="text-xs text-[var(--fg-subtle)] opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--risk-critical)] [@media(hover:none)]:opacity-100"><X className="size-3.5" /></button>}
               </div>
             ))}
           </div>
@@ -378,7 +381,7 @@ function DocsPanel({ docs, onChange }: { docs: TwinDoc[]; onChange: (next: TwinD
   );
 }
 
-function CalendarPanel({ events, onChange, color }: { events: CalendarEvent[]; onChange: (next: CalendarEvent[]) => void; color: string }) {
+function CalendarPanel({ events, onChange, color, canEdit }: { events: CalendarEvent[]; onChange: (next: CalendarEvent[]) => void; color: string; canEdit: boolean }) {
   const [cursor, setCursor] = React.useState(() => new Date());
   const [draft, setDraft] = React.useState<Partial<CalendarEvent>>({ kind: 'task', date: new Date().toISOString().slice(0, 10), title: '' });
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -434,7 +437,7 @@ function CalendarPanel({ events, onChange, color }: { events: CalendarEvent[]; o
         </Card>
       </div>
       <div className="space-y-4">
-        <Card title="Schedule event">
+        {canEdit && <Card title="Schedule event">
           <div className="grid gap-2">
             <Input placeholder="Title" value={draft.title ?? ''} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             <div className="grid grid-cols-2 gap-2">
@@ -446,17 +449,17 @@ function CalendarPanel({ events, onChange, color }: { events: CalendarEvent[]; o
             </Select>
             <PrimaryBtn onClick={() => { if (!draft.title || !draft.date) return; onChange([...events, { id: `e_${Date.now()}`, title: draft.title!, date: draft.date!, time: draft.time, kind: draft.kind as CalendarEvent['kind'], notes: '' }]); setDraft({ kind: 'task', date: draft.date, title: '' }); }}><Plus className="size-3.5" /> Add event</PrimaryBtn>
           </div>
-        </Card>
+        </Card>}
         <Card title="Upcoming">
           {upcoming.length === 0 ? <div className="text-[11px] text-[var(--fg-subtle)]">Nothing scheduled.</div> : (
             <ul className="space-y-1.5">
               {upcoming.map((e) => (
                 <li key={e.id} className="flex items-start justify-between rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-xs">
                   <div><div className="text-[var(--fg-muted)]">{e.date}{e.time ? ` · ${e.time}` : ''}</div><div className="font-medium text-[var(--fg)]">{e.title}</div><span className={`mt-1 inline-block rounded px-1.5 text-[9px] uppercase tracking-wider ${kindStyle[e.kind]}`}>{e.kind}</span></div>
-                  <div className="flex flex-col gap-1">
+                  {canEdit && <div className="flex flex-col gap-1">
                     <button onClick={() => onChange(events.map((x) => x.id === e.id ? { ...x, done: !x.done } : x))} className="text-[var(--fg-subtle)] hover:text-[var(--risk-healthy)]">{e.done ? <Check className="size-3.5" /> : '○'}</button>
                     <button onClick={() => onChange(events.filter((x) => x.id !== e.id))} className="text-[var(--fg-subtle)] hover:text-[var(--risk-critical)]"><X className="size-3.5" /></button>
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ul>
