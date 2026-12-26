@@ -1,4 +1,5 @@
-// Alerts for one farm, or for every farm when no farm is given. Live ones first.
+// Alerts for one farm, or for every farm when no farm is given. Live ones first, most
+// urgent first; a long list shows its first 10 and keeps the rest behind "Show all".
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPut } from '@crm/lib/api';
@@ -8,6 +9,8 @@ import { FeatureGate } from '@crm/components/farm/FeatureGate';
 import { useFeatures, useMaySee } from '@crm/features/registry';
 import type { FarmAlert } from '@crm/lib/farm-types';
 import { Button } from '@crm/components/ui/button';
+import { ShowAllZones, useEditing, useListLimit, useMarkEditing } from './ZoneListLimit';
+import { NEWEST_ORDER, URGENT_ORDER, byNewest, byUrgency } from './alert-order';
 
 const GREEN: [string, string][] = [
   ['harvest', 'Harvest, mowing or planned work'], ['dealt_with', 'Found a problem and dealt with it'],
@@ -44,12 +47,16 @@ export function useAlerts(farmId?: string) {
 export function AlertList({ farmId }: { farmId?: string }) {
   const q = useAlerts(farmId);
   const { green, weather, readable } = useAlertFeatures();
+  const now = React.useMemo(() => byUrgency((q.data ?? []).filter(live)), [q.data]);
+  const past = React.useMemo(() => byNewest((q.data ?? []).filter((a) => !live(a))), [q.data]);
+  // An alert with its close form open stays shown when the list is cut short.
+  const { editing, mark } = useEditing();
+  const top = useListLimit(now, undefined, { key: (a) => a.id, editing });
+  const pastTop = useListLimit(past);
   if (!readable) return <FeatureGate feature="change-alerts" reading>{null}</FeatureGate>;
   const usable = green.usable || weather.usable;
   if (q.isLoading) return <p className="py-6 text-center text-[13px] text-[var(--fg-muted)]">Loading…</p>;
   if (q.isError) return <p role="alert" className="py-6 text-center text-[13px] text-[var(--risk-high)]">Couldn't load alerts. Reload the page to try again.</p>;
-  const now = (q.data ?? []).filter(live);
-  const past = (q.data ?? []).filter((a) => !live(a));
   return (
     <div className="space-y-3">
       {!usable && <p className="text-[12px] text-[var(--fg-muted)]">Alerts are paused, so nothing new will appear. Old ones stay here.</p>}
@@ -57,18 +64,24 @@ export function AlertList({ farmId }: { farmId?: string }) {
         <p className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] px-4 py-5 text-center text-[13px] text-[var(--fg-muted)]">
           No open alerts.{green.usable && ' We raise one when a zone loses greenness and two clear satellite passes agree.'}{weather.usable && ' We also warn about the weather, up to three days ahead.'}
         </p>
-      ) : <ul className="space-y-2.5">{now.map((a) => <Alert key={a.id} a={a} showFarm={!farmId} />)}</ul>}
+      ) : (
+        <div>
+          <ul id={top.listId} className="space-y-2.5">{top.shown.map((a) => <Alert key={a.id} a={a} showFarm={!farmId} mark={mark} />)}</ul>
+          <ShowAllZones limit={top} noun="alerts" order={URGENT_ORDER} />
+        </div>
+      )}
       {past.length > 0 && (
         <details className="text-[12px]">
           <summary className="cursor-pointer text-[var(--fg-muted)]">{past.length} closed</summary>
-          <ul className="mt-2 space-y-2">
-            {past.map((a) => (
+          <ul id={pastTop.listId} className="mt-2 space-y-2">
+            {pastTop.shown.map((a) => (
               <li key={a.id} className="border-t border-[var(--border)] pt-2">
                 <span className="font-medium">{farmId ? '' : `${a.farm_name}: `}{a.title}</span>
                 <span className="text-[var(--fg-muted)]">, {day(a.created_at)}. {closed(a)}.{a.close_note && ` "${a.close_note}"`}</span>
               </li>
             ))}
           </ul>
+          <ShowAllZones limit={pastTop} noun="closed alerts" order={NEWEST_ORDER} />
         </details>
       )}
       {usable && <EmailToggle />}
@@ -76,7 +89,7 @@ export function AlertList({ farmId }: { farmId?: string }) {
   );
 }
 
-function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
+function Alert({ a, showFarm, mark }: { a: FarmAlert; showFarm: boolean; mark: (id: string, on: boolean) => void }) {
   const qc = useQueryClient();
   const canAct = useHasRole('alert:manage');
   const [closing, setClosing] = React.useState(false);
@@ -85,6 +98,7 @@ function Alert({ a, showFarm }: { a: FarmAlert; showFarm: boolean }) {
   const ack = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/ack`), onSettled: refresh });
   const close = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/resolve`, form), onSuccess: refresh });
   const busy = ack.isPending || close.isPending;
+  useMarkEditing(mark, a.id, closing || busy);
   return (
     <li className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">

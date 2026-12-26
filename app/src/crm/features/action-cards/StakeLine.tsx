@@ -8,8 +8,10 @@ type Scope = 'zone' | 'farm';
 const muted = 'text-[12px] text-[var(--fg-muted)]';
 const field = 'block h-9 w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px] tabular-nums sm:w-44';
 
-export function StakeLine({ card, zoneName, canAct, busy, onSave }: {
+export function StakeLine({ card, zoneName, canAct, busy, onSave, onEditing }: {
   card: Card; zoneName: string | null; canAct: boolean; busy: boolean;
+  /** Told whether the value form is open, so a cut-short card list keeps this card shown. */
+  onEditing?: (open: boolean) => void;
   /** `done` is called once the change is saved. */
   onSave: (body: { zone_id: string | null; value_per_acre: number | null }, words: string, done: () => void) => void;
 }) {
@@ -17,6 +19,8 @@ export function StakeLine({ card, zoneName, canAct, busy, onSave }: {
   const [form, setForm] = React.useState<{ scope: Scope; value: string; removing: boolean } | null>(null);
   const open = () => { const scope: Scope = card.stake?.from ?? 'zone'; setForm({ scope, value: card.figures[scope]?.toString() ?? '', removing: false }); };
   const close = () => setForm(null);
+  const editing = form !== null;
+  React.useEffect(() => { onEditing?.(editing); }, [onEditing, editing]);
 
   if (card.no_stake === 'whole_farm') return <p className={muted}>This alert is about the whole farm, not one zone, so no dollar figure is shown.</p>;
   if (card.no_stake === 'zone_gone') return <p className={muted}>The zone this alert was about has been removed, so no dollar figure is shown.</p>;

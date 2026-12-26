@@ -2,7 +2,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ZONE_LIMIT, byNeed, limitZones, limitNote, toggleWords } from '../../src/crm/components/farm/zone-limit.ts';
+import { ZONE_LIMIT, NO_KEEP, byNeed, isKept, keepOnToggle, keepPinned, limitZones, limitNote, toggleWords } from '../../src/crm/components/farm/zone-limit.ts';
 
 const names = (xs) => xs.map((x) => x.name);
 const zones = (n) => Array.from({ length: n }, (_, i) => ({ name: `Zone ${i + 1}` }));
@@ -52,6 +52,39 @@ describe('limitZones', () => {
   test('another limit can be given', () => {
     assert.equal(limitZones(zones(5), false, 3).shown.length, 3);
   });
+  test('kept items past the limit stay shown in their place while it is cut short', () => {
+    const r = limitZones(zones(20), false, 10, (z) => z.name === 'Zone 15');
+    assert.deepEqual([r.shown.length, r.hidden, r.limited], [11, 9, true]);
+    assert.deepEqual(names(r.shown).slice(-2), ['Zone 10', 'Zone 15']);
+    // A kept item inside the first ten changes nothing.
+    assert.equal(limitZones(zones(20), false, 10, (z) => z.name === 'Zone 3').shown.length, 10);
+  });
+});
+
+describe('keeping rows being edited or just saved', () => {
+  const ids = new Set(['Zone 14']);
+  test('cutting the list short keeps what is being edited; opening it keeps nothing', () => {
+    const cut = keepOnToggle(false, ids);
+    assert.ok(isKept(cut, 'Zone 14'));
+    assert.ok(!isKept(cut, 'Zone 15'));
+    assert.ok(!isKept(keepOnToggle(true, ids), 'Zone 14'));
+  });
+  test('what is being edited is copied, so a later change to the set does not leak in', () => {
+    const editing = new Set(['Zone 14']);
+    const cut = keepOnToggle(false, editing);
+    editing.add('Zone 16');
+    assert.ok(!isKept(cut, 'Zone 16'));
+  });
+  test('a just-saved row stays shown wherever it moves, until the list is next cut short', () => {
+    let s = keepPinned(NO_KEEP, 'Zone 3');
+    const order = [...zones(20).filter((z) => z.name !== 'Zone 3'), { name: 'Zone 3' }]; // the save moved it to the end
+    const r = limitZones(order, false, 10, (z) => isKept(s, z.name));
+    assert.deepEqual([r.shown.length, r.shown.at(-1).name], [11, 'Zone 3']);
+    assert.equal(keepPinned(s, 'Zone 3'), s);
+    s = keepOnToggle(false, new Set());
+    assert.ok(!isKept(s, 'Zone 3'));
+    assert.equal(NO_KEEP.kept.size + NO_KEEP.pinned.size, 0);
+  });
 });
 
 describe('words', () => {
@@ -59,10 +92,13 @@ describe('words', () => {
     assert.equal(toggleWords(262, false), 'Show all 262 zones');
     assert.equal(toggleWords(1200, false, 'blocks'), 'Show all 1,200 blocks');
     assert.equal(toggleWords(262, true), 'Show fewer');
+    assert.equal(toggleWords(53, false, 'alerts'), 'Show all 53 alerts');
+    assert.equal(toggleWords(53, false, 'cards'), 'Show all 53 cards');
   });
   test('the line beside it says how the list is ordered, or that it is not', () => {
     assert.equal(limitNote(10, 262, 'zones', 'those that need attention first'), 'Showing 10 of 262 zones, those that need attention first.');
     assert.equal(limitNote(10, 87), 'Showing the first 10 of 87 zones.');
+    assert.equal(limitNote(10, 53, 'alerts', 'most urgent first'), 'Showing 10 of 53 alerts, most urgent first.');
   });
 });
 

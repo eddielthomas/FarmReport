@@ -7,7 +7,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
-import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
+import { ShowAllZones, byNeed, useEditing, useMarkEditing, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import { PassTable, day, seasonLabel, useEvidence, type ZoneEvidence } from './shared';
 
 const field = 'mt-1 block h-9 w-full max-w-[220px] rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
@@ -21,7 +21,12 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
   // While another season is on its way the last one stays up, and cannot be edited by mistake.
   const canEdit = useHasRole('farm:onboard') && live && !q.isPlaceholderData;
   // Worst first: no green cover seen, then not enough clear passes to tell, then green cover, then seasons not begun.
-  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [NEED[z.verdict ?? 'none'] ?? 3], (z) => z.name), [q.data]));
+  // A row whose dates are being edited stays shown when the list is cut short, and a row just
+  // saved stays shown even if its new answer moves it down, until the list is next opened or cut short.
+  const shownSeason = q.data?.season;
+  const { editing, mark } = useEditing();
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [NEED[z.verdict ?? 'none'] ?? 3], (z) => z.name), [q.data]),
+    undefined, { key: (z) => `${z.zone_id}-${shownSeason}`, editing });
 
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load this. Reload the page to try again.</p>;
@@ -40,7 +45,7 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
       {q.isPlaceholderData
         ? <p role="status" className="text-[var(--fg-muted)]">Loading that season…</p>
         : <div>
-            <ul id={top.listId}>{top.shown.map((z) => <Zone key={`${z.zone_id}-${d.season}`} z={z} farmId={farmId} season={d.season} canEdit={canEdit} />)}</ul>
+            <ul id={top.listId}>{top.shown.map((z) => <Zone key={`${z.zone_id}-${d.season}`} z={z} farmId={farmId} season={d.season} canEdit={canEdit} mark={mark} pin={top.pin} />)}</ul>
             <ShowAllZones limit={top} order="those with no green cover seen first" />
           </div>}
 
@@ -65,14 +70,20 @@ const REFUSED: Record<string, string> = {
   feature_not_available: "This is paused, so dates can't be changed for now.",
 };
 
-function Zone({ z, farmId, season, canEdit }: { z: ZoneEvidence; farmId: string; season: number; canEdit: boolean }) {
+function Zone({ z, farmId, season, canEdit, mark, pin }: {
+  z: ZoneEvidence; farmId: string; season: number; canEdit: boolean;
+  mark: (id: string, on: boolean) => void; pin: (id: string) => void;
+}) {
+  const rowId = `${z.zone_id}-${season}`;
   const qc = useQueryClient();
   const [edit, setEdit] = React.useState<{ cash_off: string; next_in: string } | null>(null);
   const [saved, setSaved] = React.useState(false);
   const save = useMutation({
     mutationFn: () => apiPut(`/farm/farms/${farmId}/stewardship/${z.zone_id}`, { season, cash_off: edit!.cash_off, next_in: edit!.next_in }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['farm', 'stewardship', farmId] }); setEdit(null); setSaved(true); },
+    // Pinned before the new answers arrive, so the row cannot drop out of a cut-short list on the way.
+    onSuccess: async () => { pin(rowId); await qc.invalidateQueries({ queryKey: ['farm', 'stewardship', farmId] }); setEdit(null); setSaved(true); },
   });
+  useMarkEditing(mark, rowId, edit !== null || save.isPending);
   const counted = z.passes.filter((p) => p.counted).length;
   return (
     <li className="border-t border-[var(--border)] py-3 first:border-t-0 first:pt-0">

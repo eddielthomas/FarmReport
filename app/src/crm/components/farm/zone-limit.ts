@@ -1,4 +1,5 @@
-// Long zone lists: the zones that need attention first, and the rest behind a button.
+// Long lists (zones, blocks, action cards, alerts): the items that need attention first,
+// and the rest behind a button. Written for zone lists; the noun is a parameter.
 // Big farms have hundreds of zones, and one block per zone made a tab hundreds of
 // screens tall on a phone (owner decision 2026-12-26: about 10 first, then "Show all").
 // This is the pure part (ordering and slicing), kept free of React so it can be tested
@@ -36,12 +37,41 @@ export function byNeed<T>(items: readonly T[], need: (t: T) => NeedKey, name: (t
 
 export interface Limited<T> { shown: T[]; total: number; hidden: number; limited: boolean }
 
-/** The first `limit` items unless `open`. A list of `limit` or fewer is shown whole. */
-export function limitZones<T>(items: readonly T[], open: boolean, limit = ZONE_LIMIT): Limited<T> {
+/**
+ * The first `limit` items unless `open`. A list of `limit` or fewer is shown whole.
+ * `keep`: items past the limit that stay shown anyway while it is cut short (one being
+ * edited, so collapsing does not throw a half-written form away). They keep their place in order.
+ */
+export function limitZones<T>(items: readonly T[], open: boolean, limit = ZONE_LIMIT, keep?: (t: T) => boolean): Limited<T> {
   const limited = items.length > limit;
-  const shown = limited && !open ? items.slice(0, limit) : [...items];
+  const shown = limited && !open ? items.filter((t, i) => i < limit || (keep?.(t) ?? false)) : [...items];
   return { shown, total: items.length, hidden: items.length - shown.length, limited };
 }
+
+/**
+ * Which items past the limit stay shown while the list is cut short.
+ * `kept`: those being edited when "Show fewer" was pressed. `pinned`: those just saved, which
+ * may have moved down the order; they stay until the list is next opened or cut short.
+ */
+export interface KeepState { kept: ReadonlySet<string>; pinned: ReadonlySet<string> }
+
+export const NO_KEEP: KeepState = { kept: new Set(), pinned: new Set() };
+
+/** The list is opened or cut short: start again, keeping only what is being edited when it is cut. */
+export function keepOnToggle(nextOpen: boolean, editing: ReadonlySet<string>): KeepState {
+  return { kept: nextOpen ? new Set() : new Set(editing), pinned: new Set() };
+}
+
+/** An item was just saved: keep it shown wherever the order now puts it. */
+export function keepPinned(s: KeepState, id: string): KeepState {
+  return s.pinned.has(id) ? s : { ...s, pinned: new Set([...s.pinned, id]) };
+}
+
+export const isKept = (s: KeepState, id: string) => s.kept.has(id) || s.pinned.has(id);
+
+/** The same, for lists that are not zones. */
+export const LIST_LIMIT = ZONE_LIMIT;
+export const limitList = limitZones;
 
 /** The button's words. */
 export function toggleWords(total: number, open: boolean, noun = 'zones'): string {
