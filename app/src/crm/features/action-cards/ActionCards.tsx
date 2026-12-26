@@ -1,6 +1,7 @@
 // One card for each open alert on a farm: things to check, who checked them, notes,
 // and what is at stake. The alert's own words come from the platform's alert list, so
-// a card appears only for an alert this person may read.
+// a card appears only for an alert this person may read. Most urgent first, in the same
+// order as the alert list; a long list shows its first 10 and keeps the rest behind "Show all".
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPut, ApiError } from '@crm/lib/api';
@@ -9,6 +10,8 @@ import { useCapability, useCatalogue } from '@crm/lib/catalogue';
 import type { FarmAlert } from '@crm/lib/farm-types';
 import { useAlertFeatures, useAlerts } from '@crm/components/farm/AlertList';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, useEditing, useListLimit, useMarkEditing } from '@crm/components/farm/ZoneListLimit';
+import { URGENT_ORDER, byUrgency } from '@crm/components/farm/alert-order';
 import { Button } from '@crm/components/ui/button';
 import { StakeLine } from './StakeLine';
 import { day, person, type Card, type Cards, type Job, type Step } from './types';
@@ -35,6 +38,12 @@ export function ActionCards({ farmId }: { farmId: string }) {
   const manager = useHasRole('alert:manage');
   // Buttons only once the catalogue says the cards may be changed: never while it loads or after it failed.
   const canAct = manager && usable;
+  const byAlert = React.useMemo(() => new Map((cards.data?.cards ?? []).map((c) => [c.alert_id, c])), [cards.data]);
+  const shown = React.useMemo(() => byUrgency(live.filter((a) => byAlert.has(a.id))), [live, byAlert]);
+  // A card with a note being written, a value being entered or a change saving stays shown
+  // when the list is cut short, so "Show fewer" never throws unsaved words away.
+  const { editing, mark } = useEditing();
+  const top = useListLimit(shown, undefined, { key: (a) => a.id, editing });
 
   // Until the catalogue answers, nobody knows whether alerts may be read: the alert list waits for it.
   if (!alertsReadable && catalogue.isPending) return <EmptyNote>Loading…</EmptyNote>;
@@ -49,8 +58,6 @@ export function ActionCards({ farmId }: { farmId: string }) {
   if (cards.isError) return <p role="alert" className={failed}>Couldn't load the cards for your alerts. Reload the page to try again.</p>;
   if (!cards.data) return <EmptyNote>Loading…</EmptyNote>;
 
-  const byAlert = new Map(cards.data.cards.map((c) => [c.alert_id, c]));
-  const shown = live.filter((a) => byAlert.has(a.id));
   // Alerts that other features raise get no card yet; say so instead of leaving them out silently.
   const otherKinds = live.filter((a) => !CARD_KINDS.has(a.category)).length;
   return (
@@ -71,15 +78,23 @@ export function ActionCards({ farmId }: { farmId: string }) {
       )}
       {shown.length === 0
         ? (otherKinds === live.length ? null : <EmptyNote>The cards for your open alerts are not ready yet. Reload the page in a moment.</EmptyNote>)
-        : <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">{shown.map((a) => <CardView key={a.id} farmId={farmId} alert={a} card={byAlert.get(a.id)!} canAct={canAct} />)}</ul>}
+        : (
+          <div>
+            <ul id={top.listId} className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+              {top.shown.map((a) => <CardView key={a.id} farmId={farmId} alert={a} card={byAlert.get(a.id)!} canAct={canAct} mark={mark} />)}
+            </ul>
+            <ShowAllZones limit={top} noun="cards" order={URGENT_ORDER} />
+          </div>
+        )}
     </div>
   );
 }
 
-function CardView({ farmId, alert, card, canAct }: { farmId: string; alert: FarmAlert; card: Card; canAct: boolean }) {
+function CardView({ farmId, alert, card, canAct, mark }: { farmId: string; alert: FarmAlert; card: Card; canAct: boolean; mark: (id: string, on: boolean) => void }) {
   const qc = useQueryClient();
   const [said, setSaid] = React.useState('');
   const [note, setNote] = React.useState('');
+  const [valueOpen, setValueOpen] = React.useState(false);
   const save = useMutation({
     mutationFn: async (job: Job) => { await job.run(); return job.said; },
     onMutate: () => setSaid(''),
@@ -99,6 +114,7 @@ function CardView({ farmId, alert, card, canAct }: { farmId: string; alert: Farm
     : code === 'too_many_notes' ? 'This card already holds 50 notes, which is as many as it can take.'
     : "That didn't save. Reload the page and try again.";
   const checked = card.steps.filter((s) => s.done).length;
+  useMarkEditing(mark, alert.id, note.trim() !== '' || valueOpen || save.isPending);
   const noteId = `action-card-note-${card.alert_id}`;
 
   return (
@@ -137,7 +153,7 @@ function CardView({ farmId, alert, card, canAct }: { farmId: string; alert: Farm
         )}
       </section>
 
-      <StakeLine card={card} zoneName={alert.zone_name} canAct={canAct} busy={save.isPending}
+      <StakeLine card={card} zoneName={alert.zone_name} canAct={canAct} busy={save.isPending} onEditing={setValueOpen}
         onSave={(body, words, done) => save.mutate({ run: () => apiPut(`${url}/value`, body), said: words }, { onSuccess: done })} />
 
       {save.isPending && <p role="status" className={muted}>Saving…</p>}

@@ -52,6 +52,13 @@ describe('limitZones', () => {
   test('another limit can be given', () => {
     assert.equal(limitZones(zones(5), false, 3).shown.length, 3);
   });
+  test('kept items past the limit stay shown in their place while it is cut short', () => {
+    const r = limitZones(zones(20), false, 10, (z) => z.name === 'Zone 15');
+    assert.deepEqual([r.shown.length, r.hidden, r.limited], [11, 9, true]);
+    assert.deepEqual(names(r.shown).slice(-2), ['Zone 10', 'Zone 15']);
+    // A kept item inside the first ten changes nothing.
+    assert.equal(limitZones(zones(20), false, 10, (z) => z.name === 'Zone 3').shown.length, 10);
+  });
 });
 
 describe('words', () => {
@@ -59,10 +66,13 @@ describe('words', () => {
     assert.equal(toggleWords(262, false), 'Show all 262 zones');
     assert.equal(toggleWords(1200, false, 'blocks'), 'Show all 1,200 blocks');
     assert.equal(toggleWords(262, true), 'Show fewer');
+    assert.equal(toggleWords(53, false, 'alerts'), 'Show all 53 alerts');
+    assert.equal(toggleWords(53, false, 'cards'), 'Show all 53 cards');
   });
   test('the line beside it says how the list is ordered, or that it is not', () => {
     assert.equal(limitNote(10, 262, 'zones', 'those that need attention first'), 'Showing 10 of 262 zones, those that need attention first.');
     assert.equal(limitNote(10, 87), 'Showing the first 10 of 87 zones.');
+    assert.equal(limitNote(10, 53, 'alerts', 'most urgent first'), 'Showing 10 of 53 alerts, most urgent first.');
   });
 });
 

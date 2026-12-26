@@ -4,17 +4,48 @@
 //   const top = useZoneLimit(byNeed(zones, (z) => [z.flag ? 0 : 1], (z) => z.name));
 //   <ul id={top.listId}>{top.shown.map(...)}</ul>
 //   <ShowAllZones limit={top} order="those that need attention first" />
+//
+// Lists whose items hold a form (action cards, alerts) pass `editing`: the ids of items with
+// something unsaved. "Show fewer" keeps those shown until the list is opened again, so a
+// half-written note is never thrown away by collapsing. useEditing() keeps that set.
 import * as React from 'react';
 import { ZONE_LIMIT, limitNote, limitZones, toggleWords, type Limited } from './zone-limit';
 
-export { ZONE_LIMIT, byNeed, type NeedKey } from './zone-limit';
+export { ZONE_LIMIT, LIST_LIMIT, byNeed, type NeedKey } from './zone-limit';
 
 export interface ZoneLimit<T> extends Limited<T> { open: boolean; setOpen: (open: boolean) => void; listId: string }
 
-export function useZoneLimit<T>(items: readonly T[], limit = ZONE_LIMIT): ZoneLimit<T> {
-  const [open, setOpen] = React.useState(false);
+export interface KeepEditing<T> { key: (t: T) => string; editing: ReadonlySet<string> }
+
+const NONE: ReadonlySet<string> = new Set();
+
+export function useZoneLimit<T>(items: readonly T[], limit = ZONE_LIMIT, keep?: KeepEditing<T>): ZoneLimit<T> {
+  const [open, setOpenState] = React.useState(false);
+  // What was being edited when the list was cut short: shown until it is opened again.
+  const [kept, setKept] = React.useState<ReadonlySet<string>>(NONE);
   const listId = React.useId();
-  return { ...limitZones(items, open, limit), open, setOpen, listId };
+  const setOpen = (next: boolean) => { setKept(!next && keep ? new Set(keep.editing) : NONE); setOpenState(next); };
+  const keepFn = keep && kept.size > 0 ? (t: T) => kept.has(keep.key(t)) : undefined;
+  return { ...limitZones(items, open, limit, keepFn), open, setOpen, listId };
+}
+
+/** The same hook, named for lists that are not zones. */
+export const useListLimit = useZoneLimit;
+
+/** Which items of a list have something unsaved. `mark(id, true)` when a form opens, `false` when it is done. */
+export function useEditing() {
+  const [editing, setEditing] = React.useState<ReadonlySet<string>>(NONE);
+  const mark = React.useCallback((id: string, on: boolean) => setEditing((s) => {
+    if (s.has(id) === on) return s;
+    const n = new Set(s); if (on) n.add(id); else n.delete(id); return n;
+  }), []);
+  return { editing, mark };
+}
+
+/** Report `on` to `mark` for this id while it holds, and stop when the item goes away. */
+export function useMarkEditing(mark: ((id: string, on: boolean) => void) | undefined, id: string, on: boolean) {
+  React.useEffect(() => { mark?.(id, on); }, [mark, id, on]);
+  React.useEffect(() => () => mark?.(id, false), [mark, id]);
 }
 
 /**

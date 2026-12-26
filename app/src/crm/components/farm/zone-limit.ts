@@ -1,4 +1,5 @@
-// Long zone lists: the zones that need attention first, and the rest behind a button.
+// Long lists (zones, blocks, action cards, alerts): the items that need attention first,
+// and the rest behind a button. Written for zone lists; the noun is a parameter.
 // Big farms have hundreds of zones, and one block per zone made a tab hundreds of
 // screens tall on a phone (owner decision 2026-12-26: about 10 first, then "Show all").
 // This is the pure part (ordering and slicing), kept free of React so it can be tested
@@ -36,12 +37,20 @@ export function byNeed<T>(items: readonly T[], need: (t: T) => NeedKey, name: (t
 
 export interface Limited<T> { shown: T[]; total: number; hidden: number; limited: boolean }
 
-/** The first `limit` items unless `open`. A list of `limit` or fewer is shown whole. */
-export function limitZones<T>(items: readonly T[], open: boolean, limit = ZONE_LIMIT): Limited<T> {
+/**
+ * The first `limit` items unless `open`. A list of `limit` or fewer is shown whole.
+ * `keep`: items past the limit that stay shown anyway while it is cut short (one being
+ * edited, so collapsing does not throw a half-written form away). They keep their place in order.
+ */
+export function limitZones<T>(items: readonly T[], open: boolean, limit = ZONE_LIMIT, keep?: (t: T) => boolean): Limited<T> {
   const limited = items.length > limit;
-  const shown = limited && !open ? items.slice(0, limit) : [...items];
+  const shown = limited && !open ? items.filter((t, i) => i < limit || (keep?.(t) ?? false)) : [...items];
   return { shown, total: items.length, hidden: items.length - shown.length, limited };
 }
+
+/** The same, for lists that are not zones. */
+export const LIST_LIMIT = ZONE_LIMIT;
+export const limitList = limitZones;
 
 /** The button's words. */
 export function toggleWords(total: number, open: boolean, noun = 'zones'): string {
