@@ -8,21 +8,14 @@
 //   - upserts an iam.user_profile row for the email if missing
 //   - signs a short-lived JWT with { sub, tenant_id, email, roles[] }
 //
-// POST /auth/register → 410 Gone (use /auth/register-with-invite instead)
-// POST /auth/register-with-invite { token, display_name }
-//   - looks up + atomically consumes the invite by token_hash
-//   - creates iam.user_profile with the invite's role_keys
-//   - returns a JWT — identical surface contract to /auth/dev-login
-//
-// Production replaces dev-login with a Keycloak code-grant flow; the token
-// shape stays identical so requireAuth() doesn't change.
+// Real sign-in is auth-oidc.mjs; people are invited through iam/team.mjs.
 // =============================================================================
 
 import { q } from './db/pool.mjs';
 import { sign } from './middleware/auth.mjs';
 import { readBody, ok, badReq, send, forbid } from './http.mjs';
 import { recordAudit } from './audit.mjs';
-import { consumeByPlaintext } from './iam/invites.mjs';
+import { moveSession } from './middleware/session.mjs';
 import { invalidatePermissions } from './middleware/policy.mjs';
 import { resolveOrgContextForTenant } from './iam/orgs.mjs';
 
@@ -80,6 +73,10 @@ const DEFAULT_ROLES = [];
 // the dot-perms are hydrated. Keys match the Login demo picker (admin/buyer/
 // ops/grower) plus the surface aliases still routed by the SolutionPack.
 const DEMO_ROLE_BUNDLES = {
+  // The three roles real customers have (iam/team.mjs).
+  'owner':    ['account:owner','farm:view','farm.portfolio.view','farm:onboard','alert:manage','report:generate'],
+  'manager':  ['farm:view','farm.portfolio.view','farm:onboard','alert:manage','report:generate'],
+  'viewer':   ['farm:view','farm.portfolio.view'],
   'admin':    ['platform:admin','ops:manage','analytics:view','dashboard:view','farm:view','farm:onboard','farm.portfolio.view','report:generate','alert:manage'],
   'buyer':    ['farm:view','farm.portfolio.view','report:generate','dashboard:view'],
   'ops':      ['ops:manage','dashboard:view','farm:view','farm:onboard','alert:manage'],
@@ -109,11 +106,13 @@ export async function devLogin(req, res) {
   if (!tenant_slug || !email) return badReq(res, 'tenant_slug_and_email_required');
 
   const { rows: trows } = await q(
-    'SELECT id, slug, display_name FROM iam.tenant WHERE slug = $1 LIMIT 1',
+    'SELECT id, slug, display_name, status FROM iam.tenant WHERE slug = $1 LIMIT 1',
     [tenant_slug],
   );
   if (trows.length === 0) return badReq(res, 'unknown_tenant_slug');
   const tenant = trows[0];
+  // A suspended (or closed) customer is signed in to by nobody, as in auth-oidc.mjs.
+  if (!['active', 'trial'].includes(tenant.status)) return forbid(res, 'account_not_active');
 
   // Pick role bundle by demo email prefix. On conflict we OVERWRITE roles
   // so demo users always reflect the current bundle (e.g. after S9.1's
@@ -156,6 +155,7 @@ export async function devLogin(req, res) {
       display_name: user.display_name,
       tenant_id:    user.tenant_id,
       tenant_slug:  tenant.slug,
+      tenant_name:  tenant.display_name,
       roles:        user.roles,
       org:          org ? { org_id: org.org_id, org_slug: org.org_slug, org_roles: org.org_roles } : null,
     },
@@ -178,34 +178,22 @@ export async function switchTenant(req, res) {
   const target = String(body.tenant_slug ?? '').trim().toLowerCase();
   if (!target) return badReq(res, 'tenant_slug_required');
 
-  const email = String(req.user?.email ?? '').trim().toLowerCase();
-  if (!email) return badReq(res, 'no_caller_email');
+  const { rows: [tenant] } = await q(
+    `SELECT id, slug, display_name FROM iam.tenant WHERE slug = $1 AND status IN ('active', 'trial')`, [target]);
+  // The same person in the other account: by Keycloak id when signed in that way.
+  const { rows: [user] } = tenant ? await q(
+    `SELECT u.id, u.tenant_id, u.email, u.display_name, u.roles FROM iam.user_profile u
+      WHERE u.tenant_id = $1 AND u.status = 'active'
+        AND CASE WHEN $3::boolean THEN u.keycloak_user_id = (SELECT keycloak_user_id FROM iam.user_profile WHERE id = $2)
+                 ELSE lower(u.email) = lower($4) END`,
+    [tenant.id, req.user.sub, !!req.user.session_id, req.user.email]) : { rows: [] };
+  if (!user) return forbid(res, 'not_a_member_of_tenant');
 
-  // Resolve the target tenant.
-  const { rows: trows } = await q(
-    'SELECT id, slug, display_name, status FROM iam.tenant WHERE slug = $1 LIMIT 1',
-    [target],
-  );
-  if (trows.length === 0) return badReq(res, 'unknown_tenant_slug');
-  const tenant = trows[0];
-  if (tenant.status !== 'active' && tenant.status !== 'trial') {
-    return forbid(res, 'tenant_suspended');
-  }
-
-  // Membership check: the caller must have a user_profile in the target tenant.
-  const { rows: urows } = await q(
-    `SELECT id, tenant_id, email, display_name, roles
-       FROM iam.user_profile
-      WHERE tenant_id = $1 AND email = $2
-      LIMIT 1`,
-    [tenant.id, email],
-  );
-  if (urows.length === 0) return forbid(res, 'not_a_member_of_tenant');
-  const user = urows[0];
-
-  // Re-mint via the shared path → tenant_id claim is now the target district.
   invalidatePermissions(user.id);
-  const { token, org } = await mintTenantToken(user, tenant);
+  const email = user.email;
+  let token = null; let org = null;
+  if (req.user.session_id) await moveSession(req.user.session_id, { userId: user.id, tenantId: tenant.id });
+  else ({ token, org } = await mintTenantToken(user, tenant));
 
   // Audit the switch (mutation of the caller's active context).
   req.tenant = { id: user.tenant_id, slug: tenant.slug };
@@ -225,6 +213,7 @@ export async function switchTenant(req, res) {
       display_name: user.display_name,
       tenant_id:    user.tenant_id,
       tenant_slug:  tenant.slug,
+      tenant_name:  tenant.display_name,
       roles:        user.roles,
       org:          org ? { org_id: org.org_id, org_slug: org.org_slug, org_roles: org.org_roles } : null,
     },
@@ -234,87 +223,4 @@ export async function switchTenant(req, res) {
 export async function whoami(req, res) {
   // requireAuth already ran upstream; req.user is present.
   ok(res, { user: req.user });
-}
-
-// =============================================================================
-// POST /auth/register — DEPRECATED. Returns 410 Gone.
-// -----------------------------------------------------------------------------
-// Self-serve registration is disabled (CRM Sprint 0 F-1 security blocker).
-// Use POST /auth/register-with-invite with a single-use token minted by an
-// admin via POST /iam/invites.
-// =============================================================================
-export async function register(req, res) {
-  send(res, 410, {
-    success: false,
-    error: 'gone',
-    detail: 'self_serve_registration_disabled',
-    hint:   'POST /auth/register-with-invite with { token, display_name }',
-  });
-}
-
-// =============================================================================
-// POST /auth/register-with-invite { token, display_name }
-// -----------------------------------------------------------------------------
-// Atomically consumes the invite (UPDATE … WHERE consumed_at IS NULL ...),
-// reads tenant_id + email + role_keys from the invite row (NOT from caller),
-// upserts an iam.user_profile, returns a JWT.
-// =============================================================================
-export async function registerWithInvite(req, res) {
-  const body = (await readBody(req).catch(() => null)) || {};
-  const tokenPlain   = String(body.token ?? '').trim();
-  const display_name = String(body.display_name ?? '').trim();
-  if (!tokenPlain) return badReq(res, 'token_required');
-
-  const invite = await consumeByPlaintext(tokenPlain);
-  if (!invite) return badReq(res, 'invalid_or_expired_invite');
-
-  // tenant lookup for the JWT's tenant_slug claim
-  const { rows: trows } = await q(
-    'SELECT id, slug FROM iam.tenant WHERE id = $1 LIMIT 1',
-    [invite.tenant_id],
-  );
-  if (trows.length === 0) return badReq(res, 'invite_tenant_missing');
-  const tenant = trows[0];
-
-  const email = invite.email;
-  const fallbackName = display_name || email.split('@')[0];
-
-  const { rows: urows } = await q(
-    `INSERT INTO iam.user_profile (tenant_id, email, display_name, roles)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (tenant_id, email)
-       DO UPDATE SET display_name = EXCLUDED.display_name,
-                     roles        = EXCLUDED.roles
-     RETURNING id, tenant_id, email, display_name, roles`,
-    [tenant.id, email, fallbackName, invite.role_keys],
-  );
-  const user = urows[0];
-
-  const { token, org } = await mintTenantToken(user, tenant);
-
-  // Stamp tenant on req so audit emits with the correct attribution.
-  req.tenant = { id: user.tenant_id, slug: tenant.slug };
-  recordAudit({
-    req,
-    action: 'register_with_invite',
-    resource: 'iam.user_profile',
-    resourceId: user.id,
-    payload: {
-      after: { email: user.email, roles: user.roles },
-      invite_id: invite.id,
-    },
-  });
-
-  ok(res, {
-    token,
-    user: {
-      id:           user.id,
-      email:        user.email,
-      display_name: user.display_name,
-      tenant_id:    user.tenant_id,
-      tenant_slug:  tenant.slug,
-      roles:        user.roles,
-      org:          org ? { org_id: org.org_id, org_slug: org.org_slug, org_roles: org.org_roles } : null,
-    },
-  });
 }

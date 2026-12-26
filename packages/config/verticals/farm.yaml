@@ -80,9 +80,10 @@ surfaces:
 #   2. 'vendor:*' -> supplier portal only
 #   3. field tier -> field.html only
 #   4. ops:manage -> farm operations cluster
-#   5. sales:manage / farm.portfolio.view -> buyer success + analytics
-#   6. analytics:view -> analytics only
-#   7. customer:view / farm:view -> grower portal only
+#   5. sales:manage -> buyer success + analytics
+#   6. farm.portfolio.view / farm:view -> the farm console (what it shows depends on the plan)
+#   7. analytics:view -> analytics only
+#   8. customer:view alone -> the old customer portal
 # login.html is implicitly added to every non-admin bundle by the consumer.
 roleSurfaceAllowList:
   "*admin": [tenants.html, staff.html, sales.html, pm.html, analytics.html, operations.html, customer.html, vendor.html, field.html, dashboard.html, login.html]
@@ -91,10 +92,10 @@ roleSurfaceAllowList:
   "field:technician": [field.html]
   "ops:manage": [operations.html, dashboard.html, pm.html, analytics.html]
   "sales:manage": [sales.html, analytics.html]
-  "farm.portfolio.view": [sales.html, analytics.html]
+  "farm.portfolio.view": [operations.html]
+  "farm:view": [operations.html]
   "analytics:view": [analytics.html]
   "customer:view": [customer.html]
-  "farm:view": [customer.html]
 
 # primarySurfaceByRole — first matching key (in this object's order) wins.
 # 'vendor:*' matches any vendor:* role.
@@ -105,10 +106,10 @@ primarySurfaceByRole:
   "field:technician": field.html
   "ops:manage": operations.html
   "sales:manage": sales.html
-  "farm.portfolio.view": sales.html
+  "farm.portfolio.view": operations.html
+  "farm:view": operations.html
   "analytics:view": analytics.html
   "customer:view": customer.html
-  "farm:view": customer.html
   "dashboard:view": dashboard.html
 
 # --- Lever 3: Basemaps -------------------------------------------------------

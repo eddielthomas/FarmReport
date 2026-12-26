@@ -31,11 +31,14 @@
 import { mkdir, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localUrl, assertFarmServer, orExit } from './lib/safety.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = dirname(__filename);
 
-const BASE_URL = process.env.BASE_URL || 'http://localhost:5275';
+// This machine only, and only a dev server whose API answers as Report.Farm: the other
+// product's Vite server uses port 5275 too (docs/core/scripts-safety.md).
+const BASE_URL = orExit('capture', () => localUrl(process.env.BASE_URL || 'http://localhost:5275'));
 const OUT_DIR  = resolve(__dirname, '..', 'public', 'screenshots');
 const QUALITY  = 88;
 
@@ -121,6 +124,7 @@ async function captureOne(browser, target) {
 }
 
 async function main() {
+  await orExit('capture', () => assertFarmServer(`${BASE_URL.replace(/\/+$/, '')}/api/v1`));
   await mkdir(OUT_DIR, { recursive: true });
   const chromium = await loadPlaywright();
 

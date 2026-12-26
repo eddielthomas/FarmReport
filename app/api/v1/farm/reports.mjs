@@ -1,32 +1,47 @@
 // =============================================================================
-// /api/v1/farm/reports — report generation over REAL twin data (Wave-2 Lane 2).
+// /api/v1/farm/reports: making, listing and reading reports.
 // -----------------------------------------------------------------------------
 //   POST /farm/reports/generate {farm_id, type, period{start,end}}
-//   GET  /farm/reports?farm_id
+//   GET  /farm/reports?farm_id&kind&before&limit   newest first, without their contents
 //   GET  /farm/reports/:id
 //
-// generate() builds farm.report.sections from what actually exists in the twin:
-// the farm profile, its zones + operator intents, observation/alert counts, and
-// (for executive-monthly) the buyer portfolio rollup. It NEVER fabricates
-// measurements — when farm.observation is empty (the case until P2 ingest), the
-// observations section carries an honest data-quality note instead of numbers.
+// 'field' is put together in report-field.mjs, 'executive-monthly' in report-executive.mjs.
+// Neither invents a number: what is missing is said to be missing. Executive reports made
+// before 19 December 2026 keep their first form (no `version`) and are shown as they were.
 // =============================================================================
 
-import { withTenantConn } from '../db/pool.mjs';
+import { randomUUID } from 'node:crypto';
+import { q, withTenantConn } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, send } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { farmGate, UUID_RE } from './gate.mjs';
-import { renderMeridianReport, aoiFromFarmBbox } from './meridian.mjs';
+import { requireCapability } from '../platform/catalogue.mjs';
+import { hold, settle } from '../billing/credits.mjs';
+import * as fieldReport from './report-field.mjs';
+import * as executiveReport from './report-executive.mjs';
+import { compose } from './report-executive-rules.mjs';
+import { reportKinds } from './features.mjs';
+import { queueReportEmails } from './report-schedule.mjs';
+import { labelPart, reportPlacement, scopeOf } from './supplier-scope.mjs';
+import { publicReference, referenceSql } from '../platform/demo-portfolio.mjs';
 
 const REPORT_SELECT = `
   id, tenant_id, farm_id, type, title, period_start, period_end,
   status, summary, sections, artifact_url, artifact_urls, channels,
-  generated_by, created_at, updated_at`;
+  generated_by, created_at, updated_at, whole_account, supplier_id`;
 
-const VALID_KINDS = new Set(['field', 'executive-monthly']);
-
-const NO_OBS_NOTE =
-  'No satellite observations ingested yet — monitoring begins with the AlphaGeo connection (P2).';
+// A report kind: its place in the catalogue (who may make it, and its price), whether it
+// is about one farm or the whole account, and what builds it. Features add their own
+// (features.mjs). build(req, { farmId, periodStart, periodEnd, trigger, input }) →
+// { title, summary, body } | { empty: true } | null (no such farm).
+export async function reportKind(kind) {
+  const own = { field: { capability: 'report.field', scope: 'farm', build: buildField, own: true },
+    'executive-monthly': { capability: 'report.executive', scope: 'farm', build: buildExecutive, own: true } };
+  if (typeof kind !== 'string') return null;
+  if (Object.hasOwn(own, kind)) return own[kind];
+  const more = await reportKinds();
+  return Object.hasOwn(more, kind) ? more[kind] : null;
+}
 
 function parseTs(v, fallback) {
   if (v == null || v === '') return fallback;
@@ -35,22 +50,41 @@ function parseTs(v, fallback) {
 }
 
 // --- LIST -------------------------------------------------------------------
+// The report library (docs/core/report-library.md). Filters: one farm, one kind. Paging:
+// `before` is the id of the last report already shown; the next page starts after it.
+// Ask for one more than you show to learn whether there is another page. Rows hidden from
+// the person (another customer, another supplier) are never counted or used as a cursor.
+export const LIST_MAX = 200;
+const KIND_RE = /^[a-z0-9][a-z0-9.-]{0,59}$/;
+const KNOWN = new Set(['farm_id', 'kind', 'before', 'limit']);
+// searchParams → { farmId, kind, before, limit } | { error }. Pure, tested on its own.
+// Anything else is refused, so a misspelt filter (farmId, farm_id[]) never comes back
+// as an unfiltered list that looks filtered.
+export function libraryQuery(qs) {
+  for (const k of qs.keys()) if (!KNOWN.has(k)) return { error: 'unknown_parameter' };
+  const one = (k) => { const v = qs.getAll(k); return v.length > 1 ? undefined : (v[0] ?? ''); };
+  const farmId = one('farm_id'); const kind = one('kind'); const before = one('before'); const limit = one('limit');
+  if (farmId === undefined || (farmId && !UUID_RE.test(farmId))) return { error: 'invalid_farm_id' };
+  if (kind === undefined || (kind && !KIND_RE.test(kind))) return { error: 'invalid_kind' };
+  if (before === undefined || (before && !UUID_RE.test(before))) return { error: 'invalid_before' };
+  if (limit === undefined || (limit && !/^[0-9]{1,3}$/.test(limit)) || (limit && (Number(limit) < 1 || Number(limit) > LIST_MAX))) return { error: 'invalid_limit' };
+  return { farmId: farmId || null, kind: kind || null, before: before ? before.toLowerCase() : null, limit: limit ? Number(limit) : LIST_MAX };
+}
+
 export async function list(req, res) {
   if (!farmGate(req, res, 'farm.report.read', 'farm:view')) return;
-  const qs = new URL(req.url, 'http://x').searchParams;
-  const farmId = qs.get('farm_id');
-  if (farmId && !UUID_RE.test(farmId)) return badReq(res, 'invalid_farm_id');
+  const asked = libraryQuery(new URL(req.url, 'http://x').searchParams);
+  if (asked.error) return badReq(res, asked.error);
+  const { farmId, kind, before, limit } = asked;
 
-  const params = [req.tenant.id];
-  let where = 'tenant_id = $1';
-  if (farmId) { params.push(farmId); where += ` AND farm_id = $${params.length}`; }
-
-  const rows = await withTenantConn(req, async (client) => {
-    const r = await client.query(
-      `SELECT ${REPORT_SELECT} FROM farm.report
-        WHERE ${where} ORDER BY created_at DESC LIMIT 500`, params);
-    return r.rows;
-  });
+  const { rows } = await withTenantConn(req, (client) => client.query(
+    `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at,
+            r.whole_account, r.supplier_id, s.name AS supplier_name
+       FROM farm.report r LEFT JOIN farm.farm_profile f ON f.id = r.farm_id AND f.tenant_id = r.tenant_id
+       LEFT JOIN farm.supplier s ON s.id = r.supplier_id AND s.tenant_id = r.tenant_id
+      WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) AND ($3::text IS NULL OR r.sections->>'kind' = $3)
+        AND ($4::uuid IS NULL OR (r.created_at, r.id) < (SELECT b.created_at, b.id FROM farm.report b WHERE b.id = $4 AND b.tenant_id = $1))
+      ORDER BY r.created_at DESC, r.id DESC LIMIT $5`, [req.tenant.id, farmId, kind, before, limit]));
   ok(res, rows);
 }
 
@@ -60,144 +94,107 @@ export async function get(req, res, id) {
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_report_id');
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${REPORT_SELECT} FROM farm.report WHERE id = $1`, [id]);
-    return r.rows[0] ?? null;
+      `SELECT ${REPORT_SELECT} FROM farm.report WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id]);
+    const found = r.rows[0] ?? null;
+    // A report about a public reference farm, or about a whole account that holds one,
+    // carries its banner (referenceSql; docs/core/demo-portfolio.md).
+    if (found) {
+      const { rows: [pr] } = await client.query(
+        `SELECT ${referenceSql('$1::uuid', '$2::uuid')} AS ref`, [found.farm_id ?? null, req.tenant.id]);
+      found.public_reference = publicReference(pr?.ref ?? null);
+    }
+    return found;
   });
   if (!row) return notFound(res);
   ok(res, row);
 }
 
-// --- REUSABLE CORE ----------------------------------------------------------
-// Gather + build + store, inside a caller-managed tenant connection so the HTTP
-// generate() and the report SCHEDULER worker share ONE generation path. Returns
-// the stored farm.report row (or null when the farm doesn't exist). `trigger`
-// sets the report type (on-demand|scheduled|urgent). NEVER fabricates numbers —
-// when farm.observation is empty the sections carry honest data-quality notes.
-export async function buildAndStoreReport(client, { tenantId, farmId, kind, period, generatedBy = null, trigger = 'on-demand' }) {
-  const nowIso = new Date().toISOString();
-  const defStart = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+async function buildExecutive(req, { farmId, periodStart, periodEnd }) {
+  const g = await executiveReport.gather(req, { farmId, start: periodStart, end: periodEnd });
+  if (!g) return null;
+  const body = compose(g);
+  return body ? { title: `Executive summary: ${g.farm.name}`, summary: body.highlights.join(' '), body } : { empty: true };
+}
+
+async function buildField(req, { farmId, periodStart, periodEnd }) {
+  const g = await fieldReport.gather(req, { farmId, start: periodStart, end: periodEnd });
+  if (!g) return null;
+  const body = fieldReport.compose(g);
+  return body ? { title: `Field report: ${g.farm.name}`, summary: body.highlights.join(' '), body } : { empty: true };
+}
+
+// --- MAKE AND STORE -------------------------------------------------------------
+// Used by the page and by the scheduler; `req` needs only `tenant.id`. No database
+// connection is held while waiting for maps or forecasts. Emails to `recipients` are
+// queued together with the report. → the row, null (no such farm) or { empty: true }
+export async function buildAndStoreReport(req, { farmId = null, kind, period, generatedBy = null, trigger = 'on-demand', recipients = [], input = null }) {
+  const def = await reportKind(kind);
+  if (!def) return null;
+  // Whose it is: the whole account's, or one supplier's part (380_supplier_scope.sql).
+  const placed = reportPlacement({ scope: scopeOf(req), reportScope: def.scope, kind });
+  if (placed.refused) return null;
   const p = (period && typeof period === 'object') ? period : {};
-  const periodStart = parseTs(p.start, defStart);
-  const periodEnd   = parseTs(p.end, nowIso);
-
-  const farmR = await client.query(
-    `SELECT id, name, farm_types, crops, total_area_ha, timezone, currency,
-            signal_source, aoi_west, aoi_south, aoi_east, aoi_north, status, supplier_id
-       FROM farm.farm_profile WHERE id = $1`, [farmId]);
-  if (farmR.rows.length === 0) return null;
-  const farm = farmR.rows[0];
-
-  const zonesR = await client.query(
-    `SELECT id, name, type, intent FROM farm.zone WHERE farm_id = $1 ORDER BY created_at`, [farmId]);
-  const parcelR = await client.query(
-    `SELECT count(*)::int AS n, COALESCE(sum(area_ha), 0) AS area_ha FROM farm.parcel WHERE farm_id = $1`, [farmId]);
-  const obsR = await client.query(
-    `SELECT measurement, count(*)::int AS n FROM farm.observation
-      WHERE farm_id = $1 AND (acquired_at IS NULL OR acquired_at BETWEEN $2 AND $3)
-      GROUP BY measurement`, [farmId, periodStart, periodEnd]);
-  const obsTotal = obsR.rows.reduce((a, r) => a + r.n, 0);
-  const alertR = await client.query(
-    `SELECT status, count(*)::int AS n FROM farm.alert WHERE farm_id = $1 GROUP BY status`, [farmId]);
-
-  let portfolio = null; let suppliers = [];
-  if (kind === 'executive-monthly') {
-    const pr = await client.query(
-      `SELECT supplier_count, region_count, farm_count, avg_risk_score, max_risk_score, revenue_at_risk_usd
-         FROM farm.v_buyer_rollup WHERE tenant_id = $1`, [tenantId]);
-    portfolio = pr.rows[0] ?? null;
-    const sr = await client.query(
-      `SELECT supplier_name, farm_count, avg_risk_score, max_risk_score, revenue_at_risk_usd
-         FROM farm.v_supplier_rollup WHERE tenant_id = $1
-        ORDER BY max_risk_score DESC NULLS LAST, supplier_name`, [tenantId]);
-    suppliers = sr.rows;
+  const periodEnd = parseTs(p.end, new Date().toISOString());
+  const periodStart = parseTs(p.start, new Date(Date.parse(periodEnd) - 30 * 86_400_000).toISOString());
+  let made = await def.build(req, { farmId, kind, periodStart, periodEnd, trigger, input });
+  if (!made || made.empty) return made;
+  // One supplier's part says so, so nobody reads it as the whole account's (docs/core/suppliers.md).
+  if (placed.supplierId) {
+    const { rows: [s] } = await withTenantConn(req, (c) => c.query('SELECT name FROM farm.supplier WHERE id = $1 AND tenant_id = $2', [placed.supplierId, req.tenant.id]));
+    made = labelPart(made, kind, s?.name ?? null);
   }
+  // A feature's report is always in the form the report page and shared links can show.
+  const body = def.own ? made.body : { ...made.body, version: 2, kind };
+  return withTenantConn(req, async (c) => {
+    const { rows: [row] } = await c.query(
+      `INSERT INTO farm.report (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by, whole_account, supplier_id)
+       VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8, $10, $11) RETURNING ${REPORT_SELECT}`,
+      [req.tenant.id, farmId, String(made.title).slice(0, 200), periodStart, periodEnd, made.summary ?? null, JSON.stringify(body), generatedBy, trigger,
+        placed.wholeAccount, placed.supplierId]);
+    if (recipients.length) await queueReportEmails(c, req.tenant.id, row, recipients);
+    return row;
+  });
+}
 
-  const parcels = parcelR.rows[0];
-  const zones = zonesR.rows;
-  const alertCounts = { open: 0, ack: 0, resolved: 0, suppressed: 0, total: 0 };
-  for (const a of alertR.rows) { alertCounts[a.status] = a.n; alertCounts.total += a.n; }
-  const dataQuality = [];
-  if (obsTotal === 0) dataQuality.push(NO_OBS_NOTE);
-
-  const sections = [];
-  sections.push({ key: 'overview', title: 'Farm Overview', data: {
-    name: farm.name, status: farm.status, farm_types: farm.farm_types, crops: farm.crops,
-    total_area_ha: farm.total_area_ha, parcels: parcels.n, parcel_area_ha: parcels.area_ha,
-    timezone: farm.timezone, currency: farm.currency, signal_source: farm.signal_source,
-    aoi: { west: farm.aoi_west, south: farm.aoi_south, east: farm.aoi_east, north: farm.aoi_north } } });
-  sections.push({ key: 'zones', title: 'Zones & Operator Intent',
-    data: { zone_count: zones.length, zones: zones.map((z) => ({ id: z.id, name: z.name, type: z.type, intent: z.intent })) },
-    notes: zones.length === 0 ? ['No zones defined yet — add zones with intent to drive alerting.'] : [] });
-  sections.push({ key: 'observations', title: 'Satellite Observations',
-    data: { period: { start: periodStart, end: periodEnd }, total: obsTotal, by_measurement: Object.fromEntries(obsR.rows.map((o) => [o.measurement, o.n])) },
-    data_quality: obsTotal === 0 ? [NO_OBS_NOTE] : [] });
-  sections.push({ key: 'alerts', title: 'Alerts', data: alertCounts,
-    notes: alertCounts.total === 0 ? ['No alerts — alerts derive from ingested observations (P2).'] : [] });
-  if (kind === 'executive-monthly') {
-    sections.push({ key: 'portfolio', title: 'Supply-Chain Portfolio',
-      data: portfolio ?? { supplier_count: 0, region_count: 0, farm_count: 0, avg_risk_score: null, max_risk_score: null, revenue_at_risk_usd: 0 },
-      suppliers: suppliers.map((s) => ({ supplier_name: s.supplier_name, farm_count: s.farm_count, avg_risk_score: s.avg_risk_score, max_risk_score: s.max_risk_score, revenue_at_risk_usd: s.revenue_at_risk_usd })),
-      data_quality: (portfolio && Number(portfolio.avg_risk_score) > 0) ? [] : ['Risk scores are 0/absent until the rollup worker computes from real observations (P3.5).'] });
+// The same, paid for: credits are set aside first, kept if the report is made and
+// returned if it is not. → { row } (null: no such farm), { empty } or { refused, needed, available }
+export async function buildPaidReport(req, opts) {
+  const capability = (await reportKind(opts.kind))?.capability;
+  if (!capability) return { row: null };
+  const { rows } = await q('SELECT platform.credits_for($1, $2) AS credits', [capability, req.tenant.id]);
+  const price = rows[0]?.credits ?? 0;
+  const held = await hold(req, { capability, farmId: opts.farmId, ref: `report:${randomUUID()}`, min: price, max: price });
+  if (held.refused) return { refused: true, needed: price, available: held.available };
+  let row = null;
+  try {
+    row = await buildAndStoreReport(req, opts);
+  } finally {
+    await settle(req, held.id, row && !row.empty ? price : 0);
   }
-
-  // --- Meridian intelligence (gateway meridian_render, graceful) -------------
-  // Wrap the AlphaGeo Meridian render engine: trigger a render for the farm AOI +
-  // period, then attach its findings/rasters + honest tier. Degrades to a "pending"
-  // note when the farm has no boundary or the gateway is unconfigured/unreachable
-  // (renderMeridianReport returns null) — the report still ships from local data.
-  const meridianAoi = aoiFromFarmBbox(farm);
-  let meridian = null;
-  if (meridianAoi) {
-    meridian = await renderMeridianReport({
-      aoi: meridianAoi,
-      period: { start: periodStart, end: periodEnd },
-      title: `${farm.name} — ${kind === 'executive-monthly' ? 'Executive' : 'Field'}`,
-      trigger,
-    });
-  }
-  if (meridian) {
-    if (meridian.tier) dataQuality.push(`Meridian tier: ${meridian.tier}${meridian.tier === 'DRAFT-PENDING' ? ' (render pending real evidence)' : ''}.`);
-    sections.push({ key: 'meridian', title: 'Meridian Intelligence',
-      data: { report_id: meridian.report_id, tier: meridian.tier, status: meridian.status,
-        finding_count: meridian.findings.length, raster_count: meridian.raster_links.length,
-        summary: meridian.summary },
-      findings: meridian.findings, raster_links: meridian.raster_links,
-      notes: meridian.findings.length === 0 ? ['Meridian returned no findings yet — tier carried verbatim; not fabricated.'] : [] });
-  } else {
-    sections.push({ key: 'meridian', title: 'Meridian Intelligence', data: { report_id: null, tier: null, status: 'pending' },
-      findings: [], raster_links: [],
-      notes: [meridianAoi
-        ? 'Meridian render pending — the AlphaGeo gateway relay is not reachable yet (host offline).'
-        : 'Meridian render skipped — this farm has no boundary/AOI yet.'] });
-  }
-
-  const title = kind === 'executive-monthly' ? `Executive Monthly Report — ${farm.name}` : `Field Report — ${farm.name}`;
-  const summary = kind === 'executive-monthly'
-    ? `Executive supply-chain summary for ${farm.name}. ${obsTotal} observation(s) in period; ${alertCounts.total} alert(s).`
-    : `Field report for ${farm.name}. ${zones.length} zone(s), ${obsTotal} observation(s) in period.`;
-
-  const r = await client.query(
-    `INSERT INTO farm.report
-       (tenant_id, farm_id, type, title, period_start, period_end, status, summary, sections, generated_by)
-     VALUES ($1, $2, $9, $3, $4, $5, 'final', $6, $7::jsonb, $8)
-     RETURNING ${REPORT_SELECT}`,
-    [tenantId, farmId, title, periodStart, periodEnd, summary,
-     JSON.stringify({ kind, trigger, data_quality: dataQuality, sections }), generatedBy, trigger]);
-  return r.rows[0];
+  return row?.empty ? { empty: true } : { row };
 }
 
 // --- GENERATE (HTTP) --------------------------------------------------------
 export async function generate(req, res) {
   if (!farmGate(req, res, 'farm.report.generate', 'report:generate')) return;
   const body = (await readBody(req)) || {};
-  const farmId = body.farm_id;
   const kind = body.type;
-  if (!UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
-  if (!VALID_KINDS.has(kind)) return badReq(res, 'invalid_type');
+  const def = await reportKind(kind);
+  if (!def) return badReq(res, 'invalid_type');
+  const farmId = def.scope === 'farm' ? body.farm_id : null;
+  if (def.scope === 'farm' && !UUID_RE.test(String(farmId ?? ''))) return badReq(res, 'farm_id_required');
+  // The executive summary holds every supplier's figures: not for someone who sees one.
+  if (reportPlacement({ scope: scopeOf(req), reportScope: def.scope, kind }).refused) return send(res, 403, { success: false, error: 'whole_account_only' });
+  if (!(await requireCapability(req, res, def.capability, { farmId }))) return;
+  // A farm this person cannot see is not found, before anything is charged or looked up.
+  if (farmId && !(await withTenantConn(req, (c) => c.query('SELECT 1 FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, req.tenant.id]))).rows.length) return notFound(res);
   const generatedBy = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
 
-  const row = await withTenantConn(req, (client) =>
-    buildAndStoreReport(client, { tenantId: req.tenant.id, farmId, kind, period: body.period, generatedBy, trigger: 'on-demand' }));
+  const from = Date.parse(body.period?.start ?? ''); const to = Date.parse(body.period?.end ?? '') || Date.now();
+  if (from && (from >= to || to - from > 400 * 86_400_000)) return badReq(res, 'invalid_period');
+  const { row, empty, refused, needed, available } = await buildPaidReport(req, { farmId, kind, period: body.period, generatedBy, trigger: 'on-demand', input: body.input ?? null });
+  if (refused) return send(res, 402, { success: false, error: 'not_enough_credits', needed, available });
+  if (empty) return send(res, 422, { success: false, error: 'nothing_to_report' });   // and nothing charged
   if (!row) return notFound(res);
 
   recordAudit({ req, action: 'farm.report.generate', resource: 'farm.report', resourceId: row.id, payload: { farm_id: farmId, kind } });

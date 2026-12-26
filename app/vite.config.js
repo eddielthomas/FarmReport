@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 // pull in Tailwind v4 via PostCSS. Tailwind preflight is scoped via the .crm
 // container class in src/crm/styles/tailwind.css so the vanilla-JS pages
 // (dashboard.html, index.html, …) never see Tailwind reset rules.
-// Site-wide access gate for the dev + preview servers. Mirrors the production
+// Optional site-wide access gate for the preview server (ACCESS_GATE=1). Mirrors the production
 // gate in api/server.mjs: EVERY html page (incl. marketing) requires the
 // `rwr.access_pass` cookie — only access.html + assets are public. The cookie is
 // set once via /api/v1/access/verify, so the passcode is asked a single time for
@@ -39,7 +39,7 @@ function accessGatePlugin() {
     // production concern enforced by api/server.mjs, and requiring the passcode
     // (which is validated against the DB) just blocks local development. Preview
     // still mirrors prod so the gate can be exercised before deploy.
-    configurePreviewServer(server) { server.middlewares.use(middleware); },
+    configurePreviewServer(server) { if (process.env.ACCESS_GATE === '1') server.middlewares.use(middleware); },
   };
 }
 
@@ -51,7 +51,7 @@ function accessGatePlugin() {
 // keep them. Runs `order: 'post'` so it executes AFTER cesium() has injected.
 const CESIUM_FREE_ENTRIES = new Set([
   'index.html', 'solutions.html', 'industries.html', 'platform.html',
-  'company.html', 'contact.html', 'access.html', 'login.html', 'register.html',
+  'company.html', 'contact.html', 'access.html', 'login.html', 'register.html', 'signup.html',
 ]);
 function stripCesiumFromMarketing() {
   return {
@@ -90,7 +90,7 @@ export default defineConfig({
   server: {
     port: 5275,
     strictPort: true,
-    host: true,
+    host: process.env.DEV_HOST || '127.0.0.1', // loopback only unless DEV_HOST says otherwise (docs/core/scripts-safety.md)
     // Don't trigger a full page reload when the harvest pipeline rewrites
     // its derived JSON / GeoJSON. The refresh-harvest button drives a soft
     // re-fetch via `engineHost.refreshHarvestLayers()` so we want HMR to
@@ -151,6 +151,7 @@ export default defineConfig({
         customer:   resolve(__dirname, 'customer.html'),
         vendor:     resolve(__dirname, 'vendor.html'),
         login:      resolve(__dirname, 'login.html'),
+        signup:     resolve(__dirname, 'signup.html'),
         register:   resolve(__dirname, 'register.html'),
         field:      resolve(__dirname, 'field.html'),
       },

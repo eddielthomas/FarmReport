@@ -7,17 +7,16 @@
 //   * Validates against solution-pack.schema.json (zero-dep validator that
 //     implements exactly the draft-2020-12 keywords this schema uses).
 //   * Merges the pack roles with the platform-base roles.
-//   * Caches by id. Defaults to 'rwr'. listVerticals() enumerates packs.
+//   * Caches by id. Defaults to 'farm'. listVerticals() enumerates packs.
 //
 // PURE CONFIG — no DB, no network, no infra. Consumed by the mvp http API
 // (.mjs) and the A1 QA script. Behaviour-preserving: the RWR pack reproduces
 // the hardcoded values byte-for-byte, so RWR runs identically.
 //
-// Design choice (documented in ADR-0023): loadVertical of an UNKNOWN id is a
-// soft fallback to the default pack ('rwr') WITH a console.warn, never a throw,
-// so a typo'd env var degrades to RWR rather than crashing the platform. A
-// pack that EXISTS but is INVALID throws — that is a programming/config error
-// the author must fix.
+// Report.Farm (docs/core/join-data.md): loadVertical of an UNKNOWN id throws.
+// The old soft fallback (ADR-0023) turned a typo'd RWR_VERTICAL into the other
+// product's pack ('rwr'), roles and vocabulary, silently. A pack that EXISTS but
+// is INVALID throws too. No id (undefined, empty) means the default, 'farm'.
 // =============================================================================
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -26,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const VERTICALS_DIR = HERE;
-export const DEFAULT_VERTICAL_ID = 'rwr';
+export const DEFAULT_VERTICAL_ID = 'farm';
 
 // Platform-base roles every vertical inherits. KNOWN_ROLES = base ∪ pack.roles.
 // These are the original flat KNOWN_ROLES + the S9.1 ops/field hierarchy so the
@@ -386,27 +385,18 @@ export function listVerticals() {
 }
 
 /**
- * Load + validate a SolutionPack by id. Unknown id -> warn + fall back to the
- * default pack. Existing-but-invalid pack -> throw. Result is frozen + cached.
+ * Load + validate a SolutionPack by id. No id -> the default pack ('farm').
+ * Unknown id or invalid pack -> throw. Result is frozen + cached.
  */
 export function loadVertical(id = DEFAULT_VERTICAL_ID) {
   const wanted = String(id || DEFAULT_VERTICAL_ID).trim().toLowerCase() || DEFAULT_VERTICAL_ID;
   if (_cache.has(wanted)) return _cache.get(wanted);
 
-  let resolvedId = wanted;
-  let path = packPath(wanted);
+  const resolvedId = wanted;
+  // Only a plain id names a pack file: no path separators or dots.
+  const path = /^[a-z0-9][a-z0-9_-]*$/.test(wanted) ? packPath(wanted) : null;
   if (!path) {
-    if (wanted !== DEFAULT_VERTICAL_ID) {
-      console.warn(`[solution-pack] vertical "${wanted}" not found — falling back to "${DEFAULT_VERTICAL_ID}"`);
-    }
-    resolvedId = DEFAULT_VERTICAL_ID;
-    if (_cache.has(resolvedId)) {
-      const cached = _cache.get(resolvedId);
-      _cache.set(wanted, cached);
-      return cached;
-    }
-    path = packPath(DEFAULT_VERTICAL_ID);
-    if (!path) throw new Error(`default vertical pack "${DEFAULT_VERTICAL_ID}" missing`);
+    throw new Error(`unknown vertical "${wanted}": there is no ${wanted}.yaml in packages/config/verticals. Report.Farm runs as "${DEFAULT_VERTICAL_ID}" (set RWR_VERTICAL=farm or leave it unset).`);
   }
 
   const pack = parseYaml(readFileSync(path, 'utf8'));

@@ -1,5 +1,6 @@
 -- =============================================================================
 -- 099_seed_demo.sql — demo tenants + leads + products
+-- demo-seed: development databases only (api/v1/db/demo-seed.mjs).
 -- -----------------------------------------------------------------------------
 -- Idempotent: uses ON CONFLICT (slug) so re-running the migration runner is
 -- a no-op even though this file always inserts. Lead rows are gated behind a

@@ -20,19 +20,21 @@ import { randomUUID } from 'node:crypto';
 
 const SCHEMA_VERSION = 1;
 
-// Map event type -> room key builder. Some events broadcast to the tenant
-// bus (e.g. "a new conversation was created"); most go to the conversation
-// room only.
-function roomFor(io, tenantId, conversationId, type) {
-  if (!tenantId) return null;
-  // chat.conversation.created is published to the tenant-wide bus so any
-  // open MessagesPanel can refresh its conversation list. Per-message
-  // events route to the conversation room only.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The rooms an event goes to. Pure. chat.conversation.created goes to the tenant bus
+// (chat administrators, chat/socket.mjs tenantRooms) and to the own room
+// (chat:user:<id>, chat/socket.mjs userRoom) of each person named in `userIds`: the
+// caller passes the new conversation's members, so they hear of it live. Per-message
+// events go to the conversation room only. Anything that is not an id is left out.
+export function roomsFor(tenantId, conversationId, type, userIds = []) {
+  if (!tenantId) return [];
   if (type === 'chat.conversation.created') {
-    return `chat:tenant:${tenantId}`;
+    const people = (Array.isArray(userIds) ? userIds : []).filter((id) => UUID_RE.test(String(id ?? '')));
+    return [`chat:tenant:${tenantId}`, ...new Set(people.map((id) => `chat:user:${String(id).toLowerCase()}`))];
   }
-  if (!conversationId) return null;
-  return `chat:${tenantId}:${conversationId}`;
+  if (!conversationId) return [];
+  return [`chat:${tenantId}:${conversationId}`];
 }
 
 /**
@@ -48,15 +50,18 @@ function roomFor(io, tenantId, conversationId, type) {
  * @param {object} payload
  *   Event-specific payload. Must contain `tenant_id` and (for room-scoped
  *   events) `conversation_id` so we can route to the correct room.
+ * @param {{ userIds?: string[] }} [to]
+ *   For chat.conversation.created: the people (members the caller has checked
+ *   belong to this tenant) whose own rooms also get it.
  */
-export function publishChatEvent(io, type, payload) {
+export function publishChatEvent(io, type, payload, { userIds = [] } = {}) {
   try {
     if (!io || typeof io.to !== 'function') return;
     if (!type || typeof payload !== 'object' || payload == null) return;
     const tenantId = payload.tenant_id ?? null;
     const conversationId = payload.conversation_id ?? null;
-    const room = roomFor(io, tenantId, conversationId, type);
-    if (!room) return;
+    const rooms = roomsFor(tenantId, conversationId, type, userIds);
+    if (!rooms.length) return;
     const envelope = {
       event_id:       randomUUID(),
       type,
@@ -65,7 +70,8 @@ export function publishChatEvent(io, type, payload) {
       occurred_at:    new Date().toISOString(),
       payload,
     };
-    io.to(room).emit(type, envelope);
+    // One emit to every room: a socket in several of them gets it once.
+    io.to(rooms).emit(type, envelope);
   } catch (err) {
     // Never let WS relay failure bubble into REST.
     // eslint-disable-next-line no-console

@@ -5,8 +5,8 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Report.Farm · Farm & Supply-Chain Intelligence</title>
-<meta name="description" content="Report.Farm watches farms, parcels and sourcing regions with satellite imagery, weather and field signals — explaining what changed, what it costs, and what to do about it. Scheduled reports and urgent alerts for farmers, landowners and supply-chain buyers." />
-<meta name="keywords" content="farm monitoring, satellite crop intelligence, autonomous farm reports, crop health, NDVI, precision agriculture, supply-chain risk, yield at risk, agricultural remote sensing, sourcing region monitoring, farm alerts, geospatial intelligence" />
+<meta name="description" content="Report.Farm reads free Sentinel-2 satellite images of the fields you draw, tracks how green each zone is through the season, and emails you when a zone drops on two clear passes in a row. For US farms it adds weather warnings, soil and crop history. For growers and for buyers who watch many supplier farms." />
+<meta name="keywords" content="farm monitoring, satellite crop monitoring, crop health, NDVI, Sentinel-2, supplier farm monitoring, farm alerts, farm reports, weather warnings, spray windows" />
 <meta name="author" content="Report.Farm" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#FBFCFE" />
@@ -15,21 +15,21 @@
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Report.Farm" />
-<meta property="og:title" content="Report.Farm — See the Disruption Before It Reaches Your Supply" />
-<meta property="og:description" content="Autonomous farm intelligence from space. We watch every farm, parcel and sourcing region you depend on — explaining what changed, what it costs, and what to do — as scheduled reports and urgent alerts." />
+<meta property="og:title" content="Report.Farm — Watch every field you depend on" />
+<meta property="og:description" content="Crop greenness for every zone from free Sentinel-2 images, an email when a zone drops on two clear passes in a row, and for US farms weather warnings, soil and crop history. For growers and for buyers who watch many supplier farms." />
 <meta property="og:url" content="https://report.farm/" />
 <meta property="og:image" content="https://report.farm/brand/og-home.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Report.Farm — portfolio risk across supplier farms on a satellite intelligence console" />
+<meta property="og:image:alt" content="Report.Farm — farm fields seen from a satellite" />
 <meta property="og:locale" content="en_US" />
 
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:site" content="@ReportFarm" />
-<meta name="twitter:title" content="Report.Farm — See the Disruption Before It Reaches Your Supply" />
-<meta name="twitter:description" content="Autonomous farm + supply-chain intelligence from space, delivered as scheduled reports and urgent alerts. Built for growers, landowners and the buyers who depend on them." />
+<meta name="twitter:title" content="Report.Farm — Watch every field you depend on" />
+<meta name="twitter:description" content="Crop greenness from free Sentinel-2 images, change alerts by email, and for US farms weather warnings, soil and crop history. For growers and for buyers who watch many supplier farms." />
 <meta name="twitter:image" content="https://report.farm/brand/og-home.png" />
-<meta name="twitter:image:alt" content="Report.Farm — portfolio risk across supplier farms on a satellite intelligence console" />
+<meta name="twitter:image:alt" content="Report.Farm — farm fields seen from a satellite" />
 
 <script type="application/ld+json">
 {
@@ -39,7 +39,6 @@
       "@type": "Organization",
       "@id": "https://report.farm/#org",
       "name": "Report.Farm",
-      "legalName": "Report.Farm, Inc.",
       "alternateName": "Report Farm",
       "url": "https://report.farm/",
       "logo": "https://report.farm/brand/logo-concept.png",
@@ -50,45 +49,38 @@
       "@id": "https://report.farm/#website",
       "url": "https://report.farm/",
       "name": "Report.Farm",
-      "publisher": { "@id": "https://report.farm/#org" },
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": "https://report.farm/search?q={search_term_string}",
-        "query-input": "required name=search_term_string"
-      }
+      "publisher": { "@id": "https://report.farm/#org" }
     },
     {
       "@type": "SoftwareApplication",
       "name": "Report.Farm",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web",
-      "description": "Autonomous farm intelligence platform that watches land, crops, water, weather and machinery from satellite and field signals, explains what changed and what it costs, and delivers scheduled reports plus urgent alerts — for growers, landowners and supply-chain buyers.",
-      "offers": [
-        { "@type": "Offer", "name": "Starter",    "priceSpecification": { "@type": "PriceSpecification", "priceCurrency": "USD", "description": "Custom" } },
-        { "@type": "Offer", "name": "Growth",     "priceSpecification": { "@type": "PriceSpecification", "priceCurrency": "USD", "description": "Custom" } },
-        { "@type": "Offer", "name": "Enterprise", "priceSpecification": { "@type": "PriceSpecification", "priceCurrency": "USD", "description": "Custom" } }
-      ]
+      "description": "Reads free Sentinel-2 satellite images of the fields you draw, tracks how green each zone is through the season, and emails you when a zone drops on two clear passes in a row. For US farms it adds weather warnings, spray windows, soil and crop history. For growers and for buyers who watch many supplier farms."
     },
     {
       "@type": "FAQPage",
       "mainEntity": [
         { "@type": "Question", "name": "How is Report.Farm priced?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Pricing scales with the land under monitoring and the cadence you need. Routine monitoring runs on free open Earth observation (Sentinel-2, Landsat), so baseline coverage is inexpensive; commercial imagery and tasking are billed only when a farm profile or alert threshold calls for it. Start with a single field or supplier and grow to a full portfolio — contact us for a tailored plan." }
+          "acceptedAnswer": { "@type": "Answer", "text": "We have not published prices yet. A plan is published once everything it includes is working, and then it appears in the pricing section on this page. Until then, tell us about your farm and we'll show you what runs today." }
         },
-        { "@type": "Question", "name": "What is your compliance posture?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Tenant isolation, per-mutation audit logging and role-based access are enforced at the schema level today. A SOC 2 program and GDPR/CCPA alignment are underway; the platform is built against these controls, with independent audit ahead of general availability. Not yet independently certified." }
+        { "@type": "Question", "name": "How do you see change in a field?",
+          "acceptedAnswer": { "@type": "Answer", "text": "We read free Sentinel-2 satellite images of the fields you draw and measure how green each zone is (NDVI) on every clear pass. Cloudy passes give no reading; we wait for the next clear one. When a zone's greenness drops on two clear passes in a row, you can get an email. We can't tell you why it dropped; that takes someone in the field." }
         },
-        { "@type": "Question", "name": "How does Report.Farm see change before it's obvious?",
-          "acceptedAnswer": { "@type": "Answer", "text": "It fuses free satellite imagery, SAR radar (which sees through cloud and night), weather and optional field sensors into a live digital twin of each farm, then runs vegetation indices and change detection against each field's own baseline. Findings arrive with a confidence level and dated satellite evidence, and sharpen as feedback comes in." }
+        { "@type": "Question", "name": "Do you forecast yield or put a dollar figure on risk?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. We don't forecast yield or estimate lost revenue. Action cards let you enter your own value per acre to see what is at stake in a zone with an open alert." }
         },
-        { "@type": "Question", "name": "How is Report.Farm deployed?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Default deployment is multi-tenant cloud. The heavy geospatial and ML work is delegated to an independent geospatial core, so the farm layer stays lightweight; co-located and self-hosted options are available for teams that need data to stay on their own infrastructure." }
+        { "@type": "Question", "name": "Are you SOC 2 audited?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. We are not SOC 2 audited and hold no security certification. Each customer's data is kept apart by the database itself (row-level security), and what each person can see and change depends on their role." }
         },
-        { "@type": "Question", "name": "Where does our data live?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Tenants choose a primary data residency region at provisioning time. Every business table carries a tenant_id enforced at the schema level with a check that blocks any new table from shipping without it — so no buyer ever sees another's suppliers." }
+        { "@type": "Question", "name": "How is Report.Farm run?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Report.Farm is a web service that you use in your browser. There is nothing to install on the farm." }
+        },
+        { "@type": "Question", "name": "Can other customers see our data?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Each customer's data is kept apart by the database itself. A buyer can also limit some of its people to one supplier's farms." }
         },
         { "@type": "Question", "name": "How do we start?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Request a farm plan from the contact page. We scope your fields or supplier network, confirm satellite coverage over your area of interest, and stand up a tenant with a baseline — from a single field to an entire portfolio, with your first report in short order." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Request a farm plan from the contact page. We'll ask where your fields are and show you what runs today. Weather warnings, soil and crop history work only for farms in the United States." }
         }
       ]
     }
@@ -307,24 +299,17 @@
     <div class="pip c"></div>
   </div>
   <div class="container">
-    <div class="eyebrow"><span class="dot"></span>Autonomous farm intelligence · Scheduled reports + urgent alerts</div>
-    <h1>See the disruption <span class="grad">before it reaches your supply.</span></h1>
-    <p class="lead reveal">Report.Farm watches every farm, parcel and sourcing region you depend on — satellite imagery, weather and field signals fused into one autonomous intelligence layer that explains what changed, what it costs, and what to do about it. Scheduled reports and urgent alerts, from single farms to entire supplier portfolios.</p>
+    <div class="eyebrow"><span class="dot"></span>Farm and supplier monitoring · Reports and alerts</div>
+    <h1>Watch every field <span class="grad">you depend on.</span></h1>
+    <p class="lead reveal">Report.Farm reads free Sentinel-2 satellite images of the fields you draw, tracks how green each zone is through the season, and emails you when a zone drops on two clear passes in a row. For US farms it adds weather warnings, soil and crop history. Use it for your own farm, or for every supplier farm you buy from.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="./contact.html">Request a farm plan →</a>
-      <a class="btn btn-ghost" href="./solutions.html">See what we detect</a>
+      <a class="btn btn-ghost" href="./solutions.html">See what it does</a>
     </div>
     <div class="micro-trust">
-      <span>Independent, multi-source satellite</span>
-      <span>Findings verified, then dispatched</span>
-      <span>Free-EO baseline</span>
-    </div>
-    <div class="screenshot-slot" data-screenshot="hero-dashboard">
-      <video autoplay muted loop playsinline preload="metadata" poster="/media/hero-dashboard.jpg"
-             style="width:100%;height:100%;object-fit:cover;object-position:center;border-radius:var(--radius-lg);display:block;background:var(--accent-tint);">
-        <source src="/media/hero-dashboard.webm" type="video/webm">
-        <source src="/media/hero-dashboard.mp4" type="video/mp4">
-      </video>
+      <span>Free Sentinel-2 images</span>
+      <span>US weather, soil and crop history</span>
+      <span>Each report lists its sources</span>
     </div>
   </div>
 </section>
@@ -335,9 +320,9 @@
 <section class="stat-strip reveal">
   <div class="container">
     <div class="head">
-      <div class="eyebrow">The cost of waiting for failure</div>
-      <h2>Underground failures are a quarter-trillion-dollar blind spot.</h2>
-      <p>Crop stress, water shortfalls, disease and disrupted sourcing are already unfolding across the land you depend on — out of sight, between farm visits, and usually confirmed far too late to act. These are the numbers that define the risk you own.</p>
+      <div class="eyebrow">The cost of finding out late</div>
+      <h2>Trouble in a field is usually found late.</h2>
+      <p>Crop stress and bad weather build between farm visits, and the people who depend on a field often hear about it last. These public figures show what is at stake.</p>
     </div>
     <div class="grid">
       <div class="stat">
@@ -352,26 +337,16 @@
       </div>
       <div class="stat">
         <div class="v">every ~5 days</div>
-        <div class="l">Free Sentinel-2 revisit over most farmland — enough to catch change as it starts, not after harvest.</div>
+        <div class="l">Free Sentinel-2 revisit over most farmland. Clouds hide some passes; a cloudy pass gives no reading.</div>
         <div class="src">Source: ESA Copernicus Sentinel-2 mission specs</div>
       </div>
       <div class="stat">
-        <div class="v">~70%</div>
-        <div class="l">Of global freshwater withdrawals go to agriculture — where irrigation anomalies hide real cost.</div>
-        <div class="src">Source: FAO AQUASTAT</div>
-      </div>
-      <div class="stat">
-        <div class="v">weeks → days</div>
-        <div class="l">The window autonomous monitoring compresses between a problem starting and someone knowing.</div>
-        <div class="src">Report.Farm operating thesis</div>
-      </div>
-      <div class="stat">
         <div class="v">1 → many</div>
-        <div class="l">From a single field to an entire supplier portfolio, watched on one intelligence layer.</div>
-        <div class="src">Report.Farm supply-chain wedge</div>
+        <div class="l">From a single field to a whole list of supplier farms, in one account.</div>
+        <div class="src">Report.Farm</div>
       </div>
     </div>
-    <p class="strip-note">Report.Farm exists to close this gap: to move the moment of discovery from <em>the next site visit</em> to <em>the moment the land changes</em>.</p>
+    <p class="strip-note">Report.Farm is built to shorten that gap: you hear from us when a zone's greenness drops, instead of at the next visit.</p>
   </div>
 </section>
 
@@ -381,30 +356,30 @@
 <section class="industries reveal">
   <div class="container">
     <div class="section-head">
-      <div class="eyebrow">Who we serve</div>
-      <h2>Built for the people who own the outcome of the land.</h2>
-      <p>If crop health, water, yield or a disrupted harvest lands on your P&amp;L — start here. We speak the language of growers, agronomists, land managers, and the buyers whose supply depends on thousands of fields they never set foot on.</p>
+      <div class="eyebrow">Who it's for</div>
+      <h2>Built for the people who answer for the land.</h2>
+      <p>Growers, land managers, and the buyers whose supply depends on fields they never set foot on.</p>
     </div>
     <div class="ind-grid">
 
       <a class="ind-card" href="./industries.html#growers">
         <div class="tag">Farmers &amp; Growers</div>
         <h3>Row crops, orchards &amp; vineyards</h3>
-        <p>See crop stress, irrigation anomalies and disease pressure across every field as they emerge — with scheduled reports and urgent alerts that explain what changed, why, and what it costs before the season is decided.</p>
+        <p>See how green each zone of each field is through the season, get an email when a zone drops, and for US farms see weather warnings and spray windows for the next few days.</p>
         <span class="more">Explore for growers</span>
       </a>
 
       <a class="ind-card" href="./industries.html#buyers">
         <div class="tag">Supply-Chain Buyers</div>
         <h3>Processors, traders, brands &amp; co-ops</h3>
-        <p>Monitor a whole portfolio of suppliers and sourcing regions from one console. Get yield-at-risk, revenue-at-risk and disruption alerts early enough to re-source, hedge or intervene — before a bad season becomes a broken contract.</p>
+        <p>Keep your supplier farms in one account, grouped by supplier, with a list of the fields that need a look first and the reasons in words.</p>
         <span class="more">Explore for buyers</span>
       </a>
 
       <a class="ind-card" href="./industries.html#landowners">
         <div class="tag">Landowners &amp; Land Managers</div>
         <h3>Estates, funds &amp; agricultural asset managers</h3>
-        <p>Track land use, water, infrastructure and vegetation change across every parcel you hold — with an auditable, evidence-backed record for valuation, lease compliance and stewardship decisions.</p>
+        <p>For US land: soil type, slope and ten years of USDA crop history for each field, and a season-by-season record of how green it was.</p>
         <span class="more">Explore for landowners</span>
       </a>
 
@@ -419,74 +394,56 @@
   <div class="container">
     <div class="section-head">
       <div class="eyebrow">What you get</div>
-      <h2>Three outcomes. One continuous loop.</h2>
-      <p>We surface where assets are likely to fail before they do — then turn each finding into a triaged, accountable action. Every resolved case sharpens the next.</p>
+      <h2>Three things it does.</h2>
+      <p>Each one is built and being tested. None is switched on for customers yet; we switch each on once it has passed its checks.</p>
     </div>
 
     <div class="mission-row reveal">
       <div class="text">
-        <div class="tag">Outcome · Loss Prevention</div>
-        <h3>Catch losses before the season decides them</h3>
-        <p>Crop stress you can't see is yield, revenue and contract risk draining away. Report.Farm flags the fields and zones most likely to be under stress — with a clear confidence indicator and satellite evidence — so agronomists and crews go to the right acre first, not after the damage is done.</p>
+        <div class="tag">Crop greenness</div>
+        <h3>Know when a zone starts to slip</h3>
+        <p>We measure how green each zone is (NDVI) on every clear Sentinel-2 pass and compare it with the weeks before. When a zone drops on two clear passes in a row, you get an email. We can't tell you why it dropped; that takes someone in the field.</p>
         <ul>
-          <li>Priority list of where to look, ranked by likelihood of loss</li>
-          <li>A confidence indicator and satellite evidence with every finding</li>
-          <li>One-tap promotion of a finding into a tracked action</li>
-          <li>Resolved outcomes feed back so the picture keeps sharpening</li>
+          <li>Greenness for each zone you draw, on every clear pass</li>
+          <li>An alert only when two clear passes agree</li>
+          <li>Quiet dates for harvest and other planned work</li>
+          <li>The season's readings kept for each zone</li>
         </ul>
-        <a class="btn btn-ghost" href="./solutions.html#leak-detection">See crop health monitoring →</a>
+        <a class="btn btn-ghost" href="./solutions.html#leak-detection">See crop health →</a>
       </div>
-      <div class="visual" data-screenshot="mission-crop">
-        <video autoplay muted loop playsinline preload="metadata" poster="/media/mission-crop.jpg"
-               style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:var(--accent-tint);">
-          <source src="/media/mission-crop.webm" type="video/webm">
-          <source src="/media/mission-crop.mp4" type="video/mp4">
-        </video>
-      </div>
+      <div class="visual" aria-hidden="true"></div>
     </div>
 
     <div class="mission-row alt reveal">
       <div class="text">
-        <div class="tag">Outcome · Water &amp; Land Change</div>
-        <h3>See water and land change before the season turns</h3>
-        <p>Irrigation gaps, waterlogging, erosion and unauthorized land-use change quietly cost yield and value across ground too large to walk. Report.Farm surfaces where soil moisture, standing water and land cover are shifting on each field — with radar that sees through cloud and night — in time to plan rather than react.</p>
+        <div class="tag">US weather and land</div>
+        <h3>Weather warnings, soil and crop history</h3>
+        <p>For US farms: frost, heat, wind and heavy-rain warnings for the next three days from the National Weather Service forecast, hours that suit spraying, an estimate of how much water each zone's crop will use over the next seven days once you choose its crop and stage, and soil, slope and ten years of USDA crop history for each field.</p>
         <ul>
-          <li>Early warning on irrigation anomalies and waterlogged zones</li>
-          <li>Independent, dated evidence of field and land-cover change</li>
-          <li>Exposure mapping across fields, farms and sourcing regions</li>
-          <li>Evidence packets with imagery, timestamps and geometry</li>
+          <li>Warnings from the National Weather Service forecast</li>
+          <li>Spray hours as a guide; the product label and your state's rules decide</li>
+          <li>Water use worked out from the forecast, not measured</li>
+          <li>Soil and crop history from public USDA maps</li>
         </ul>
-        <a class="btn btn-ghost" href="./solutions.html#infra-risk">See water &amp; land intelligence →</a>
+        <a class="btn btn-ghost" href="./solutions.html#integration">See water and land →</a>
       </div>
-      <div class="visual" data-screenshot="mission-risk">
-        <video autoplay muted loop playsinline preload="metadata" poster="/media/mission-risk.jpg"
-               style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:var(--accent-tint);">
-          <source src="/media/mission-risk.webm" type="video/webm">
-          <source src="/media/mission-risk.mp4" type="video/mp4">
-        </video>
-      </div>
+      <div class="visual" aria-hidden="true"></div>
     </div>
 
     <div class="mission-row reveal">
       <div class="text">
-        <div class="tag">Outcome · Mission Operations</div>
-        <h3>From detection to dispatch, on one desk</h3>
-        <p>An alert nobody acts on is worthless. Every finding lands on a role-gated Command Center with a case board, SLA timers, crew packets and a full audit trail — so a satellite signal becomes a work order, a resolved case, and a defensible record of what was done and when.</p>
+        <div class="tag">Alerts and reports</div>
+        <h3>From an alert to a record of what you did</h3>
+        <p>Each alert comes with a short list of things to check in the field, from university extension guidance, and a place to note what you found. Reports on a farm can be made when you need them or sent daily, weekly or monthly, and shared with a link that stops working when you say.</p>
         <ul>
-          <li>24/7 operations desk with live case board</li>
-          <li>Crew packets and dispatch straight from a finding</li>
-          <li>SLA timers and status visible to every stakeholder</li>
-          <li>Audit log on every change — built for accountability</li>
+          <li>Things to check on the ground for each open alert</li>
+          <li>Notes and ticks kept with the alert</li>
+          <li>Reports by email on the schedule you choose</li>
+          <li>Each report lists where its facts came from</li>
         </ul>
-        <a class="btn btn-ghost" href="./platform.html">See the Command Center →</a>
+        <a class="btn btn-ghost" href="./platform.html#command-center">See reports and alerts →</a>
       </div>
-      <div class="visual" data-screenshot="mission-recovery">
-        <video autoplay muted loop playsinline preload="metadata" poster="/media/mission-recovery.jpg"
-               style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:var(--accent-tint);">
-          <source src="/media/mission-recovery.webm" type="video/webm">
-          <source src="/media/mission-recovery.mp4" type="video/mp4">
-        </video>
-      </div>
+      <div class="visual" aria-hidden="true"></div>
     </div>
 
   </div>
@@ -499,36 +456,36 @@
   <div class="container">
     <div class="section-head">
       <div class="eyebrow">How it works for you</div>
-      <h2>You don't operate satellites. You get answers.</h2>
-      <p>We handle the imagery, the analysis and the AI. You get a prioritized, verified picture of where to act — and a workflow that turns it into results.</p>
+      <h2>You don't handle satellite images. You get readings and alerts.</h2>
+      <p>We fetch the images, measure each zone and keep the history. You see what changed and decide what to do.</p>
     </div>
     <div class="layers">
       <div class="layer">
         <div class="idx">01</div>
         <div>
-          <div class="name">We watch your area of interest</div>
-          <div class="desc">Independent, multi-source satellite radar and imagery cover your network or property — no sensors to install, no crews in the field to start.</div>
+          <div class="name">You draw your fields</div>
+          <div class="desc">Draw each field and the zones inside it on the map. Nothing to install on the farm.</div>
         </div>
       </div>
       <div class="layer">
         <div class="idx">02</div>
         <div>
-          <div class="name">AI surfaces likely failures</div>
-          <div class="desc">Our analysis flags where assets are most likely to be failing or trending toward failure — ranked by priority, with a confidence indicator and evidence you can review.</div>
+          <div class="name">We measure each clear pass</div>
+          <div class="desc">On every clear Sentinel-2 pass, we measure how green each zone is. Cloudy passes give no reading; we wait for the next clear one.</div>
         </div>
       </div>
       <div class="layer">
         <div class="idx">03</div>
         <div>
-          <div class="name">Findings are verified</div>
-          <div class="desc">Results are checked before they become action, and field outcomes feed back so accuracy keeps improving over time. You act on signal, not noise.</div>
+          <div class="name">Two passes must agree</div>
+          <div class="desc">An alert needs two clear passes in a row that are both lower than the zone was before, so one hazy image is never enough.</div>
         </div>
       </div>
       <div class="layer">
         <div class="idx">04</div>
         <div>
-          <div class="name">Your team acts on one desk</div>
-          <div class="desc">Each finding becomes a tracked case with crew packets, SLA timers and a full audit trail — from satellite signal to confirmed resolution on the ground.</div>
+          <div class="name">You check and close it</div>
+          <div class="desc">Each alert lists things to check on the ground. You note what you found and close it, and the reason is kept.</div>
         </div>
       </div>
     </div>
@@ -544,124 +501,80 @@
 <section class="cred reveal">
   <div class="container">
     <div class="section-head">
-      <div class="eyebrow">Why operators trust it</div>
-      <h2>Serious infrastructure deserves serious controls.</h2>
-      <p>Built for procurement, public accountability and regulated environments from day one — with an honest line on where we are today.</p>
+      <div class="eyebrow">Where we stand</div>
+      <h2>What we can say today, plainly.</h2>
+      <p>An honest line on where we are.</p>
     </div>
     <div class="cred-grid">
       <div class="cred-card">
         <div class="ico">🛰️</div>
-        <h4>Independent evidence</h4>
-        <p>Findings come from independent, multi-source satellite data — an objective second opinion that doesn't depend on your own meters or crews.</p>
+        <h4>Public sources, named</h4>
+        <p>Greenness comes from free Sentinel-2 images, weather from the US National Weather Service, soil and crop history from USDA. Each report lists where its facts came from.</p>
       </div>
       <div class="cred-card">
         <div class="ico">🔒</div>
-        <h4>Tenant isolation &amp; audit</h4>
-        <p>Every tenant's data is isolated at the schema level, every change is logged, and access is role-gated — built for sensitive, regulated operations.</p>
+        <h4>Your data kept apart</h4>
+        <p>Each customer's data is kept apart by the database itself (row-level security), and what each person can see and change depends on their role.</p>
       </div>
       <div class="cred-card">
         <div class="ico">📋</div>
-        <h4>Compliance — underway</h4>
-        <p>A SOC 2 program and GDPR/CCPA alignment are underway; the platform is built against these controls today (tenant isolation, audit logging, role-based access) and not yet independently audited.</p>
+        <h4>Not audited yet</h4>
+        <p>We are not SOC 2 audited and hold no security certification. We would rather say so than show a badge.</p>
       </div>
       <div class="cred-card">
         <div class="ico">🌐</div>
-        <h4>Flexible deployment</h4>
-        <p>Multi-tenant cloud by default, with co-located and self-hosted options for teams that need their farm data to stay on their own infrastructure.</p>
+        <h4>Nothing to install</h4>
+        <p>Report.Farm is a web service you use in your browser. No sensors or hardware on the farm.</p>
       </div>
     </div>
   </div>
 </section>
 
 <!-- ============================================================
-     7. PILOT PROGRAMS — use cases, not fabricated customers
+     7. USE CASES — what the product is built for, not customers
      ============================================================ -->
 <section class="pilots">
   <div class="container">
     <div class="section-head">
-      <div class="eyebrow">Where it pays off</div>
-      <h2>Use cases the platform supports today.</h2>
-      <p>Report.Farm runs pilots against real fields and sourcing regions with measurable outcomes. Three patterns we stand up most often, across our core audiences.</p>
+      <div class="eyebrow">What it's built for</div>
+      <h2>Three ways to use it.</h2>
+      <p>These describe what the product is built to do. They are not customer stories.</p>
     </div>
     <div class="pilot-grid">
       <div class="pilot-card">
         <div class="tag">Landowner</div>
-        <h3>Protecting a large agricultural property</h3>
-        <p>Wide-area monitoring across thousands of acres to catch crop stress, irrigation gaps and land-cover change early — protecting yield, soil and long-term property value before damage becomes visible.</p>
-        <div class="outcome">Outcome · Protected property value</div>
+        <h3>Keeping an eye on land you rarely visit</h3>
+        <p>Greenness for every zone through the season, and for US land the soil, slope and crop history of each field, in one place.</p>
+        <div class="outcome">A record you can look back on</div>
       </div>
       <div class="pilot-card">
         <div class="tag">Supply-Chain Buyer</div>
-        <h3>Monitoring a supplier portfolio</h3>
-        <p>Continuous watch across every sourcing region, with each new satellite pass triaged on the highest-risk suppliers — surfacing yield-at-risk and disruption early enough to re-source or intervene before it hits a contract.</p>
-        <div class="outcome">Outcome · Fewer sourcing surprises</div>
+        <h3>Watching a list of supplier farms</h3>
+        <p>Supplier farms grouped by supplier, with the fields that need a look first at the top and the reasons in words. Some of your people can be limited to one supplier's farms.</p>
+        <div class="outcome">One list instead of many calls</div>
       </div>
       <div class="pilot-card">
         <div class="tag">Co-op &amp; Market</div>
-        <h3>A shared view across the grower network</h3>
-        <p>Risk-ranked view of which fields across the membership need attention next, with an auditable record — so a co-op can target agronomy support, plan capacity and stand behind provenance claims.</p>
-        <div class="outcome">Outcome · Evidence-led coordination</div>
+        <h3>A shared view across member farms</h3>
+        <p>Member farms in one account, with greenness, alerts and reports for each, so you can see which fields to visit next.</p>
+        <div class="outcome">Visits where they're needed</div>
       </div>
     </div>
   </div>
 </section>
 
 <!-- ============================================================
-     8. PRICING TEASE — 3 tier (unchanged tiers)
+     8. PRICING: filled by marketing/pricing.js from approved plans
      ============================================================ -->
-<section class="pricing">
+<section class="pricing" id="pricing">
   <div class="container" style="max-width:1180px;margin:0 auto;">
     <div class="section-head">
       <div class="eyebrow">Pricing</div>
-      <h2>Three ways to engage.</h2>
-      <p>Tenant isolation, audited changes and the full workflow surface ship with every tier. Pick the engagement that matches your mission — and start with a single area of interest.</p>
+      <h2 id="pricing-title">Prices are on the way.</h2>
+      <p id="pricing-note">We publish a plan once everything it includes is working. Until then, tell us about your farm and we'll show you what runs today.</p>
     </div>
-    <div class="grid">
-      <div class="price-card">
-        <div class="tier">Starter</div>
-        <div class="price custom">Custom</div>
-        <p class="desc">For growers and landowners monitoring their first fields — from AOI to first report on a single farm.</p>
-        <ul>
-          <li>Up to 5 active users</li>
-          <li>Single tenant workspace</li>
-          <li>Field, signal &amp; report surfaces</li>
-          <li>Free-EO monitoring cadence</li>
-          <li>Email support</li>
-        </ul>
-        <a class="btn btn-ghost" href="./contact.html">Start a pilot →</a>
-      </div>
-
-      <div class="price-card featured">
-        <div class="tier">Growth</div>
-        <div class="price custom">Custom</div>
-        <p class="desc">For teams monitoring crop health and supplier risk across many fields and regions.</p>
-        <ul>
-          <li>Up to 25 active users</li>
-          <li>Multi-tenant control plane</li>
-          <li>All role surfaces + grower portal</li>
-          <li>Higher-cadence passes + live alerts</li>
-          <li>Portfolio rollups &amp; scheduled reports</li>
-          <li>Priority support · 4h response</li>
-        </ul>
-        <a class="btn btn-primary" href="./contact.html">Request a farm plan →</a>
-      </div>
-
-      <div class="price-card">
-        <div class="tier">Enterprise</div>
-        <div class="price custom">Custom</div>
-        <p class="desc">For large buyers, co-ops and land portfolios with custom integrations and dedicated support.</p>
-        <ul>
-          <li>Unlimited users &amp; tenants</li>
-          <li>Commercial imagery &amp; tasking on escalation</li>
-          <li>Dedicated onboarding &amp; agronomy support</li>
-          <li>FMIS / ERP / GIS &amp; weather integration</li>
-          <li>Co-located or self-hosted deployment</li>
-          <li>Named customer-success lead</li>
-        </ul>
-        <a class="btn btn-ghost" href="./contact.html">Talk to our team →</a>
-      </div>
-    </div>
-    <p class="footnote">Plans scope land under monitoring, pass cadence and commercial-imagery escalation up front. In scope: free-EO imagery, analysis, signals, analytics, role surfaces, audit log. Out of scope: on-farm scouting costs, third-party hardware, and customer-supplied data ingest beyond the standard adapter set.</p>
+    <div class="grid" id="pricing-plans" hidden></div>
+    <p class="footnote"><a class="btn btn-primary" href="./contact.html">Talk to us</a></p>
   </div>
 </section>
 
@@ -672,31 +585,35 @@
   <div class="container">
     <div class="section-head">
       <div class="eyebrow">Frequently asked</div>
-      <h2>The questions we hear most.</h2>
+      <h2>Common questions.</h2>
     </div>
     <details>
       <summary>How is Report.Farm priced?</summary>
-      <div class="answer">Pricing scales with the land under monitoring and the cadence you need. Routine monitoring runs on free open Earth observation (Sentinel-2, Landsat), so baseline coverage is inexpensive; commercial imagery and tasking are billed only when a farm profile or alert threshold calls for it. Start with a single field or supplier and grow to a full portfolio — contact us for a tailored plan.</div>
+      <div class="answer">We have not published prices yet. A plan is published once everything it includes is working, and then it appears in the pricing section on this page. Until then, tell us about your farm and we'll show you what runs today.</div>
     </details>
     <details>
-      <summary>How do you see change before it's obvious?</summary>
-      <div class="answer">We fuse free satellite imagery, SAR radar that sees through cloud and night, weather and optional field sensors into a live digital twin of each farm, then run vegetation indices and change detection against each field's own baseline. Each finding arrives with a confidence level and dated satellite evidence, is verified before it becomes an action, and sharpens as outcomes are fed back. We sell the result — farm intelligence you can act on — not the underlying method.</div>
+      <summary>How do you see change in a field?</summary>
+      <div class="answer">We read free Sentinel-2 satellite images of the fields you draw and measure how green each zone is (NDVI) on every clear pass. Cloudy passes give no reading; we wait for the next clear one. When a zone's greenness drops on two clear passes in a row, you can get an email. We can't tell you why it dropped; that takes someone in the field.</div>
     </details>
     <details>
-      <summary>What is your compliance posture?</summary>
-      <div class="answer">Tenant isolation, per-mutation audit logging and role-based access are enforced at the schema level today. A SOC 2 program and GDPR/CCPA alignment are underway; the platform is built against these controls, with independent audit ahead of general availability. Not yet independently certified.</div>
+      <summary>Do you forecast yield or put a dollar figure on risk?</summary>
+      <div class="answer">No. We don't forecast yield or estimate lost revenue. Action cards let you enter your own value per acre to see what is at stake in a zone with an open alert.</div>
     </details>
     <details>
-      <summary>How is Report.Farm deployed?</summary>
-      <div class="answer">Default deployment is multi-tenant cloud. The heavy geospatial and ML work is delegated to an independent geospatial core, so the farm layer stays lightweight; co-located and self-hosted options are available for teams that need data to stay on their own infrastructure.</div>
+      <summary>Are you SOC 2 audited?</summary>
+      <div class="answer">No. We are not SOC 2 audited and hold no security certification. Each customer's data is kept apart by the database itself (row-level security), and what each person can see and change depends on their role.</div>
     </details>
     <details>
-      <summary>Where does our data live?</summary>
-      <div class="answer">Tenants choose a primary data residency region at provisioning time. Every business table carries a tenant_id enforced at the schema level, with a check that blocks any new table from shipping without it — so no buyer ever sees another's suppliers.</div>
+      <summary>How is Report.Farm run?</summary>
+      <div class="answer">Report.Farm is a web service that you use in your browser. There is nothing to install on the farm.</div>
+    </details>
+    <details>
+      <summary>Can other customers see our data?</summary>
+      <div class="answer">No. Each customer's data is kept apart by the database itself. A buyer can also limit some of its people to one supplier's farms.</div>
     </details>
     <details>
       <summary>How do we start?</summary>
-      <div class="answer">Request a farm plan from the contact page. We scope your fields or supplier network, confirm satellite coverage over your area of interest, and stand up a tenant with a baseline — from a single field to an entire portfolio, with your first report in short order.</div>
+      <div class="answer">Request a farm plan from the contact page. We'll ask where your fields are and show you what runs today. Weather warnings, soil and crop history work only for farms in the United States.</div>
     </details>
   </div>
 </section>
@@ -706,13 +623,13 @@
      ============================================================ -->
 <section class="final-cta reveal">
   <div class="container">
-    <h2>See the change before it costs you a season.</h2>
-    <p>Scope your fields or supplier network, confirm satellite coverage over your area of interest, and watch the first findings land on your tenant inside an early baseline.</p>
+    <h2>Hear about a change before the next visit.</h2>
+    <p>Tell us where your fields or supplier farms are. We'll show you what runs there today.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="./contact.html">Request a farm plan →</a>
       <a class="btn btn-ghost" href="./solutions.html">Explore solutions</a>
     </div>
-    <div class="reassure">No sensors to install · No long-term lock-in to pilot</div>
+    <div class="reassure">No sensors to install</div>
   </div>
 </section>
 
@@ -722,16 +639,15 @@
 <footer class="home-footer">
   <div class="container">
     <div class="marks">
-      <span class="mark"><span class="dot"></span>Tenant Isolation</span>
-      <span class="mark"><span class="dot"></span>Encrypted at Rest</span>
-      <span class="mark"><span class="dot"></span>Audited Changes</span>
-      <span class="mark"><span class="dot"></span>Compliance · Targeted</span>
+      <span class="mark"><span class="dot"></span>Row-level security</span>
+      <span class="mark"><span class="dot"></span>Role-based access</span>
     </div>
     <div class="legal">© 2026 Report.Farm · <a href="mailto:ops@report.farm">ops@report.farm</a> · <a href="https://report.farm">report.farm</a></div>
   </div>
 </footer>
 
 <script type="module" src="./marketing/site.js" defer></script>
+<script type="module" src="./marketing/pricing.js"></script>
 <script type="module" src="./marketing/reveal.js"></script>
 </body>
 </html>

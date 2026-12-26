@@ -6,18 +6,24 @@
 // matrix of (method, path, role) tuples, asserting expected allow/deny.
 //
 // Run:
-//   node mvp/scripts/smoke-rbac-matrix.mjs
-//   API=http://localhost:5180/api/v1 node mvp/scripts/smoke-rbac-matrix.mjs
+//   node scripts/smoke-rbac-matrix.mjs
+//   API=http://localhost:5180/api/v1 node scripts/smoke-rbac-matrix.mjs
 //
-// Style mirrors smoke-staff-prod.mjs / smoke-register-prod.mjs:
+// It creates and deletes users, teams and leads, so it runs against a server on
+// this machine only: any other API address is refused, and so is a local server that
+// does not answer as Report.Farm on /api/v1/vertical (docs/core/scripts-safety.md).
+//
+// Style:
 //   - plain Node fetch, no deps
 //   - ✓/✗ line output, grouped by role then resource
 //   - exit 0 only on all-green
 // =============================================================================
 
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+import { localUrl, assertFarmServer, orExit } from './lib/safety.mjs';
 
-const API     = process.env.API   ?? 'https://alphageo.eddiethomas.space/api/v1';
+const API     = orExit('smoke-rbac-matrix', () => localUrl(process.env.API ?? 'http://localhost:5180/api/v1'));
+// The other product's dev API uses port 5180 too: confirm this one is Report.Farm.
+await orExit('smoke-rbac-matrix', () => assertFarmServer(API));
 const TENANTS = ['demoville-a', 'acme-water'];
 
 // Demo accounts. NOTE: no seeded account for roles `dashboard:view` or

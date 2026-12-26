@@ -60,3 +60,13 @@ export async function signedGetUrl(bucket, key, ttlSeconds = 3600) {
 }
 
 export function getFieldBucketName() { return FIELD_BUCKET; }
+
+// Removes every object under a prefix (an erased account's uploads).
+export async function removePrefix(bucket, prefix) {
+  const mc = await getClient();
+  if (!(await mc.bucketExists(bucket).catch(() => false))) return 0;
+  const names = [];
+  for await (const o of mc.listObjectsV2(bucket, prefix, true)) if (o.name) names.push(o.name);
+  for (let i = 0; i < names.length; i += 500) await mc.removeObjects(bucket, names.slice(i, i + 500));
+  return names.length;
+}

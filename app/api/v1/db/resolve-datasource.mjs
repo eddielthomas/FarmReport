@@ -34,6 +34,19 @@ async function sharedPool() {
 
 // Cache of dedicated pools keyed by DSN so we reuse connections.
 const _dedicatedPools = new Map();
+// A connection that breaks (a database restart) is logged and dropped, never a crash.
+export const poolError = (e) => console.error('[db] idle connection lost:', e?.code ?? e?.message ?? e);
+// pg-pool listens for errors only on idle clients; a client checked out when its
+// connection breaks emits 'error' with nobody listening, which would crash the process.
+// So every client gets a listener for its whole life. The query under way still fails,
+// and its request answers with an error. → the pool.
+export function guardPool(p) {
+  p.on('error', poolError);
+  p.on('connect', (client) => client.on('error', (e) => console.warn('[db] connection lost while in use:', e?.code ?? 'error')));
+  return p;
+}
+// At shutdown (api/server.mjs).
+export const closeDedicatedPools = () => Promise.all([..._dedicatedPools.values()].map((p) => p.end().catch(() => {})));
 // Track which slugs we have already warned about (avoid log spam).
 const _warnedSlugs = new Set();
 
@@ -53,6 +66,7 @@ function dedicatedPoolForDsn(dsn) {
       connectionString: dsn,
       max: Number(process.env.PGPOOL_MAX_DEDICATED ?? 5),
     });
+    guardPool(p);
     _dedicatedPools.set(dsn, p);
   }
   return p;

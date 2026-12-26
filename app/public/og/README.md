@@ -1,44 +1,30 @@
 # OG Images
 
-This directory holds Open Graph / Twitter card images for the marketing pages.
+This directory holds the editable sources for Open Graph / Twitter card images of the
+marketing pages.
 
 ## Files
 
-| Page                    | Source SVG       | Target PNG        |
-| ----------------------- | ---------------- | ----------------- |
-| `/` (home)              | `home.svg`       | `home.png`        |
-| `/solutions.html`       | `solutions.svg`  | `solutions.png`   |
-| `/industries.html`      | `industries.svg` | `industries.png`  |
-| `/platform.html`        | `platform.svg`   | `platform.png`    |
-| `/company.html`         | `company.svg`    | `company.png`     |
-| `/contact.html`         | `contact.svg`    | `contact.png`     |
+| Page                    | Source SVG       |
+| ----------------------- | ---------------- |
+| `/` (home)              | `home.svg`       |
+| `/solutions.html`       | `solutions.svg`  |
+| `/industries.html`      | `industries.svg` |
+| `/platform.html`        | `platform.svg`   |
+| `/company.html`         | `company.svg`    |
+| `/contact.html`         | `contact.svg`    |
 
-All sources are 1200x630 SVG (the OG image canonical aspect) with the brand
-gradient (cyan -> indigo -> magenta) plus the wordmark and page title.
+All sources are 1200x630 SVG (the OG image canonical aspect) with a green
+gradient, the Report.Farm wordmark and the page title.
 
-## Why both SVG and PNG?
+There are no PNG files here. Every page's `og:image` and `twitter:image` point at
+`/brand/og-home.png`, which does exist (`public/brand/og-home.png`). Do not point a
+page at `og/<name>.png` until that file has been made and added.
 
-- SVG is the editable source of truth and is accepted by most modern crawlers
-  and Facebook.
-- Twitter (and a handful of legacy scrapers) still prefer PNG/JPG. The
-  conversion is generated from the SVG via the `make-og.mjs` script.
+## Making PNG versions
 
-## Generating the PNG variants
-
-`sharp` is not installed yet (the foundation agent did not add new
-dependencies). To produce the PNGs:
-
-```bash
-npm i -D sharp
-node scripts/make-og.mjs
-```
-
-The script reads every `.svg` in this directory and writes a sibling
-`.png` (1200x630, compressed).
-
-## TODO
-
-- [ ] Install `sharp` (`npm i -D sharp`) once the dependency lock review passes.
-- [ ] Run `node scripts/make-og.mjs` and commit the generated PNGs.
-- [ ] (Optional) Replace the placeholder copy with art-directed hero imagery
-      per page once branding has a final iteration of the wordmark.
+Twitter and some older link previews want PNG or JPG rather than SVG.
+`scripts/make-og.mjs` writes a 1200x630 `.png` beside every `.svg` here. It needs
+`sharp`, which is not in `package.json`; adding it is a dependency decision for the
+project owner. After making them, change the pages' `og:image` and `twitter:image`
+to the new files in the same step.

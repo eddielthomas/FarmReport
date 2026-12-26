@@ -5,6 +5,10 @@
 // =============================================================================
 
 import * as React from 'react';
+import { useTwinSync, type Twin } from '@crm/lib/twins-store';
+import { blockedText, heldText, type SyncConflict } from '@crm/lib/studio-sync';
+import { useHasRole } from '@crm/lib/auth-store';
+import { useCapability } from '@crm/lib/catalogue';
 
 export function StudioHeader({ crumbs, right }: { crumbs: React.ReactNode; right?: React.ReactNode }) {
   return (
@@ -98,18 +102,126 @@ export function GhostBtn({ children, className = '', ...rest }: React.ButtonHTML
   );
 }
 
+// Whether the person marked it in service. Set by hand, not read from any device, so it
+// does not pulse like a live signal.
 export function StatusPill({ online, onToggle }: { online: boolean; onToggle?: (v: boolean) => void }) {
   const base = 'flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px]';
-  const on = 'border-[color-mix(in_oklch,var(--risk-healthy)_50%,transparent)] bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] text-[var(--risk-healthy)]';
+  const on = 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)]';
   const off = 'border-[var(--border)] bg-[var(--surface-sunken)] text-[var(--fg-muted)]';
   const content = (
     <>
-      <span className={`h-1.5 w-1.5 rounded-full ${online ? 'animate-pulse bg-[var(--risk-healthy)]' : 'bg-[var(--fg-subtle)]'}`} />
-      {online ? 'Online' : 'Offline'}
+      <span className={`h-1.5 w-1.5 rounded-full ${online ? 'bg-[var(--accent)]' : 'bg-[var(--fg-subtle)]'}`} />
+      {online ? 'In service' : 'Not in service'}
     </>
   );
   if (!onToggle) return <span className={`${base} ${online ? on : off}`}>{content}</span>;
-  return <button onClick={() => onToggle(!online)} className={`${base} ${online ? on : off}`}>{content}</button>;
+  return <button type="button" aria-pressed={online} title="You set this by hand" onClick={() => onToggle(!online)} className={`${base} ${online ? on : off}`}>{content}</button>;
+}
+
+/**
+ * Said wherever twins are edited: where they are kept now (features/twin-store). Twins are
+ * on the server for the whole account; owners and managers change them. The note also says
+ * when they are loading, when they did not load, when a change has not reached the server,
+ * and when someone else changed a twin at the same time, so an edit is never lost without
+ * a word.
+ */
+export const SAVED_TEXT = 'Saved for your team: everyone in your account sees these twins, and owners and managers can change them.';
+export const SAVED_READ_ONLY_TEXT = 'Saved for your team: everyone in your account sees these twins. Only owners and managers can change them.';
+/** Where a customer sees what each plan includes. */
+export const PLANS_LINK = '/operations.html?view=features';
+
+/**
+ * Why twins cannot be used here, or null. Twins (`twin-objects`) and the farm map
+ * (`twin-layers`) are separate in the plans: the Buyer plan has the map without twins. The
+ * map keeps working; only the twin parts say this instead. Decided by the server's answer
+ * to the list, or before it comes, by the catalogue. Once the list has loaded (staff, or the
+ * plan changed), twins are shown whatever the catalogue said.
+ */
+export function useTwinsBlocked(): string | null {
+  const s = useTwinSync();
+  const { item } = useCapability('twin-objects');
+  if (s.phase === 'ready' || s.phase === 'signed-out') return null;
+  const fromCatalogue = item?.status === 'upgrade' ? 'feature_not_in_plan' : item?.status === 'coming_soon' ? 'feature_not_available' : null;
+  return blockedText('twin', s.loadRefusal ?? fromCatalogue);
+}
+
+export function TwinSaveNote({ className = '' }: { className?: string }) {
+  const s = useTwinSync();
+  const blocked = useTwinsBlocked();
+  const canEdit = useHasRole('farm:onboard');
+  const small = `text-[12px] ${className}`;
+  if (blocked) {
+    return (
+      <div role="status" className={`${small} text-[var(--fg-muted)]`}>
+        <p>{blocked} The farm map, its fields and crop health still work.</p>
+        <a href={PLANS_LINK} className="mt-1 inline-block text-[var(--accent)] hover:underline">See what each plan includes</a>
+      </div>
+    );
+  }
+  if (s.phase === 'loading') return <p className={`${small} text-[var(--fg-muted)]`}>Loading your team's twins…</p>;
+  if (s.phase === 'signed-out') {
+    const held = heldText(s.unsaved);
+    return (
+      <div role="alert" className={`${small} text-[var(--risk-high)]`}>
+        <p>You are signed out in this browser. Sign in again to see and change twins.</p>
+        {held && <p className="mt-1">{held}</p>}
+      </div>
+    );
+  }
+  if (s.phase === 'failed') {
+    return (
+      <div role="alert" className={`${small} text-[var(--risk-high)]`}>
+        <p>{s.loadError}</p>
+        <button type="button" onClick={s.reload} className="mt-1 text-[var(--accent)] hover:underline">Try again</button>
+      </div>
+    );
+  }
+  // Try again sends what is waiting or was refused; a conflict waits for the person's choice.
+  const retryable = s.unsaved - s.conflicts.length;
+  return (
+    <div className={small}>
+      {s.saveError
+        ? (
+          <div role="alert" className="text-[var(--risk-high)]">
+            <p>{s.saveError}</p>
+            {retryable > 0 && <button type="button" onClick={() => { void s.retry(); }} className="mt-1 text-[var(--accent)] hover:underline">Try again</button>}
+          </div>
+        )
+        : <p className="text-[var(--fg-muted)]">{canEdit ? SAVED_TEXT : SAVED_READ_ONLY_TEXT}{s.unsaved > 0 ? ' Saving…' : ''}</p>}
+      {s.conflicts.length > 0 && (
+        <ul className="mt-2 space-y-2">
+          {s.conflicts.map((c) => <ConflictChoice key={c.id} conflict={c} mine={s.items.find((t) => t.id === c.id) ?? null} onResolve={s.resolve} />)}
+        </ul>
+      )}
+      {s.notice && (
+        <p role="status" className="mt-1 text-[var(--fg)]">
+          {s.notice}{' '}
+          <button type="button" onClick={s.dismissNotice} className="text-[var(--accent)] hover:underline">OK</button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** One twin changed here and by someone else at once: their version, or keep mine. */
+function ConflictChoice({ conflict, mine, onResolve }: {
+  conflict: SyncConflict<Twin>; mine: Twin | null; onResolve: (id: string, choice: 'theirs' | 'mine') => void;
+}) {
+  const name = mine?.name ?? conflict.theirs?.name ?? 'A twin';
+  const btn = 'inline-flex h-7 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-2.5 text-[12px] text-[var(--fg)] hover:border-[var(--accent)]';
+  return (
+    <li role="group" aria-label={`Changed by someone else: ${name}`} className="rounded-[var(--radius-md)] border border-[var(--risk-high)] bg-[var(--surface)] p-2.5 text-[var(--fg)]">
+      <p>
+        {conflict.theirs
+          ? `Someone else changed "${name}" after this page loaded it, so your change is not saved yet. Use their version to drop yours, or keep yours to save it over theirs.`
+          : `"${name}" is no longer there: someone else deleted it, or moved it where you can't see it. Your change is not saved. Remove it here too, or keep yours to add it again.`}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={() => onResolve(conflict.id, 'theirs')} className={btn}>{conflict.theirs ? 'Use their version' : 'Remove it here'}</button>
+        <button type="button" onClick={() => onResolve(conflict.id, 'mine')} className={btn}>Keep mine</button>
+      </div>
+    </li>
+  );
 }
 
 export function MetricRing({ label, value, color }: { label: string; value: number; color: string }) {
@@ -155,12 +267,4 @@ export function timeAgo(ts: number): string {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
-}
-
-// Deterministic sparkline points for a reading card.
-export function sparklinePoints(seed: number): string {
-  let s = seed;
-  const rand = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  const n = 20;
-  return Array.from({ length: n }, (_, i) => `${((i / (n - 1)) * 100).toFixed(1)},${(5 + rand() * 20).toFixed(1)}`).join(' ');
 }

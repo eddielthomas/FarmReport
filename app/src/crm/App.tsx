@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TopNav } from './components/shell/TopNav';
+import { AccountBanner } from './components/shell/AccountBanner';
 import { StatusBar } from './components/shell/StatusBar';
 import { useAuthStore, primarySurfaceForRoles } from './lib/auth-store';
 import { useTenantStore } from './lib/tenant-store';
+import { clearSession, refreshSession } from './lib/session';
 import { useSurfaceMode } from './lib/surface-store';
 
 import { SalesManager } from './pages/SalesManager';
@@ -39,7 +41,7 @@ const PAGES: Record<Page, PageDef> = {
   analytics:  { component: AnalyticsManager,    title: 'Analytics Manager',    roles: ['analytics:view'] },
   tenants:    { component: TenantsConsole,      title: 'Tenant Admin',         roles: ['platform:admin'] },
   staff:      { component: StaffAdmin,          title: 'Staff & Teams',        roles: ['platform:admin'] },
-  operations: { component: FarmConsole,         title: 'Portfolio Dashboard',  roles: ['ops:manage', 'farm:view', 'farm.portfolio.view'] },
+  operations: { component: FarmConsole,         title: 'Farms',                roles: ['ops:manage', 'farm:view', 'farm.portfolio.view'] },
   customer:   { component: CustomerConsole,     title: 'Customer Portal',      roles: ['customer:view'] },
   vendor:     { component: VendorPortal,        title: 'Vendor Portal',        roles: ['vendor:view'] },
 };
@@ -55,31 +57,21 @@ export function App({ page }: { page: Page }) {
   const currentTenantId = useTenantStore((s) => s.currentTenantId);
   const [ready, setReady] = useState(false);
 
-  // Authorization gate: enforce login + role-based routing.
-  // (0) S10B — no access-code pass cookie → bounce to /access.html first.
-  //     The pass cookie marks "human on the other side" but does NOT replace
-  //     auth — login is still required below. Marketing pages bypass this
-  //     check entirely (they never mount the CRM App).
-  // (1) No token or no user → redirect to /login.html
-  // (2) Logged in but lacks the role this surface requires → redirect to the
-  //     primary surface their roles allow (no silent re-login as another user).
+  // What the browser remembers may be old: roles change, sessions end. Ask the server
+  // first. (Development tokens carry their own roles, so there is nothing to ask.)
+  const [checked, setChecked] = useState(!!token);
   useEffect(() => {
+    if (checked) return;
+    void refreshSession().then((now) => { if (now === 'out') clearSession(); setChecked(true); });
+  }, [checked]);
+
+  // Then send people who are not signed in to the sign-in page, and people whose roles
+  // do not open this page to the one that is theirs. The server enforces the same rules.
+  useEffect(() => {
+    if (!checked) return;
     const def = PAGES[page];
     const here = window.location.pathname + window.location.search;
-
-    // The pilot access-code gate is a production concern (enforced server-side
-    // by api/server.mjs). In local `vite dev` it is bypassed so development
-    // isn't blocked behind the passcode — matches the ungated dev server.
-    const hasAccessPass = import.meta.env.DEV || document.cookie
-      .split(';')
-      .some((c) => c.trim().startsWith('rwr.access_pass='));
-    if (!hasAccessPass) {
-      window.location.replace(`/access.html?next=${encodeURIComponent(here)}`);
-      return;
-    }
-
-    // Genuinely unauthenticated → login.
-    if (!token || !user) {
+    if (!user) {
       window.location.replace(`/login.html?next=${encodeURIComponent(here)}`);
       return;
     }
@@ -131,7 +123,7 @@ export function App({ page }: { page: Page }) {
       }
     }
     setReady(true);
-  }, [token, user, currentTenantId, page]);
+  }, [checked, user, currentTenantId, page]);
 
   // Listen for tenant changes from the switcher → invalidate all queries.
   useEffect(() => {
@@ -167,6 +159,7 @@ export function App({ page }: { page: Page }) {
     <QueryClientProvider client={queryClient}>
       <div className="crm flex flex-col h-screen w-screen overflow-hidden">
         <TopNav active={page} />
+        {ready && page === 'operations' && <AccountBanner />}
         <main className="flex-1 overflow-hidden">
           {!ready ? (
             <div className="h-full flex items-center justify-center text-label">

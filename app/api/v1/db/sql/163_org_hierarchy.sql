@@ -156,6 +156,9 @@ DECLARE
   v_acme_id    UUID;
   v_admin_id   UUID;
 BEGIN
+  -- Demo data: development databases only (api/v1/db/demo-seed.mjs sets this).
+  IF current_setting('farm.seed_demo', true) IS DISTINCT FROM 'on' THEN RETURN; END IF;
+
   -- Org (idempotent on slug).
   INSERT INTO iam.org (slug, display_name, billing_mode)
   VALUES ('lone-star-water', 'Lone Star Water Authority', 'consolidated')

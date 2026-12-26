@@ -12,12 +12,15 @@
 import { q } from '../db/pool.mjs';
 import { readBody, ok, created, badReq, notFound, parseQuery } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
-import { requirePermission } from '../middleware/policy.mjs';
+import { requirePermission, hydratePermissions } from '../middleware/policy.mjs';
+import { inheritedRefusal, INHERITED_ACCESS } from '../iam/teams.mjs';
 import { emitActivity } from '../lib/activity.mjs';
 import { publishChatEvent } from '../lib/chat-relay.mjs';
 import { requireConversationMember } from './lib/membership.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The most people a new conversation can be opened with in one request.
+export const MAX_SEED_MEMBERS = 100;
 const VALID_SCOPE_KINDS = new Set(['lead','case','vendor','customer','team','project']);
 const VALID_STATUS      = new Set(['open','archived','locked','deleted']);
 const VALID_CHANNEL     = new Set(['in_app','email','sms','external']);
@@ -36,6 +39,40 @@ const SCOPE_TO_ACTIVITY_ENTITY = {
 
 const COLS = `id, tenant_id, scope_kind, scope_id, subject, status, channel,
               created_by, created_at, updated_at`;
+
+// The members who hear of a new conversation live: those who could open its room
+// (chat:join in chat/socket.mjs uses the same rule). Pure.
+// members: [{ id, roles, permissions?: Set, supplier_id }]
+export function chatListeners(members) {
+  return (Array.isArray(members) ? members : [])
+    .filter((m) => m && UUID_RE.test(String(m.id ?? '')) && !inheritedRefusal(m, m.supplier_id ?? null, INHERITED_ACCESS.chat))
+    .map((m) => m.id);
+}
+
+// The conversation's current members who are active people of this tenant, with
+// what they may do. Someone from another account is never told. Best-effort: on a
+// failure nobody beyond the tenant bus hears of it, and the conversation still stands.
+async function membersToTell(tenantId, conversationId) {
+  try {
+    const { rows } = await q(
+      `SELECT u.id, u.roles, u.supplier_id
+         FROM chat.conversation_member m
+         JOIN iam.user_profile u ON u.id = m.user_id AND u.tenant_id = $2 AND u.status = 'active'
+        WHERE m.conversation_id = $1 AND m.tenant_id = $2 AND m.left_at IS NULL
+        LIMIT 200`,
+      [conversationId, tenantId],
+    );
+    const people = await Promise.all(rows.map(async (r) => {
+      const permReq = { user: { sub: r.id, tenant_id: tenantId, roles: r.roles ?? [] } };
+      await hydratePermissions(permReq);
+      return { id: r.id, roles: r.roles ?? [], permissions: permReq.user.permissions ?? new Set(), supplier_id: r.supplier_id };
+    }));
+    return chatListeners(people);
+  } catch (err) {
+    console.error('[chat] members_to_tell_failed:', err?.message ?? err);
+    return [];
+  }
+}
 
 export async function list(req, res) {
   if (!requirePermission(req, res, 'crm.chat.read')) return;
@@ -96,6 +133,16 @@ export async function create(req, res) {
   const creatorId = req.user?.sub ?? null;
   if (!creatorId || !UUID_RE.test(creatorId)) return badReq(res, 'caller_not_resolved');
 
+  // Optional initial members: a bounded list (docs/14, Inputs), checked before
+  // anything is written.
+  if (body.member_user_ids !== undefined && body.member_user_ids !== null && !Array.isArray(body.member_user_ids)) {
+    return badReq(res, 'member_user_ids_invalid');
+  }
+  const seedIds = [...new Set((body.member_user_ids ?? [])
+    .map((v) => String(v ?? '').toLowerCase())
+    .filter((v) => UUID_RE.test(v) && v !== String(creatorId).toLowerCase()))];
+  if (seedIds.length > MAX_SEED_MEMBERS) return badReq(res, 'member_user_ids_too_many');
+
   const { rows } = await q(
     `INSERT INTO chat.conversation
        (tenant_id, scope_kind, scope_id, subject, status, channel, created_by)
@@ -114,38 +161,51 @@ export async function create(req, res) {
     [row.id, req.tenant.id, creatorId],
   );
 
-  // Optional initial members.
-  const seedIds = Array.isArray(body.member_user_ids) ? body.member_user_ids : [];
-  for (const uid of seedIds) {
-    if (!UUID_RE.test(String(uid))) continue;
-    if (uid === creatorId) continue;
-    await q(
+  // Initial members, in one statement: only people of this account are added, so
+  // an id from another account never becomes a member row.
+  let seeded = [];
+  if (seedIds.length) {
+    const ins = await q(
       `INSERT INTO chat.conversation_member
          (conversation_id, tenant_id, user_id, role_in_convo)
-       VALUES ($1,$2,$3,'participant')
-       ON CONFLICT (conversation_id, user_id) DO NOTHING`,
-      [row.id, req.tenant.id, uid],
+       SELECT $1, $2, u.id, 'participant'
+         FROM iam.user_profile u
+        WHERE u.id = ANY($3::uuid[]) AND u.tenant_id = $2
+       ON CONFLICT (conversation_id, user_id) DO NOTHING
+       RETURNING user_id`,
+      [row.id, req.tenant.id, seedIds],
     );
+    seeded = ins.rows.map((r) => r.user_id);
   }
 
   recordAudit({
     req, action: 'chat.conversation.created',
     resource: 'chat.conversation', resourceId: row.id,
-    payload: { after: row, seeded_members: seedIds },
+    payload: { after: row, seeded_members: seeded, refused_members: seedIds.length - seeded.length },
   });
 
-  // S6A — fan out chat.conversation.created on the tenant bus so other
-  // connected clients can refresh their conversation list without polling.
-  publishChatEvent(req.io, 'chat.conversation.created', {
-    tenant_id:       req.tenant.id,
-    conversation_id: row.id,
-    scope_kind:      row.scope_kind,
-    scope_id:        row.scope_id,
-    subject:         row.subject,
-    channel:         row.channel,
-    created_by:      row.created_by,
-    created_at:      row.created_at,
-  });
+  // S6A — fan out chat.conversation.created on the tenant bus (chat
+  // administrators) and to each member's own room, so the people in it see the
+  // new conversation without reloading. This runs after the answer is sent:
+  // it is best-effort and must not hold the request up.
+  if (req.io) {
+    const io = req.io;
+    const event = {
+      tenant_id:       req.tenant.id,
+      conversation_id: row.id,
+      scope_kind:      row.scope_kind,
+      scope_id:        row.scope_id,
+      subject:         row.subject,
+      channel:         row.channel,
+      created_by:      row.created_by,
+      created_at:      row.created_at,
+    };
+    setImmediate(() => {
+      membersToTell(req.tenant.id, row.id)
+        .then((tell) => publishChatEvent(io, 'chat.conversation.created', event, { userIds: tell }))
+        .catch((err) => console.error('[chat] conversation_created_publish_failed:', err?.message ?? err));
+    });
+  }
 
   const activityEntity = SCOPE_TO_ACTIVITY_ENTITY[scope_kind];
   if (activityEntity) {

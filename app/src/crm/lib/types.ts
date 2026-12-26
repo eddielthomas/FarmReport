@@ -129,9 +129,15 @@ export interface User {
   display_name: string;
   tenant_id: string;
   tenant_slug?: string;
+  tenant_name?: string;
   roles: string[];
   org?: UserOrgClaim | null;
+  /** Set when this person sees only one supplier's farms in their own account. */
+  supplier_id?: string | null;
 }
+
+/** A customer account this person belongs to. */
+export interface Account { slug: string; name: string }
 
 // GET /iam/my-orgs response shapes (Sprint A5.1).
 export interface MyOrgDistrict {

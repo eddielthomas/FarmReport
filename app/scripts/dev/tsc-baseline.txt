@@ -1,0 +1,10 @@
+src/crm/components/farm/BoundaryImport.tsx TS7016
+src/crm/components/farm/studio/ParcelCutaway.tsx TS7016
+src/crm/components/sales/AnalyticsView.tsx TS2352
+src/crm/components/ui/ai-assistant-rail.tsx TS2430
+src/crm/components/ui/glass-panel.tsx TS2430
+src/crm/lib/api.ts TS2353
+src/crm/main-field.tsx TS2339
+src/crm/pages/AnalyticsManager.tsx TS2345
+src/crm/pages/CustomerConsole.tsx TS2367
+src/crm/pages/field/UploadTab.tsx TS2322

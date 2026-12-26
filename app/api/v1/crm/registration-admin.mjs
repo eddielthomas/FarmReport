@@ -79,8 +79,12 @@ export async function approveRequest(req, res, id) {
 
   const reqRow = await withTenantConn(req, async (client) => {
     const r = await client.query(
+      // TENANT-ISO: listRequests() binds tenant_id; approve/reject did not. RLS
+      // is inert (the API's Postgres role holds BYPASSRLS), so a manager could
+      // approve or reject ANOTHER tenant's registration request by uuid.
       `SELECT id, tenant_id, email, first_name, last_name, role, project_id, status, email_verified
-         FROM iam.registration_request WHERE id = $1`, [id]);
+         FROM iam.registration_request WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!reqRow) return notFound(res);
@@ -150,8 +154,8 @@ export async function approveRequest(req, res, id) {
     await client.query(
       `UPDATE iam.registration_request
           SET status = 'approved', kc_user_id = $1, reviewed_by = $2, reviewed_at = now(), updated_at = now()
-        WHERE id = $3`,
-      [kc.id, req.user?.sub ?? null, id]);
+        WHERE id = $3 AND tenant_id = $4`,
+      [kc.id, req.user?.sub ?? null, id, req.tenant.id]);
   });
 
   // 5) Notify the customer with their login + temp password (Resend).
@@ -194,9 +198,9 @@ export async function rejectRequest(req, res, id) {
     const r = await client.query(
       `UPDATE iam.registration_request
           SET status = 'rejected', reject_reason = $1, reviewed_by = $2, reviewed_at = now(), updated_at = now()
-        WHERE id = $3 AND status <> 'approved'
+        WHERE id = $3 AND tenant_id = $4 AND status <> 'approved'
         RETURNING id, email`,
-      [reason, req.user?.sub ?? null, id]);
+      [reason, req.user?.sub ?? null, id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!updated) return badReq(res, 'not_pending_or_missing');

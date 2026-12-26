@@ -18,6 +18,7 @@
 
 import { pool } from './v1/db/pool.mjs';
 import { fetchGatewayLeaks, upsertDetections } from './v1/crm/ingest-core.mjs';
+import { repeat } from './v1/ops/lifecycle.mjs';
 
 const ENABLED  = process.env.ALPHAGEO_AUTO_INGEST === '1';
 const INTERVAL_MS = Math.max(5, Number(process.env.ALPHAGEO_INGEST_INTERVAL_MIN ?? 30)) * 60_000;
@@ -93,6 +94,5 @@ export async function runAlphaGeoIngest() {
 export function startAlphaGeoIngest() {
   if (!ENABLED) { console.log('[alphageo-ingest] disabled (set ALPHAGEO_AUTO_INGEST=1 to enable)'); return; }
   console.log(`[alphageo-ingest] enabled — first run in ${BOOT_DELAY_MS / 1000}s, every ${INTERVAL_MS / 60000}min`);
-  setTimeout(() => { runAlphaGeoIngest().catch(() => {}); }, BOOT_DELAY_MS);
-  setInterval(() => { runAlphaGeoIngest().catch(() => {}); }, INTERVAL_MS);
+  repeat('alphageo-ingest', () => runAlphaGeoIngest().catch(() => {}), INTERVAL_MS, { firstInMs: BOOT_DELAY_MS });
 }

@@ -9,17 +9,19 @@
 // + surface-mode toggle live in the right cluster. BrandMark is the logo.
 // =============================================================================
 
-import { useAuthStore, allowedSurfacesForRoles } from '@crm/lib/auth-store';
+import { useAuthStore, useHasAnyRole, allowedSurfacesForRoles } from '@crm/lib/auth-store';
 import { useTenantStore } from '@crm/lib/tenant-store';
-import { disconnectFieldSocket } from '@crm/lib/field-socket';
+import { signOut } from '@crm/lib/session';
 import { TenantSwitcher } from './TenantSwitcher';
+import { DemoPlanMenu } from './DemoPlanMenu';
 import { DistrictSwitcher } from './DistrictSwitcher';
 import { cn } from '@crm/lib/utils';
+import { useFeatures, useMaySee } from '@crm/features/registry';
 import { BrandMark } from '@crm/components/ui/brand-mark';
 import { SurfaceModeToggle } from '@crm/components/ui/surface-mode-toggle';
 import {
   Globe2, Users2, ClipboardCheck, BarChart3, Building,
-  UserCog, LayoutDashboard, Headset, LogOut, Truck,
+  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard, FileText, Boxes,
 } from 'lucide-react';
 
 interface NavLink {
@@ -30,6 +32,12 @@ interface NavLink {
   /** The HTML entry filename this link points at — matched against
    *  `allowedSurfacesForRoles()` (Sprint 12 single source of truth). */
   surface: string;
+  /** Only for people who manage the account. */
+  owner?: boolean;
+  /** Only for owners and managers who see every farm (they choose which supplier's farms people see). */
+  managers?: boolean;
+  /** Only while the customer has this capability. */
+  capability?: string;
 }
 
 // Sprint 12 — link visibility is now driven by the canonical
@@ -42,10 +50,17 @@ interface NavLink {
 // lives in Portfolio (operations) + Farm Detail. dashboard.html is a legacy
 // file pending removal.
 const LINKS: NavLink[] = [
-  { href: '/operations.html', label: 'Portfolio',  icon: <LayoutDashboard className="size-3.5" />, key: 'operations', surface: 'operations.html' },
+  { href: '/operations.html', label: 'Farms',      icon: <LayoutDashboard className="size-3.5" />, key: 'operations', surface: 'operations.html' },
+  // The farm map and digital twins (studio.html), for customers whose plan has them.
+  { href: '/studio.html', label: 'Farm map', icon: <Boxes className="size-3.5" />, key: 'studio', surface: 'operations.html', capability: 'twin-layers' },
+  { href: '/tenants.html?view=platform', label: 'Control', icon: <ToggleRight className="size-3.5" />, key: 'platform', surface: 'tenants.html' },
   { href: '/sales.html',      label: 'Buyers',     icon: <Users2 className="size-3.5" />,         key: 'sales',      surface: 'sales.html' },
   { href: '/pm.html',         label: 'Programs',   icon: <ClipboardCheck className="size-3.5" />, key: 'pm',         surface: 'pm.html' },
   { href: '/analytics.html',  label: 'Analytics',  icon: <BarChart3 className="size-3.5" />,      key: 'analytics',  surface: 'analytics.html' },
+  { href: '/operations.html?view=features', label: 'Features', icon: <ListChecks className="size-3.5" />, key: 'features', surface: 'operations.html' },
+  { href: '/operations.html?view=reports', label: 'Reports', icon: <FileText className="size-3.5" />, key: 'reports', surface: 'operations.html', capability: 'reports' },
+  { href: '/operations.html?view=team', label: 'Team', icon: <UsersRound className="size-3.5" />, key: 'team', surface: 'operations.html', managers: true },
+  { href: '/operations.html?view=billing', label: 'Billing', icon: <CreditCard className="size-3.5" />, key: 'billing', surface: 'operations.html', owner: true },
   { href: '/staff.html',      label: 'Staff',      icon: <UserCog className="size-3.5" />,        key: 'staff',      surface: 'staff.html' },
   { href: '/tenants.html',    label: 'Tenants',    icon: <Building className="size-3.5" />,       key: 'tenants',    surface: 'tenants.html' },
   { href: '/customer.html',   label: 'Growers',    icon: <Headset className="size-3.5" />,        key: 'customer',   surface: 'customer.html' },
@@ -55,34 +70,27 @@ const LINKS: NavLink[] = [
 function VisibleLinks() {
   const userRoles = useAuthStore((s) => s.user?.roles) ?? [];
   const allowed = allowedSurfacesForRoles(userRoles);
-  return LINKS.filter((l) => allowed.has(l.surface));
+  const owner = useHasAnyRole('account:owner');
+  // Someone who sees one supplier's farms manages nobody; on another account (staff) it does not apply.
+  const tenantId = useTenantStore((s) => s.currentTenantId);
+  const limited = useAuthStore((s) => !!s.user?.supplier_id && s.user.tenant_id === tenantId);
+  const manager = useHasAnyRole('account:owner', 'farm:onboard') && !limited;
+  const { views } = useFeatures();
+  const maySee = useMaySee();
+  const own = LINKS.filter((l) => allowed.has(l.surface) && (!l.owner || owner) && (!l.managers || manager) && (!l.capability || maySee({ capability: l.capability, reading: true })));
+  if (!allowed.has('operations.html')) return own;
+  // Pages that features added, after the platform's own.
+  const more = views.filter((v) => v.nav && maySee(v)).sort((a, b) => a.nav!.order - b.nav!.order).map((v): NavLink => {
+    const Icon = v.nav!.icon;
+    return { href: `/operations.html?view=${v.view}`, label: v.nav!.label, icon: <Icon className="size-3.5" />, key: `view:${v.view}`, surface: 'operations.html' };
+  });
+  return [...own, ...more];
 }
 
 export function TopNav({ active }: { active: string }) {
-  const { user, clear } = useAuthStore();
-  const clearTenant = useTenantStore((s) => s.clear);
+  const { user, accounts } = useAuthStore();
+  const accountName = useTenantStore((s) => s.currentTenantName);
   const links = VisibleLinks();
-
-  function signOut() {
-    // Sprint 9.1 — sign-out reliability fix. Three-phase:
-    //   1) Tear down any live socket.io connections so the server stops
-    //      pushing field/chat envelopes against a stale token.
-    //   2) Clear the zustand stores AND purge the persist-backed
-    //      localStorage keys so a same-tab navigation cannot re-hydrate.
-    //   3) Hard navigate via window.location.replace so the back button
-    //      cannot return the user to the authenticated surface.
-    //
-    // The user's UI preference (rwr.surface-mode) is intentionally preserved
-    // so light/dark mode survives the logout.
-    try { disconnectFieldSocket(); } catch { /* ignore */ }
-    try { clear(); } catch { /* ignore */ }
-    try { clearTenant(); } catch { /* ignore */ }
-    try {
-      window.localStorage.removeItem('rwr.auth');
-      window.localStorage.removeItem('rwr.tenant');
-    } catch { /* ignore */ }
-    window.location.replace('/login.html');
-  }
 
   return (
     <nav
@@ -120,7 +128,10 @@ export function TopNav({ active }: { active: string }) {
           className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0"
         >
           {links.map((l) => {
-            const isActive = active === l.key;
+            // Links into a view of a page win over the page itself.
+            const here = window.location.pathname + window.location.search;
+            const isActive = l.href.includes('?') ? here.startsWith(l.href)
+              : active === l.key && !links.some((o) => o.href.includes('?') && here.startsWith(o.href));
             return (
               <a
                 key={l.key}
@@ -153,16 +164,16 @@ export function TopNav({ active }: { active: string }) {
         {/* Sprint A5.1 — district switcher renders only when the user carries
             an org claim (parent-org tenant); standalone tenants are unaffected. */}
         <DistrictSwitcher />
-        {(user?.roles ?? []).includes('platform:admin') && <TenantSwitcher />}
+        {((user?.roles ?? []).includes('platform:admin') || accounts.length > 1) && <TenantSwitcher />}
+        {/* Staff only, and only while the demo switch is on (docs/core/demo-portfolio.md). */}
+        {(user?.roles ?? []).includes('platform:admin') && <DemoPlanMenu />}
         {user && (
           <div className="flex items-center gap-2">
             <div className="hidden sm:flex flex-col items-end leading-tight">
               <span className="text-[12px] font-medium text-[var(--fg)]">
                 {user.display_name ?? user.email}
               </span>
-              <span className="text-[9px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-muted)]">
-                {(user.roles ?? []).slice(0, 2).join(' · ') || 'no role'}
-              </span>
+              <span className="text-[11px] text-[var(--fg-muted)]">{accountName}</span>
             </div>
             <div
               aria-hidden="true"
@@ -177,7 +188,7 @@ export function TopNav({ active }: { active: string }) {
             </div>
             <button
               type="button"
-              onClick={signOut}
+              onClick={() => void signOut()}
               aria-label="Sign out"
               title="Sign out"
               className={cn(

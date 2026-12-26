@@ -20,6 +20,7 @@ import { pool } from '../db/pool.mjs';
 import { sendOnce } from './send.mjs';
 import * as T from './templates.mjs';
 import { recordAudit } from '../audit.mjs';
+import { emailTemplate } from '../farm/features.mjs';
 
 const BATCH_LIMIT  = Number(process.env.EMAIL_DRAIN_BATCH ?? 50);
 const MAX_ATTEMPTS = Number(process.env.EMAIL_DRAIN_MAX_ATTEMPTS ?? 5);
@@ -30,26 +31,24 @@ function backoffSecs(attempts) {
   return Math.max(30, exp);
 }
 
-// Render the email body from the queued payload at drain-time so template
-// fixes apply to in-flight queued mail. Falls back to a minimal subject/text
-// pair if the template factory throws.
-function renderFromPayload(payload) {
+// Renders at send time, so a corrected template also applies to mail already queued.
+// → null when there is no such template or it fails: that mail is set aside, never
+// sent as a dump of its data.
+async function renderFromPayload(payload) {
   const key  = payload?.template_key;
   const vars = payload?.vars ?? {};
   try {
-    if (key === 'leadCreated'         && typeof T.leadCreated === 'function')         return T.leadCreated(vars);
-    if (key === 'leadStatusChanged'   && typeof T.leadStatusChanged === 'function')   return T.leadStatusChanged(vars);
-    if (key === 'meetingScheduled'    && typeof T.meetingScheduled === 'function')    return T.meetingScheduled(vars);
-    if (key === 'caseAssigned'        && typeof T.caseAssigned === 'function')        return T.caseAssigned(vars);
-    if (key === 'chatAlert'           && typeof T.chatAlert === 'function')           return T.chatAlert(vars);
+    const own = { leadCreated: T.leadCreated, leadStatusChanged: T.leadStatusChanged, meetingScheduled: T.meetingScheduled,
+      caseAssigned: T.caseAssigned, chatAlert: T.chatAlert, farmAlert: T.farmAlert, farmReport: T.farmReport, accountClosed: T.accountClosed,
+      accountTrialEnding: T.accountTrialEnding, accountTrialEnded: T.accountTrialEnded, accountPaymentFailed: T.accountPaymentFailed,
+      accountLapsed: T.accountLapsed, accountClosingSoon: T.accountClosingSoon };
+    const make = Object.hasOwn(own, key) ? own[key] : await emailTemplate(key);
+    const out = typeof make === 'function' ? make(vars) : null;
+    return out?.subject && (out.html || out.text) ? out : null;
   } catch (e) {
     console.error('[email.drain] template_render_failed', key, e?.message ?? e);
+    return null;
   }
-  return {
-    subject: `RWR notification: ${key ?? 'unknown'}`,
-    html:    `<p>${JSON.stringify(vars)}</p>`,
-    text:    JSON.stringify(vars),
-  };
 }
 
 // drainOnce() returns counters so callers (and integration tests) can assert
@@ -91,7 +90,12 @@ export async function drainOnce() {
   );
 
   for (const row of due) {
-    const rendered = renderFromPayload(row.payload);
+    const rendered = await renderFromPayload(row.payload);
+    if (!rendered) {
+      await pool.query(`UPDATE email.outbox SET status = 'dead_letter', attempts = attempts + 1, last_error = 'no_template' WHERE id = $1`, [row.id]);
+      counters.dead_letter++; counters.errors++;
+      continue;
+    }
     const tags = [
       { name: 'kind',      value: row.kind },
       { name: 'outbox_id', value: row.id },

@@ -1,0 +1,1613 @@
+{
+ "id": "RF-01",
+ "name": "Surrey Docks Farm",
+ "plan": "trial",
+ "country": "GB",
+ "region": "London (London Borough of Southwark)",
+ "published_acres": 2.2,
+ "published_source": "https://surreydocksfarm.org.uk/about/",
+ "public_reference": true,
+ "label": "Public reference property, not a customer",
+ "parcels": [
+  {
+   "name": "HM Land Registry INSPIRE Index Polygon 38248026",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0343024,
+       51.5000147
+      ],
+      [
+       -0.0342536,
+       51.4994475
+      ],
+      [
+       -0.0335496,
+       51.4994522
+      ],
+      [
+       -0.0334531,
+       51.4994057
+      ],
+      [
+       -0.0326618,
+       51.4993308
+      ],
+      [
+       -0.032653,
+       51.4994728
+      ],
+      [
+       -0.0327111,
+       51.4998407
+      ],
+      [
+       -0.0327562,
+       51.5000872
+      ],
+      [
+       -0.0328004,
+       51.5000905
+      ],
+      [
+       -0.032895,
+       51.5000902
+      ],
+      [
+       -0.0331603,
+       51.5000947
+      ],
+      [
+       -0.0334289,
+       51.5000899
+      ],
+      [
+       -0.0338419,
+       51.5000699
+      ],
+      [
+       -0.0339778,
+       51.5000582
+      ],
+      [
+       -0.0342371,
+       51.5000248
+      ],
+      [
+       -0.0343024,
+       51.5000147
+      ]
+     ]
+    ]
+   },
+   "source": "HM Land Registry INSPIRE Index Polygons (Southwark download, file timestamp 2023-03-05)",
+   "source_url": "https://use-land-property-data.service.gov.uk/datasets/inspire/download/Southwark.zip",
+   "licence": "Open Government Licence v3.0, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/ ; conditions https://use-land-property-data.service.gov.uk/datasets/inspire/#conditions . This information is subject to Crown copyright and database rights 2023 and is reproduced with the permission of HM Land Registry. The polygons (including the associated geometry, namely x, y co-ordinates) are subject to Crown copyright and database rights 2023 Ordnance Survey 100026316.",
+   "confidence": "estimated",
+   "why": "Register polygon (INSPIRE ID 38248026, valid from 2002-01-15) carries no name or address. 98% of it lies inside the OpenStreetMap polygon way 101941765 named 'Surrey Docks Farm' (wikidata Q16900913), which sits at the Wikipedia locator pin. The three INSPIRE polygons together cover 2.21 acres against the farm's published 2.2 acres. Ownership/address could not be confirmed without the paid title register, so this is estimated, not verified.",
+   "retrieved": "2026-12-21",
+   "area_acres": 2.014
+  },
+  {
+   "name": "HM Land Registry INSPIRE Index Polygon 38248015",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0328837,
+       51.4993332
+      ],
+      [
+       -0.0326607,
+       51.4993308
+      ],
+      [
+       -0.0334531,
+       51.4994057
+      ],
+      [
+       -0.0335448,
+       51.4994474
+      ],
+      [
+       -0.033617,
+       51.4994518
+      ],
+      [
+       -0.0342536,
+       51.4994475
+      ],
+      [
+       -0.0342548,
+       51.499448
+      ],
+      [
+       -0.0342547,
+       51.4994475
+      ],
+      [
+       -0.0342509,
+       51.4994078
+      ],
+      [
+       -0.0342487,
+       51.4993744
+      ],
+      [
+       -0.0342477,
+       51.4993744
+      ],
+      [
+       -0.0342477,
+       51.4993738
+      ],
+      [
+       -0.0342284,
+       51.499374
+      ],
+      [
+       -0.0342268,
+       51.4993737
+      ],
+      [
+       -0.0339016,
+       51.4993672
+      ],
+      [
+       -0.0336304,
+       51.4993582
+      ],
+      [
+       -0.0335081,
+       51.4993543
+      ],
+      [
+       -0.0334995,
+       51.4993542
+      ],
+      [
+       -0.0334182,
+       51.4993515
+      ],
+      [
+       -0.0333736,
+       51.4993498
+      ],
+      [
+       -0.033188,
+       51.4993436
+      ],
+      [
+       -0.0328837,
+       51.4993332
+      ]
+     ]
+    ]
+   },
+   "source": "HM Land Registry INSPIRE Index Polygons (Southwark download, file timestamp 2023-03-05)",
+   "source_url": "https://use-land-property-data.service.gov.uk/datasets/inspire/download/Southwark.zip",
+   "licence": "Open Government Licence v3.0, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/ ; conditions https://use-land-property-data.service.gov.uk/datasets/inspire/#conditions . This information is subject to Crown copyright and database rights 2023 and is reproduced with the permission of HM Land Registry. The polygons (including the associated geometry, namely x, y co-ordinates) are subject to Crown copyright and database rights 2023 Ordnance Survey 100026316.",
+   "confidence": "estimated",
+   "why": "Register polygon (INSPIRE ID 38248015, valid from 2002-01-15) carries no name or address. 95% of it lies inside the OpenStreetMap polygon way 101941765 named 'Surrey Docks Farm' (wikidata Q16900913), which sits at the Wikipedia locator pin. The three INSPIRE polygons together cover 2.21 acres against the farm's published 2.2 acres. Ownership/address could not be confirmed without the paid title register, so this is estimated, not verified.",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.169
+  },
+  {
+   "name": "HM Land Registry INSPIRE Index Polygon 38248762",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0326533,
+       51.4994569
+      ],
+      [
+       -0.0326618,
+       51.4993308
+      ],
+      [
+       -0.0326613,
+       51.4993289
+      ],
+      [
+       -0.0325865,
+       51.4993281
+      ],
+      [
+       -0.0327111,
+       51.4998407
+      ],
+      [
+       -0.0326771,
+       51.4996163
+      ],
+      [
+       -0.0326533,
+       51.4994569
+      ]
+     ]
+    ]
+   },
+   "source": "HM Land Registry INSPIRE Index Polygons (Southwark download, file timestamp 2023-03-05)",
+   "source_url": "https://use-land-property-data.service.gov.uk/datasets/inspire/download/Southwark.zip",
+   "licence": "Open Government Licence v3.0, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/ ; conditions https://use-land-property-data.service.gov.uk/datasets/inspire/#conditions . This information is subject to Crown copyright and database rights 2023 and is reproduced with the permission of HM Land Registry. The polygons (including the associated geometry, namely x, y co-ordinates) are subject to Crown copyright and database rights 2023 Ordnance Survey 100026316.",
+   "confidence": "estimated",
+   "why": "Register polygon (INSPIRE ID 38248762, valid from 2002-01-15) carries no name or address. 99% of it lies inside the OpenStreetMap polygon way 101941765 named 'Surrey Docks Farm' (wikidata Q16900913), which sits at the Wikipedia locator pin. The three INSPIRE polygons together cover 2.21 acres against the farm's published 2.2 acres. Ownership/address could not be confirmed without the paid title register, so this is estimated, not verified.",
+   "retrieved": "2026-12-21",
+   "area_acres": 0.026
+  }
+ ],
+ "zones": [
+  {
+   "name": "Orchard",
+   "kind": "orchard",
+   "crop": "fruit trees (OSM trees here include Malus)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0333643,
+       51.499965
+      ],
+      [
+       -0.0333571,
+       51.4999046
+      ],
+      [
+       -0.0333782,
+       51.4998871
+      ],
+      [
+       -0.0335216,
+       51.4998722
+      ],
+      [
+       -0.0336073,
+       51.4998771
+      ],
+      [
+       -0.0336305,
+       51.5000475
+      ],
+      [
+       -0.0334273,
+       51.5000606
+      ],
+      [
+       -0.0333643,
+       51.499965
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352843",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352843 (landuse=orchard) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0809
+  },
+  {
+   "name": "Community plots",
+   "kind": "production",
+   "crop": "mixed vegetables (allotment plots)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0341724,
+       51.4994957
+      ],
+      [
+       -0.034221,
+       51.4994939
+      ],
+      [
+       -0.0342383,
+       51.4998796
+      ],
+      [
+       -0.0341724,
+       51.4998798
+      ],
+      [
+       -0.0341724,
+       51.4994957
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352844",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352844 (landuse=allotments name=Community plots) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0421
+  },
+  {
+   "name": "Youth plots",
+   "kind": "production",
+   "crop": "mixed vegetables (allotment plots)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0341872,
+       51.5000164
+      ],
+      [
+       -0.0341886,
+       51.5000311
+      ],
+      [
+       -0.0339778,
+       51.5000582
+      ],
+      [
+       -0.0338419,
+       51.5000699
+      ],
+      [
+       -0.0336391,
+       51.5000797
+      ],
+      [
+       -0.0336386,
+       51.5000614
+      ],
+      [
+       -0.0341872,
+       51.5000164
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352845",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352845 (landuse=allotments name=Youth plots) inside the farm polygon; community-mapped, not a register. 79% of the OSM shape lies inside the register parcels; clipped to them.",
+   "area_acres": 0.0228
+  },
+  {
+   "name": "Plot to Shop",
+   "kind": "production",
+   "crop": "mixed vegetables for farm shop",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0340109,
+       51.4993903
+      ],
+      [
+       -0.0340138,
+       51.4994491
+      ],
+      [
+       -0.033797,
+       51.4994506
+      ],
+      [
+       -0.0337941,
+       51.4993945
+      ],
+      [
+       -0.0340109,
+       51.4993903
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352850",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352850 (landuse=allotments name=Plot to Shop) inside the farm polygon; community-mapped, not a register. Clipped into 2 pieces; largest kept (87%).",
+   "area_acres": 0.0238
+  },
+  {
+   "name": "New Leaf plot",
+   "kind": "production",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0328056,
+       51.4996508
+      ],
+      [
+       -0.0328129,
+       51.4996852
+      ],
+      [
+       -0.0327098,
+       51.4996876
+      ],
+      [
+       -0.0326704,
+       51.4994935
+      ],
+      [
+       -0.032751,
+       51.4994901
+      ],
+      [
+       -0.0328012,
+       51.4995303
+      ],
+      [
+       -0.0328363,
+       51.4995503
+      ],
+      [
+       -0.0328398,
+       51.4995829
+      ],
+      [
+       -0.0327943,
+       51.4996114
+      ],
+      [
+       -0.0328056,
+       51.4996508
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352862",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352862 (landuse=farmland name=New Leaf plot) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0439
+  },
+  {
+   "name": "Herb Garden",
+   "kind": "production",
+   "crop": "herbs",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0327769,
+       51.4999435
+      ],
+      [
+       -0.0327728,
+       51.4999061
+      ],
+      [
+       -0.0328953,
+       51.4999062
+      ],
+      [
+       -0.0328933,
+       51.4999765
+      ],
+      [
+       -0.0329603,
+       51.4999772
+      ],
+      [
+       -0.0329569,
+       51.5000912
+      ],
+      [
+       -0.032895,
+       51.5000902
+      ],
+      [
+       -0.0328004,
+       51.5000905
+      ],
+      [
+       -0.0327956,
+       51.5000902
+      ],
+      [
+       -0.0327544,
+       51.4999435
+      ],
+      [
+       -0.0327769,
+       51.4999435
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352856",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352856 (leisure=garden name=Herb Garden) inside the farm polygon; community-mapped, not a register. 97% of the OSM shape lies inside the register parcels; clipped to them.",
+   "area_acres": 0.0559
+  },
+  {
+   "name": "Wildlife Garden",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0326441,
+       51.4993522
+      ],
+      [
+       -0.0326603,
+       51.4993522
+      ],
+      [
+       -0.0326533,
+       51.4994569
+      ],
+      [
+       -0.0326538,
+       51.4994604
+      ],
+      [
+       -0.0326605,
+       51.4993522
+      ],
+      [
+       -0.0330202,
+       51.4993518
+      ],
+      [
+       -0.0330205,
+       51.49947
+      ],
+      [
+       -0.0326444,
+       51.4994704
+      ],
+      [
+       -0.0326441,
+       51.4993522
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352861",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352861 (leisure=garden name=Wildlife Garden) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0848
+  },
+  {
+   "name": "Pond",
+   "kind": "water",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0329156,
+       51.4996252
+      ],
+      [
+       -0.0329489,
+       51.4996074
+      ],
+      [
+       -0.0329966,
+       51.4996117
+      ],
+      [
+       -0.0330195,
+       51.4996269
+      ],
+      [
+       -0.033006,
+       51.4996511
+      ],
+      [
+       -0.0329736,
+       51.4996573
+      ],
+      [
+       -0.0329351,
+       51.4996478
+      ],
+      [
+       -0.0329156,
+       51.4996252
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352849",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352849 (natural=water water=pond) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0068
+  },
+  {
+   "name": "Building (farm_auxiliary)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0335319,
+       51.4998441
+      ],
+      [
+       -0.0333468,
+       51.4998496
+      ],
+      [
+       -0.0333421,
+       51.4997885
+      ],
+      [
+       -0.0334386,
+       51.4997856
+      ],
+      [
+       -0.033429,
+       51.4996613
+      ],
+      [
+       -0.0335176,
+       51.4996587
+      ],
+      [
+       -0.0335319,
+       51.4998441
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352839",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352839 (building=farm_auxiliary) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0427
+  },
+  {
+   "name": "Building (sty)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0340885,
+       51.4999724
+      ],
+      [
+       -0.0340783,
+       51.4998903
+      ],
+      [
+       -0.0341529,
+       51.4998867
+      ],
+      [
+       -0.0341631,
+       51.4999688
+      ],
+      [
+       -0.0340885,
+       51.4999724
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352840",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352840 (building=sty) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0118
+  },
+  {
+   "name": "Building (farm_auxiliary)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0336398,
+       51.5000428
+      ],
+      [
+       -0.0336296,
+       51.4999858
+      ],
+      [
+       -0.0336982,
+       51.4999811
+      ],
+      [
+       -0.0337084,
+       51.5000381
+      ],
+      [
+       -0.0336398,
+       51.5000428
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352841",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352841 (building=farm_auxiliary) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0076
+  },
+  {
+   "name": "Building (stable)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0337117,
+       51.4998669
+      ],
+      [
+       -0.0337035,
+       51.4998034
+      ],
+      [
+       -0.0337632,
+       51.4998004
+      ],
+      [
+       -0.0337714,
+       51.499864
+      ],
+      [
+       -0.0337117,
+       51.4998669
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352842",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352842 (building=stable) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0073
+  },
+  {
+   "name": "Building (yes)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0328933,
+       51.4999765
+      ],
+      [
+       -0.0328953,
+       51.4999062
+      ],
+      [
+       -0.0329624,
+       51.4999062
+      ],
+      [
+       -0.0329603,
+       51.4999772
+      ],
+      [
+       -0.0328933,
+       51.4999765
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352846",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352846 (building=yes) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.009
+  },
+  {
+   "name": "Forge",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0329603,
+       51.4999772
+      ],
+      [
+       -0.0329624,
+       51.4999062
+      ],
+      [
+       -0.0330491,
+       51.4999072
+      ],
+      [
+       -0.0330436,
+       51.5000927
+      ],
+      [
+       -0.0329569,
+       51.5000912
+      ],
+      [
+       -0.0329603,
+       51.4999772
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352847",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352847 (building=yes name=Forge) inside the farm polygon; community-mapped, not a register. 97% of the OSM shape lies inside the register parcels; clipped to them.",
+   "area_acres": 0.0307
+  },
+  {
+   "name": "River Room",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0329298,
+       51.4998742
+      ],
+      [
+       -0.0329194,
+       51.499812
+      ],
+      [
+       -0.0329091,
+       51.4997215
+      ],
+      [
+       -0.0330313,
+       51.4997146
+      ],
+      [
+       -0.0330416,
+       51.4997971
+      ],
+      [
+       -0.0330492,
+       51.4998576
+      ],
+      [
+       -0.0330505,
+       51.4998684
+      ],
+      [
+       -0.0329298,
+       51.4998742
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352848",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352848 (building=farm_auxiliary name=River Room) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0361
+  },
+  {
+   "name": "Building (farm)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0330856,
+       51.4998713
+      ],
+      [
+       -0.0330774,
+       51.4997954
+      ],
+      [
+       -0.0330765,
+       51.4997867
+      ],
+      [
+       -0.0332903,
+       51.4997778
+      ],
+      [
+       -0.0332993,
+       51.4998624
+      ],
+      [
+       -0.0330856,
+       51.4998713
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352851",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352851 (building=farm) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0347
+  },
+  {
+   "name": "Building (roof)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0330416,
+       51.4997971
+      ],
+      [
+       -0.0330774,
+       51.4997954
+      ],
+      [
+       -0.0330839,
+       51.4998559
+      ],
+      [
+       -0.0330492,
+       51.4998576
+      ],
+      [
+       -0.0330416,
+       51.4997971
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352852",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352852 (building=roof) inside the farm polygon; community-mapped, not a register. Overlap with an earlier building zone removed. 99% of the OSM shape lies inside the register parcels; clipped to them.",
+   "area_acres": 0.0041
+  },
+  {
+   "name": "Building (farm)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0335136,
+       51.4996554
+      ],
+      [
+       -0.0335092,
+       51.4996163
+      ],
+      [
+       -0.0335817,
+       51.4996131
+      ],
+      [
+       -0.0335861,
+       51.4996523
+      ],
+      [
+       -0.0335136,
+       51.4996554
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352853",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352853 (building=farm) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0054
+  },
+  {
+   "name": "Building (greenhouse)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0335685,
+       51.4994006
+      ],
+      [
+       -0.0335692,
+       51.4993737
+      ],
+      [
+       -0.0336689,
+       51.4993747
+      ],
+      [
+       -0.0336682,
+       51.4994016
+      ],
+      [
+       -0.0335685,
+       51.4994006
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352854",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352854 (building=greenhouse) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0051
+  },
+  {
+   "name": "Building (greenhouse)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.033231,
+       51.4994076
+      ],
+      [
+       -0.0332312,
+       51.4993695
+      ],
+      [
+       -0.0333761,
+       51.4993698
+      ],
+      [
+       -0.0333759,
+       51.4994079
+      ],
+      [
+       -0.033231,
+       51.4994076
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352855",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352855 (building=greenhouse) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0105
+  },
+  {
+   "name": "Building (farm_auxiliary)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0333818,
+       51.4994245
+      ],
+      [
+       -0.0333827,
+       51.499361
+      ],
+      [
+       -0.0334869,
+       51.4993616
+      ],
+      [
+       -0.033486,
+       51.4994206
+      ],
+      [
+       -0.0334531,
+       51.4994057
+      ],
+      [
+       -0.033486,
+       51.4994215
+      ],
+      [
+       -0.0334859,
+       51.4994251
+      ],
+      [
+       -0.0333818,
+       51.4994245
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352858",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352858 (building=farm_auxiliary) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0126
+  },
+  {
+   "name": "Building (farm_auxiliary)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0330994,
+       51.4995681
+      ],
+      [
+       -0.0330887,
+       51.499477
+      ],
+      [
+       -0.0333535,
+       51.499465
+      ],
+      [
+       -0.033363,
+       51.4995569
+      ],
+      [
+       -0.0330994,
+       51.4995681
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352859",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352859 (building=farm_auxiliary) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0464
+  },
+  {
+   "name": "Potting shed",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0328781,
+       51.4995282
+      ],
+      [
+       -0.0328784,
+       51.4994764
+      ],
+      [
+       -0.0329755,
+       51.4994766
+      ],
+      [
+       -0.0329752,
+       51.4995284
+      ],
+      [
+       -0.0328781,
+       51.4995282
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352860",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352860 (building=farm_auxiliary name=Potting shed) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0096
+  },
+  {
+   "name": "Building (farm)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0340668,
+       51.4996746
+      ],
+      [
+       -0.034066,
+       51.4996502
+      ],
+      [
+       -0.0341331,
+       51.4996493
+      ],
+      [
+       -0.0341339,
+       51.4996737
+      ],
+      [
+       -0.0340668,
+       51.4996746
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352863",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352863 (building=farm) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0031
+  },
+  {
+   "name": "Building (cowshed)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0340566,
+       51.4995196
+      ],
+      [
+       -0.034056,
+       51.4994837
+      ],
+      [
+       -0.0341476,
+       51.4994831
+      ],
+      [
+       -0.0341482,
+       51.499519
+      ],
+      [
+       -0.0340566,
+       51.4995196
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1205352864",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1205352864 (building=cowshed) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0063
+  },
+  {
+   "name": "Surrey Docks Farm shop",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0334838,
+       51.4994598
+      ],
+      [
+       -0.0334932,
+       51.4995517
+      ],
+      [
+       -0.0334484,
+       51.4995535
+      ],
+      [
+       -0.033363,
+       51.4995569
+      ],
+      [
+       -0.0333535,
+       51.499465
+      ],
+      [
+       -0.0334838,
+       51.4994598
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1434318787",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1434318787 (building=farm_auxiliary name=Surrey Docks Farm shop) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0229
+  },
+  {
+   "name": "Duck & Goose House",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0328604,
+       51.4995978
+      ],
+      [
+       -0.0328605,
+       51.4995678
+      ],
+      [
+       -0.0329318,
+       51.499568
+      ],
+      [
+       -0.0329317,
+       51.499598
+      ],
+      [
+       -0.0328604,
+       51.4995978
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1434324314",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1434324314 (building=farm_auxiliary name=Duck & Goose House) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0041
+  },
+  {
+   "name": "The Barn",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0329194,
+       51.499812
+      ],
+      [
+       -0.0328669,
+       51.4998143
+      ],
+      [
+       -0.0328566,
+       51.4997239
+      ],
+      [
+       -0.0329091,
+       51.4997215
+      ],
+      [
+       -0.0329194,
+       51.499812
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1434324315",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1434324315 (building=yes name=The Barn) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0091
+  },
+  {
+   "name": "Outdoor Classroom",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0340807,
+       51.4994452
+      ],
+      [
+       -0.0340791,
+       51.4993961
+      ],
+      [
+       -0.0341644,
+       51.4993951
+      ],
+      [
+       -0.0341659,
+       51.4994442
+      ],
+      [
+       -0.0340807,
+       51.4994452
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1434324316",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1434324316 (building=farm_auxiliary name=Outdoor Classroom) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.008
+  },
+  {
+   "name": "Sheep",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0336179,
+       51.4995243
+      ],
+      [
+       -0.0336166,
+       51.4994882
+      ],
+      [
+       -0.033696,
+       51.4994871
+      ],
+      [
+       -0.0336973,
+       51.4995231
+      ],
+      [
+       -0.0336179,
+       51.4995243
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1434324317",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1434324317 (building=farm_auxiliary name=Sheep) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0055
+  },
+  {
+   "name": "Building (yes)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.0338916,
+       51.5000243
+      ],
+      [
+       -0.0338877,
+       51.4999964
+      ],
+      [
+       -0.0339169,
+       51.4999948
+      ],
+      [
+       -0.0339208,
+       51.5000228
+      ],
+      [
+       -0.0338916,
+       51.5000243
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1434324318",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Traced from OSM way 1434324318 (building=yes) inside the farm polygon; community-mapped, not a register.",
+   "area_acres": 0.0016
+  }
+ ],
+ "mapped_acres": 2.208,
+ "zone_acres": 0.695,
+ "acreage_note": "Mapped 2.21 acres = union of three HM Land Registry INSPIRE Index Polygons (38248026, 38248015, 38248762), area computed in EPSG:6933 equal-area. Published 2.2 acres (farm website). Gap about +0.4%, within rounding of the published figure. The OSM polygon 'Surrey Docks Farm' (way 101941765) measures 2.24 acres; about 0.08 acre of it lies outside the register polygons (mostly riverside path edge), and the register polygons were used as the boundary. Nothing was resized. Zones cover 0.70 acres; the rest (animal paddocks, yards, paths) has no mapped polygon and is left unzoned.",
+ "missing": [
+  "Animal paddocks/pens (goats, sheep, pigs, cows, donkeys, poultry) are only OSM point markers, not polygons, so no pasture zones could be traced.",
+  "INSPIRE polygons carry no name or address; linking them to the farm rests on spatial match with the named OSM polygon and the published acreage. Title register (paid) was not used, so the boundary stays 'estimated'.",
+  "The INSPIRE Southwark file served is timestamped 2023-03-05; newer boundary changes, if any, would not be reflected.",
+  "Overpass API was unavailable (all three public mirrors errored), so OSM data was taken from the OSM editing API map call for a small bounding box instead.",
+  "All production zones are very small (0.02-0.08 acre, roughly 90-330 m2), at or below a few Sentinel-2 10 m pixels; per-zone crop-health comparison is expected to abstain at that resolution.",
+  "No published estate map of the farm's internal layout was found; zone outlines are community-mapped OSM shapes."
+ ],
+ "sources_tried": [
+  {
+   "name": "HM Land Registry INSPIRE Index Polygons, Southwark",
+   "url": "https://use-land-property-data.service.gov.uk/datasets/inspire/download/Southwark.zip",
+   "result": "used"
+  },
+  {
+   "name": "HM Land Registry INSPIRE conditions of use (OGL v3)",
+   "url": "https://use-land-property-data.service.gov.uk/datasets/inspire/#conditions",
+   "result": "used"
+  },
+  {
+   "name": "OpenStreetMap Nominatim search 'Surrey Docks Farm'",
+   "url": "https://nominatim.openstreetmap.org/search?q=Surrey+Docks+Farm&format=jsonv2&polygon_geojson=1",
+   "result": "used"
+  },
+  {
+   "name": "OpenStreetMap API way 101941765 (Surrey Docks Farm, landuse=farmyard)",
+   "url": "https://api.openstreetmap.org/api/0.6/way/101941765/full.json",
+   "result": "used"
+  },
+  {
+   "name": "OpenStreetMap API map bbox (-0.0375,51.4980,-0.0305,51.5015)",
+   "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=-0.0375,51.4980,-0.0305,51.5015",
+   "result": "used"
+  },
+  {
+   "name": "Overpass API (overpass-api.de, kumi.systems, private.coffee)",
+   "url": "https://overpass-api.de/api/interpreter",
+   "result": "refused"
+  },
+  {
+   "name": "Surrey Docks Farm website, About page (published 2.2 acres)",
+   "url": "https://surreydocksfarm.org.uk/about/",
+   "result": "used"
+  },
+  {
+   "name": "Wikipedia locator pin",
+   "url": "https://en.wikipedia.org/wiki/Surrey_Docks_Farm",
+   "result": "used"
+  }
+ ]
+}

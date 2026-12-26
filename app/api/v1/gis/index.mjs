@@ -1,7 +1,7 @@
 // =============================================================================
 // /api/v1/gis — customer-uploaded GIS layers.
 // -----------------------------------------------------------------------------
-// Customers (and ops admins) upload vector data (GeoJSON / Shapefile / KML)
+// Sales and operations staff upload vector data (GeoJSON / Shapefile / KML)
 // and raster overlays (GeoTIFF / PDF / PNG / JPG). Vector files are parsed
 // on upload into gis.feature rows; rasters are stored as blobs with optional
 // georeferencing metadata.
@@ -18,9 +18,11 @@
 import { writeFile, mkdir, unlink, readFile } from 'node:fs/promises';
 import { join, resolve as pathResolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { q } from '../db/pool.mjs';
+import { q, withTenantConn } from '../db/pool.mjs';
 import { ok, created, badReq, notFound, getHeader, readBody } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
+import { allowInherited, inheritedRefusal, INHERITED_ACCESS, isId } from '../iam/teams.mjs';
+import { scopeOf } from '../farm/supplier-scope.mjs';
 import shp from 'shpjs';
 import JSZip from 'jszip';
 import { kml as kmlToGeoJSON } from '@tmcw/togeojson';
@@ -30,6 +32,36 @@ const MAX_UPLOAD_BYTES = Number(process.env.GIS_UPLOAD_MAX_BYTES ?? 50 * 1024 * 
 const VALID_KINDS = new Set(['pipes','electrical','architectural','blueprint','topology','assets','other']);
 
 const RASTER_FORMATS = new Set(['geotiff','pdf','png','jpg']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Reading: customer-portal users, sales, operations and platform administrators; never
+// Report.Farm's viewers, nor anyone limited to one supplier (these layers belong to the
+// whole account). Uploading, changing and deleting: sales, operations and platform
+// administrators only. Rule and notes: iam/teams.mjs, docs/core/inherited-routes.md.
+const allowed = (req, res) => allowInherited(req, res, INHERITED_ACCESS.gis);
+const allowedToWrite = (req, res) => allowInherited(req, res, INHERITED_ACCESS.gisWrite);
+
+// The leads whose layers this caller may read: null for staff who may write (the whole
+// account), otherwise the leads a customer-portal person is a contact of (their email
+// on sales.contact, linked through sales.contact_lead), as customer/lib/scope.mjs does.
+// A layer tied to no lead belongs to the account, so a portal person does not see it.
+async function readableLeads(req) {
+  if (!inheritedRefusal(req.user, scopeOf(req), INHERITED_ACCESS.gisWrite)) return null;
+  const email = String(req.user?.email ?? '').trim().toLowerCase();
+  if (!email) return [];
+  return withTenantConn(req, async (client) => (await client.query(
+    `SELECT DISTINCT cl.lead_id
+       FROM sales.contact c
+       JOIN sales.contact_lead cl ON cl.contact_id = c.id AND cl.tenant_id = c.tenant_id AND cl.unlinked_at IS NULL
+      WHERE c.tenant_id = $1 AND lower(c.email) = $2`, [req.tenant.id, email])).rows.map((r) => r.lead_id));
+}
+
+// A lead named in a request must be a well-formed id of this customer's own lead.
+async function leadIsOurs(req, leadId) {
+  if (!UUID_RE.test(String(leadId))) return false;
+  const { rows } = await q('SELECT 1 FROM sales.lead WHERE id = $1 AND tenant_id = $2', [leadId, req.tenant.id]);
+  return rows.length > 0;
+}
 
 function uploadDir() {
   return pathResolve(process.env.GIS_UPLOAD_DIR ?? './uploads/gis');
@@ -165,6 +197,7 @@ function bboxToWKT([minX, minY, maxX, maxY]) {
 // POST /gis/layers — upload + parse + persist.
 // -----------------------------------------------------------------------------
 export async function upload(req, res) {
+  if (!allowedToWrite(req, res)) return;
   let parsed;
   try { parsed = await parseMultipart(req); }
   catch (err) {
@@ -179,6 +212,7 @@ export async function upload(req, res) {
   const color   = (parsed.fields.color   ?? '#00d4ff').slice(0, 16);
   const leadId  = parsed.fields.lead_id  || null;
   if (!VALID_KINDS.has(kind)) return badReq(res, 'invalid_kind');
+  if (leadId && !(await leadIsOurs(req, leadId))) return badReq(res, 'unknown_lead');
 
   const format = detectFormat(parsed.file.filename, parsed.file.contentType);
   const layerId = randomUUID();
@@ -267,12 +301,16 @@ export async function upload(req, res) {
 // GET /gis/layers — list current tenant's layers.
 // -----------------------------------------------------------------------------
 export async function list(req, res) {
+  if (!allowed(req, res)) return;
   const leadId = req.url.includes('lead_id=')
     ? new URL(req.url, 'http://x').searchParams.get('lead_id')
     : null;
+  if (leadId && !UUID_RE.test(leadId)) return badReq(res, 'invalid_lead_id');
+  const leads = await readableLeads(req);
   const args = [req.tenant.id];
   let where = 'tenant_id = $1';
-  if (leadId) { args.push(leadId); where += ' AND lead_id = $2'; }
+  if (leadId) { args.push(leadId); where += ` AND lead_id = $${args.length}`; }
+  if (leads) { args.push(leads); where += ` AND lead_id = ANY($${args.length}::uuid[])`; }
   const { rows } = await q(
     `SELECT id, lead_id, name, kind, source_format, status, parse_error, file_id,
             feature_count, visible, color, opacity, metadata, created_at, updated_at,
@@ -291,13 +329,16 @@ export async function list(req, res) {
 // GET /gis/layers/:id — one layer metadata.
 // -----------------------------------------------------------------------------
 export async function getOne(req, res, id) {
+  if (!allowed(req, res)) return;
+  if (!isId(id)) return notFound(res);
+  const leads = await readableLeads(req);
   const { rows } = await q(
     `SELECT id, lead_id, name, kind, source_format, status, parse_error,
             feature_count, visible, color, opacity, metadata, created_at, updated_at,
             CASE WHEN bbox IS NOT NULL THEN ST_AsGeoJSON(bbox::geometry)::jsonb ELSE NULL END AS bbox
        FROM gis.layer
-      WHERE tenant_id = $1 AND id = $2`,
-    [req.tenant.id, id],
+      WHERE tenant_id = $1 AND id = $2 AND ($3::uuid[] IS NULL OR lead_id = ANY($3::uuid[]))`,
+    [req.tenant.id, id, leads],
   );
   if (rows.length === 0) return notFound(res);
   ok(res, rows[0]);
@@ -307,10 +348,14 @@ export async function getOne(req, res, id) {
 // GET /gis/layers/:id/features — features as GeoJSON FeatureCollection.
 // -----------------------------------------------------------------------------
 export async function features(req, res, id) {
+  if (!allowed(req, res)) return;
+  if (!isId(id)) return notFound(res);
   // First verify ownership.
+  const leads = await readableLeads(req);
   const { rows: lr } = await q(
-    `SELECT id, source_format FROM gis.layer WHERE tenant_id = $1 AND id = $2`,
-    [req.tenant.id, id],
+    `SELECT id, source_format FROM gis.layer
+      WHERE tenant_id = $1 AND id = $2 AND ($3::uuid[] IS NULL OR lead_id = ANY($3::uuid[]))`,
+    [req.tenant.id, id, leads],
   );
   if (lr.length === 0) return notFound(res);
 
@@ -331,7 +376,10 @@ export async function features(req, res, id) {
 // PATCH /gis/layers/:id — toggle visible / rename / recolor.
 // -----------------------------------------------------------------------------
 export async function patch(req, res, id) {
-  const body = (await readBody(req)) || {};
+  if (!allowedToWrite(req, res)) return;
+  if (!isId(id)) return notFound(res);
+  let body;
+  try { body = (await readBody(req)) || {}; } catch { return badReq(res, 'invalid_body'); }
   const sets = [];
   const args = [req.tenant.id, id];
   let p = 3;
@@ -357,6 +405,8 @@ export async function patch(req, res, id) {
 // DELETE /gis/layers/:id — full removal.
 // -----------------------------------------------------------------------------
 export async function remove(req, res, id) {
+  if (!allowedToWrite(req, res)) return;
+  if (!isId(id)) return notFound(res);
   const { rows } = await q(
     `SELECT l.id, l.file_id, f.storage_path
        FROM gis.layer l
@@ -376,12 +426,15 @@ export async function remove(req, res, id) {
 // GET /gis/layers/:id/download — original blob.
 // -----------------------------------------------------------------------------
 export async function download(req, res, id) {
+  if (!allowed(req, res)) return;
+  if (!isId(id)) return notFound(res);
+  const leads = await readableLeads(req);
   const { rows } = await q(
     `SELECT f.storage_path, f.file_name, f.file_type
        FROM gis.layer l
        JOIN sales.file f ON f.id = l.file_id
-      WHERE l.tenant_id = $1 AND l.id = $2`,
-    [req.tenant.id, id],
+      WHERE l.tenant_id = $1 AND l.id = $2 AND ($3::uuid[] IS NULL OR l.lead_id = ANY($3::uuid[]))`,
+    [req.tenant.id, id, leads],
   );
   if (rows.length === 0) return notFound(res);
   try {

@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<title>Solutions — Crop Health, Irrigation, Disease Risk, Yield & Supplier Intelligence · Report.Farm</title>
-<meta name="description" content="Six outcome-led farm solution lines on one platform: crop health & NDVI, irrigation & water intelligence, disease & pest pressure, yield & revenue-at-risk, land-use change, and supplier-portfolio monitoring — for growers, landowners, and supply-chain buyers." />
-<meta name="keywords" content="satellite crop monitoring, NDVI crop health, irrigation intelligence, soil moisture SAR, disease and pest risk, yield forecast, revenue-at-risk, land-use change detection, supplier portfolio monitoring, farm intelligence, Sentinel-2 crop monitoring, agriculture EO, scheduled farm reports, urgent farm alerts" />
+<title>Solutions — Crop Health, Weather, Soil &amp; Supplier Monitoring · Report.Farm</title>
+<meta name="description" content="What Report.Farm does today: crop greenness (NDVI) for every zone from free Sentinel-2 images with change alerts, a view of your supplier farms, and for US farms weather warnings, spray hours, a water-use estimate, soil, slope and crop history." />
+<meta name="keywords" content="satellite crop monitoring, NDVI crop health, Sentinel-2 crop monitoring, supplier farm monitoring, farm weather warnings, spray windows, crop water use estimate, soil and crop history, farm reports, farm alerts" />
 <meta name="theme-color" content="#F0F1F3" />
 <meta name="author" content="Report.Farm" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
@@ -16,22 +16,22 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Report.Farm" />
-<meta property="og:title" content="See what's changing in your fields before it costs you. — Report.Farm" />
-<meta property="og:description" content="An autonomous farm operating layer built on independent satellite intelligence and AI — crop health, irrigation, disease risk, yield, and supplier monitoring, delivered as scheduled reports plus urgent alerts." />
+<meta property="og:title" content="See what's changing in your fields. — Report.Farm" />
+<meta property="og:description" content="Crop greenness for every zone from free Sentinel-2 images, alerts when a zone drops, your supplier farms in one place, and for US farms weather warnings, soil and crop history." />
 <meta property="og:url" content="https://report.farm/solutions.html" />
-<meta property="og:image" content="https://report.farm/og/solutions.png" />
+<meta property="og:image" content="https://report.farm/brand/og-home.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Report.Farm solutions overview — six farm intelligence lines mapped to grower outcomes." />
+<meta property="og:image:alt" content="Report.Farm — farm fields seen from a satellite" />
 <meta property="og:locale" content="en_US" />
 
 <!-- Twitter / X -->
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:site" content="@ReportFarm" />
 <meta name="twitter:title" content="Solutions — Report.Farm" />
-<meta name="twitter:description" content="Six outcome-led farm solution lines on one platform: crop health, irrigation, disease risk, yield, land-use change, supplier monitoring." />
-<meta name="twitter:image" content="https://report.farm/og/solutions.png" />
-<meta name="twitter:image:alt" content="Report.Farm solutions overview — six farm intelligence lines mapped to grower outcomes." />
+<meta name="twitter:description" content="Crop greenness and change alerts, supplier farms in one place, and for US farms weather warnings, soil and crop history." />
+<meta name="twitter:image" content="https://report.farm/brand/og-home.png" />
+<meta name="twitter:image:alt" content="Report.Farm — farm fields seen from a satellite" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
 <link rel="stylesheet" href="./marketing/premium.css">
 <link rel="stylesheet" href="/src/marketing-tokens.css">
 
-<!-- Schema.org: Organization + SoftwareApplication + ItemList of 6 solution lines + 6 Service entries + BreadcrumbList -->
+<!-- Schema.org: Organization + SoftwareApplication + ItemList of solution lines + Service entries + BreadcrumbList -->
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -51,7 +51,7 @@
       "name": "Report.Farm",
       "alternateName": "Report Farm",
       "url": "https://report.farm/",
-      "logo": "https://report.farm/og/logo.png",
+      "logo": "https://report.farm/brand/logo-concept.png",
       "contactPoint": { "@type": "ContactPoint", "email": "ops@report.farm", "url": "https://report.farm/contact.html", "contactType": "sales" },
       "sameAs": []
     },
@@ -61,76 +61,51 @@
       "name": "Report.Farm",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web",
-      "description": "An autonomous farm operating layer for growers, landowners, and supply-chain buyers — watching land, crops, water, weather, and machinery, explaining what changed, and estimating the financial impact.",
-      "offers": [
-        { "@type": "Offer", "name": "Starter",    "priceSpecification": { "@type": "PriceSpecification", "price": "0", "priceCurrency": "USD", "description": "Custom" } },
-        { "@type": "Offer", "name": "Growth",     "priceSpecification": { "@type": "PriceSpecification", "price": "0", "priceCurrency": "USD", "description": "Custom" } },
-        { "@type": "Offer", "name": "Enterprise", "priceSpecification": { "@type": "PriceSpecification", "price": "0", "priceCurrency": "USD", "description": "Custom" } }
-      ]
+      "description": "Crop greenness for every zone from free Sentinel-2 images, with an email when a zone drops on two clear passes in a row. Supplier farms in one account. For US farms: weather warnings, spray hours, a water-use estimate, soil, slope and crop history."
     },
     {
       "@type": "ItemList",
       "name": "Report.Farm solution lines",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Crop Health & NDVI",              "url": "https://report.farm/solutions.html#leak-detection" },
-        { "@type": "ListItem", "position": 2, "name": "Yield & Revenue-at-Risk",          "url": "https://report.farm/solutions.html#asset-recovery" },
-        { "@type": "ListItem", "position": 3, "name": "Disease & Pest Pressure",          "url": "https://report.farm/solutions.html#infra-risk" },
-        { "@type": "ListItem", "position": 4, "name": "Supplier Portfolio Monitoring",   "url": "https://report.farm/solutions.html#physical-ai" },
-        { "@type": "ListItem", "position": 5, "name": "Irrigation & Water Intelligence",  "url": "https://report.farm/solutions.html#integration" },
-        { "@type": "ListItem", "position": 6, "name": "Land-Use & Infrastructure Change", "url": "https://report.farm/solutions.html#operations" }
+        { "@type": "ListItem", "position": 1, "name": "Crop Health & NDVI",             "url": "https://report.farm/solutions.html#leak-detection" },
+        { "@type": "ListItem", "position": 2, "name": "Supplier Portfolio",             "url": "https://report.farm/solutions.html#physical-ai" },
+        { "@type": "ListItem", "position": 3, "name": "Weather Warnings & Water Use",   "url": "https://report.farm/solutions.html#integration" },
+        { "@type": "ListItem", "position": 4, "name": "Soil, Slope & Crop History",     "url": "https://report.farm/solutions.html#operations" }
       ]
     },
     {
       "@type": "Service",
       "name": "Crop Health & NDVI",
-      "serviceType": "Satellite crop health and vigor monitoring",
+      "serviceType": "Satellite crop greenness monitoring",
       "areaServed": "Global",
-      "description": "Independent, multi-source satellite imagery and AI that tracks NDVI, EVI, canopy trend, and crop-stage timeline against each field's own baseline, surfaces stress early, maps it to zones, and turns it into scouting tasks for growers.",
+      "description": "Greenness (NDVI) for each zone you draw, measured on every clear Sentinel-2 pass, with an email when a zone drops on two clear passes in a row. It shows that greenness fell, not why.",
       "provider": { "@id": "https://report.farm/#org" },
       "url": "https://report.farm/solutions.html#leak-detection"
     },
     {
       "@type": "Service",
-      "name": "Yield & Revenue-at-Risk",
-      "serviceType": "Yield forecasting and financial-impact estimation",
+      "name": "Supplier Portfolio",
+      "serviceType": "Supplier farm monitoring for buyers",
       "areaServed": "Global",
-      "description": "Yield forecasts and variance to baseline per field, revenue-at-risk quantified per zone, and action ROI — packaged into executive and field reports for growers, landowners, and their lenders.",
-      "provider": { "@id": "https://report.farm/#org" },
-      "url": "https://report.farm/solutions.html#asset-recovery"
-    },
-    {
-      "@type": "Service",
-      "name": "Disease & Pest Pressure",
-      "serviceType": "Disease likelihood and pest-risk monitoring",
-      "areaServed": "Global",
-      "description": "Early stress clusters, disease likelihood scores, and pest scouting zones — ranked by field, coupled to weather, and delivered as event-driven alerts and field reports.",
-      "provider": { "@id": "https://report.farm/#org" },
-      "url": "https://report.farm/solutions.html#infra-risk"
-    },
-    {
-      "@type": "Service",
-      "name": "Supplier Portfolio Monitoring",
-      "serviceType": "Supply-chain sourcing-region and supplier monitoring",
-      "areaServed": "Global",
-      "description": "Portfolio-of-suppliers monitoring for buyers, traders, and brands — every sourcing region on one map, with rollups across suppliers and origins. In active rollout with launch partners.",
+      "description": "Supplier farms in one account, grouped by supplier, with the fields that need a look first and the reasons in words.",
       "provider": { "@id": "https://report.farm/#org" },
       "url": "https://report.farm/solutions.html#physical-ai"
     },
     {
       "@type": "Service",
-      "name": "Irrigation & Water Intelligence",
-      "serviceType": "Soil-moisture, irrigation-anomaly and water-body monitoring",
-      "areaServed": "Global",
-      "description": "SAR-based soil-moisture proxies, irrigation outage and waterlogging detection, and pond and canal monitoring — so water problems surface before they cost a season.",
+      "name": "Weather Warnings & Water Use",
+      "serviceType": "Farm weather warnings and crop water-use estimate",
+      "areaServed": "United States",
+      "description": "Frost, heat, gust and heavy-rain warnings up to three days ahead from the National Weather Service forecast, spray hours as a guide, and an estimate of how much water a zone's crop will use over the next seven days, for each zone where you choose the crop and its stage. Not a soil-moisture measurement.",
       "provider": { "@id": "https://report.farm/#org" },
       "url": "https://report.farm/solutions.html#integration"
     },
     {
       "@type": "Service",
-      "name": "Land-Use & Infrastructure Change",
-      "serviceType": "Land-use and on-farm infrastructure change detection",
-      "areaServed": "Global",
-      "description": "Continuous change detection against each field's history — new structures, clearing, encroachment, and land-use shifts flagged and watched season-round across your holdings.",
+      "name": "Soil, Slope & Crop History",
+      "serviceType": "Public soil, slope and crop history for farm fields",
+      "areaServed": "United States",
+      "description": "Soil type, slope and ten years of USDA crop history for each field, from public maps.",
       "provider": { "@id": "https://report.farm/#org" },
       "url": "https://report.farm/solutions.html#operations"
     },
@@ -162,7 +137,7 @@
   </div>
   <div class="nav-cta">
     <a class="btn btn-ghost btn-sm" href="./contact.html">Contact</a>
-    <a class="btn btn-primary btn-sm" href="./access.html">Launch Report.Farm →</a>
+    <a class="btn btn-primary btn-sm" href="./login.html">Launch Report.Farm →</a>
     <button class="nav-burger" aria-label="Menu"><span></span><span></span><span></span></button>
   </div>
 </nav>
@@ -174,83 +149,80 @@
   <a href="./platform.html">Platform</a>
   <a href="./company.html">Company</a>
   <a href="./contact.html">Contact</a>
-  <a href="./access.html">Launch Report.Farm →</a>
+  <a href="./login.html">Launch Report.Farm →</a>
 </aside>
 
 <!-- Page hero -->
 <header class="page-hero">
   <div class="crumbs"><a href="./">Report.Farm</a><span>/</span><span>Solutions</span></div>
-  <div class="hero-eyebrow eyebrow" style="margin:0 auto 22px"><span class="dot pulse"></span>FARM INTELLIGENCE · OUTCOMES YOU CAN ACT ON</div>
-  <h1>See what's changing<br/>in your fields <span class="grad">before it costs you.</span></h1>
-  <p class="lead reveal">Report.Farm is an autonomous farm operating layer: it watches your land, crops, water, weather and machinery from independent satellite intelligence and AI, explains what changed, estimates the financial impact, and delivers scheduled reports plus urgent alerts — straight into the way you already run the farm.</p>
+  <div class="hero-eyebrow eyebrow" style="margin:0 auto 22px"><span class="dot pulse"></span>WHAT REPORT.FARM DOES TODAY</div>
+  <h1>See what's changing<br/>in your fields <span class="grad">between visits.</span></h1>
+  <p class="lead reveal">Report.Farm reads free Sentinel-2 satellite images of the fields you draw, tracks how green each zone is through the season, and emails you when a zone drops on two clear passes in a row. For US farms it adds weather warnings, soil and crop history. Each part is built and being tested; none is switched on for customers yet.</p>
   <div style="margin-top:28px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
     <a class="btn btn-primary btn-lg" href="./contact.html">Request a Farm Report</a>
     <a class="btn btn-outline btn-lg" href="./platform.html">See the platform</a>
   </div>
   <div class="hero-meta reveal" style="margin-top:34px;display:flex;gap:38px;justify-content:center;flex-wrap:wrap">
-    <div><span class="v" style="display:block;font-size:26px;font-weight:800;color:var(--accent-deep)">10 m</span><span class="l">Native resolution of the free Sentinel-2 optical baseline</span></div>
+    <div><span class="v" style="display:block;font-size:26px;font-weight:800;color:var(--accent-deep)">10 m</span><span class="l">Native resolution of the free Sentinel-2 images we read</span></div>
     <div><span class="v" style="display:block;font-size:26px;font-weight:800;color:var(--accent-deep)">5-day</span><span class="l">Revisit cadence across the Sentinel-2 constellation</span></div>
-    <div><span class="v" style="display:block;font-size:26px;font-weight:800;color:var(--accent-deep)">$0</span><span class="l">Imagery license cost for the Sentinel-2 + Landsat baseline</span></div>
+    <div><span class="v" style="display:block;font-size:26px;font-weight:800;color:var(--accent-deep)">Free</span><span class="l">Sentinel-2 images are free to use</span></div>
   </div>
-  <p style="margin:14px auto 0;max-width:760px;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Imagery: ESA Copernicus Sentinel-2 (free) · USGS / NASA Landsat (free) · commercial SAR &amp; very-high-resolution tasking layered in on escalation.</p>
-  <div class="screenshot-placeholder reveal" data-screenshot="solutions-overview" aria-hidden="true" style="max-width:980px;margin:38px auto 0"></div>
+  <p style="margin:14px auto 0;max-width:760px;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Imagery: ESA Copernicus Sentinel-2 (free). Cloudy passes give no reading; we wait for the next clear one.</p>
 </header>
 
 <!-- Who we serve -->
 <section class="tight" style="background:var(--bg-soft)">
   <div class="container">
-    <div class="section-eyebrow reveal">WHO OWNS THE OUTCOME</div>
+    <div class="section-eyebrow reveal">WHO IT'S FOR</div>
     <h2 class="section-title reveal">Built for the people who carry the season.</h2>
-    <p class="section-sub reveal">Growers, land managers, and sourcing teams don't buy imagery — they buy earlier warning, a defensible record, and a number they can plan against. Report.Farm is scoped to each.</p>
+    <p class="section-sub reveal">Growers, land managers and sourcing teams don't want satellite images. They want to know which field to look at, and when.</p>
     <div class="grid c3" style="margin-top:42px">
       <div class="card reveal">
         <div class="ico">▣</div>
         <h3>Growers &amp; farm operators</h3>
-        <p>Row-crop, permanent-crop, and mixed operations that can't walk every acre every week. See crop stress, irrigation failures, and disease pressure across your fields early — before it shows up in the yield, or in the tank.</p>
+        <p>Row-crop, permanent-crop and mixed operations that can't walk every acre every week. See how green each zone is through the season, and hear from us when one drops.</p>
         <ul>
-          <li>Catch stress and irrigation outages before they cost a season</li>
-          <li>Turn NDVI and moisture change into ranked scouting tasks</li>
-          <li>Scheduled field reports, plus urgent alerts between them</li>
+          <li>Greenness for each zone on every clear pass</li>
+          <li>Weather warnings and spray hours for US farms</li>
+          <li>Reports by email on the schedule you choose</li>
         </ul>
       </div>
       <div class="card reveal">
         <div class="ico">▤</div>
         <h3>Landowners &amp; land managers</h3>
-        <p>Estates, family holdings, and managed portfolios of leased ground. Watch land value, water assets, and land-use change across acreage you rarely stand on — with an independent record you can hand to lenders, insurers, and partners.</p>
+        <p>Estates, family holdings and leased ground. Keep a season-by-season record of how green each field was, and for US land its soil, slope and crop history.</p>
         <ul>
-          <li>Protect land and water value from unseen change</li>
-          <li>Verify how leased ground is actually being farmed</li>
-          <li>Evidence for leases, insurance, disputes, and lending</li>
+          <li>Greenness history for each field</li>
+          <li>Ten years of USDA crop history for US fields</li>
+          <li>Reports you can share with a link</li>
         </ul>
       </div>
       <div class="card reveal">
         <div class="ico">▥</div>
         <h3>Supply-chain buyers</h3>
-        <p>Processors, traders, brands, and co-ops sourcing from many farms at once. Monitor a whole portfolio of suppliers and sourcing regions on one map — with early warning on the origins that feed your contracts.</p>
+        <p>Processors, traders, brands and co-ops sourcing from many farms. Keep your supplier farms in one account, grouped by supplier, with the fields that need a look first at the top.</p>
         <ul>
-          <li>Watch every sourcing region and supplier from one place</li>
-          <li>Get ahead of yield shortfalls before they hit supply</li>
-          <li>Back sustainability and origin claims with an audit trail</li>
+          <li>Supplier farms grouped by supplier</li>
+          <li>The fields that need a look first, with reasons in words</li>
+          <li>People who see only one supplier's farms</li>
         </ul>
       </div>
     </div>
-    <p style="margin:26px auto 0;max-width:820px;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Baseline imagery is free Earth observation — ESA Copernicus Sentinel-2 and USGS/NASA Landsat — with commercial SAR and very-high-resolution tasking layered in only where resolution or revisit demands it.</p>
+    <p style="margin:26px auto 0;max-width:820px;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Imagery is free ESA Copernicus Sentinel-2. Weather comes from the US National Weather Service; soil and crop history from USDA.</p>
   </div>
 </section>
 
-<!-- 6 solution-line cards -->
+<!-- Solution-line cards -->
 <section>
   <div class="container">
-    <div class="section-eyebrow reveal">SOLUTION LINES · 6</div>
-    <h2 class="section-title reveal">One platform. Six outcomes you can point to.</h2>
-    <p class="section-sub reveal">Each line is delivered as a finished result — not a data dump. From early signal to explained, field-mapped finding with a financial number attached, and addressable through the API, portal, reports, and alerts.</p>
-    <div class="grid c3">
-      <a class="card reveal" href="#leak-detection"><div class="ico">◈</div><h3>Crop Health &amp; NDVI</h3><p>Vigor and canopy change tracked against each field's own baseline — stress surfaced early, mapped to zones, and turned into scouting tasks.</p><span class="more">Solution line · 01</span></a>
-      <a class="card reveal" href="#asset-recovery"><div class="ico">◇</div><h3>Yield &amp; Revenue-at-Risk</h3><p>Yield forecasts and variance to baseline, with revenue-at-risk quantified per zone — packaged as executive and field reports.</p><span class="more">Solution line · 02</span></a>
-      <a class="card reveal" href="#infra-risk"><div class="ico">▲</div><h3>Disease &amp; Pest Pressure</h3><p>Where trouble is most likely to start — early stress clusters and pest zones ranked by field, coupled to weather, delivered as alerts.</p><span class="more">Solution line · 03</span></a>
-      <a class="card reveal" href="#physical-ai"><div class="ico">⬢</div><h3>Supplier Portfolio Monitoring</h3><p>Every sourcing region and supplier on one map, with rollups across origins — for buyers, traders, and brands. In active rollout.</p><span class="more">Solution line · 04</span></a>
-      <a class="card reveal" href="#integration"><div class="ico">⌂</div><h3>Irrigation &amp; Water Intelligence</h3><p>Soil-moisture proxies, irrigation-outage and waterlogging flags, and pond and canal monitoring — water problems caught early.</p><span class="more">Solution line · 05</span></a>
-      <a class="card reveal" href="#operations"><div class="ico">◐</div><h3>Land-Use &amp; Infrastructure Change</h3><p>New structures, clearing, and encroachment flagged against your history — watched season-round across every parcel.</p><span class="more">Solution line · 06</span></a>
+    <div class="section-eyebrow reveal">SOLUTION LINES · 4</div>
+    <h2 class="section-title reveal">One platform. Four things it does.</h2>
+    <p class="section-sub reveal">Each line is delivered in the app, in reports and in alerts by email.</p>
+    <div class="grid c4">
+      <a class="card reveal" href="#leak-detection"><div class="ico">◈</div><h3>Crop Health &amp; NDVI</h3><p>How green each zone is on every clear pass, compared with the weeks before, and an email when a zone drops on two clear passes in a row.</p><span class="more">Solution line · 01</span></a>
+      <a class="card reveal" href="#physical-ai"><div class="ico">⬢</div><h3>Supplier Portfolio</h3><p>Your supplier farms in one account, grouped by supplier, with the fields that need a look first at the top.</p><span class="more">Solution line · 02</span></a>
+      <a class="card reveal" href="#integration"><div class="ico">⌂</div><h3>Weather Warnings &amp; Water Use</h3><p>For US farms: frost, heat, gust and heavy-rain warnings, spray hours, and an estimate of how much water a zone's crop will use once you choose the crop and its stage.</p><span class="more">Solution line · 03</span></a>
+      <a class="card reveal" href="#operations"><div class="ico">◐</div><h3>Soil, Slope &amp; Crop History</h3><p>For US farms: soil type, slope and ten years of USDA crop history for each field.</p><span class="more">Solution line · 04</span></a>
     </div>
   </div>
 </section>
@@ -258,29 +230,29 @@
 <!-- Deep-dive · 01 Crop Health & NDVI -->
 <section id="leak-detection">
   <div class="container">
-    <div class="split reveal" data-screenshot="solutions-leak-detection">
+    <div class="split reveal">
       <div class="body">
         <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 01</div>
         <h2>Crop health &amp; NDVI.</h2>
-        <p>Crop stress shows up from orbit before it shows up on a windshield tour. Report.Farm tracks NDVI, EVI, canopy trend, and the crop-stage timeline against each field's own history, separates real stress from cloud and seasonal noise, maps it to management zones, and turns it into scouting tasks your agronomist can act on. You see ranked, explained findings — not raw imagery.</p>
+        <p>Report.Farm measures how green each zone is (NDVI) on every clear Sentinel-2 pass and compares it with how that zone looked in the weeks before. When a zone drops on two clear passes in a row, you get an email. A drop shows that greenness fell, not why: ripening, harvest, mowing, dry soil, pests and disease can look the same. That takes someone in the field.</p>
         <ul>
-          <li><span class="b">◔</span><span class="t"><b>Mapped to management zones</b><span>Stress located precisely enough to send a scout to the right corner of the right field — with a confidence ranking, not a guess.</span></span></li>
-          <li><span class="b">≋</span><span class="t"><b>Real stress, not cloud</b><span>True canopy decline separated from cloud, haze, and seasonal green-up, so you chase agronomy — not artifacts.</span></span></li>
-          <li><span class="b">⊞</span><span class="t"><b>Scouting tasks you can route</b><span>Findings become prioritized field tasks in the portal, the reports, or your farm-management system.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Judged against your own normal</b><span>A multi-season baseline per field means anomalies are measured against how that field actually behaves.</span></span></li>
+          <li><span class="b">◔</span><span class="t"><b>Measured per zone</b><span>Draw zones inside a field, and each one gets its own reading on every clear pass.</span></span></li>
+          <li><span class="b">≋</span><span class="t"><b>Two clear passes must agree</b><span>One hazy image is never enough for an alert, so an alert can come days or weeks after the change, later when it is cloudy.</span></span></li>
+          <li><span class="b">⊞</span><span class="t"><b>Rules you set</b><span>Choose how big a drop matters in each zone, and set quiet dates for harvest or other planned work.</span></span></li>
+          <li><span class="b">⊕</span><span class="t"><b>Things to check</b><span>Each alert comes with a short list of things to check in the field, from university extension guidance, and a place to note what you found.</span></span></li>
         </ul>
         <div class="metrics-band" style="margin-top:24px;padding:28px 22px">
-          <div class="m"><div class="v">10 m</div><div class="l">Resolution of the free Sentinel-2 baseline</div></div>
+          <div class="m"><div class="v">10 m</div><div class="l">Resolution of the free Sentinel-2 images</div></div>
           <div class="m"><div class="v">5-day</div><div class="l">Revisit across the Sentinel-2 constellation</div></div>
-          <div class="m"><div class="v">NDVI · EVI</div><div class="l">Vigor indices tracked vs baseline</div></div>
+          <div class="m"><div class="v">NDVI</div><div class="l">Greenness measured for each zone</div></div>
         </div>
-        <p style="margin:12px 0 0;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Imagery: ESA Copernicus Sentinel-2 (free) · USGS/NASA Landsat (free) · commercial VHR on escalation.</p>
+        <p style="margin:12px 0 0;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Imagery: ESA Copernicus Sentinel-2 (free). The alert levels are starting points, still to be checked on more farms.</p>
         <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
           <a class="btn btn-primary" href="./contact.html">Request a Farm Report →</a>
-          <a class="btn btn-outline" href="./platform.html#detection-ai">Learn how →</a>
+          <a class="btn btn-outline" href="./platform.html#how">Learn how →</a>
         </div>
       </div>
-      <div class="visual">
+      <div class="visual" aria-hidden="true">
         <div style="position:absolute;inset:14px;border-radius:14px;background:linear-gradient(135deg,var(--accent-tint),var(--surface));border:1px solid var(--border)"></div>
         <div style="position:absolute;inset:14px;background:repeating-linear-gradient(45deg,var(--accent-soft) 0 2px,transparent 2px 14px);border-radius:14px;opacity:0.7"></div>
         <div style="position:absolute;left:24%;top:32%;width:14px;height:14px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 5px rgba(192,51,78,0.14)"></div>
@@ -292,144 +264,66 @@
   </div>
 </section>
 
-<!-- Deep-dive · 02 Yield & Revenue-at-Risk -->
-<section id="asset-recovery">
-  <div class="container">
-    <div class="split flip reveal" data-screenshot="solutions-asset-recovery">
-      <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 02</div>
-        <h2>Yield &amp; revenue-at-risk, quantified.</h2>
-        <p>A stress map only matters when you can put a number on it. Report.Farm forecasts yield and variance to baseline per field, converts the risks it finds into revenue-at-risk and action ROI, and packages it as executive and field reports your owners, managers, and lenders can plan against — independent, time-stamped, and cited.</p>
-        <ul>
-          <li><span class="b">◇</span><span class="t"><b>Yield forecast per field</b><span>Zone-level forecasts and variance to baseline, updated as the season and the imagery move.</span></span></li>
-          <li><span class="b">⊿</span><span class="t"><b>Revenue-at-risk, in dollars</b><span>Each active risk translated into a financial exposure so you triage by impact, not by acreage.</span></span></li>
-          <li><span class="b">◉</span><span class="t"><b>Action ROI</b><span>The estimated payoff of acting now versus waiting, so the top recommendation is the profitable one.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Executive &amp; field reports</b><span>Owner-ready and manager-ready exports with provenance for lenders, insurers, and partners.</span></span></li>
-        </ul>
-        <div class="metrics-band" style="margin-top:24px;padding:28px 22px">
-          <div class="m"><div class="v">Per field</div><div class="l">Yield forecast &amp; variance to baseline</div></div>
-          <div class="m"><div class="v">$ at risk</div><div class="l">Revenue-at-risk quantified per zone</div></div>
-          <div class="m"><div class="v">Weekly</div><div class="l">Reports, plus urgent alerts between</div></div>
-        </div>
-        <p style="margin:12px 0 0;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Estimates are modeled from the crop, weather, and price signals in your Farm Intelligence Profile — shown with confidence levels, not as guarantees.</p>
-        <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
-          <a class="btn btn-primary" href="./contact.html">See a sample report →</a>
-          <a class="btn btn-outline" href="./platform.html#detection-ai">Learn how →</a>
-        </div>
-      </div>
-      <div class="visual">
-        <div style="position:absolute;inset:0;background:linear-gradient(165deg,var(--accent-tint),var(--surface));border:1px solid var(--border);border-radius:18px"></div>
-        <div style="position:absolute;left:50%;top:50%;width:64%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);border:1px dashed var(--border-strong)"></div>
-        <div style="position:absolute;left:50%;top:50%;width:36%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);border:1px dashed var(--accent)"></div>
-        <div style="position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);background:var(--accent);box-shadow:0 0 0 6px var(--accent-glow)"></div>
-        <div style="position:absolute;left:78%;top:38%;width:10px;height:10px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 5px rgba(192,51,78,0.14)"></div>
-        <div style="position:absolute;left:18%;top:62%;width:10px;height:10px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 5px rgba(14,124,134,0.14)"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Deep-dive · 03 Disease & Pest Pressure -->
-<section id="infra-risk">
-  <div class="container">
-    <div class="split reveal" data-screenshot="solutions-infra-risk">
-      <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 03</div>
-        <h2>Disease &amp; pest pressure you can get ahead of.</h2>
-        <p>Outbreaks start small and spread on the weather. Report.Farm watches your fields continuously, surfaces early stress clusters and the zones most likely to be under disease or pest pressure, ranks them by field, factors in the forecast, and pushes alerts into the tools you already watch. You scout the few zones that matter before they become the whole field.</p>
-        <ul>
-          <li><span class="b">▲</span><span class="t"><b>Early stress clusters</b><span>Anomalous canopy and moisture patterns mapped to field zones and watched over time.</span></span></li>
-          <li><span class="b">⌬</span><span class="t"><b>Ranked by likelihood</b><span>Disease and pest likelihood scored per zone so scouting hours go to the highest-risk ground first.</span></span></li>
-          <li><span class="b">◐</span><span class="t"><b>Risk that moves with the weather</b><span>Temperature, moisture, and seasonal pressure factored in, so scores rise and fall with real conditions.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Event-driven alerts</b><span>Per-field, per-zone thresholds with webhook, email, and SMS delivery into the tools your team already uses.</span></span></li>
-        </ul>
-        <div class="metrics-band" style="margin-top:24px;padding:28px 22px">
-          <div class="m"><div class="v">Zone-level</div><div class="l">Early stress clusters &amp; scouting zones</div></div>
-          <div class="m"><div class="v">Risk score</div><div class="l">Disease likelihood ranked by field</div></div>
-          <div class="m"><div class="v">Alerts</div><div class="l">Event-driven, into your tools</div></div>
-        </div>
-        <p style="margin:12px 0 0;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Disease and pest models are crop- and region-dependent and improve with labeled field feedback; findings ship with confidence levels.</p>
-        <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
-          <a class="btn btn-primary" href="./contact.html">Request a Farm Report →</a>
-          <a class="btn btn-outline" href="./platform.html#detection-ai">Learn how →</a>
-        </div>
-      </div>
-      <div class="visual">
-        <div style="position:absolute;inset:0;background:linear-gradient(165deg,var(--accent-tint),var(--surface));border:1px solid var(--border);border-radius:18px"></div>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:14px;width:calc(100% - 28px);height:calc(100% - 28px)">
-          <path d="M5 80 Q 25 70 40 65 T 75 50 T 95 30" stroke="var(--accent)" stroke-width="1.2" fill="none"/>
-          <path d="M5 85 Q 25 75 40 72 T 75 60 T 95 42" stroke="var(--border-strong)" stroke-width="1" fill="none" stroke-dasharray="2 2"/>
-          <circle cx="40" cy="65" r="2" fill="var(--rose)"/>
-          <circle cx="62" cy="56" r="2" fill="var(--amber)"/>
-          <circle cx="80" cy="45" r="2" fill="var(--green)"/>
-        </svg>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Deep-dive · 04 Supplier Portfolio Monitoring -->
+<!-- Deep-dive · 02 Supplier Portfolio -->
 <section id="physical-ai">
   <div class="container">
-    <div class="split flip reveal" data-screenshot="solutions-physical-ai">
+    <div class="split flip reveal">
       <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 04 · EXPANDING</div>
-        <h2>Supplier portfolio monitoring — the whole supply base on one map.</h2>
-        <p>A buyer's risk isn't one field — it's hundreds of them, across dozens of suppliers and sourcing regions. The supplier-portfolio line — in active rollout with launch partners — puts every origin that feeds your contracts on one map, rolls crop-health, water, and yield signals up to the supplier and region level, and warns you which origins are trending toward a shortfall before it reaches your supply.</p>
+        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 02</div>
+        <h2>Supplier portfolio — your supplier farms in one place.</h2>
+        <p>A buyer's exposure sits on many fields across many suppliers. Report.Farm keeps your supplier farms in one account, grouped by supplier, and lists the fields that need a look first, with the reasons in words. That list is worked out from open crop alerts, weather warnings and greenness readings. It is not a risk score, a yield forecast or a dollar figure.</p>
         <ul>
-          <li><span class="b">⊿</span><span class="t"><b>Every origin on one map</b><span>Suppliers, sourcing regions, and contracted acreage monitored from a single portfolio view.</span></span></li>
-          <li><span class="b">◔</span><span class="t"><b>Rolled up to supplier &amp; region</b><span>Field-level crop, water, and yield signals aggregated into supplier and region-level risk.</span></span></li>
-          <li><span class="b">⬣</span><span class="t"><b>One clear read per supplier</b><span>Many fields and many revisits resolve into a single, trustworthy view of each supplier's outlook.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Origin &amp; sustainability evidence</b><span>An independent record to back sourcing decisions, origin claims, and sustainability reporting.</span></span></li>
+          <li><span class="b">⊿</span><span class="t"><b>Grouped by supplier</b><span>Each farm belongs to a supplier, so you see your suppliers and their farms together.</span></span></li>
+          <li><span class="b">◔</span><span class="t"><b>The fields to look at first</b><span>Fields with open alerts or warnings at the top, each with the reasons in words.</span></span></li>
+          <li><span class="b">⊕</span><span class="t"><b>One supplier's farms only</b><span>Some of your people can be limited to one supplier's farms.</span></span></li>
         </ul>
         <div class="metrics-band" style="margin-top:24px;padding:28px 22px">
-          <div class="m"><div class="v">Portfolio</div><div class="l">Every sourcing region on one map</div></div>
-          <div class="m"><div class="v">Region-level</div><div class="l">Rollups across suppliers &amp; origins</div></div>
-          <div class="m"><div class="v">Expanding</div><div class="l">In active rollout with launch partners</div></div>
+          <div class="m"><div class="v">Portfolio</div><div class="l">Your supplier farms in one account</div></div>
+          <div class="m"><div class="v">By supplier</div><div class="l">Farms grouped by the supplier they belong to</div></div>
+          <div class="m"><div class="v">In words</div><div class="l">Why a field is near the top of the list</div></div>
         </div>
         <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
-          <a class="btn btn-primary" href="./contact.html">Talk to our team →</a>
-          <a class="btn btn-outline" href="./platform.html#detection-ai">Learn how →</a>
+          <a class="btn btn-primary" href="./contact.html">Talk to us →</a>
+          <a class="btn btn-outline" href="./platform.html#how">Learn how →</a>
         </div>
       </div>
-      <div class="visual">
+      <div class="visual" aria-hidden="true">
         <div style="position:absolute;inset:0;background:linear-gradient(165deg,var(--accent-tint),var(--surface));border:1px solid var(--border);border-radius:18px"></div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:14px;width:calc(100% - 28px);height:calc(100% - 28px)">
           <polygon points="50,15 85,40 70,80 30,80 15,40" fill="none" stroke="var(--border-strong)" stroke-width="1"/>
           <polygon points="50,30 72,45 64,70 36,70 28,45" fill="none" stroke="var(--accent)" stroke-width="1"/>
           <circle cx="50" cy="50" r="3" fill="var(--accent)"/>
         </svg>
-        <div style="position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:var(--accent-deep);letter-spacing:2.4px;text-transform:uppercase">Expanding · in active rollout</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- Deep-dive · 05 Irrigation & Water Intelligence -->
+<!-- Deep-dive · 03 Weather Warnings & Water Use -->
 <section id="integration">
   <div class="container">
-    <div class="split reveal" data-screenshot="solutions-integration">
+    <div class="split reveal">
       <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 05</div>
-        <h2>Irrigation &amp; water intelligence.</h2>
-        <p>Water is where a good season is won or lost — and where the most expensive surprises hide. Report.Farm reads soil-moisture proxies from radar, detects irrigation outages and waterlogging, and watches the ponds and canals your operation depends on, so a stuck pivot or a failing line surfaces in a report or an alert instead of a stunted strip of crop.</p>
+        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 03</div>
+        <h2>Weather warnings &amp; water use.</h2>
+        <p>For farms in the United States, Report.Farm reads the hourly National Weather Service forecast for each farm. It warns you of frost, heat, strong gusts and heavy rain up to three days ahead, shows hours that suit spraying, and estimates how much water each zone's crop will use over the next seven days, for each zone where you choose the crop and its stage. The estimate is worked out from the forecast. It is not a soil-moisture measurement, and it does not know your irrigation system or what you have already applied.</p>
         <ul>
-          <li><span class="b">⊞</span><span class="t"><b>Soil-moisture proxies</b><span>SAR-based moisture signals, field by field, that see through cloud and read the ground, not just the canopy.</span></span></li>
-          <li><span class="b">≋</span><span class="t"><b>Irrigation anomaly detection</b><span>Missed passes, stuck pivots, and dry strips flagged against the pattern each field usually shows.</span></span></li>
-          <li><span class="b">⌂</span><span class="t"><b>Waterlogging &amp; flood flags</b><span>Standing water and saturation mapped early, so you act before roots and yield pay for it.</span></span></li>
-          <li><span class="b">◉</span><span class="t"><b>Pond &amp; canal monitoring</b><span>Water-body levels and canal integrity watched over time, with change surfaced against baseline.</span></span></li>
+          <li><span class="b">⊞</span><span class="t"><b>Weather warnings</b><span>Frost, heat, gusts and heavy rain, three days ahead, set per farm. A forecast can be wrong, and it does not replace official warnings.</span></span></li>
+          <li><span class="b">≋</span><span class="t"><b>Spray hours</b><span>Hours with suitable wind and drying conditions, as a guide only: the product label and your state's rules decide.</span></span></li>
+          <li><span class="b">⌂</span><span class="t"><b>Water-use estimate</b><span>How much water a zone's crop will use over the next seven days, from the forecast temperature, once you choose the crop and its stage. It can read high in humid weather and low in wind.</span></span></li>
+          <li><span class="b">◉</span><span class="t"><b>Old forecasts are marked</b><span>If the forecast service is down, the last forecast stays with its age, and the page says when warnings have stopped.</span></span></li>
         </ul>
         <div class="metrics-band" style="margin-top:24px;padding:28px 22px">
-          <div class="m"><div class="v">Soil moisture</div><div class="l">SAR-based proxies, field by field</div></div>
-          <div class="m"><div class="v">Anomaly</div><div class="l">Irrigation outage &amp; waterlogging flags</div></div>
-          <div class="m"><div class="v">Ponds · canals</div><div class="l">Standing-water &amp; water-body watch</div></div>
+          <div class="m"><div class="v">3 days</div><div class="l">How far ahead warnings look</div></div>
+          <div class="m"><div class="v">7 days</div><div class="l">Water-use estimate from the forecast</div></div>
+          <div class="m"><div class="v">US only</div><div class="l">Forecast from the National Weather Service</div></div>
         </div>
         <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
           <a class="btn btn-primary" href="./contact.html">Connect your fields →</a>
-          <a class="btn btn-outline" href="./platform.html#detection-ai">Learn how →</a>
+          <a class="btn btn-outline" href="./platform.html#how">Learn how →</a>
         </div>
       </div>
-      <div class="visual">
+      <div class="visual" aria-hidden="true">
         <div style="position:absolute;inset:0;background:linear-gradient(165deg,var(--accent-tint),var(--surface));border:1px solid var(--border);border-radius:18px"></div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:14px;width:calc(100% - 28px);height:calc(100% - 28px)">
           <circle cx="50" cy="50" r="6" fill="var(--accent)"/>
@@ -452,67 +346,80 @@
   </div>
 </section>
 
-<!-- Deep-dive · 06 Land-Use & Infrastructure Change -->
+<!-- Deep-dive · 04 Soil, Slope & Crop History -->
 <section id="operations">
   <div class="container">
-    <div class="split flip reveal" data-screenshot="solutions-operations">
+    <div class="split flip reveal">
       <div class="body">
-        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 06</div>
-        <h2>Land-use &amp; infrastructure change, watched season-round.</h2>
-        <p>Ground changes even when no one is looking — new structures, clearing, boundary encroachment, roads, and land-use shifts that touch value, leases, and compliance. Report.Farm measures what changed against each parcel's own history and surfaces it as a defensible record, so you find out from a report, not from a neighbor.</p>
+        <div class="section-eyebrow" style="justify-content:flex-start">SOLUTION LINE · 04</div>
+        <h2>Soil, slope &amp; crop history.</h2>
+        <p>For US farms: soil type, slope and ten years of USDA crop history for each field, from public government maps. It helps you plan and compare fields. It comes from public maps, not from your land: soil was surveyed for planning, not for single spots, and it does not replace a soil test.</p>
         <ul>
-          <li><span class="b">◐</span><span class="t"><b>Change against your history</b><span>Every parcel compared to its own multi-season baseline, so real change stands out from seasonal noise.</span></span></li>
-          <li><span class="b">⊕</span><span class="t"><b>Structures &amp; clearing flagged</b><span>New buildings, cleared ground, and earthworks surfaced and located across your holdings.</span></span></li>
-          <li><span class="b">⊞</span><span class="t"><b>Encroachment &amp; boundaries</b><span>Activity crossing your lines flagged early, with time-stamped evidence for disputes and leases.</span></span></li>
-          <li><span class="b">◉</span><span class="t"><b>Season-round coverage</b><span>Watched every revisit, all year — quality independent of who is on the ground that week.</span></span></li>
+          <li><span class="b">◐</span><span class="t"><b>Soil</b><span>The USDA soil survey's description of each mapped area of the field.</span></span></li>
+          <li><span class="b">⊕</span><span class="t"><b>Crop history</b><span>Ten years from the USDA Cropland Data Layer, read from satellites by USDA, so it can be wrong, more often for smaller crops.</span></span></li>
+          <li><span class="b">⊞</span><span class="t"><b>Slope</b><span>From USGS elevation data. It does not show terraces or ditches.</span></span></li>
+          <li><span class="b">◉</span><span class="t"><b>Kept per field</b><span>A changed outline never shows the old outline's facts.</span></span></li>
         </ul>
         <div class="metrics-band" style="margin-top:24px;padding:28px 22px">
-          <div class="m"><div class="v">Parcel-level</div><div class="l">Change against each field's history</div></div>
-          <div class="m"><div class="v">Structures</div><div class="l">New builds, clearing &amp; encroachment</div></div>
-          <div class="m"><div class="v">Season-round</div><div class="l">Watched every revisit, all year</div></div>
+          <div class="m"><div class="v">10 years</div><div class="l">USDA crop history for each field</div></div>
+          <div class="m"><div class="v">Per field</div><div class="l">Soil and slope from public maps</div></div>
+          <div class="m"><div class="v">US only</div><div class="l">USDA and USGS sources</div></div>
         </div>
         <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
-          <a class="btn btn-primary" href="./contact.html">Start monitoring →</a>
-          <a class="btn btn-outline" href="./platform.html#detection-ai">Learn how →</a>
+          <a class="btn btn-primary" href="./contact.html">Start with your fields →</a>
+          <a class="btn btn-outline" href="./platform.html#how">Learn how →</a>
         </div>
       </div>
-      <div class="visual">
+      <div class="visual" aria-hidden="true">
         <div style="position:absolute;inset:0;background:linear-gradient(165deg,var(--accent-tint),var(--surface));border:1px solid var(--border);border-radius:18px"></div>
         <div style="position:absolute;left:50%;top:50%;width:70%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);border:1px solid var(--accent);opacity:0.55"></div>
         <div style="position:absolute;left:50%;top:50%;width:46%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);border:1px solid var(--border-strong)"></div>
-        <div style="position:absolute;left:50%;top:50%;font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--accent-deep);letter-spacing:3px;transform:translate(-50%,-50%);background:var(--surface);padding:12px 18px;border-radius:8px;border:1px solid var(--border);box-shadow:var(--shadow-card)">SEASON-ROUND WATCH</div>
+        <div style="position:absolute;left:50%;top:50%;font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--accent-deep);letter-spacing:3px;transform:translate(-50%,-50%);background:var(--surface);padding:12px 18px;border-radius:8px;border:1px solid var(--border);box-shadow:var(--shadow-card)">SOIL · SLOPE · HISTORY</div>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- What we don't do yet -->
+<section style="background:var(--bg-soft)">
+  <div class="container">
+    <div class="section-eyebrow reveal">WHAT WE DON'T DO YET</div>
+    <h2 class="section-title reveal">Things we don't do.</h2>
+    <p class="section-sub reveal">We would rather say so than promise them.</p>
+    <div class="grid c4">
+      <div class="card reveal" id="asset-recovery"><div class="ico">◇</div><h3>No yield or money forecasts</h3><p>We don't forecast yield or put a dollar figure on risk. Action cards let you enter your own value per acre to see what is at stake.</p></div>
+      <div class="card reveal" id="infra-risk"><div class="ico">▲</div><h3>No disease or pest models</h3><p>We don't model disease or pests. A drop in greenness does not say why it happened; that takes someone in the field.</p></div>
+      <div class="card reveal"><div class="ico">◎</div><h3>No radar or soil moisture</h3><p>We don't read radar or measure soil moisture. Cloudy passes give no reading; we wait for the next clear one.</p></div>
+      <div class="card reveal"><div class="ico">◐</div><h3>No land-change detection</h3><p>We don't detect new buildings, clearing or other changes in how land is used.</p></div>
     </div>
   </div>
 </section>
 
 <!-- The case for finding it early -->
-<section style="background:var(--bg-soft)">
+<section>
   <div class="container narrow">
     <div class="section-eyebrow reveal">THE COST OF NOTICING LATE</div>
     <h2 class="section-title reveal">Reacting is the expensive option.</h2>
-    <p class="section-sub reveal">A stress event you catch in a report costs a scouting pass. The same event caught at harvest costs a slice of the season. Report.Farm exists to move you to the left of that trade-off — early signal, explained, with a number attached.</p>
+    <p class="section-sub reveal">A drop you hear about early costs a visit to the field. The same drop found at harvest is past fixing. Report.Farm is built to tell you sooner.</p>
     <div class="metrics-band reveal" style="margin-top:42px;padding:38px 28px">
-      <div class="m"><div class="v">A season</div><div class="l">What a missed irrigation or disease event can cost in yield</div></div>
-      <div class="m"><div class="v">10 m</div><div class="l">Resolution we watch every field at</div></div>
-      <div class="m"><div class="v">5-day</div><div class="l">Revisit cadence of the free-EO baseline</div></div>
-      <div class="m"><div class="v">Weekly</div><div class="l">Scheduled reports — plus urgent alerts between them</div></div>
+      <div class="m"><div class="v">10 m</div><div class="l">Resolution of the free Sentinel-2 images</div></div>
+      <div class="m"><div class="v">5-day</div><div class="l">Revisit cadence of Sentinel-2</div></div>
+      <div class="m"><div class="v">Your schedule</div><div class="l">Reports daily, weekly or monthly, plus alerts between them</div></div>
     </div>
-    <p style="margin:18px auto 0;max-width:820px;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Baseline imagery: ESA Copernicus Sentinel-2 (free) · USGS/NASA Landsat (free) · commercial SAR &amp; VHR tasking on escalation.</p>
+    <p style="margin:18px auto 0;max-width:820px;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:0.04em">Imagery: ESA Copernicus Sentinel-2 (free).</p>
   </div>
 </section>
 
-<!-- Integration matrix -->
+<!-- Getting your data out -->
 <section>
   <div class="container">
-    <div class="section-eyebrow reveal">INTEGRATION MATRIX</div>
-    <h2 class="section-title reveal">Connects to the stack you already run.</h2>
-    <p class="section-sub reveal">Standards-first: open geospatial and IoT standards over vendor lock-in. Compliance posture: SOC 2 Type II and data-residency options — targeted for production go-live, not yet audited. We state where we stand honestly.</p>
-    <div class="grid c4">
-      <div class="card reveal"><div class="ico">⊞</div><h3>Geospatial standards</h3><p>STAC, COG, GeoParquet, Zarr, OGC APIs; export to Esri, QGIS, PostGIS, Mapbox, MapLibre.</p></div>
-      <div class="card reveal"><div class="ico">⊕</div><h3>Farm &amp; machinery data</h3><p>ISOBUS / ISOXML and ADAPT for machinery; read/write into your farm-management software.</p></div>
-      <div class="card reveal"><div class="ico">⌂</div><h3>Sensors &amp; telemetry</h3><p>OGC SensorThings, MQTT, LoRaWAN, and Modbus for soil, weather, and irrigation sensors.</p></div>
-      <div class="card reveal"><div class="ico">◔</div><h3>APIs &amp; events</h3><p>REST + OpenAPI, HMAC-signed webhooks, an event stream, and CSV / GeoPackage batch exports.</p></div>
+    <div class="section-eyebrow reveal">YOUR DATA</div>
+    <h2 class="section-title reveal">Take your data with you.</h2>
+    <p class="section-sub reveal">Download your farms and zones as GeoJSON and your readings, alerts and reports as CSV. Account owners can have alerts and reports sent to their own systems as signed webhooks.</p>
+    <div class="grid c3">
+      <div class="card reveal"><div class="ico">⊞</div><h3>GeoJSON and CSV</h3><p>Account owners download farms, parcels and zones as GeoJSON, and greenness readings, alerts and reports as CSV.</p></div>
+      <div class="card reveal"><div class="ico">◔</div><h3>Signed webhooks</h3><p>Account owners can have new and changed alerts and new reports sent to their own systems, each signed so they can check it came from us.</p></div>
+      <div class="card reveal"><div class="ico">⊕</div><h3>Reports you can share</h3><p>Share a report with a link for 7, 30 or 90 days and stop it at any time. Print it to PDF from your browser.</p></div>
     </div>
   </div>
 </section>
@@ -521,8 +428,8 @@
 <section>
   <div class="container">
     <div class="cta-band reveal">
-      <h2>Stop paying for change you could have seen coming.</h2>
-      <p>Tell us your fields, your crop, or your sourcing region. We come back with a Report.Farm plan, a reporting cadence, and an alert model — scoped to growers, landowners, or supply-chain buyers.</p>
+      <h2>Stop finding out at harvest.</h2>
+      <p>Tell us your fields, your crop or your supplier farms. We'll show you what runs there today.</p>
       <div class="a">
         <a class="btn btn-primary btn-lg" href="./contact.html">Request a Farm Report</a>
         <a class="btn btn-outline btn-lg" href="./platform.html">See the platform</a>
@@ -535,18 +442,17 @@
   <div class="foot-grid">
     <div class="foot-brand">
       <a class="nav-logo" href="./"><span class="logo-mark"></span><span><span class="nav-logo-text">Report.Farm</span><span class="nav-logo-sub">Farm Intelligence</span></span></a>
-      <p>An autonomous farm operating layer — six outcome-led solution lines on one platform.</p>
+      <p>Crop greenness, alerts and reports for your farms and your supplier farms.</p>
     </div>
-    <div><h5>Solutions</h5><a href="./solutions.html#leak-detection">Crop Health &amp; NDVI</a><a href="./solutions.html#asset-recovery">Yield &amp; Revenue-at-Risk</a><a href="./solutions.html#infra-risk">Disease &amp; Pest</a><a href="./solutions.html#physical-ai">Supplier Portfolio</a><a href="./solutions.html#integration">Irrigation &amp; Water</a><a href="./solutions.html#operations">Land-Use Change</a></div>
-    <div><h5>Industries</h5><a href="./industries.html#growers">Growers</a><a href="./industries.html#landowners">Landowners</a><a href="./industries.html#buyers">Supply-Chain Buyers</a><a href="./industries.html#buyers">Co-ops &amp; Markets</a><a href="./industries.html#insurers">Crop Insurers</a></div>
-    <div><h5>Platform</h5><a href="./platform.html#data-sources">Data Layer</a><a href="./platform.html#detection-ai">AI Engine</a><a href="./platform.html#command-center">Reports &amp; Alerts</a><a href="./platform.html#api-integration">Integrations</a><a href="./platform.html#security-compliance">Security</a></div>
-    <div><h5>Company</h5><a href="./company.html">About</a><a href="./company.html#careers">Careers</a><a href="./contact.html">Contact</a><a href="./access.html">Launch Report.Farm</a></div>
+    <div><h5>Solutions</h5><a href="./solutions.html#leak-detection">Crop Health &amp; NDVI</a><a href="./solutions.html#physical-ai">Supplier Portfolio</a><a href="./solutions.html#integration">Weather &amp; Water Use</a><a href="./solutions.html#operations">Soil &amp; Crop History</a></div>
+    <div><h5>Industries</h5><a href="./industries.html#growers">Growers</a><a href="./industries.html#landowners">Landowners</a><a href="./industries.html#buyers">Supply-Chain Buyers</a><a href="./industries.html#coops">Co-ops &amp; Markets</a><a href="./industries.html#insurers">Crop Insurers</a></div>
+    <div><h5>Platform</h5><a href="./platform.html#how">How it works</a><a href="./platform.html#intelligence">Crop Greenness</a><a href="./platform.html#command-center">Reports &amp; Alerts</a><a href="./platform.html#api-integration">Export &amp; Webhooks</a><a href="./platform.html#security-compliance">Security</a></div>
+    <div><h5>Company</h5><a href="./company.html">About</a><a href="./company.html#careers">Careers</a><a href="./contact.html">Contact</a><a href="./login.html">Launch Report.Farm</a></div>
   </div>
   <div class="foot-bar"><div>© <span data-year>2026</span> Report.Farm · ops@report.farm</div><div class="l"><a href="./company.html#privacy">Privacy</a><a href="./company.html#security">Security</a><a href="./company.html#terms">Terms</a></div></div>
 </footer>
 
 <script type="module" src="./marketing/site.js" defer></script>
 <script type="module" src="./marketing/reveal.js"></script>
-<script src="./marketing-videos.js" defer></script>
 </body>
 </html>

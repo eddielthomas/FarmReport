@@ -1,6 +1,9 @@
 // =============================================================================
-// ParcelCutaway — a slowly-rotating "geological cutaway" of a twin's parcel.
+// ParcelCutaway — a slowly-rotating illustration of a twin's ground.
 // -----------------------------------------------------------------------------
+// The soil layers are invented: the same colours and random texture for every
+// place. Nothing here is measured, so the picture always says it is an
+// illustration, and it shows no id that could pass for a survey label.
 // Ported from the concept prototype's React-Three-Fiber scene, rewritten in raw
 // three.js (already a dependency) so it needs no new packages:
 //   • Top face   — Esri satellite composite over the twin's AOI center.
@@ -241,21 +244,20 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
         style={{ height }}
       >
         <Layers3 className="size-5 text-[var(--fg-subtle)]" />
-        <div className="text-[12px] font-medium text-[var(--fg-muted)]">Cutaway unavailable in this browser</div>
-        <div className="text-[11px] text-[var(--fg-subtle)]">{acres != null ? `${acres.toFixed(2)} ac · ` : ''}{twin.geom.type} geometry</div>
+        <div className="text-[12px] font-medium text-[var(--fg-muted)]">This browser can't draw the illustration.</div>
+        {acres != null && <div className="text-[12px] text-[var(--fg-subtle)] tabular-nums">Drawn area {acres.toFixed(2)} acres</div>}
       </div>
     );
   }
 
   return (
     <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border)] bg-[#0a0806]" style={{ height }}>
-      <div ref={mountRef} className="absolute inset-0" aria-label="Parcel geological cutaway" />
-      <div className="pointer-events-none absolute left-3 top-3 space-y-0.5 text-[11px] leading-tight text-white/85">
-        <div className="font-[var(--font-mono)]">Parcel {twin.id.slice(2, 12).toUpperCase()}</div>
-        {acres != null && <div className="font-[var(--font-mono)]">Area {acres.toFixed(2)} ac</div>}
-      </div>
-      <div className="pointer-events-none absolute bottom-2.5 right-2.5 rounded-full bg-black/50 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-white/70 backdrop-blur">
-        Geological cutaway
+      <div ref={mountRef} className="absolute inset-0" role="img" aria-label="An illustration of soil layers, not a survey of this land" />
+      {acres != null && (
+        <div className="pointer-events-none absolute left-3 top-3 text-[12px] leading-tight text-white/85 tabular-nums">Drawn area {acres.toFixed(2)} acres</div>
+      )}
+      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
+        An illustration, not a survey of this land.
       </div>
     </div>
   );

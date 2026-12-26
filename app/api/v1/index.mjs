@@ -9,19 +9,21 @@
 
 import { randomUUID } from 'node:crypto';
 import { send, ok, notFound, serverErr, readBody } from './http.mjs';
+import { corsOrigin } from './lib/hardening.mjs';
 import { requireAuth } from './middleware/auth.mjs';
 import { requireTenant } from './middleware/tenant.mjs';
 import { checkRevocation } from './middleware/revocation.mjs';
 import { hydrateFlags } from './middleware/flags.mjs';
+import { q as query } from './db/pool.mjs';
 import { hydratePermissions, bustAllPermissions } from './middleware/policy.mjs';
 import { requireVendorScope } from './middleware/vendorScope.mjs';
-import { devLogin, whoami, register, registerWithInvite, switchTenant } from './auth.mjs';
-import { loginRedirect as oidcLogin, callback as oidcCallback } from './auth-oidc.mjs';
+import { devLogin, whoami, switchTenant } from './auth.mjs';
+import * as signIn from './auth-oidc.mjs';
+import * as team from './iam/team.mjs';
 import { registrationConfig, submitRegistration, verifyRegistration } from './auth-register.mjs';
 import * as orgsMod from './iam/orgs.mjs';
 import { verify as accessVerify } from './access.mjs';
-import { requireAccessGate, stampSyntheticPass } from './middleware/accessGate.mjs';
-import * as invitesMod from './iam/invites.mjs';
+import { requireAccessGate } from './middleware/accessGate.mjs';
 import * as identitiesMod from './iam/identities.mjs';
 import * as tenantFlagsMod from './iam/tenant_flags.mjs';
 import * as tenantAliasesMod from './iam/tenant_aliases.mjs';
@@ -29,6 +31,8 @@ import * as tokenRevocationMod from './iam/token_revocation.mjs';
 import * as tenants from './tenants.mjs';
 import * as emailPrefsMod from './iam/email_prefs.mjs';
 import { drainOnce, reclaimStuck } from './email/drain.mjs';
+import { repeat } from './ops/lifecycle.mjs';
+import { readiness } from './ops/health.mjs';
 import { requireRole, requireAnyRole } from './middleware/auth.mjs';
 // Sprint A2 — active vertical (SolutionPack) resolved once at boot. The public
 // /api/v1/vertical endpoint exposes its CLIENT-SAFE surface config so the
@@ -61,6 +65,9 @@ try {
 // Kick off the token revocation prune worker once at module import time.
 tokenRevocationMod.startPruneWorker();
 
+// Card claims for free trials last twelve months, then are deleted (billing/trial-card.mjs).
+repeat('trial-card-prune', async () => { await (await import('./billing/trial-card.mjs')).pruneClaims(); }, 86_400_000, { firstInMs: 300_000 });
+
 // S3B — start the email outbox drain loop. Production runs unconditionally;
 // tests opt out with EMAIL_DRAIN_DISABLED=1 and invoke drainOnce() manually.
 if (process.env.NODE_ENV !== 'test' && process.env.EMAIL_DRAIN_DISABLED !== '1') {
@@ -73,7 +80,7 @@ if (process.env.NODE_ENV !== 'test' && process.env.EMAIL_DRAIN_DISABLED !== '1')
     }
   };
   // Stagger first run by a few seconds so server boot isn't blocked.
-  setTimeout(() => { tick(); setInterval(tick, 15_000); }, 5_000);
+  repeat('email-drain', tick, 15_000, { firstInMs: 5_000 });
 }
 
 // Lazy-loaded handlers — wired in later phases.
@@ -87,7 +94,7 @@ let leadsMod, notesMod, meetingsMod, messagesMod, filesMod, productsMod, opportu
     vendorContractsMod, vendorScopesMod, iamVendorsMod,
     fieldJobsMod, fieldLocationMod, fieldCheckinMod, fieldUploadsMod, fieldTasksMod,
     fieldNotesMod, fieldConversationMod, investigationsMod, reportsMod, orgRollupMod, orgDrilldownMod,
-    farmFarmsMod, farmObservationsMod, farmAlertsMod, farmPortfolioMod, farmReportsMod, farmGatewayMod;
+    farmFarmsMod, farmObservationsMod, farmAlertsMod, farmPortfolioMod, farmReportsMod, farmGatewayMod, farmCropHealthMod;
 async function lazy(mod) {
   if (mod === 'leads')             return leadsMod             ??= await import('./sales/leads.mjs');
   if (mod === 'notes')             return notesMod             ??= await import('./sales/notes.mjs');
@@ -155,8 +162,10 @@ async function lazy(mod) {
   if (mod === 'farm-farms')           return farmFarmsMod           ??= await import('./farm/farms.mjs');
   if (mod === 'farm-observations')    return farmObservationsMod    ??= await import('./farm/observations.mjs');
   if (mod === 'farm-alerts')          return farmAlertsMod          ??= await import('./farm/alerts.mjs');
+  if (mod === 'farm-change-alerts')   return import('./farm/change-alerts.mjs');
   if (mod === 'farm-portfolio')       return farmPortfolioMod       ??= await import('./farm/portfolio.mjs');
   if (mod === 'farm-reports')         return farmReportsMod         ??= await import('./farm/reports.mjs');
+  if (mod === 'farm-crop-health')     return farmCropHealthMod      ??= await import('./farm/crop-health.mjs');
   // AlphaGeo gateway relay — thin byte-forwarder to /api/farm/* (twins, signals, scan, jobs, SSE).
   if (mod === 'farm-gateway')         return farmGatewayMod         ??= await import('./farm/gateway.mjs');
   return null;
@@ -203,14 +212,14 @@ export async function handleV1(req, res) {
   const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
   if (!url.pathname.startsWith('/api/v1')) return false;
 
-  req.requestId = randomUUID();
+  req.requestId ??= randomUUID();   // api/server.mjs sets it (always a server-made id)
   const path = url.pathname.slice('/api/v1'.length) || '/';
   const method = req.method;
 
   // CORS preflight
   if (method === 'OPTIONS') {
     res.writeHead(204, {
-      'access-control-allow-origin':  process.env.CORS_ORIGIN ?? '*',
+      'access-control-allow-origin':  corsOrigin(process.env),
       'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'access-control-allow-headers': 'content-type, authorization, x-tenant-id',
     });
@@ -229,8 +238,12 @@ export async function handleV1(req, res) {
     // /api/v1 prefix is not currently used for liveness probes.
     const PUBLIC_V1_PATHS = new Set([
       '/auth/dev-login',
-      '/auth/register',
-      '/auth/register-with-invite',
+      '/auth/config',
+      '/auth/session',
+      '/auth/logout',
+      '/auth/oidc/backchannel-logout',
+      '/auth/signup',            // anyone can start a free trial
+      '/shared/report',          // a report opened by link; the token is the permission
       '/auth/registration-config', // public: does the Register UI show?
       '/auth/register-request',     // public: submit a self-registration
       '/auth/register/verify',      // public: email-verify link target
@@ -238,11 +251,13 @@ export async function handleV1(req, res) {
       '/auth/oidc/login',       // P4 — Keycloak OIDC kickoff (302 to Keycloak)
       '/auth/oidc/callback',    // P4 — Keycloak OIDC return (sets app token)
       '/contact',
+      '/contact/config',
       '/contact/newsletter/confirm',
       '/access/verify',
       '/billing/webhook',       // Stripe webhook — signature-verified, no auth
       '/healthz',               // /api/v1/healthz mirror for proxies
       '/readyz',
+      '/catalogue/public',      // approved plans for the public pricing section
       '/vertical',              // Sprint A2 — public active-vertical config
     ]);
     const isPublicV1 = PUBLIC_V1_PATHS.has(path);
@@ -258,10 +273,6 @@ export async function handleV1(req, res) {
         });
         return true;
       }
-    } else {
-      // Public endpoints still benefit from the dev escape hatch stamp so
-      // downstream cookie-driven static HTML serves OK in dev tests.
-      stampSyntheticPass(res);
     }
 
     // ---- /api/v1/healthz + /readyz (mirror of legacy probes) ---------------
@@ -270,7 +281,8 @@ export async function handleV1(req, res) {
       return true;
     }
     if (path === '/readyz' && method === 'GET') {
-      send(res, 200, { ok: true });
+      const r = await readiness(req);   // ops/health.mjs: database and migrations
+      send(res, r.status, r.body);
       return true;
     }
 
@@ -284,6 +296,11 @@ export async function handleV1(req, res) {
       }
       send(res, 200, { success: true, data: _verticalPublic });
       return true;
+    }
+
+    if (path === '/catalogue/public' && method === 'GET') {
+      const cat = await import('./platform/catalogue.mjs');
+      await cat.publicCatalogue(req, res); return true;
     }
 
     // ---- Sprint 10B: access-code verify ------------------------------------
@@ -309,14 +326,10 @@ export async function handleV1(req, res) {
       if (!devOk) { notFound(res); return true; }
       await devLogin(req, res); return true;
     }
-    // /auth/register (self-serve) is gone — invite-only now. Return 410 Gone
-    // with a pointer to the new endpoint so clients fail loudly, not silently.
-    if (path === '/auth/register' && method === 'POST') {
-      await register(req, res); return true;
-    }
-    if (path === '/auth/register-with-invite' && method === 'POST') {
-      await registerWithInvite(req, res); return true;
-    }
+    if (path === '/auth/config' && method === 'GET')  { signIn.config(req, res); return true; }
+    if (path === '/auth/session' && method === 'GET') { await signIn.session(req, res); return true; }
+    if (path === '/auth/logout' && method === 'POST') { await signIn.logout(req, res); return true; }
+    if (path === '/auth/signup' && method === 'POST') { await (await import('./auth-signup.mjs')).signup(req, res); return true; }
     // Self-service registration (opt-in via ALLOW_SELF_REGISTRATION; the handlers
     // self-return 404 when the flag is off, so the route is invisible when disabled).
     if (path === '/auth/registration-config' && method === 'GET') {
@@ -333,16 +346,16 @@ export async function handleV1(req, res) {
       req.user = a.user;
       await whoami(req, res); return true;
     }
-    // ---- P4: Keycloak OIDC code-grant. Each handler self-returns 404 JSON
-    // when KEYCLOAK_* env is absent, so dev-login + invite flows are untouched.
-    if (path === '/auth/oidc/login' && method === 'GET') {
-      await oidcLogin(req, res); return true;
-    }
-    if (path === '/auth/oidc/callback' && method === 'GET') {
-      await oidcCallback(req, res); return true;
-    }
+    if (path === '/auth/oidc/login' && method === 'GET')    { signIn.login(req, res); return true; }
+    if (path === '/auth/oidc/callback' && method === 'GET') { await signIn.callback(req, res); return true; }
+    if (path === '/shared/report' && method === 'POST') { await (await import('./farm/report-share.mjs')).open(req, res); return true; }
+    if (path === '/auth/oidc/backchannel-logout' && method === 'POST') { await signIn.backchannelLogout(req, res); return true; }
 
     // ---- public marketing endpoints (no auth) ------------------------------
+    if (path === '/contact/config' && method === 'GET') {
+      const c = await import('./contact.mjs');
+      c.config(req, res); return true;
+    }
     if (path === '/contact' && method === 'POST') {
       const c = await import('./contact.mjs');
       await c.submit(req, res); return true;
@@ -367,6 +380,40 @@ export async function handleV1(req, res) {
     // Runs AFTER requireAuth so we have req.user.jti to consult. Writes 401
     // on hit; the request is short-circuited.
     if (!(await checkRevocation(req, res))) return true;
+
+    // ---- platform control page (platform:admin only, no customer) ----------
+    if (path.startsWith('/platform/')) {
+      if (!requireRole(req, res, 'platform:admin')) return true;
+      const adm = await import('./platform/admin.mjs');
+      if (path === '/platform/catalogue' && method === 'GET') { await adm.catalogue(req, res); return true; }
+      const mc = path.match(/^\/platform\/capabilities\/([a-z0-9.-]{1,64})(?:\/(state|testers|checks)(?:\/([a-z_]+))?)?$/);
+      if (mc) {
+        const [, id, what, gate] = mc;
+        if (!what && method === 'PUT')                        { await adm.update(req, res, id); return true; }
+        if (what === 'state' && !gate && method === 'POST')   { await adm.setState(req, res, id); return true; }
+        if (what === 'testers' && !gate && method === 'POST') { await adm.addTester(req, res, id); return true; }
+        if (what === 'checks' && gate && method === 'PUT')    { await adm.setCheck(req, res, id, gate); return true; }
+        if (what === 'checks' && gate && method === 'DELETE') { await adm.clearCheck(req, res, id, gate); return true; }
+      }
+      const mt = path.match(/^\/platform\/testers\/([0-9a-f-]{36})$/i);
+      if (mt && method === 'DELETE') { await adm.removeTester(req, res, mt[1]); return true; }
+      const mp = path.match(/^\/platform\/plans\/([0-9a-f-]{36})(?:\/(draft|approve|stripe-prices))?$/i);
+      if (mp) {
+        if (!mp[2] && method === 'PUT')              { await adm.updatePlan(req, res, mp[1]); return true; }
+        if (mp[2] === 'draft' && method === 'POST')   { await adm.draftPlan(req, res, mp[1]); return true; }
+        if (mp[2] === 'approve' && method === 'POST') { await adm.approvePlan(req, res, mp[1]); return true; }
+        if (mp[2] === 'stripe-prices' && method === 'PUT') { await adm.linkPrices(req, res, 'plan', mp[1]); return true; }
+      }
+      // Credit packs: drafts, their Stripe price, approval (docs/core/pay-sell.md).
+      const mk = path.match(/^\/platform\/packs\/([0-9a-f-]{36})(?:\/(draft|approve|stripe-prices))?$/i);
+      if (mk) {
+        if (!mk[2] && method === 'PUT')              { await adm.updatePack(req, res, mk[1]); return true; }
+        if (mk[2] === 'draft' && method === 'POST')   { await adm.draftPack(req, res, mk[1]); return true; }
+        if (mk[2] === 'approve' && method === 'POST') { await adm.approvePack(req, res, mk[1]); return true; }
+        if (mk[2] === 'stripe-prices' && method === 'PUT') { await adm.linkPrices(req, res, 'pack', mk[1]); return true; }
+      }
+      notFound(res); return true;
+    }
 
     // ---- contact admin (platform:admin only) -------------------------------
     // Triage routes are platform-scoped (submissions are pre-tenant) so we
@@ -449,7 +496,9 @@ export async function handleV1(req, res) {
       }
       const m2 = path.match(/^\/iam\/tenants\/([0-9a-f-]{36})\/aliases\/([^/]+)$/i);
       if (m2 && method === 'DELETE') {
-        await tenantAliasesMod.remove(req, res, m2[1], decodeURIComponent(m2[2])); return true;
+        let alias;
+        try { alias = decodeURIComponent(m2[2]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+        await tenantAliasesMod.remove(req, res, m2[1], alias); return true;
       }
     }
 
@@ -499,6 +548,14 @@ export async function handleV1(req, res) {
     // property existing.
     await hydrateFlags(req);
 
+    // ---- a person limited to one supplier (380_supplier_scope.sql) ----------
+    // req.tenant is a shared cached row, so the limited get their own copy. Staff in
+    // another customer's account are never limited. withTenantConn binds it.
+    if (req.user?.tenant_id === tenant.id && /^[0-9a-f-]{36}$/i.test(String(req.user.sub ?? ''))) {
+      const { rows: [me] } = await query('SELECT supplier_id FROM iam.user_profile WHERE id = $1 AND tenant_id = $2', [req.user.sub, tenant.id]);
+      if (me?.supplier_id) req.tenant = { ...req.tenant, supplier_id: me.supplier_id };
+    }
+
     // ---- tenant-scoped user directory (assignment dropdowns, mentions) -----
     if (path === '/tenants/me/users' && method === 'GET') {
       await tenants.listTenantUsers(req, res);
@@ -522,14 +579,22 @@ export async function handleV1(req, res) {
       }
     }
 
-    // ---- iam/invites — admin-only invite token mint + list -----------------
-    if (path === '/iam/invites' && method === 'POST') {
-      if (!requireRole(req, res, 'platform:admin')) return true;
-      await invitesMod.create(req, res); return true;
+    // ---- closing the account, by its owner ---------------------------------
+    if (path === '/account/close' && method === 'POST') { await (await import('./iam/close-account.mjs')).close(req, res); return true; }
+    // The account's payment state, for the banner (platform/account-state.mjs). Everyone in it.
+    if (path === '/account/status' && method === 'GET') { await (await import('./platform/account-state.mjs')).status(req, res); return true; }
+
+    // ---- team: the people in this account ----------------------------------
+    if (path === '/team') {
+      if (method === 'GET')  { await team.list(req, res); return true; }
+      if (method === 'POST') { await team.invite(req, res); return true; }
     }
-    if (path === '/iam/invites' && method === 'GET') {
-      if (!requireRole(req, res, 'platform:admin')) return true;
-      await invitesMod.list(req, res); return true;
+    const mTeam = path.match(/^\/team\/([0-9a-f-]{36})(\/resend|\/supplier)?$/i);
+    if (mTeam) {
+      if (mTeam[2] === '/supplier' && method === 'PUT') { await team.setSupplier(req, res, mTeam[1]); return true; }
+      if (mTeam[2] === '/resend' && method === 'POST')  { await team.resend(req, res, mTeam[1]); return true; }
+      if (!mTeam[2] && method === 'PUT')    { await team.setRole(req, res, mTeam[1]); return true; }
+      if (!mTeam[2] && method === 'DELETE') { await team.remove(req, res, mTeam[1]); return true; }
     }
 
     // -------- iam/permissions + iam/roles (RBAC, Sprint 1B) ------------------
@@ -710,7 +775,11 @@ export async function handleV1(req, res) {
       if (path.startsWith('/analytics/') && !needsAnalytics(req, res)) return true;
       // Sprint 2B: /billing/* gated by the revenue perm bundle. The handler
       // does the granular requirePermission check per-endpoint.
-      if (path.startsWith('/billing/')) {
+      // Everyone may read their own plan and credits; checkout and the billing portal
+      // check for the account owner themselves.
+      const ownPlan = /^\/billing\/(plans|subscription|entitlements|credits|checkout|change-plan|portal|packs|packs\/checkout|trial\/card)$/.test(path);
+      const ownInvoices = path === '/billing/invoices' && (req.user.roles ?? []).includes('account:owner');
+      if (path.startsWith('/billing/') && !ownPlan && !ownInvoices) {
         if (!hasAnyPerm(req, 'crm.revenue.read','crm.revenue.write')) {
           if (!requireRole(req, res, 'sales:manage')) return true;
         }
@@ -1435,12 +1504,28 @@ export async function handleV1(req, res) {
     // rollups, and report generation over the farm.* schema. Every handler is
     // tenant-scoped + permission-gated inside its module (farm/gate.mjs).
     if (path.startsWith('/farm/')) {
+      // One gate for the whole farm surface: is it switched on, and in this plan?
+      const cat = await import('./platform/catalogue.mjs');
+      // A feature's route (farm/features.mjs), unless the platform has that route itself.
+      if (!cat.routeCapability(method, path)) {
+        const features = await import('./farm/features.mjs');
+        const hit = await features.find(method, path);
+        if (hit) { await features.run(req, res, hit); return true; }
+      }
+      if (!(await cat.gateFarmRoute(req, res, method, path))) return true;
+      if (path === '/farm/catalogue' && method === 'GET') { await cat.list(req, res); return true; }
+      const mInt = path.match(/^\/farm\/catalogue\/([a-z0-9.-]{1,64})\/interest$/);
+      if (mInt && (method === 'POST' || method === 'DELETE')) {
+        await cat.setInterest(req, res, mInt[1], method === 'POST'); return true;
+      }
+
       // --- /farm/gw/* — AlphaGeo gateway relay (twins, signals, scan, jobs, SSE) ---
       if (path.startsWith('/farm/gw/')) {
         const gw = await tryLoad('farm-gateway');
         const mTwin = path.match(/^\/farm\/gw\/twins\/([^/]+)$/);
         if (mTwin && method === 'GET') {
-          gw ? await gw.twins(req, res, decodeURIComponent(mTwin[1])) : notImpl(res, 'farm.gw.twins');
+          let id; try { id = decodeURIComponent(mTwin[1]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+          gw ? await gw.twins(req, res, id) : notImpl(res, 'farm.gw.twins');
           return true;
         }
         if (path === '/farm/gw/signals-by-bbox' && method === 'GET') {
@@ -1481,12 +1566,14 @@ export async function handleV1(req, res) {
         }
         const mEvents = path.match(/^\/farm\/gw\/jobs\/([^/]+)\/events$/);
         if (mEvents && method === 'GET') {
-          gw ? await gw.jobEvents(req, res, decodeURIComponent(mEvents[1])) : notImpl(res, 'farm.gw.jobEvents');
+          let id; try { id = decodeURIComponent(mEvents[1]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+          gw ? await gw.jobEvents(req, res, id) : notImpl(res, 'farm.gw.jobEvents');
           return true;
         }
         const mJob = path.match(/^\/farm\/gw\/jobs\/([^/]+)$/);
         if (mJob && method === 'GET') {
-          gw ? await gw.job(req, res, decodeURIComponent(mJob[1])) : notImpl(res, 'farm.gw.job');
+          let id; try { id = decodeURIComponent(mJob[1]); } catch { send(res, 400, { success: false, error: 'invalid_id' }); return true; }
+          gw ? await gw.job(req, res, id) : notImpl(res, 'farm.gw.job');
           return true;
         }
       }
@@ -1513,6 +1600,16 @@ export async function handleV1(req, res) {
         }
       }
 
+      // /farm/farms/:id/crop-health  and  …/refresh
+      const mCrop = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/crop-health(\/refresh)?$/i);
+      if (mCrop && method === (mCrop[2] ? 'POST' : 'GET')) {
+        const ch = await tryLoad('farm-crop-health');
+        if (!ch) notImpl(res, 'farm.cropHealth');
+        else if (mCrop[2]) await ch.refresh(req, res, mCrop[1]);
+        else await ch.get(req, res, mCrop[1]);
+        return true;
+      }
+
       // /farm/observations
       if (path === '/farm/observations' && method === 'GET') {
         const obs = await tryLoad('farm-observations');
@@ -1526,11 +1623,39 @@ export async function handleV1(req, res) {
         al ? await al.list(req, res) : notImpl(res, 'farm.alerts.list');
         return true;
       }
-      const mAck = path.match(/^\/farm\/alerts\/([0-9a-f-]{36})\/ack$/i);
-      if (mAck && method === 'POST') {
+      const mAlert = path.match(/^\/farm\/alerts\/([0-9a-f-]{36})\/(ack|resolve)$/i);
+      if (mAlert && method === 'POST') {
         const al = await tryLoad('farm-alerts');
-        al ? await al.ack(req, res, mAck[1]) : notImpl(res, 'farm.alerts.ack');
+        al ? await al[mAlert[2].toLowerCase()](req, res, mAlert[1]) : notImpl(res, 'farm.alerts');
         return true;
+      }
+
+      // /farm/farms/:id/zone-rules(/:zoneId)  and  /farm/alert-emails
+      const mRules = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/zone-rules(?:\/([0-9a-f-]{36}))?$/i);
+      if (path === '/farm/alert-emails' && (method === 'GET' || method === 'PUT')) {
+        const ae = await import('./farm/alert-emails.mjs');
+        await (method === 'GET' ? ae.getEmails : ae.setEmails)(req, res);
+        return true;
+      }
+      const mShare = path.match(/^\/farm\/reports\/(?:([0-9a-f-]{36})\/share|share\/([0-9a-f-]{36}))$/i);
+      if (mShare && (mShare[2] ? method === 'DELETE' : method === 'GET' || method === 'POST')) {
+        const sh = await import('./farm/report-share.mjs');
+        await (mShare[2] ? sh.stop(req, res, mShare[2]) : (method === 'POST' ? sh.share : sh.list)(req, res, mShare[1]));
+        return true;
+      }
+      const mLand = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/land$/i);
+      if (mLand && method === 'GET') { await (await import('./farm/land/land.mjs')).get(req, res, mLand[1]); return true; }
+      const mWx = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/weather(-rules)?$/i);
+      if (mWx && method === (mWx[2] ? 'PUT' : 'GET')) {
+        const wx = await import('./farm/weather/weather.mjs');
+        await (mWx[2] ? wx.setRules : wx.get)(req, res, mWx[1]);
+        return true;
+      }
+      if (mRules) {
+        const ca = await tryLoad('farm-change-alerts');
+        if (!ca) { notImpl(res, 'farm.changeAlerts'); return true; }
+        if (!mRules[2] && method === 'GET') { await ca.listRules(req, res, mRules[1]); return true; }
+        if (mRules[2] && method === 'PUT')          { await ca.setRule(req, res, mRules[1], mRules[2]); return true; }
       }
 
       // /farm/portfolio/{rollup,suppliers,regions}
@@ -1579,10 +1704,26 @@ export async function handleV1(req, res) {
       const subs = await import('./billing/subscriptions.mjs');
       if (path === '/billing/plans'        && method === 'GET')  { await subs.plans(req, res);     return true; }
       if (path === '/billing/subscription' && method === 'GET')  { await subs.current(req, res);   return true; }
-      if (path === '/billing/entitlements' && method === 'GET')  { await subs.entitlements(req, res); return true; }
+      if (path === '/billing/entitlements' && method === 'GET') {
+        const cat = await import('./platform/catalogue.mjs');
+        await cat.entitlements(req, res); return true;
+      }
+      if (path === '/billing/credits' && method === 'GET') {
+        const cr = await import('./billing/credits.mjs');
+        await cr.balance(req, res); return true;
+      }
       if (path === '/billing/invoices'     && method === 'GET')  { await subs.invoices(req, res);  return true; }
       if (path === '/billing/checkout'     && method === 'POST') { await subs.checkout(req, res);  return true; }
       if (path === '/billing/portal'       && method === 'POST') { await subs.portal(req, res);    return true; }
+      if (path === '/billing/change-plan'  && method === 'POST') { await subs.changePlan(req, res); return true; }
+      // Not built yet (501): their modules are filled in without editing this file.
+      if (path === '/billing/packs' && method === 'GET') { await (await import('./billing/packs.mjs')).list(req, res); return true; }
+      if (path === '/billing/packs/checkout' && method === 'POST') { await (await import('./billing/packs.mjs')).checkout(req, res); return true; }
+      if (path === '/billing/trial/card') {
+        const tc = await import('./billing/trial-card.mjs');
+        if (method === 'GET')  { await tc.status(req, res); return true; }
+        if (method === 'POST') { await tc.start(req, res);  return true; }
+      }
     }
 
     notFound(res);

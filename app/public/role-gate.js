@@ -14,12 +14,9 @@
  * Behaviour:
  *   1. Read the surface attribute off the <script data-surface="…"> tag.
  *   2. Read `rwr.auth` from localStorage (zustand persist envelope).
- *   3. If no token:
- *        - on login.html → no-op (let the login UI render)
- *        - elsewhere    → redirect to /login.html?next=/<surface>
- *   4. If token but the surface is NOT in the user's allow-list:
- *        - on login.html → redirect to /<primarySurface>
- *        - elsewhere    → redirect to /<primarySurface>
+ *   3. login.html → no-op; that page asks the server and forwards people itself.
+ *   4. Not signed in → /login.html?next=<this page>
+ *   5. Signed in, page not in their allow-list → /<primarySurface>
  *
  * Sprint A2: the routing maps are now PACK-DRIVEN. A build-time generated
  * script (`/role-gate-pack.js`, written by scripts/gen-role-pack.mjs from the
@@ -42,15 +39,15 @@
     // --- 1) read persisted auth envelope ---------------------------------
     var raw = null;
     try { raw = window.localStorage.getItem('rwr.auth'); } catch (_e) {}
-    var token = null;
+    var signedIn = false;
     var roles = [];
     if (raw) {
       try {
         var parsed = JSON.parse(raw);
         var state = parsed && parsed.state ? parsed.state : parsed;
-        token = state && state.token ? state.token : null;
+        signedIn = !!(state && state.user);
         roles = (state && state.user && Array.isArray(state.user.roles)) ? state.user.roles : [];
-      } catch (_e) { token = null; roles = []; }
+      } catch (_e) { signedIn = false; roles = []; }
     }
 
     var ALL_SURFACES = ['tenants.html','staff.html','sales.html','pm.html','analytics.html',
@@ -175,25 +172,12 @@
     var primary = primarySurfaceForRoles(roles);
     var allowMap = allowedSurfacesForRoles(roles);
 
-    // login.html special-case: if already authed, bounce to primary.
-    if (surface === 'login.html') {
-      if (token) {
-        // sanitize ?next= the same way Login.tsx does post-auth
-        var next = null;
-        try {
-          var qs = new URLSearchParams(window.location.search);
-          next = qs.get('next');
-        } catch (_e) {}
-        var safe = sanitizeNextPath(next);
-        var target = (safe && allowMap[safe]) ? safe : primary;
-        window.location.replace('/' + target);
-      }
-      return;
-    }
+    // The sign-in page asks the server who is signed in and forwards people itself.
+    if (surface === 'login.html') return;
 
-    // All other surfaces: must have a token AND the surface must be allowed.
-    if (!token) {
-      window.location.replace('/login.html?next=' + encodeURIComponent('/' + surface));
+    // All other surfaces: must be signed in AND the surface must be allowed.
+    if (!signedIn) {
+      window.location.replace('/login.html?next=' + encodeURIComponent('/' + surface + window.location.search));
       return;
     }
     if (!allowMap[surface]) {
@@ -201,19 +185,6 @@
       return;
     }
 
-    function sanitizeNextPath(n) {
-      if (!n || typeof n !== 'string') return null;
-      if (/^[a-z]+:/i.test(n))         return null;
-      if (n.indexOf('//') === 0)       return null;
-      var p = n.replace(/^\/+/, '');
-      var qIdx = p.search(/[?#]/);
-      if (qIdx >= 0) p = p.slice(0, qIdx);
-      if (p.indexOf('..') >= 0)        return null;
-      if (p.indexOf('\\') >= 0)        return null;
-      if (p.indexOf('/') >= 0)         return null;
-      if (!/\.html$/.test(p))          return null;
-      return p;
-    }
   } catch (_err) {
     // Fail open — if the gate throws, leave the user where they are. Server
     // authz still applies on every API call.

@@ -3,13 +3,13 @@
 // -----------------------------------------------------------------------------
 // A zone's `intent` JSON is the monitoring contract the buyer set at onboarding:
 // whether water flow is expected, whether standing water is allowed, how much
-// vegetation matters, and how sensitive alerting should be. We surface each as a
+// vegetation matters. (When to alert is ZoneRules.) We surface each as a
 // labeled chip (never color-alone) so an analyst reads the rule at a glance.
 // The kind dot/label reuse FarmMap's intent classification so map and list agree.
 // =============================================================================
 
 import * as React from 'react';
-import { Droplet, Waves, Leaf, BellRing, Layers } from 'lucide-react';
+import { Droplet, Waves, Leaf, Layers } from 'lucide-react';
 import { classifyZone, ZONE_KIND, type Zone } from './FarmMap';
 
 // Priority/sensitivity words carry a subtle weight tint — but always with text.
@@ -39,7 +39,7 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
   if (zones.length === 0) {
     return (
       <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-6 text-center text-[13px] text-[var(--fg-muted)]">
-        No monitoring zones defined. Confirm AI-detected zones in onboarding to set each one's intent.
+        This farm has no zones. For now, zones can be drawn only while a farm is being added.
       </div>
     );
   }
@@ -87,8 +87,7 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
                 <IntentChip
                   icon={<Waves className="size-3" />}
                   label="Standing water"
-                  value={intent.standingWaterAllowed ? 'allowed' : 'flag'}
-                  tint={intent.standingWaterAllowed ? undefined : 'var(--risk-stress)'}
+                  value={intent.standingWaterAllowed ? 'allowed' : 'not allowed'}
                 />
                 {intent.vegetationPriority != null && (
                   <IntentChip
@@ -98,15 +97,8 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
                     tint={levelTint(String(intent.vegetationPriority))}
                   />
                 )}
-                {intent.alertSensitivity != null && (
-                  <IntentChip
-                    icon={<BellRing className="size-3" />}
-                    label="Alerts"
-                    value={String(intent.alertSensitivity)}
-                    tint={levelTint(String(intent.alertSensitivity))}
-                  />
-                )}
               </div>
+              <p className="mt-1.5 text-[11px] text-[var(--fg-muted)]">Water settings are saved for later; nothing checks them yet.</p>
             </Row>
           </li>
         );

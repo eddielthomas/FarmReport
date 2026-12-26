@@ -1,0 +1,4 @@
+# Files that run inside Linux containers keep Unix line endings on every checkout,
+# also on Windows with core.autocrlf=true. deploy/.gitattributes covers deploy/ only.
+app/Dockerfile text eol=lf
+app/.dockerignore text eol=lf
