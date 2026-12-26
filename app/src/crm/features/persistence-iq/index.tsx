@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Repeat } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface WindowRow { day: string; value: number; peer: number | null; peers: number; deficit: number | null; below: boolean }
@@ -85,6 +86,8 @@ function ZoneCard({ z }: { z: Zone }) {
 
 function PersistencePanel({ farmId }: { farmId: string }) {
   const q = useQuery({ queryKey: ['farm', 'persistence-iq', farmId], queryFn: () => apiGet<Page>(`/farm/farms/${farmId}/persistence-iq`) });
+  // Worst first: keeps reading low, then cannot tell yet, then not flagged.
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [z.flag === true ? 0 : z.flag === null ? 1 : 2], (z) => z.name), [q.data]));
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load this comparison. Reload the page to try again.</p>;
   const { zones, rule, origin } = q.data;
@@ -96,7 +99,10 @@ function PersistencePanel({ farmId }: { farmId: string }) {
       <p className="text-[13px] text-[var(--fg)]">
         {flagged.length === 0 ? 'No zone keeps reading low right now.' : `${flagged.length} ${flagged.length === 1 ? 'zone keeps' : 'zones keep'} reading lower than your other zones.`}
       </p>
-      <ul>{zones.map((z) => <ZoneCard key={z.zone_id} z={z} />)}</ul>
+      <div>
+        <ul id={top.listId}>{top.shown.map((z) => <ZoneCard key={z.zone_id} z={z} />)}</ul>
+        <ShowAllZones limit={top} order="those that keep reading low first" />
+      </div>
       <p className={small}>
         How this works: each clear satellite pass, a zone's greenness is compared with the middle of your other zones of the same kind
         that day (at least {rule.min_peers} of them). A zone is flagged when it was {Math.abs(rule.deficit).toFixed(2)} or more below

@@ -9,6 +9,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Part { state: 'shown' | 'unavailable'; reason?: string; detail?: string; observation?: string; nextCheck?: string | null; observedAt?: string | null }
@@ -46,6 +47,8 @@ function WaterPanel({ farmId }: { farmId: string }) {
   const manages = useHasRole('farm:onboard');
   const usable = useCapability('water-iq').usable;
   const canSet = manages && usable;
+  // No attention signal in this list (a delivered amount is not good or bad), so the server's order is kept.
+  const top = useZoneLimit(q.data?.zones ?? []);
 
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load the water records. Reload the page to try again.</p>;
@@ -55,7 +58,10 @@ function WaterPanel({ farmId }: { farmId: string }) {
     <div className="space-y-4">
       <Period period={p.period} onChange={setRange} />
       {p.zones.length === 0 ? <EmptyNote>Draw a zone first. Water is shown zone by zone.</EmptyNote> : (
-        <ul className="space-y-4">{p.zones.map((z) => <ZoneWater key={z.zone_id} z={z} farmId={farmId} canSet={canSet} />)}</ul>
+        <div>
+          <ul id={top.listId} className="space-y-4">{top.shown.map((z) => <ZoneWater key={z.zone_id} z={z} farmId={farmId} canSet={canSet} />)}</ul>
+          <ShowAllZones limit={top} />
+        </div>
       )}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">A meter shows what passed it, not where the water went. A failed reading leaves a total unknown; it is never counted as zero. This does not say whether water was lost, wasted or enough for the crop.</p>
     </div>

@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Point { date: string; day: string; value: number; gap_days: number | null }
@@ -100,6 +101,8 @@ function History({ farmId, zoneId }: { farmId: string; zoneId: string }) {
 function FieldWatchPanel({ farmId }: { farmId: string }) {
   const [picked, setPicked] = React.useState('');
   const q = useQuery({ queryKey: ['farm', 'field-watch', farmId], queryFn: () => apiGet<Page>(`/farm/farms/${farmId}/field-watch`) });
+  // Worst first: no clear reading at all, then the oldest newest reading.
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => (z.result.state === 'shown' && z.latest ? [1, -(z.result.ageDays ?? 0)] : [0]), (z) => z.name), [q.data]));
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load your zones' readings. Reload the page to try again.</p>;
   const { zones, history_from: from, origin } = q.data;
@@ -108,7 +111,10 @@ function FieldWatchPanel({ farmId }: { farmId: string }) {
   return (
     <div className="space-y-3">
       {origin !== 'observed' && <p className="text-[12px] font-medium text-[var(--fg)]">Demonstration: this is a public reference farm, not a customer's farm.</p>}
-      <ul>{zones.map((z) => <ZoneLine key={z.zone_id} z={z} />)}</ul>
+      <div>
+        <ul id={top.listId}>{top.shown.map((z) => <ZoneLine key={z.zone_id} z={z} />)}</ul>
+        <ShowAllZones limit={top} order="those with no clear reading or the oldest one first" />
+      </div>
       <div>
         <label htmlFor={id} className="block text-[13px] text-[var(--fg)]">See every clear reading for one zone</label>
         <select

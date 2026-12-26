@@ -11,6 +11,7 @@
 import * as React from 'react';
 import { Droplet, Waves, Leaf, Layers } from 'lucide-react';
 import { classifyZone, ZONE_KIND, type Zone } from './FarmMap';
+import { ShowAllZones, useZoneLimit } from './ZoneListLimit';
 
 // Priority/sensitivity words carry a subtle weight tint — but always with text.
 function levelTint(level: string | undefined): string {
@@ -36,6 +37,8 @@ function IntentChip({ icon, label, value, tint }: { icon: React.ReactNode; label
 }
 
 export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone: Zone) => void }) {
+  // No attention signal here (a zone's settings say nothing about its state), so the order stays the farm's own.
+  const top = useZoneLimit(zones);
   if (zones.length === 0) {
     return (
       <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-6 text-center text-[13px] text-[var(--fg-muted)]">
@@ -45,8 +48,9 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
   }
 
   return (
-    <ul className="space-y-2.5">
-      {zones.map((z) => {
+    <>
+    <ul id={top.listId} className="space-y-2.5">
+      {top.shown.map((z) => {
         const kind = classifyZone(z);
         const meta = ZONE_KIND[kind];
         const intent = z.intent ?? {};
@@ -104,6 +108,8 @@ export function ZoneList({ zones, onSelect }: { zones: Zone[]; onSelect?: (zone:
         );
       })}
     </ul>
+    <ShowAllZones limit={top} />
+    </>
   );
 }
 

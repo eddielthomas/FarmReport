@@ -7,9 +7,11 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import { PassTable, day, seasonLabel, useEvidence, type ZoneEvidence } from './shared';
 
 const field = 'mt-1 block h-9 w-full max-w-[220px] rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
+const NEED: Record<string, number> = { no_green_cover: 0, not_enough: 1, green_cover: 2, none: 3 };
 const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export function GreenCoverPanel({ farmId }: { farmId: string }) {
@@ -18,6 +20,8 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
   const live = useCapability('stewardship').usable;
   // While another season is on its way the last one stays up, and cannot be edited by mistake.
   const canEdit = useHasRole('farm:onboard') && live && !q.isPlaceholderData;
+  // Worst first: no green cover seen, then not enough clear passes to tell, then green cover, then seasons not begun.
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [NEED[z.verdict ?? 'none'] ?? 3], (z) => z.name), [q.data]));
 
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load this. Reload the page to try again.</p>;
@@ -35,7 +39,10 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
 
       {q.isPlaceholderData
         ? <p role="status" className="text-[var(--fg-muted)]">Loading that season…</p>
-        : <ul>{d.zones.map((z) => <Zone key={`${z.zone_id}-${d.season}`} z={z} farmId={farmId} season={d.season} canEdit={canEdit} />)}</ul>}
+        : <div>
+            <ul id={top.listId}>{top.shown.map((z) => <Zone key={`${z.zone_id}-${d.season}`} z={z} farmId={farmId} season={d.season} canEdit={canEdit} />)}</ul>
+            <ShowAllZones limit={top} order="those with no green cover seen first" />
+          </div>}
 
       {!live && <p className="text-[12px] text-[var(--fg-muted)]">This is paused. What you already have stays here, and dates can't be changed for now.</p>}
       <p className="max-w-[80ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">

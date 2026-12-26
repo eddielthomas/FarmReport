@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Zap } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Zone {
@@ -27,6 +28,8 @@ function ElectricalPanel({ farmId }: { farmId: string }) {
     queryFn: () => apiGet<Page>(`/farm/farms/${farmId}/electrical-iq`),
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
   });
+  // No attention signal in this list (an estimate is not good or bad), so the server's order is kept.
+  const top = useZoneLimit(q.data?.zones ?? []);
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.error instanceof ApiError && q.error.status === 404) return <EmptyNote>Soil moisture from electrical readings is not available for this farm yet.</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load the soil moisture estimates. Reload the page to try again.</p>;
@@ -47,7 +50,10 @@ function ElectricalPanel({ farmId }: { farmId: string }) {
           No zone has a checked soil moisture estimate yet. A missing figure is not an all-clear: it means nothing has been measured well enough to show.
         </p>
       )}
-      <ul className="space-y-0">{zones.map((z) => <Row key={z.zone_id} z={z} />)}</ul>
+      <div>
+        <ul id={top.listId} className="space-y-0">{top.shown.map((z) => <Row key={z.zone_id} z={z} />)}</ul>
+        <ShowAllZones limit={top} />
+      </div>
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{caveat}</p>
     </div>
   );

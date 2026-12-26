@@ -3,7 +3,9 @@
 // known is said, never filled in.
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
+import { useMemo } from 'react';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 
 interface Point { date: string; value: number }
 interface Block {
@@ -58,6 +60,8 @@ function VigorPart({ vigor, settings }: { vigor: Vigor; settings: Orchard['setti
   const { status, blocks } = vigor;
   const months = Math.round(settings.history_days / 30);
   const behind = blocks.filter((b) => b.lagging).map((b) => b.name);
+  // Worst first: well behind, then a sharp drop waiting for a second pass, then furthest below the middle.
+  const top = useZoneLimit(useMemo(() => byNeed(blocks, (b) => [b.lagging ? 0 : 1, b.unconfirmed ? 0 : 1, b.gap ?? Infinity], (b) => b.name), [blocks]));
   const old = vigor.stale && vigor.age_days !== null && vigor.newest;
   const on = vigor.newest ? day(vigor.newest) : '';
   const why = status === 'too_few_blocks' ? `This farm has ${count(blocks.length, 'block')}, and it takes ${settings.min_blocks} to compare. Draw each block as its own zone.`
@@ -87,8 +91,9 @@ function VigorPart({ vigor, settings }: { vigor: Vigor; settings: Orchard['setti
         </>
       )}
       {status !== 'too_few_blocks' && status !== 'no_readings' && (
-        <ul className="mt-3">
-          {blocks.map((b) => (
+        <>
+        <ul id={top.listId} className="mt-3">
+          {top.shown.map((b) => (
             <li key={b.id} className="border-t border-[var(--border)] py-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <span className="min-w-0 break-words text-[14px] font-medium">
@@ -104,6 +109,8 @@ function VigorPart({ vigor, settings }: { vigor: Vigor; settings: Orchard['setti
             </li>
           ))}
         </ul>
+        <ShowAllZones limit={top} noun="blocks" order="those well behind first" />
+        </>
       )}
     </section>
   );
@@ -123,6 +130,8 @@ function reading(b: Block, months: number, back: number): string {
 }
 
 function FrostPart({ frost, minFt }: { frost: Frost; minFt: number }) {
+  // Already ranked by the server, lowest (usually coldest) first; only cut short.
+  const top = useZoneLimit(frost.blocks);
   const why = frost.status === 'unavailable' ? 'This hint uses the heights in the soil and land profile, which your account cannot use at the moment. The Features page shows what your plan includes.'
     : frost.status === 'no_heights' ? 'We have no heights for your blocks yet. Open the Land tab to fill them in. It covers farms in the United States.'
     : frost.status === 'too_few' ? 'Only one of your blocks has a height so far, so there is nothing to rank yet.'
@@ -140,8 +149,8 @@ function FrostPart({ frost, minFt }: { frost: Frost; minFt: number }) {
             On still, clear nights cold air drains downhill and settles on the lowest ground. So the blocks at the top of this list are usually the coldest.
             Blocks are ranked by the middle of each one's height range. A block less than {minFt} ft above the lowest is shown as about as low: the map cannot tell them apart. In a block that runs down a slope, its lower end is the colder part.
           </p>
-          <ol className="mt-2">
-            {frost.blocks.map((b) => (
+          <ol id={top.listId} className="mt-2">
+            {top.shown.map((b) => (
               <li key={b.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-[var(--border)] py-2 text-[13px]">
                 <span className="min-w-0 break-words font-medium">{b.name}</span>
                 <span className="tabular-nums text-[var(--fg-muted)]">
@@ -151,6 +160,7 @@ function FrostPart({ frost, minFt }: { frost: Frost; minFt: number }) {
               </li>
             ))}
           </ol>
+          <ShowAllZones limit={top} noun="blocks" order="the lowest first" />
         </>
       )}
       <p className={`mt-2 max-w-[80ch] ${small}`}>
