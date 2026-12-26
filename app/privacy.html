@@ -160,30 +160,33 @@
       </tbody>
     </table>
 
-    <h3>Public data services that receive a farm's location</h3>
-    <p>To give you soil, weather, water and image facts, our server asks free public data services about your land. For most of these requests we identify ourselves as ReportFarm. We do not send your name, email, farm name or account id.</p>
+    <h3>Public data we use and what we send</h3>
+    <p><span class="owner">[Owner: draft wording for this section, to approve.]</span></p>
+    <p>To give you facts about your land, our server looks it up in free public data, mostly from US government agencies: the USDA, USGS, FEMA and NOAA, and also NASA, the U.S. Drought Monitor and the European Union's Copernicus satellites. To look the data up, it sends your farm's location to these services: for some the outline of a field or of the farm, for others only a box or a point around it, rounded to about 100 m or about 1 km. The same goes for the supplier farms and sourcing regions a buyer adds. Each lookup is made only for the parts of Report.Farm your account uses. We do not send your name, email, farm name or account id. For most of these requests we identify ourselves as ReportFarm.</p>
     <table>
-      <thead><tr><th>Service</th><th>What it receives</th></tr></thead>
+      <thead><tr><th>Service</th><th>What we take from it</th><th>What it receives</th></tr></thead>
       <tbody>
-        <tr><td>Element 84 Earth Search, on Amazon Web Services (Sentinel-2 images)</td><td>A zone's outline, to find images of it. The images are then read from Amazon Web Services.</td></tr>
-        <tr><td>USDA NRCS Soil Data Access (soil survey)</td><td>The outline of the farm or zone.</td></tr>
-        <tr><td>USDA NASS Cropland Data Layer (crop history)</td><td>The outline of the farm or zone.</td></tr>
-        <tr><td>USGS elevation map, stored on Amazon S3</td><td>Which map tile and which part of it we read. Not the outline.</td></tr>
-        <tr><td>FEMA flood maps</td><td>A box around the field, rounded outward to about 100 m.</td></tr>
-        <tr><td>FEMA USA Structures, hosted by Esri</td><td>A box around the farm, rounded outward to about 100 m.</td></tr>
-        <tr><td>USGS 3D Hydrography (streams and ponds)</td><td>A box around the farm, rounded outward to about 100 m.</td></tr>
-        <tr><td>NOAA / National Weather Service</td><td>A point rounded to about 1 km for the forecast; a rounded box for county borders.</td></tr>
-        <tr><td>NOAA Climate Prediction Center</td><td>A point rounded to about 1 km.</td></tr>
-        <tr><td>U.S. Drought Monitor</td><td>County codes.</td></tr>
-        <tr><td>NASA POWER (weather history)</td><td>A point rounded to about 1 km.</td></tr>
+        <tr><td>USDA (U.S. Department of Agriculture) NRCS soil survey, through Soil Data Access</td><td>Soil types, drainage and wet soils</td><td>The outline of each field, or of the farm if it has no fields.</td></tr>
+        <tr><td>USDA NASS Cropland Data Layer</td><td>Ten years of crop history</td><td>The outline of each field, or of the farm if it has no fields.</td></tr>
+        <tr><td>USGS (U.S. Geological Survey) 3D Elevation Program, map files stored on Amazon Web Services</td><td>Height and slope</td><td>Which parts of which map files we read. Not the outline, but the parts we read show roughly where the land is.</td></tr>
+        <tr><td>USGS 3D Hydrography Program</td><td>Streams, drainageways, ponds and lakes</td><td>A box around the field or farm, rounded outward to about 100 m.</td></tr>
+        <tr><td>FEMA (Federal Emergency Management Agency) National Flood Hazard Layer</td><td>Flood zones and the dates of the flood maps</td><td>A box around the field, rounded outward to about 100 m.</td></tr>
+        <tr><td>FEMA USA Structures, made with Oak Ridge National Laboratory and served by Esri</td><td>The size, use and position of buildings</td><td>A box around the farm, rounded outward to about 100 m.</td></tr>
+        <tr><td>NOAA (National Oceanic and Atmospheric Administration) National Weather Service</td><td>The forecast, and county borders</td><td>For the forecast, the farm's centre rounded to about 1 km. For county borders, a box around the farm (about 100 m) or around a buyer's sourcing region (about 1 km).</td></tr>
+        <tr><td>NOAA Climate Prediction Center</td><td>The one-month temperature and rain outlook</td><td>The centre of a buyer's sourcing region, rounded to about 1 km.</td></tr>
+        <tr><td>U.S. Drought Monitor (National Drought Mitigation Center, with USDA, NOAA and NASA)</td><td>Drought levels by county</td><td>Only the codes of the counties a sourcing region lies in.</td></tr>
+        <tr><td>NASA POWER</td><td>Weather history</td><td>The farm's point, rounded to about 1 km.</td></tr>
+        <tr><td>Copernicus Sentinel-2 satellite images (European Union), found through Element 84 Earth Search and read from Amazon Web Services</td><td>Crop greenness</td><td>The outline of each field, to find the images that cover it. Then which parts of the image files we read.</td></tr>
       </tbody>
     </table>
+    <p>The crop water estimate is worked out from the National Weather Service forecast we already hold. It is an estimate, not a measurement, and nothing more is sent for it.</p>
 
     <h3>Services your browser contacts directly</h3>
     <ul>
       <li><b>Esri</b> satellite map tiles on our farm maps. Esri sees your IP address and the part of the map you look at.</li>
       <li><b>MapLibre and OpenMapTiles</b> font files for map labels.</li>
       <li><b>OpenStreetMap (Nominatim)</b> receives the address you type, or the point you drop, in "Find my farm", together with your IP address, whenever our own parcel lookup finds no outline or does not answer.</li>
+      <li>The <b>National Weather Service</b> page that opens from "See official warnings" receives the farm's point, rounded to about 1 km, which is in the link.</li>
       <li><b>Google Fonts</b> on our pages, including the app, the sign-in pages and shared report pages, and <b>Cloudflare</b> for the bot check.</li>
     </ul>
 
