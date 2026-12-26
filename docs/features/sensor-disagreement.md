@@ -1,6 +1,6 @@
 # Sensor disagreement ("sensor-disagreement")
 
-RF2 package F, built 2026-12-23 on branch `wave6/rf2`. Not committed, not pushed. Off unless
+RF2 package F, built 2026-12-23 on branch `wave6/rf2`, since merged into `farm/security-and-crop-health`. Off unless
 `FARM_RF2=1`, and the catalogue row stays `planned` until the owner switches it on.
 
 ## What it does
@@ -29,8 +29,8 @@ removing a pairing asks first, on the page.
 
 - **Electrical estimate**: `farm.science_estimate`, kind `moisture_theta` (package D, 662).
   The AGEO experimenter works it out from soil resistivity and a local calibration; this
-  app fits no model (decision D1). Only rows marked `QUALIFIED` are compared. For each
-  day the newest import wins, as in ElectricalIQ.
+  app fits no model (decision D1). Only rows marked `QUALIFIED`, with an uncertainty above
+  zero, are compared. For each day the newest import wins, as in ElectricalIQ.
 - **Probe reading**: `farm.instrument_reading`, kind `probe_theta` (package C, 657), from
   the paired probe only, on the estimate's own farm-local day, with `quality_ok` and a
   value. Of those, the one nearest in time to the estimate's `observed_at` (a reading of
@@ -57,8 +57,9 @@ removing a pairing asks first, on the page.
 - `flagged` when the absolute difference is more than 0.05 (exactly 0.05 is not flagged,
   as in the kit's `abs(em-post) > .05`).
 - Inches of water per foot of soil = fraction × 12, for both readings.
-- The estimate's uncertainty is shown when the experimenter sent one, and the screen says
-  when none came. The comparison does not need it (the kit's rule does not use it).
+- The estimate's uncertainty is shown with every comparison. An estimate without one (or with
+  zero) is not compared (2026-12-24): it answers `not_qualified` with detail `no_uncertainty`,
+  although the kit's own rule does not use the uncertainty.
 
 ## Threshold
 
@@ -79,7 +80,9 @@ soil or probe. It is marked `provisional: true` in every answer and in the catal
 - Missing stays missing: an unavailable zone carries no numbers, only its reason and a
   `detail` code with words (`no_pair`, `depth_not_matched`, `no_estimate`,
   `estimate_missing`, `no_estimate_day`, `no_estimate_time`, `no_probe_reading_that_day`,
-  `origins_differ`, `probe_out_of_range`, and `not_qualified` from the shared reasons).
+  `origins_differ`, `probe_out_of_range`, and `not_qualified` from the shared reasons, with
+  detail `no_uncertainty` when the estimate has no uncertainty; that code has no words of its
+  own yet, so the screen shows the shared reason).
 - No claim of waste, savings, yield, leaks, safety or a cause.
 
 ## Left out, and why

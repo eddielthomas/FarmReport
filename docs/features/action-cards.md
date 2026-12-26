@@ -255,7 +255,7 @@ Starting points, not findings:
 
 ### Needs from the platform
 
-- **`farm_app` cannot read `platform.demo_account`.** `visibleOrigins()` fails inside `withTenantConn` with "permission denied". Like `field-watch` and `farm-instruments`, visits ask through the pool (`q`) with the signed-in request's tenant id, before the transaction opens. A `GRANT SELECT ON platform.demo_account TO farm_app` would let it run in the tenant connection.
+- **Visits ask `visibleOrigins()` through the pool** (`q`) with the signed-in request's tenant id, before the transaction opens. That is no longer needed: 650 grants `farm_app` `SELECT` on `platform.demo_account`, and `review-drafts` asks inside `withTenantConn` since 2026-12-24. Visits could move into the tenant connection too; the code has not been changed.
 - **The migration's name binds it to a feature called `action-cards-visits`**, as the RF2 contract fixes it. Tests of action cards alone (`--features action-cards`) therefore leave the visits table out; the visits tests use `--features action-cards,action-cards-visits`. Named `655_feat_action-cards__visits.sql` it would go with action cards.
 - **The capability check comes before the RF2 flag.** With `FARM_RF2` off no visit route exists, so the answer is 404. (Were routes registered while off, a switched-off capability would answer 403 before the handler's own 404.)
 - **The screen cannot tell whether `FARM_RF2` is on.** With it off and action cards on, the "Field visits" panel shows and says visits are not available on this farm yet. A flag the screens can read would let it hide.
