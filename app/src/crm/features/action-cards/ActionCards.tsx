@@ -2,7 +2,10 @@
 // and what is at stake. The alert's own words come from the platform's alert list, so
 // a card appears only for an alert this person may read. Most urgent first, in the same
 // order as the alert list; a long list shows its first 10 and keeps the rest behind "Show all".
+// Each card shows a short summary (what, how serious, where, since when, the next check)
+// and opens on tap to its checks, notes and value per acre.
 import * as React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPut, ApiError } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
@@ -14,7 +17,8 @@ import { ShowAllZones, useEditing, useListLimit, useMarkEditing } from '@crm/com
 import { URGENT_ORDER, byUrgency } from '@crm/components/farm/alert-order';
 import { Button } from '@crm/components/ui/button';
 import { StakeLine } from './StakeLine';
-import { day, person, type Card, type Cards, type Job, type Step } from './types';
+import { day, dollars, person, type Card, type Cards, type Job, type Step } from './types';
+import { nextCheck, seriousWords, toggleOpen, unsavedWords, whereWords } from './card-summary';
 
 const muted = 'text-[12px] text-[var(--fg-muted)]';
 const failed = 'text-[13px] text-[var(--risk-high)]';
@@ -44,6 +48,10 @@ export function ActionCards({ farmId }: { farmId: string }) {
   // when the list is cut short, so "Show fewer" never throws unsaved words away.
   const { editing, mark } = useEditing();
   const top = useListLimit(shown, undefined, { key: (a) => a.id, editing });
+  // Each card shows a short summary and opens on tap. Which are open is kept here, not in
+  // the card, so a card cut off by "Show fewer" opens again as it was when shown.
+  const [open, setOpen] = React.useState<ReadonlySet<string>>(() => new Set());
+  const flip = React.useCallback((id: string) => setOpen((s) => toggleOpen(s, id)), []);
 
   // Until the catalogue answers, nobody knows whether alerts may be read: the alert list waits for it.
   if (!alertsReadable && catalogue.isPending) return <EmptyNote>Loading…</EmptyNote>;
@@ -81,7 +89,7 @@ export function ActionCards({ farmId }: { farmId: string }) {
         : (
           <div>
             <ul id={top.listId} className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {top.shown.map((a) => <CardView key={a.id} farmId={farmId} alert={a} card={byAlert.get(a.id)!} canAct={canAct} mark={mark} />)}
+              {top.shown.map((a) => <CardView key={a.id} farmId={farmId} alert={a} card={byAlert.get(a.id)!} canAct={canAct} mark={mark} open={open.has(a.id)} onToggle={flip} />)}
             </ul>
             <ShowAllZones limit={top} noun="cards" order={URGENT_ORDER} />
           </div>
@@ -90,7 +98,10 @@ export function ActionCards({ farmId }: { farmId: string }) {
   );
 }
 
-function CardView({ farmId, alert, card, canAct, mark }: { farmId: string; alert: FarmAlert; card: Card; canAct: boolean; mark: (id: string, on: boolean) => void }) {
+function CardView({ farmId, alert, card, canAct, mark, open, onToggle }: {
+  farmId: string; alert: FarmAlert; card: Card; canAct: boolean; mark: (id: string, on: boolean) => void;
+  open: boolean; onToggle: (id: string) => void;
+}) {
   const qc = useQueryClient();
   const [said, setSaid] = React.useState('');
   const [note, setNote] = React.useState('');
@@ -116,59 +127,86 @@ function CardView({ farmId, alert, card, canAct, mark }: { farmId: string; alert
   const checked = card.steps.filter((s) => s.done).length;
   useMarkEditing(mark, alert.id, note.trim() !== '' || valueOpen || save.isPending);
   const noteId = `action-card-note-${card.alert_id}`;
+  const detailsId = `action-card-details-${card.alert_id}`;
+  const serious = seriousWords(alert.severity, alert.category);
+  const next = nextCheck(card.steps);
+  const unsaved = open ? null : unsavedWords({ note, valueOpen });
 
   return (
     <li className="min-w-0 space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] p-3 break-inside-avoid">
+      {/* The summary: what, how serious, where, since when, and the next check. The rest opens on tap. */}
       <div>
-        <h3 className="text-[13px] font-semibold">{alert.title}</h3>
-        <p className={muted}>{alert.zone_name ?? (card.no_stake === 'zone_gone' ? 'A zone that has since been removed' : 'Whole farm')}, since {day(alert.created_at)}. {card.about}</p>
+        <h3 className="text-[13px] font-semibold">
+          <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={() => onToggle(alert.id)}
+            className="-m-1 flex w-[calc(100%+0.5rem)] items-start gap-1.5 rounded-[var(--radius-md)] p-1 text-left hover:bg-[var(--surface-sunken)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+            <ChevronRight aria-hidden className={`mt-px size-4 shrink-0 text-[var(--fg-muted)] transition-transform ${open ? 'rotate-90' : ''}`} />
+            <span className="min-w-0">{alert.title}</span>
+          </button>
+        </h3>
+        <div className="pl-[1.375rem]">
+          <p className={`tabular-nums ${muted}`}>
+            {serious && <span className="font-medium text-[var(--risk-high)]">{serious}, </span>}
+            {whereWords(alert.zone_name, card.no_stake)}, since {day(alert.created_at)}. {checked} of {card.steps.length} checked
+            {card.stake && <>, {dollars(card.stake.usd)} at stake by your figure</>}.
+          </p>
+          {/* Open, the checks themselves are right below, so the next one is not said twice. */}
+          {!open && (next ? <p className="mt-0.5 text-[13px]"><span className="font-medium">Next check:</span> {next}</p>
+            : card.steps.length > 0 && <p className="mt-0.5 text-[13px]">Every check is done.</p>)}
+          {unsaved && <p className="mt-0.5 text-[12px] font-medium">{unsaved}. Open the card to finish.</p>}
+        </div>
       </div>
 
-      <div>
-        <p className="text-[12px] font-medium tabular-nums">{checked} of {card.steps.length} checked</p>
-        <ul className="mt-1 divide-y divide-[var(--border)]">
-          {card.steps.map((s) => <StepRow key={s.key} id={`action-card-${card.alert_id}-${s.key}`} step={s} canAct={canAct} busy={save.isPending} onSet={(done) => setStep(s.key, done)} />)}
-        </ul>
-      </div>
+      {/* Shut, the details stay in the page (only hidden), so a note being typed or a value being entered is kept. */}
+      <div id={detailsId} hidden={!open} className="space-y-3">
+        <p className={muted}>{card.about}</p>
 
-      <section>
-        <h4 className="text-[12px] font-semibold">Notes</h4>
-        {card.notes.length === 0 ? <p className={muted}>No notes yet.</p> : (
-          <ul className="mt-1 space-y-2">
-            {card.notes.map((n) => (
-              <li key={n.id}>
-                <p className="whitespace-pre-wrap break-words text-[13px]">{n.text}</p>
-                <p className={muted}>Written by {person(n.by)}, {day(n.at)}</p>
-              </li>
+        <div>
+          <p className="text-[12px] font-medium tabular-nums">{checked} of {card.steps.length} checked</p>
+          <ul className="mt-1 divide-y divide-[var(--border)]">
+            {card.steps.map((s) => <StepRow key={s.key} id={`action-card-${card.alert_id}-${s.key}`} step={s} canAct={canAct} busy={save.isPending} onSet={(done) => setStep(s.key, done)} />)}
+          </ul>
+        </div>
+
+        <section>
+          <h4 className="text-[12px] font-semibold">Notes</h4>
+          {card.notes.length === 0 ? <p className={muted}>No notes yet.</p> : (
+            <ul className="mt-1 space-y-2">
+              {card.notes.map((n) => (
+                <li key={n.id}>
+                  <p className="whitespace-pre-wrap break-words text-[13px]">{n.text}</p>
+                  <p className={muted}>Written by {person(n.by)}, {day(n.at)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canAct && (
+            <form className="mt-2 space-y-2" onSubmit={addNote}>
+              <label htmlFor={noteId} className="block text-[12px]">Add a note</label>
+              <textarea id={noteId} value={note} maxLength={1000} rows={2} onChange={(e) => setNote(e.target.value)} placeholder="What you saw, where, and what you did"
+                className="block w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1.5 text-[13px]" />
+              <Button size="sm" type="submit" variant="outline" disabled={save.isPending || !note.trim()}>Save note</Button>
+            </form>
+          )}
+        </section>
+
+        <StakeLine card={card} zoneName={alert.zone_name} canAct={canAct} busy={save.isPending} onEditing={setValueOpen}
+          onSave={(body, words, done) => save.mutate({ run: () => apiPut(`${url}/value`, body), said: words }, { onSuccess: done })} />
+
+        <details className="text-[12px]">
+          <summary className="cursor-pointer text-[var(--fg-muted)]">Where these checks come from</summary>
+          <p className={`mt-1 ${muted}`}>We wrote them from published university extension guidance. The universities have not reviewed them and do not endorse Report.Farm.</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {card.sources.map((s) => (
+              <li key={s.url} className="break-words"><a className="underline underline-offset-2" href={s.url} target="_blank" rel="noreferrer">{s.title}</a>, {s.publisher}</li>
             ))}
           </ul>
-        )}
-        {canAct && (
-          <form className="mt-2 space-y-2" onSubmit={addNote}>
-            <label htmlFor={noteId} className="block text-[12px]">Add a note</label>
-            <textarea id={noteId} value={note} maxLength={1000} rows={2} onChange={(e) => setNote(e.target.value)} placeholder="What you saw, where, and what you did"
-              className="block w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1.5 text-[13px]" />
-            <Button size="sm" type="submit" variant="outline" disabled={save.isPending || !note.trim()}>Save note</Button>
-          </form>
-        )}
-      </section>
+        </details>
+      </div>
 
-      <StakeLine card={card} zoneName={alert.zone_name} canAct={canAct} busy={save.isPending} onEditing={setValueOpen}
-        onSave={(body, words, done) => save.mutate({ run: () => apiPut(`${url}/value`, body), said: words }, { onSuccess: done })} />
-
+      {/* Outside the details, so a save's result is seen whether the card is open or shut. */}
       {save.isPending && <p role="status" className={muted}>Saving…</p>}
       {said && !save.isPending && !save.isError && <p role="status" className="text-[12px] font-medium">{said}</p>}
       {save.isError && <p role="alert" className={failed}>{why}</p>}
-
-      <details className="text-[12px]">
-        <summary className="cursor-pointer text-[var(--fg-muted)]">Where these checks come from</summary>
-        <p className={`mt-1 ${muted}`}>We wrote them from published university extension guidance. The universities have not reviewed them and do not endorse Report.Farm.</p>
-        <ul className="mt-1 list-disc space-y-0.5 pl-4">
-          {card.sources.map((s) => (
-            <li key={s.url} className="break-words"><a className="underline underline-offset-2" href={s.url} target="_blank" rel="noreferrer">{s.title}</a>, {s.publisher}</li>
-          ))}
-        </ul>
-      </details>
     </li>
   );
 }
