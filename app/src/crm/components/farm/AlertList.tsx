@@ -99,6 +99,15 @@ function Alert({ a, showFarm, mark }: { a: FarmAlert; showFarm: boolean; mark: (
   const close = useMutation({ mutationFn: () => apiPost(`/farm/alerts/${a.id}/resolve`, form), onSuccess: refresh });
   const busy = ack.isPending || close.isPending;
   useMarkEditing(mark, a.id, closing || busy);
+  // "Mark as seen" and "Cancel" go away once pressed: put focus on "Close" so a keyboard user keeps their place.
+  const closeBtn = React.useRef<HTMLButtonElement>(null);
+  const refocus = React.useRef(false);
+  React.useEffect(() => {
+    if (!refocus.current || !closeBtn.current || busy) return;
+    refocus.current = false;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost) closeBtn.current.focus();
+  }, [a.status, closing, busy]);
   return (
     <li className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -110,8 +119,8 @@ function Alert({ a, showFarm, mark }: { a: FarmAlert; showFarm: boolean; mark: (
       {a.summary && <p className="mt-1 max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{a.summary}</p>}
       {canAct && !closing && (
         <div className="mt-2.5 flex gap-2">
-          {a.status === 'open' && <Button size="sm" variant="outline" disabled={busy} onClick={() => ack.mutate()}>Mark as seen</Button>}
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setClosing(true)}>Close</Button>
+          {a.status === 'open' && <Button size="sm" variant="outline" disabled={busy} onClick={() => { refocus.current = true; ack.mutate(); }}>Mark as seen</Button>}
+          <Button ref={closeBtn} size="sm" variant="outline" disabled={busy} onClick={() => setClosing(true)}>Close</Button>
         </div>
       )}
       {closing && (
@@ -128,7 +137,7 @@ function Alert({ a, showFarm, mark }: { a: FarmAlert; showFarm: boolean; mark: (
           </label>
           <div className="flex gap-2">
             <Button size="sm" type="submit" disabled={busy}>Close alert</Button>
-            <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => setClosing(false)}>Cancel</Button>
+            <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => { refocus.current = true; setClosing(false); }}>Cancel</Button>
           </div>
         </form>
       )}

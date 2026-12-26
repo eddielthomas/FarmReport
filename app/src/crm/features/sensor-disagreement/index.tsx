@@ -11,7 +11,7 @@ import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ResearchDataCredit } from '@crm/components/farm/Credits';
 import { showsResearchData } from '@crm/components/farm/credit-words';
-import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
+import { ShowAllZones, byNeed, useEditing, useMarkEditing, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Pair { probe_id: string; probe_label: string; probe_depth_cm: number | null; estimate_depth_cm: number; support_note: string; origin: string }
@@ -43,7 +43,10 @@ function DisagreementPanel({ farmId }: { farmId: string }) {
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
   });
   // Worst first: the sensors disagree, then compared, then nothing to compare.
-  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [z.state !== 'shown' ? 2 : z.flagged ? 0 : 1], (z) => z.zone_name), [q.data]));
+  // A zone whose pairing is being changed stays shown when the list is cut short, and one just saved stays shown if it moves.
+  const { editing, mark } = useEditing();
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [z.state !== 'shown' ? 2 : z.flagged ? 0 : 1], (z) => z.zone_name), [q.data]),
+    undefined, { key: (z) => z.zone_id, editing });
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.error instanceof ApiError && q.error.status === 404) return <EmptyNote>Sensor comparisons are not available for this farm yet.</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load the sensor comparisons. Reload the page to try again.</p>;
@@ -61,7 +64,7 @@ function DisagreementPanel({ farmId }: { farmId: string }) {
         </p>
       )}
       <div>
-        <ul id={top.listId}>{top.shown.map((z) => <Row key={z.zone_id} z={z} farmId={farmId} probes={probes} canPair={manages && usable} />)}</ul>
+        <ul id={top.listId}>{top.shown.map((z) => <Row key={z.zone_id} z={z} farmId={farmId} probes={probes} canPair={manages && usable} mark={mark} pin={top.pin} />)}</ul>
         <ShowAllZones limit={top} order="those where the sensors disagree first" />
       </div>
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{caveat}</p>
@@ -85,7 +88,9 @@ function Readings({ c }: { c: Comparison }) {
   );
 }
 
-function Row({ z, farmId, probes, canPair }: { z: Zone; farmId: string; probes: Probe[]; canPair: boolean }) {
+type Keep = { mark: (id: string, on: boolean) => void; pin: (id: string) => void };
+
+function Row({ z, farmId, probes, canPair, mark, pin }: { z: Zone; farmId: string; probes: Probe[]; canPair: boolean } & Keep) {
   const origin = originWords(z.origin) ?? originWords(z.pair?.origin);
   const status = z.state === 'unavailable' ? 'Not compared' : z.flagged ? 'Sensors disagree' : 'Sensors agree';
   return (
@@ -125,7 +130,7 @@ function Row({ z, farmId, probes, canPair }: { z: Zone; farmId: string; probes: 
           </ul>
         </details>
       )}
-      <Pairing z={z} farmId={farmId} probes={probes} canPair={canPair} />
+      <Pairing z={z} farmId={farmId} probes={probes} canPair={canPair} mark={mark} pin={pin} />
     </li>
   );
 }
@@ -138,7 +143,7 @@ const REFUSED: Record<string, string> = {
   feature_not_available: 'This is paused, so nothing can be changed.',
 };
 
-function Pairing({ z, farmId, probes, canPair }: { z: Zone; farmId: string; probes: Probe[]; canPair: boolean }) {
+function Pairing({ z, farmId, probes, canPair, mark, pin }: { z: Zone; farmId: string; probes: Probe[]; canPair: boolean } & Keep) {
   const qc = useQueryClient();
   const options = probes.filter((p) => !p.zone_id || p.zone_id === z.zone_id);
   const [editing, setEditing] = React.useState(false);
@@ -148,11 +153,12 @@ function Pairing({ z, farmId, probes, canPair }: { z: Zone; farmId: string; prob
   const [said, setSaid] = React.useState('');
   const url = `/farm/farms/${farmId}/sensor-disagreement/zones/${z.zone_id}/pair`;
   const chosen = options.find((p) => p.id === probeId);
-  const done = (w: string) => { setSaid(w); setEditing(false); setAsking(false); return qc.invalidateQueries({ queryKey: ['farm', 'sensor-disagreement', farmId] }); };
+  const done = (w: string) => { pin(z.zone_id); setSaid(w); setEditing(false); setAsking(false); return qc.invalidateQueries({ queryKey: ['farm', 'sensor-disagreement', farmId] }); };
   // The depth the estimate stands for is the chosen probe's: the server refuses any other.
   const save = useMutation({ mutationFn: () => apiPut(url, { probe_id: probeId, estimate_depth_cm: chosen?.depth_cm, support_note: note }), onSuccess: () => done('Saved the pairing.') });
   const clear = useMutation({ mutationFn: () => apiDel(url), onSuccess: () => done('Took the pairing away.') });
   const err = save.error ?? clear.error;
+  useMarkEditing(mark, z.zone_id, editing || asking || save.isPending || clear.isPending);
   return (
     <div className="mt-2 text-[12px]">
       {z.pair && <p className="text-[var(--fg-muted)]">Paired with {z.pair.probe_label} at {z.pair.estimate_depth_cm} cm (about {(z.pair.estimate_depth_cm / 2.54).toFixed(0)} inches).</p>}

@@ -12,15 +12,16 @@ import { useCapability } from '@crm/lib/catalogue';
 
 export function StudioHeader({ crumbs, right }: { crumbs: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)] px-6 py-3 backdrop-blur-xl">
-      <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)] px-4 py-3 backdrop-blur-xl sm:px-6">
+      {/* Wraps onto a second line on a phone instead of pushing the page sideways. */}
+      <div className="flex min-w-0 items-center gap-4">
         <a href="/operations.html" className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[13px] font-semibold text-[var(--fg)] hover:border-[var(--accent)]">
           <span className="grid size-5 place-items-center rounded-md bg-[var(--accent)] text-[10px] font-bold text-[var(--fg-on-accent)]">R</span>
           Report.Farm
         </a>
         <nav className="text-xs text-[var(--fg-muted)]">{crumbs}</nav>
       </div>
-      <div className="flex items-center gap-2">{right}</div>
+      <div className="flex flex-wrap items-center gap-2">{right}</div>
     </header>
   );
 }

@@ -83,9 +83,17 @@ function Zone({ z, farmId, season, canEdit, mark, pin }: {
   const save = useMutation({
     mutationFn: () => apiPut(`/farm/farms/${farmId}/stewardship/${z.zone_id}`, { season, cash_off: edit!.cash_off, next_in: edit!.next_in }),
     // Pinned before the new answers arrive, so the row cannot drop out of a cut-short list on the way.
-    onSuccess: async () => { pin(rowId); await qc.invalidateQueries({ queryKey: ['farm', 'stewardship', farmId] }); setEdit(null); setSaved(true); },
+    onSuccess: async () => { pin(rowId); await qc.invalidateQueries({ queryKey: ['farm', 'stewardship', farmId] }); refocus.current = true; setEdit(null); setSaved(true); },
   });
   useMarkEditing(mark, rowId, edit !== null || save.isPending);
+  // The dates button goes away while the form is open: back to it after Save or Cancel, so a keyboard user keeps their place.
+  const editBtn = React.useRef<HTMLButtonElement>(null);
+  const refocus = React.useRef(false);
+  React.useEffect(() => {
+    if (edit || !refocus.current) return;
+    refocus.current = false;
+    if (!document.activeElement || document.activeElement === document.body) editBtn.current?.focus();
+  }, [edit]);
   const counted = z.passes.filter((p) => p.counted).length;
   return (
     <li className="border-t border-[var(--border)] py-3 first:border-t-0 first:pt-0">
@@ -97,14 +105,14 @@ function Zone({ z, farmId, season, canEdit, mark, pin }: {
             {z.is_default && <span className="text-[var(--fg)]"> These are our default dates, not yours.{canEdit && ' Set your own for a truer answer.'}</span>}
           </p>
         </div>
-        {canEdit && !edit && <Button size="sm" variant="outline" aria-label={`${z.is_default ? 'Set' : 'Change'} dates for ${z.name}`}
+        {canEdit && !edit && <Button ref={editBtn} size="sm" variant="outline" aria-label={`${z.is_default ? 'Set' : 'Change'} dates for ${z.name}`}
           onClick={() => { save.reset(); setSaved(false); setEdit({ cash_off: z.cash_off, next_in: z.next_in }); }}>{z.is_default ? 'Set dates' : 'Change dates'}</Button>}
       </div>
 
       {edit ? (
         <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <label className="block text-[12px]">The cash crop came off on
-            <input className={field} type="date" required min={`${season}-01-01`} max={`${season}-12-31`} value={edit.cash_off} onChange={(e) => setEdit({ ...edit, cash_off: e.target.value })} />
+            <input autoFocus className={field} type="date" required min={`${season}-01-01`} max={`${season}-12-31`} value={edit.cash_off} onChange={(e) => setEdit({ ...edit, cash_off: e.target.value })} />
           </label>
           <label className="block text-[12px]">The next crop goes in on
             <input className={field} type="date" required min={edit.cash_off ? plusDays(edit.cash_off, 1) : undefined} max={edit.cash_off ? plusDays(edit.cash_off, 366) : undefined}
@@ -112,7 +120,7 @@ function Zone({ z, farmId, season, canEdit, mark, pin }: {
           </label>
           <div className="flex gap-2">
             <Button size="sm" type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save dates'}</Button>
-            <Button size="sm" type="button" variant="ghost" disabled={save.isPending} onClick={() => setEdit(null)}>Cancel</Button>
+            <Button size="sm" type="button" variant="ghost" disabled={save.isPending} onClick={() => { refocus.current = true; setEdit(null); }}>Cancel</Button>
           </div>
           <p className="text-[12px] text-[var(--fg-muted)]">Only satellite passes between these two days are looked at. If the next crop is not in yet, give the day you expect.</p>
           {save.isError && <p role="alert" className="text-[12px] text-[var(--risk-high)]">{REFUSED[(save.error as ApiError).message] ?? "That didn't save. Check the dates and try again."}</p>}
