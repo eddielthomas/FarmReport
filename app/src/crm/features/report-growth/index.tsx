@@ -2,10 +2,13 @@
 // A report (kind 'growth') and a small panel on the crop tab that shows the same as of now.
 // Everything shown was worked out on the server (api/v1/farm/features/report-growth);
 // nothing is calculated here.
+import * as React from 'react';
 import { TrendingUp } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { Fold } from '@crm/components/farm/Fold';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import { ReportDoc, ReportSection, reportDay } from '@crm/components/farm/ReportDoc';
 import type { FeatureUi, StoredReport } from '../registry';
 import { GrowthChart, POSITION, type Growth } from './GrowthChart';
@@ -85,9 +88,36 @@ function GrowthReport({ r }: { r: StoredReport }) {
   );
 }
 
-// The crop tab: the same comparison as of now, in small.
+// The crop tab: the same comparison as of now, in small. Zones that could be compared come
+// first, worst first, each with its curve behind a button; zones that could not be compared
+// yet (no history, no recent pass) are counted in a line and listed behind one more button.
+// It used to draw 20 zones in full, which ran to 3,000 px on a phone.
+const NEED: Record<string, number> = { below: 0, within: 1, above: 2 };
+
+function GrowthRow({ z }: { z: Growth }) {
+  const chart = z.curve.length > 0 && !!z.now;
+  return (
+    <li className="border-t border-[var(--border)] py-2 first:border-t-0 first:pt-0">
+      <p><span className="font-semibold">{z.name}</span> <span className="text-[var(--fg-muted)]">· {status(z)}</span></p>
+      <p className="mt-0.5">{z.headline}</p>
+      {(chart || z.notes.length > 0) && (
+        <Fold what={chart ? 'the curve' : 'notes'} about={z.name}>
+          {z.notes.length > 0 && <ul className="list-disc pl-5 text-[12px] text-[var(--fg-muted)]">{z.notes.map((x) => <li key={x}>{x}</li>)}</ul>}
+          <GrowthChart g={z} />
+        </Fold>
+      )}
+    </li>
+  );
+}
+
 function GrowthPanel({ farmId }: { farmId: string }) {
   const q = useQuery({ queryKey: ['farm', 'report-growth', farmId], queryFn: () => apiGet<Body>(`/farm/farms/${farmId}/report-growth`) });
+  const all = q.data?.zones;
+  const compared = React.useMemo(() => byNeed((all ?? []).filter((z) => z.position), (z) => [NEED[z.position!] ?? 3, z.by ?? Infinity], (z) => z.name), [all]);
+  // Not compared: a recent pass but too little history first, then no recent pass.
+  const waiting = React.useMemo(() => byNeed((all ?? []).filter((z) => !z.position), (z) => [z.now ? 0 : 1], (z) => z.name), [all]);
+  const top = useZoneLimit(compared);
+  const rest = useZoneLimit(waiting);
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn&rsquo;t load the season comparison. Reload the page to try again.</p>;
   const zones = q.data.zones;
@@ -96,21 +126,33 @@ function GrowthPanel({ farmId }: { farmId: string }) {
       ? <EmptyNote>{q.data.missing.join(' ')}</EmptyNote>
       : <EmptyNote>No greenness readings yet. Once your zones have clear satellite passes, this compares them with their own earlier seasons.</EmptyNote>;
   }
+  const noHistory = waiting.filter((z) => z.now).length;
+  const noPass = waiting.length - noHistory;
   return (
     <div className="text-[13px]">
       <p className="text-[12px] text-[var(--fg-muted)]">Each zone against its own earlier seasons on the same date. That past may itself have had good or bad years.</p>
-      <ul className="mt-2 space-y-4">
-        {zones.slice(0, 20).map((z, i) => (
-          <li key={i} className="border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0">
-            <p><span className="font-semibold">{z.name}</span> <span className="text-[var(--fg-muted)]">· {status(z)}</span></p>
-            <p className="mt-0.5">{z.headline}</p>
-            {z.notes.length > 0 && <ul className="mt-1 list-disc pl-5 text-[12px] text-[var(--fg-muted)]">{z.notes.map((x) => <li key={x}>{x}</li>)}</ul>}
-            <GrowthChart g={z} />
-          </li>
-        ))}
-      </ul>
-      {zones.length > 20 && <p className="mt-3 text-[12px] text-[var(--fg-muted)]">{zones.length - 20} more zones are in the season growth report.</p>}
-      {q.data.missing.length > 0 && <ul className="mt-3 list-disc pl-5 text-[12px] text-[var(--fg-muted)]">{q.data.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {compared.length > 0 ? (
+        <>
+          <ul id={top.listId} className="mt-2">{top.shown.map((z, i) => <GrowthRow key={`${z.name}-${i}`} z={z} />)}</ul>
+          <ShowAllZones limit={top} order="those below their earlier seasons first" />
+        </>
+      ) : <p className="mt-2">No zone can be compared with its earlier seasons yet.</p>}
+      {waiting.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[12px] text-[var(--fg-muted)]">
+            Not compared yet: {[noHistory > 0 && `${noHistory.toLocaleString('en-US')} ${noHistory === 1 ? 'zone has' : 'zones have'} too little history`, noPass > 0 && `${noPass.toLocaleString('en-US')} had no recent clear pass`].filter(Boolean).join(', ')}.
+          </p>
+          <Fold what={`the ${waiting.length.toLocaleString('en-US')} ${waiting.length === 1 ? 'zone' : 'zones'} not compared yet`}>
+            <ul id={rest.listId}>{rest.shown.map((z, i) => <GrowthRow key={`${z.name}-${i}`} z={z} />)}</ul>
+            <ShowAllZones limit={rest} order="those with a recent pass first" />
+          </Fold>
+        </div>
+      )}
+      {q.data.missing.length > 0 && (
+        <Fold what="what is missing" className="mt-3">
+          <ul className="list-disc pl-5 text-[12px] text-[var(--fg-muted)]">{q.data.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+        </Fold>
+      )}
     </div>
   );
 }

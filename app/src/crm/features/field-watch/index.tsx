@@ -8,6 +8,7 @@ import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import { CopernicusCredit } from '@crm/components/farm/Credits';
+import { Fold, shared } from '@crm/components/farm/Fold';
 import type { FeatureUi } from '../registry';
 
 interface Point { date: string; day: string; value: number; gap_days: number | null }
@@ -31,8 +32,15 @@ const day = (ymd: string) => new Date(`${ymd.slice(0, 10)}T00:00:00Z`).toLocaleD
 const ago = (n: number | null | undefined) => (n == null ? '' : n === 0 ? 'today' : n === 1 ? '1 day ago' : `${n} days ago`);
 const small = 'text-[12px] text-[var(--fg-muted)]';
 
-function ZoneLine({ z }: { z: Zone }) {
+// One zone in two lines: its newest clear reading, then its crop stage and gaps. The advice
+// the server gives every zone alike is said once above the list (see FieldWatchPanel).
+const stageLine = (z: Zone) => (z.stage ? `Crop stage: ${STAGE[z.stage.stage] ?? z.stage.stage} (you set this on ${day(z.stage.set_at)}).` : 'No crop stage set.');
+
+function ZoneLine({ z, sharedNext, sharedStage }: { z: Zone; sharedNext: string | null; sharedStage: boolean }) {
   const r = z.result;
+  const gaps = r.state === 'shown' && !!z.long_gaps?.length
+    && `${z.long_gaps.length === 1 ? 'One long gap' : `${z.long_gaps.length} long gaps`} with no clear reading, the longest ${Math.max(...z.long_gaps.map((g) => g.days))} days.`;
+  const stage = !sharedStage && stageLine(z);
   return (
     <li className="py-2 border-b border-[var(--border)] last:border-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -43,19 +51,9 @@ function ZoneLine({ z }: { z: Zone }) {
           </span>
         ) : <span className={small}>No clear reading</span>}
       </div>
-      {r.state === 'shown' ? (
-        <>
-          {r.nextCheck && <p className={small}>{r.nextCheck}</p>}
-          {!!z.long_gaps?.length && (
-            <p className={small}>
-              {z.long_gaps.length === 1 ? 'One long gap' : `${z.long_gaps.length} long gaps`} with no clear reading, the longest {Math.max(...z.long_gaps.map((g) => g.days))} days.
-            </p>
-          )}
-        </>
-      ) : <p className={small}>{r.note}</p>}
-      <p className={small}>
-        {z.stage ? `Crop stage: ${STAGE[z.stage.stage] ?? z.stage.stage} (you set this on ${day(z.stage.set_at)}).` : 'No crop stage set for this zone.'}
-      </p>
+      {r.state === 'shown' && r.nextCheck && r.nextCheck !== sharedNext && <p className={small}>{r.nextCheck}</p>}
+      {r.state !== 'shown' && r.note && r.note !== sharedNext && <p className={small}>{r.note}</p>}
+      {(stage || gaps) && <p className={small}>{[stage, gaps].filter(Boolean).join(' ')}</p>}
     </li>
   );
 }
@@ -109,11 +107,22 @@ function FieldWatchPanel({ farmId }: { farmId: string }) {
   const { zones, history_from: from, origin } = q.data;
   if (!zones.length) return <EmptyNote>Draw a zone first. Readings are kept zone by zone.</EmptyNote>;
   const id = `fw-zone-${farmId}`;
+  // What the server says to every zone alike (the next check, or why there is no reading) is said once.
+  const sharedNext = shared(zones.filter((z) => z.result.state === 'shown'), (z) => z.result.nextCheck, 2, true);
+  const noStage = zones.every((z) => !z.stage);
+  const sharedNote = shared(zones.filter((z) => z.result.state !== 'shown'), (z) => z.result.note, 2, true);
   return (
     <div className="space-y-3">
       {origin !== 'observed' && <p className="text-[12px] font-medium text-[var(--fg)]">Demonstration: this is a public reference farm, not a customer's farm.</p>}
+      {(sharedNext || sharedNote || noStage) && (
+        <p className="text-[12px] text-[var(--fg)]">
+          {sharedNext && <>For every zone with a reading: {sharedNext} </>}
+          {sharedNote && <>Zones with no clear reading: {sharedNote} </>}
+          {noStage && 'No crop stage is set for any zone.'}
+        </p>
+      )}
       <div>
-        <ul id={top.listId}>{top.shown.map((z) => <ZoneLine key={z.zone_id} z={z} />)}</ul>
+        <ul id={top.listId}>{top.shown.map((z) => <ZoneLine key={z.zone_id} z={z} sharedNext={z.result.state === 'shown' ? sharedNext : sharedNote} sharedStage={noStage} />)}</ul>
         <ShowAllZones limit={top} order="those with no clear reading or the oldest one first" />
       </div>
       <div>
@@ -127,11 +136,13 @@ function FieldWatchPanel({ farmId }: { farmId: string }) {
         </select>
       </div>
       {picked && <History farmId={farmId} zoneId={picked} />}
+      <Fold what="how this is read">
       <p className={small}>
         Greenness (NDVI) from free Sentinel-2 satellite passes. Passes are irregular: clouds leave gaps, and nothing is filled in.
         Greenness does not say why a crop looks the way it does.
         {from ? ` Your plan shows readings from ${day(from)}.` : ''} The gap and age settings are provisional.
       </p>
+      </Fold>
       <CopernicusCredit dates={zones.flatMap((z) => [z.latest?.date, ...z.history.map((p) => p.date)])} />
     </div>
   );

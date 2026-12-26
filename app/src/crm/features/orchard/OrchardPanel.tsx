@@ -6,6 +6,7 @@ import { apiGet } from '@crm/lib/api';
 import { useMemo } from 'react';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
+import { Fold } from '@crm/components/farm/Fold';
 
 interface Point { date: string; value: number }
 interface Block {
@@ -29,6 +30,9 @@ const n2 = (v: number) => Math.abs(v).toFixed(2);
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const list = (names: string[]) => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const small = 'text-[12px] leading-relaxed text-[var(--fg-muted)]';
+// Up to three blocks by name; more are counted (they lead the list below). Naming every one ran to 15 lines on a phone.
+const NAME_UP_TO = 3;
+const who = (names: string[]) => (names.length <= NAME_UP_TO ? list(names) : `${names.length.toLocaleString()} blocks, listed first below,`);
 
 export function OrchardPanel({ farmId }: { farmId: string }) {
   const q = useQuery({ queryKey: ['farm', 'orchard', farmId], queryFn: () => apiGet<Orchard>(`/farm/farms/${farmId}/orchard`), staleTime: 10 * 60_000 });
@@ -43,6 +47,7 @@ export function OrchardPanel({ farmId }: { farmId: string }) {
     <div className="space-y-6">
       <VigorPart vigor={vigor} settings={settings} />
       <FrostPart frost={frost} minFt={settings.min_spread_ft} />
+      <Fold what="how blocks are compared">
       <p className={`max-w-[80ch] ${small}`}>
         Greenness (NDVI) comes from free Sentinel-2 satellite images, averaged over each block. A block is compared when its newest trusted reading is within {settings.fresh_days} days of the newest on the farm.
         “Well behind” means at least {settings.lag_gap.toFixed(2)} below the middle value of the blocks compared: half of them are above it, half below. That level is a starting point and has not been checked in the field.
@@ -50,8 +55,9 @@ export function OrchardPanel({ farmId }: { farmId: string }) {
         Each dot in these images covers about 33 by 33 ft, so a block's reading mixes the trees or vines with the ground between the rows. When they are bare, the reading is mostly that ground cover.
         Missing trees are not counted: the dots are too coarse to see single trees.
         Every zone counts as a block unless it is drawn as a barn or a wetland, so a pond or yard drawn as a field will look behind. {leftOut}
-        {vigor.newest && ` Contains modified Copernicus Sentinel data ${new Date(vigor.newest).getUTCFullYear()}.`}
       </p>
+      </Fold>
+      {vigor.newest && <p className={small}>Contains modified Copernicus Sentinel data {new Date(vigor.newest).getUTCFullYear()}.</p>}
     </div>
   );
 }
@@ -80,8 +86,8 @@ function VigorPart({ vigor, settings }: { vigor: Vigor; settings: Orchard['setti
         <>
           <p className="mt-1 text-[14px]">
             {old
-              ? (behind.length ? `On ${on}, ${list(behind)} ${behind.length === 1 ? 'was' : 'were'} well behind the other blocks.` : `On ${on}, no block was well behind the others.`)
-              : (behind.length ? `${list(behind)} ${behind.length === 1 ? 'is' : 'are'} well behind the other blocks.` : 'No block is well behind the others.')}
+              ? (behind.length ? `On ${on}, ${who(behind)} ${behind.length === 1 ? 'was' : 'were'} well behind the other blocks.` : `On ${on}, no block was well behind the others.`)
+              : (behind.length ? `${who(behind)} ${behind.length === 1 ? 'is' : 'are'} well behind the other blocks.` : 'No block is well behind the others.')}
           </p>
           {vigor.middle !== null && vigor.newest && (
             <p className="mt-0.5 text-[13px] tabular-nums text-[var(--fg-muted)]">
@@ -132,6 +138,8 @@ function reading(b: Block, months: number, back: number): string {
 function FrostPart({ frost, minFt }: { frost: Frost; minFt: number }) {
   // Already ranked by the server, lowest (usually coldest) first; only cut short.
   const top = useZoneLimit(frost.blocks);
+  const lowest = frost.blocks.find((b) => b.above_lowest_ft === 0) ?? null;
+  const nearLowest = frost.blocks.filter((b) => b !== lowest && (b.above_lowest_ft === 0 || b.near_lowest)).length;
   const why = frost.status === 'unavailable' ? 'This hint uses the heights in the soil and land profile, which your account cannot use at the moment. The Features page shows what your plan includes.'
     : frost.status === 'no_heights' ? 'We have no heights for your blocks yet. Open the Land tab to fill them in. It covers farms in the United States.'
     : frost.status === 'too_few' ? 'Only one of your blocks has a height so far, so there is nothing to rank yet.'
@@ -146,26 +154,44 @@ function FrostPart({ frost, minFt }: { frost: Frost; minFt: number }) {
       {why ? <p className="mt-2 text-[13px] text-[var(--fg-muted)]">{why}</p> : (
         <>
           <p className="mt-1 max-w-[80ch] text-[13px] text-[var(--fg-muted)]">
-            On still, clear nights cold air drains downhill and settles on the lowest ground. So the blocks at the top of this list are usually the coldest.
+            On still, clear nights cold air drains downhill and settles on the lowest ground. So the lowest blocks are usually the coldest.
+          </p>
+          <Fold what="how blocks are ranked" className="mt-1">
+          <p className="max-w-[80ch] text-[13px] text-[var(--fg-muted)]">
             Blocks are ranked by the middle of each one's height range. A block less than {minFt} ft above the lowest is shown as about as low: the map cannot tell them apart. In a block that runs down a slope, its lower end is the colder part.
           </p>
-          <ol id={top.listId} className="mt-2">
-            {top.shown.map((b) => (
-              <li key={b.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-[var(--border)] py-2 text-[13px]">
-                <span className="min-w-0 break-words font-medium">{b.name}</span>
-                <span className="tabular-nums text-[var(--fg-muted)]">
-                  {b.low_ft === null || b.above_lowest_ft === null ? 'Height not known yet'
-                    : `${b.above_lowest_ft === 0 ? 'Lowest' : b.near_lowest ? 'About as low as the lowest' : `${b.above_lowest_ft.toLocaleString()} ft higher`}: ground from ${b.low_ft.toLocaleString()}${b.high_ft !== null && b.high_ft !== b.low_ft ? ` to ${b.high_ft.toLocaleString()}` : ''} ft above sea level`}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <ShowAllZones limit={top} noun="blocks" order="the lowest first" />
+          <p className={`mt-2 max-w-[80ch] ${small}`}>
+            We get one forecast for the whole farm, so frost is not forecast block by block. Heights come from a public elevation map (U.S. Geological Survey). It does not show trees, hedges, buildings or wind machines, which also change where cold air settles.
+          </p>
+          </Fold>
+          {lowest && (
+            <p className="mt-2 text-[13px] text-[var(--fg)]">
+              Lowest: <span className="font-medium">{lowest.name}</span>{lowest.low_ft !== null && `, ground from ${lowest.low_ft.toLocaleString()}${lowest.high_ft !== null && lowest.high_ft !== lowest.low_ft ? ` to ${lowest.high_ft.toLocaleString()}` : ''} ft above sea level`}.
+              {nearLowest > 0 && ` ${count(nearLowest, 'more block')} ${nearLowest === 1 ? 'is' : 'are'} about as low.`}
+            </p>
+          )}
+          {/* The full ranking behind a button: it repeats the blocks listed above, ten more rows on a phone. */}
+          <Fold what="the blocks, lowest first" className="mt-1">
+            <ol id={top.listId} className="mt-2">
+              {top.shown.map((b) => (
+                <li key={b.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-[var(--border)] py-2 text-[13px]">
+                  <span className="min-w-0 break-words font-medium">{b.name}</span>
+                  <span className="tabular-nums text-[var(--fg-muted)]">
+                    {b.low_ft === null || b.above_lowest_ft === null ? 'Height not known yet'
+                      : `${b.above_lowest_ft === 0 ? 'Lowest' : b.near_lowest ? 'About as low as the lowest' : `${b.above_lowest_ft.toLocaleString()} ft higher`}: ground from ${b.low_ft.toLocaleString()}${b.high_ft !== null && b.high_ft !== b.low_ft ? ` to ${b.high_ft.toLocaleString()}` : ''} ft above sea level`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <ShowAllZones limit={top} noun="blocks" order="the lowest first" />
+          </Fold>
         </>
       )}
-      <p className={`mt-2 max-w-[80ch] ${small}`}>
-        We get one forecast for the whole farm, so frost is not forecast block by block. Heights come from a public elevation map (U.S. Geological Survey). It does not show trees, hedges, buildings or wind machines, which also change where cold air settles.
-      </p>
+      {why && (
+        <p className={`mt-2 max-w-[80ch] ${small}`}>
+          We get one forecast for the whole farm, so frost is not forecast block by block. Heights come from a public elevation map (U.S. Geological Survey). It does not show trees, hedges, buildings or wind machines, which also change where cold air settles.
+        </p>
+      )}
     </section>
   );
 }

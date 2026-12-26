@@ -10,6 +10,7 @@ import { EmptyNote } from '@crm/components/farm/Panel';
 import { ShowAllZones, byNeed, useEditing, useMarkEditing, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import { PassTable, day, seasonLabel, useEvidence, type ZoneEvidence } from './shared';
 import { CopernicusCredit } from '@crm/components/farm/Credits';
+import { Fold, shared } from '@crm/components/farm/Fold';
 
 const field = 'mt-1 block h-9 w-full max-w-[220px] rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
 const NEED: Record<string, number> = { no_green_cover: 0, not_enough: 1, green_cover: 2, none: 3 };
@@ -34,6 +35,10 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
   const d = q.data;
   if (!d.zones.length) return <EmptyNote>Draw a zone first. Green cover is looked at zone by zone.</EmptyNote>;
   const byDefault = d.zones.find((z) => z.is_default);
+  // Said once for the list, not in every zone (it was the same two sentences 262 times on a big farm).
+  const defaults = d.zones.filter((z) => z.is_default).length;
+  const open = d.zones.some((z) => z.phase === 'open');
+  const sameDates = shared(d.zones, datesLine, 2, true);
 
   return (
     <div className="space-y-4 text-[13px]">
@@ -43,14 +48,23 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
         </select>
       </label>
 
+      {(defaults > 0 || open) && !q.isPlaceholderData && (
+        <p className="text-[12px] text-[var(--fg)]">
+          {defaults > 0 && <>{defaults === d.zones.length ? (d.zones.length === 1 ? 'This zone uses' : `All ${d.zones.length.toLocaleString('en-US')} zones use`) : `${defaults.toLocaleString('en-US')} of ${d.zones.length.toLocaleString('en-US')} zones use`} our default dates, not yours.{canEdit && ' Set your own for a truer answer.'} </>}
+          {open && 'A zone whose next crop is not in yet can change until it goes in.'}
+        </p>
+      )}
+      {sameDates && !q.isPlaceholderData && <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">Every zone: {sameDates}</p>}
+
       {q.isPlaceholderData
         ? <p role="status" className="text-[var(--fg-muted)]">Loading that season…</p>
         : <div>
-            <ul id={top.listId}>{top.shown.map((z) => <Zone key={`${z.zone_id}-${d.season}`} z={z} farmId={farmId} season={d.season} canEdit={canEdit} mark={mark} pin={top.pin} />)}</ul>
+            <ul id={top.listId}>{top.shown.map((z) => <Zone key={`${z.zone_id}-${d.season}`} z={z} farmId={farmId} season={d.season} canEdit={canEdit} mark={mark} pin={top.pin} sameDates={!!sameDates} />)}</ul>
             <ShowAllZones limit={top} order="those with no green cover seen first" />
           </div>}
 
       {!live && <p className="text-[12px] text-[var(--fg-muted)]">This is paused. What you already have stays here, and dates can't be changed for now.</p>}
+      <Fold what="how this is made, and what it cannot tell">
       <p className="max-w-[80ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">
         How this is made: greenness (the NDVI index) from Sentinel-2 satellite passes with a clear view, averaged over the zone, on the days between
         the two dates. A pass counts as green cover at {d.green_line.toFixed(2)} or more. That line comes from published work on winter cover and is a
@@ -61,6 +75,7 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
         of the zone is covered, or anything about tillage. A thin, young or late-sown cover crop can stay under the {d.green_line.toFixed(2)} line all
         season, so &quot;no green cover seen&quot; does not mean nothing was sown. Cloud, haze and snow hide the ground, so a day with no clear pass says nothing either way.
       </p>
+      </Fold>
       <CopernicusCredit dates={d.zones.flatMap((z) => z.passes.map((p) => p.date))} />
     </div>
   );
@@ -72,8 +87,15 @@ const REFUSED: Record<string, string> = {
   feature_not_available: "This is paused, so dates can't be changed for now.",
 };
 
-function Zone({ z, farmId, season, canEdit, mark, pin }: {
-  z: ZoneEvidence; farmId: string; season: number; canEdit: boolean;
+/** A zone's two dates and the passes looked at, in words. */
+function datesLine(z: ZoneEvidence): string {
+  const passes = !z.looked || z.phase === 'ahead' ? ''
+    : z.phase === 'open' ? ` Passes from ${day(z.looked.start)} to today.` : ` Passes from ${day(z.looked.start)} to ${day(z.looked.end)}.`;
+  return `Cash crop off ${day(z.cash_off, true)}, next crop in ${day(z.next_in, true)}${z.is_default ? ' (our default dates)' : ''}.${passes}`;
+}
+
+function Zone({ z, farmId, season, canEdit, mark, pin, sameDates }: {
+  z: ZoneEvidence; farmId: string; season: number; canEdit: boolean; sameDates: boolean;
   mark: (id: string, on: boolean) => void; pin: (id: string) => void;
 }) {
   const rowId = `${z.zone_id}-${season}`;
@@ -100,10 +122,6 @@ function Zone({ z, farmId, season, canEdit, mark, pin }: {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-[14px] font-semibold">{z.name} <span className="text-[12px] font-normal tabular-nums text-[var(--fg-muted)]">{z.acres.toLocaleString()} acres</span></h3>
-          <p className="mt-0.5 tabular-nums text-[var(--fg-muted)]">
-            Cash crop off {day(z.cash_off, true)}. Next crop in {day(z.next_in, true)}.
-            {z.is_default && <span className="text-[var(--fg)]"> These are our default dates, not yours.{canEdit && ' Set your own for a truer answer.'}</span>}
-          </p>
         </div>
         {canEdit && !edit && <Button ref={editBtn} size="sm" variant="outline" aria-label={`${z.is_default ? 'Set' : 'Change'} dates for ${z.name}`}
           onClick={() => { save.reset(); setSaved(false); setEdit({ cash_off: z.cash_off, next_in: z.next_in }); }}>{z.is_default ? 'Set dates' : 'Change dates'}</Button>}
@@ -130,11 +148,12 @@ function Zone({ z, farmId, season, canEdit, mark, pin }: {
           {saved && <p role="status" className="mt-2 text-[12px]">Saved. The answer below uses your dates for {z.name}.</p>}
           {z.phase === 'ahead'
             ? <p className="mt-2 text-[var(--fg-muted)]">Nothing to show yet: the cash crop comes off {day(z.cash_off)}.</p>
-            : <p className="mt-2 text-[14px] font-medium">{z.says}</p>}
-          {z.looked && z.phase !== 'ahead' && (
+            : <p className="mt-1 text-[14px] font-medium">{z.says}</p>}
+          {/* The two dates and the passes looked at, in one line; said once above the list instead when every zone has the same. */}
+          {!sameDates && <p className="mt-0.5 text-[12px] tabular-nums text-[var(--fg-muted)]">{datesLine(z)}</p>}
+          {z.looked && z.phase !== 'ahead' && counted < z.passes.length && (
             <p className="mt-0.5 text-[12px] tabular-nums text-[var(--fg-muted)]">
-              {z.phase === 'open' ? `Passes from ${day(z.looked.start)} to today. This can change until the next crop goes in.` : `Passes from ${day(z.looked.start)} to ${day(z.looked.end)}.`}
-              {counted < z.passes.length && ` ${z.passes.length - counted} of the ${z.passes.length} listed ${z.passes.length - counted === 1 ? 'is' : 'are'} not counted.`}
+              {`${z.passes.length - counted} of the ${z.passes.length} listed ${z.passes.length - counted === 1 ? 'is' : 'are'} not counted.`}
             </p>
           )}
           {z.passes.length > 0 && (
