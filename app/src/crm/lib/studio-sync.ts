@@ -21,6 +21,7 @@ import { useAuthStore } from './auth-store';
 import { currentStudioScope, onScopeChange } from './studio-scope';
 import { LEGACY_KEYS, type StudioKind } from './studio-storage';
 import { createSyncCore, type SyncConfig, type SyncDeps, type SyncedList } from './studio-sync-core';
+import { rolesCanEditStudio } from './studio-roles';
 
 export {
   LOAD_FAILED_TEXT, SAVE_FAILED_TEXT, VIEWER_TEXT, LOADING_TEXT, SIGNED_OUT_TEXT, CHANGED_ELSEWHERE_TEXT,
@@ -37,8 +38,12 @@ export const studioRequest: SyncDeps['request'] = (path, opts, tenant) =>
 
 /** Whether the person signed in may change studio twins and builds (the server's "setup"). */
 export function canEditStudio(): boolean {
-  const roles = useAuthStore.getState().user?.roles ?? [];
-  return roles.includes('platform:admin') || roles.includes('farm:onboard');
+  return rolesCanEditStudio(useAuthStore.getState().user?.roles);
+}
+
+/** The same rule for the page: every studio edit tool is shown only when this is true. */
+export function useCanEditStudio(): boolean {
+  return useAuthStore((s) => rolesCanEditStudio(s.user?.roles));
 }
 
 export function createSyncedList<T extends { id: string }, W extends { id: string }>(

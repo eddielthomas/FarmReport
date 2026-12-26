@@ -6,9 +6,25 @@
 
 import * as React from 'react';
 import { useTwinSync, type Twin } from '@crm/lib/twins-store';
-import { blockedText, heldText, type SyncConflict } from '@crm/lib/studio-sync';
-import { useHasRole } from '@crm/lib/auth-store';
+import { blockedText, heldText, useCanEditStudio, type SyncConflict } from '@crm/lib/studio-sync';
 import { useCapability } from '@crm/lib/catalogue';
+import { PHONE_QUERY, studioLayout, type StudioLayout } from './studio-layout';
+
+/** Phone or desktop, kept up to date as the window is resized or the phone turned. */
+export function useStudioLayout(): StudioLayout {
+  const get = () => (typeof window === 'undefined' ? 'desktop'
+    : window.matchMedia ? (window.matchMedia(PHONE_QUERY).matches ? 'phone' : 'desktop') : studioLayout(window.innerWidth));
+  const [layout, setLayout] = React.useState<StudioLayout>(get);
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(PHONE_QUERY);
+    const on = () => setLayout(mq.matches ? 'phone' : 'desktop');
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return layout;
+}
 
 export function StudioHeader({ crumbs, right }: { crumbs: React.ReactNode; right?: React.ReactNode }) {
   return (
@@ -149,7 +165,7 @@ export function useTwinsBlocked(): string | null {
 export function TwinSaveNote({ className = '' }: { className?: string }) {
   const s = useTwinSync();
   const blocked = useTwinsBlocked();
-  const canEdit = useHasRole('farm:onboard');
+  const canEdit = useCanEditStudio();
   const small = `text-[12px] ${className}`;
   if (blocked) {
     return (

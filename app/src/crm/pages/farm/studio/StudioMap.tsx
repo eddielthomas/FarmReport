@@ -12,14 +12,14 @@ import {
   MousePointer2, Ruler, LandPlot,
   Grid2x2, Square, Circle, Spline, Copy, Trash2, Undo2, Redo2, EyeOff, Tag,
   Sparkles, Clock, FileText, MapPin, X, Boxes, ExternalLink, MapPinned, ChevronDown,
-  Sprout, Activity, Loader2, Satellite, Waypoints, PenTool, Lock,
+  Sprout, Activity, Loader2, Satellite, Waypoints, PenTool, MoreHorizontal, ChevronUp,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@crm/lib/api';
 import { FeatureGate, InterestButton, StatusPill } from '@crm/components/farm/FeatureGate';
 import { CropHealthPanel } from '@crm/components/farm/CropHealthPanel';
 import { creditPrice, useCapability, useCatalogue, type Item } from '@crm/lib/catalogue';
 import {
-  useTwins, CATALOG, CATEGORY_LABEL, makeTwinFromCatalog, twinsToGeoJSON, circlePolygon,
+  useTwins, useTwinSync, CATALOG, CATEGORY_LABEL, makeTwinFromCatalog, twinsToGeoJSON, circlePolygon,
   geomAreaAcres, type TwinCategory, type CatalogItem, type Twin, type TwinGeom,
 } from '@crm/lib/twins-store';
 import { fetchSignals, bboxFromAoi, type SignalFeature, type ScanSignal } from '@crm/lib/gateway-signals';
@@ -28,7 +28,9 @@ import { launchScanJob, scanStartFailureText, scanStartUnknown, SCAN_UNKNOWN_HOL
 /** The line under the build button. failed: said as an alert. hold: the button waits (a build may have started). */
 type ScanMsg = { text: string; failed?: boolean; hold?: boolean };
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
-import { StudioHeader, TwinSaveNote, useTwinsBlocked } from './studio-ui';
+import { StudioHeader, TwinSaveNote, useTwinsBlocked, useStudioLayout } from './studio-ui';
+import { studioTools, toolGroup, modeAllowed, phoneToolSplit, type MapToolId } from './studio-layout';
+import { useCanEditStudio } from '@crm/lib/studio-sync';
 import { recordDetails, detailsWords } from '@crm/lib/studio-record';
 import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } from './weekly-schedule';
 import { useHasRole } from '@crm/lib/auth-store';
@@ -44,6 +46,8 @@ interface FarmProperty {
 // Notes, issues, tasks and a zone tool used to be here; they saved nothing and were removed
 // (docs/core/studio.md). Zones are made on the farm page, where they are saved.
 type Tool = 'select' | 'edit' | 'measure' | 'parcel' | 'place' | 'rect' | 'circle' | 'row' | 'freehand';
+/** A mouse or one-finger touch on the map: the parts the drawing handlers use. */
+type PointerEv = { lngLat: maplibregl.LngLat; point: maplibregl.Point; preventDefault(): void };
 type Tab = 'twin' | 'reports' | 'health';
 
 const BASE_PAINT = { 'raster-saturation': -0.05, 'raster-contrast': 0.1 };
@@ -290,6 +294,30 @@ export function StudioMap() {
   const [ready, setReady] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
 
+  // Only owners and managers see and use the tools that change twins (studio-layout.ts);
+  // the store and the server refuse a viewer's change as well.
+  const canEdit = useCanEditStudio();
+  const twinsBlocked = useTwinsBlocked();
+  const mayEdit = canEdit && !twinsBlocked;
+  const mayEditRef = React.useRef(mayEdit); mayEditRef.current = mayEdit;
+  // Phone: the map fills the screen, tools in a short bar + More, the panel a bottom sheet.
+  const isPhone = useStudioLayout() === 'phone';
+  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const sheetBtnRef = React.useRef<HTMLButtonElement>(null);
+  const sheetRef = React.useRef<HTMLDivElement>(null);
+  // A change that did not reach the server is said on the sheet's handle too, so it is not
+  // missed while the sheet is closed (the words and Try again are inside).
+  const sync = useTwinSync();
+  const notSaved = !!sync.saveError || sync.conflicts.length > 0;
+  const sheetOpenRef = React.useRef(sheetOpen); sheetOpenRef.current = sheetOpen;
+  // Closing the sheet from inside it (Escape) puts the focus back on its handle.
+  const closeSheet = React.useCallback(() => {
+    if (!sheetOpenRef.current) return;
+    if (sheetRef.current?.contains(document.activeElement)) sheetBtnRef.current?.focus();
+    setSheetOpen(false);
+  }, []);
+
   const [tool, setTool] = React.useState<Tool>('select');
   const [opacity, setOpacity] = React.useState(1);
   const [isolate, setIsolate] = React.useState(false);
@@ -336,7 +364,7 @@ export function StudioMap() {
   const drawCutawayRef = React.useRef<() => void>(() => {});
 
   const commit = (geom: TwinGeom) => {
-    const item = pendingRef.current; if (!item) return;
+    const item = pendingRef.current; if (!item || !mayEditRef.current) return;
     const twin = makeTwinFromCatalog(item, propRef.current); twin.geom = geom;
     addTwin(twin); setSelected(twin.id); setTab('twin');
   };
@@ -398,6 +426,10 @@ export function StudioMap() {
     });
 
     const hitLayers = ['twin-poly-fill', 'twin-point', 'twin-line'];
+    // Each drag-style handler runs for the mouse and for one finger, so the tools work on a phone.
+    const onDown = (h: (e: PointerEv) => void) => { map.on('mousedown', h); map.on('touchstart', (e) => { if (e.points.length === 1) h(e); }); };
+    const onMove = (h: (e: PointerEv) => void) => { map.on('mousemove', h); map.on('touchmove', (e) => { if (e.points.length === 1) h(e); }); };
+    const onUp = (h: (e: PointerEv) => void) => { map.on('mouseup', h); map.on('touchend', h); map.on('touchcancel', h); };
     map.on('click', (e) => {
       const t = toolRef.current; const ll: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       if (t === 'select') { const hits = map.queryRenderedFeatures(e.point, { layers: hitLayers }); const h = hits.find((f) => f.properties && (f.properties as { id?: string }).id); setSelected(h ? String((h.properties as { id: string }).id).replace(/__c$/, '') : null); if (h) setTab('twin'); return; }
@@ -407,8 +439,8 @@ export function StudioMap() {
     });
 
     let start: [number, number] | null = null;
-    map.on('mousedown', (e) => { const t = toolRef.current; if (t === 'rect' || t === 'circle') { e.preventDefault(); start = [e.lngLat.lng, e.lngLat.lat]; map.dragPan.disable(); } });
-    map.on('mousemove', (e) => {
+    onDown((e) => { const t = toolRef.current; if (t === 'rect' || t === 'circle') { e.preventDefault(); start = [e.lngLat.lng, e.lngLat.lat]; map.dragPan.disable(); } });
+    onMove((e) => {
       const t = toolRef.current; if (!start || (t !== 'rect' && t !== 'circle')) return;
       const cur: [number, number] = [e.lngLat.lng, e.lngLat.lat]; const src = map.getSource('draft') as maplibregl.GeoJSONSource | undefined; if (!src) return;
       let ring: [number, number][];
@@ -416,7 +448,7 @@ export function StudioMap() {
       else { const cx = (start[0] + cur[0]) / 2, cy = (start[1] + cur[1]) / 2; ring = circlePolygon([cx, cy], Math.max(1, metersBetween(start, cur) / 2)); }
       src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] });
     });
-    map.on('mouseup', (e) => {
+    onUp((e) => {
       const t = toolRef.current; if (!start || (t !== 'rect' && t !== 'circle')) return;
       const end: [number, number] = [e.lngLat.lng, e.lngLat.lat]; const s = start; start = null; map.dragPan.enable();
       (map.getSource('draft') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
@@ -431,11 +463,11 @@ export function StudioMap() {
     // ---- freehand boundary: drag to trace any organic parcel shape ----------
     let freePts: [number, number][] | null = null;
     const freeMinDeg = 0.00004; // ~4-5 m — sample cadence so the ring isn't dense
-    map.on('mousedown', (e) => {
+    onDown((e) => {
       if (toolRef.current !== 'freehand') return;
       e.preventDefault(); freePts = [[e.lngLat.lng, e.lngLat.lat]]; map.dragPan.disable();
     });
-    map.on('mousemove', (e) => {
+    onMove((e) => {
       if (!freePts || toolRef.current !== 'freehand') return;
       const p: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       const last = freePts[freePts.length - 1];
@@ -452,42 +484,42 @@ export function StudioMap() {
       if (pts.length >= 3 && pendingRef.current) commitRef.current({ type: 'polygon', ring: pts });
       setTool('select');
     };
-    map.on('mouseup', endFree);
+    onUp(endFree);
 
     let dragId: string | null = null, dragLast: [number, number] | null = null;
-    map.on('mousedown', (e) => {
-      if (toolRef.current !== 'select' || !selRef.current) return;
+    onDown((e) => {
+      if (toolRef.current !== 'select' || !selRef.current || !mayEditRef.current) return;
       const hits = map.queryRenderedFeatures(e.point, { layers: hitLayers });
       const h = hits.find((f) => f.properties && String((f.properties as { id: string }).id).replace(/__c$/, '') === selRef.current);
       if (!h) return; e.preventDefault(); dragId = selRef.current; dragLast = [e.lngLat.lng, e.lngLat.lat]; map.dragPan.disable(); map.getCanvas().style.cursor = 'grabbing';
     });
-    map.on('mousemove', (e) => {
+    onMove((e) => {
       if (!dragId || !dragLast) return; const cur: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       const dLng = cur[0] - dragLast[0], dLat = cur[1] - dragLast[1]; dragLast = cur;
       const t = twinsRef.current.find((x) => x.id === dragId); if (t) updateTwin(dragId, { geom: translate(t.geom, dLng, dLat) });
     });
     const endDrag = () => { if (dragId) { dragId = null; dragLast = null; map.dragPan.enable(); map.getCanvas().style.cursor = ''; } };
-    map.on('mouseup', endDrag); map.on('mouseout', endDrag);
+    onUp(endDrag); map.on('mouseout', endDrag);
 
     // ---- boundary vertex editing (edit tool) — precise, always-available -----
     const ringOf = (t: Twin | undefined): [number, number][] | null => t?.geom.type === 'polygon' ? t.geom.ring : t?.geom.type === 'polyline' ? t.geom.points : null;
     const setRing = (id: string, ring: [number, number][]) => { const t = twinsRef.current.find((x) => x.id === id); if (!t) return; if (t.geom.type === 'polygon') updateTwin(id, { geom: { ...t.geom, ring } }); else if (t.geom.type === 'polyline') updateTwin(id, { geom: { ...t.geom, points: ring } }); };
     let editIdx: number | null = null;
-    map.on('mousedown', (e) => {
-      if (toolRef.current !== 'edit' || !selRef.current) return;
+    onDown((e) => {
+      if (toolRef.current !== 'edit' || !selRef.current || !mayEditRef.current) return;
       const h = map.queryRenderedFeatures(e.point, { layers: ['edit-vert'] })[0];
       if (!h || (h.properties as { idx?: number })?.idx == null) return;
       e.preventDefault(); editIdx = Number((h.properties as { idx: number }).idx); map.dragPan.disable();
     });
-    map.on('mousemove', (e) => {
+    onMove((e) => {
       if (editIdx == null || !selRef.current) return;
       const ring = ringOf(twinsRef.current.find((x) => x.id === selRef.current)); if (!ring) return;
       setRing(selRef.current, ring.map((p, i) => (i === editIdx ? [e.lngLat.lng, e.lngLat.lat] as [number, number] : p)));
     });
     const endEdit = () => { if (editIdx != null) { editIdx = null; map.dragPan.enable(); } };
-    map.on('mouseup', endEdit); map.on('mouseout', endEdit);
+    onUp(endEdit); map.on('mouseout', endEdit);
     map.on('click', (e) => {
-      if (toolRef.current !== 'edit' || !selRef.current) return;
+      if (toolRef.current !== 'edit' || !selRef.current || !mayEditRef.current) return;
       const mid = map.queryRenderedFeatures(e.point, { layers: ['edit-mid'] })[0];
       if (!mid || (mid.properties as { idx?: number })?.idx == null) return;
       const ring = ringOf(twinsRef.current.find((x) => x.id === selRef.current)); if (!ring) return;
@@ -520,6 +552,9 @@ export function StudioMap() {
       const tg = ev.target as HTMLElement | null;
       if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
       const meta = ev.ctrlKey || ev.metaKey;
+      if (ev.key === 'Escape') { setVerts([]); setPending(null); setLibraryOpen(false); setMoreOpen(false); if (toolRef.current !== 'select') setTool('select'); closeSheet(); return; }
+      // The rest change twins: not for viewers.
+      if (!mayEditRef.current) return;
       if (meta && ev.key.toLowerCase() === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); }
       else if (meta && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); }
       else if (meta && ev.key.toLowerCase() === 'd' && selRef.current) { ev.preventDefault(); duplicateTwin(selRef.current); }
@@ -527,11 +562,18 @@ export function StudioMap() {
       else if (ev.key === 'Enter' && toolRef.current === 'parcel') finishFieldRef.current();
       else if (ev.key === 'Enter' && toolRef.current === 'row') finishRowRef.current();
       else if (ev.key === 'Backspace' && ['row', 'parcel'].includes(toolRef.current)) { ev.preventDefault(); setVerts((v) => v.slice(0, -1)); }
-      else if (ev.key === 'Escape') { setVerts([]); setPending(null); setLibraryOpen(false); if (toolRef.current !== 'select') setTool('select'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo, duplicateTwin, deleteTwin]);
+  }, [undo, redo, duplicateTwin, deleteTwin, closeSheet]);
+
+  // Someone who cannot change twins (or lost the right) is never left in a drawing tool.
+  React.useEffect(() => {
+    if (!modeAllowed(tool, mayEdit)) { setTool('select'); setPending(null); setVerts([]); }
+    if (!mayEdit) setLibraryOpen(false);
+  }, [mayEdit, tool]);
+  // Turning the phone or resizing the window: the map takes its new size.
+  React.useEffect(() => { if (ready) mapRef.current?.resize(); if (!isPhone) { setSheetOpen(false); setMoreOpen(false); } }, [isPhone, ready]);
 
   React.useEffect(() => { // property boundary + fly — focus tightly on THIS parcel
     const map = mapRef.current; if (!map || !ready || !property) return;
@@ -677,17 +719,72 @@ export function StudioMap() {
   };
 
   const canPlace = !!propertyId;
+  const showPanel = (k: Tab) => { setTab(k); if (isPhone) { setSheetOpen(true); setLibraryOpen(false); setMoreOpen(false); } };
+  const startShape = (t: Tool) => { const on = tool !== t; setTool(on ? t : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); };
+  const toolDef = (id: MapToolId): ToolDef => {
+    switch (id) {
+      case 'select': return { label: 'Select', title: mayEdit ? 'Select & move' : 'Select', icon: MousePointer2, active: tool === 'select', onClick: () => setTool('select') };
+      case 'edit': return { label: 'Edit outline', title: 'Edit boundary — drag vertices · click an edge to add · right-click to remove', icon: Waypoints, active: tool === 'edit', onClick: () => setTool(tool === 'edit' ? 'select' : 'edit') };
+      case 'measure': return { label: 'Measure', title: 'Measure (dbl-click reset)', icon: Ruler, active: tool === 'measure', onClick: () => setTool(tool === 'measure' ? 'select' : 'measure') };
+      case 'parcel': return { label: 'Parcel', title: 'Parcel — trace corners (click · dbl-click save). Or use ▢ ◯ ✎ for other shapes.', icon: LandPlot, active: tool === 'parcel', onClick: () => startShape('parcel') };
+      case 'freehand': return { label: 'Freehand', title: 'Freehand boundary — hold + drag to trace an organic parcel shape', icon: PenTool, active: tool === 'freehand', onClick: () => startShape('freehand') };
+      case 'library': return { label: 'Objects', title: 'Object library', icon: Grid2x2, active: libraryOpen || tool === 'place', onClick: () => { setLibraryOpen((v) => !v); if (tool === 'place') setTool('select'); if (isPhone) setSheetOpen(false); } };
+      case 'rect': return { label: 'Rectangle', title: 'Rectangle boundary (drag)', icon: Square, active: tool === 'rect', onClick: () => startShape('rect') };
+      case 'circle': return { label: 'Circle', title: 'Circle / pivot boundary (drag)', icon: Circle, active: tool === 'circle', onClick: () => startShape('circle') };
+      case 'row': return { label: 'Row', title: 'Row / line (click · dbl-click finish)', icon: Spline, active: tool === 'row', onClick: () => setTool(tool === 'row' ? 'select' : 'row') };
+      case 'duplicate': return { label: 'Duplicate', title: 'Duplicate (⌘D)', icon: Copy, disabled: !selected, onClick: () => { if (selected) duplicateTwin(selected); } };
+      case 'delete': return { label: 'Delete', title: 'Delete (Del)', icon: Trash2, disabled: !selected, onClick: () => { if (selected) deleteTwin(selected); } };
+      case 'undo': return { label: 'Undo', title: 'Undo (⌘Z)', icon: Undo2, onClick: undo };
+      case 'redo': return { label: 'Redo', title: 'Redo (⌘⇧Z)', icon: Redo2, onClick: redo };
+      case 'isolate': return { label: 'Spotlight farm', title: 'Isolate property', icon: EyeOff, active: isolate, onClick: () => setIsolate((v) => !v) };
+      case 'labels': return { label: 'Labels', title: 'Toggle labels', icon: Tag, active: showLabels, onClick: () => setShowLabels((v) => !v) };
+      case 'health': return { label: 'Crop health', title: 'Crop health', icon: Activity, active: tab === 'health' && (!isPhone || sheetOpen), onClick: () => showPanel('health') };
+      case 'reports': return { label: 'Reports', title: 'Reports', icon: FileText, active: tab === 'reports' && (!isPhone || sheetOpen), onClick: () => showPanel('reports') };
+    }
+  };
+  const railTools = studioTools(mayEdit);
+  const phoneTools = phoneToolSplit(mayEdit);
+  const canFinish = (tool === 'parcel' && verts.length >= 3) || (tool === 'row' && verts.length >= 2);
+  const hint = tool === 'place' ? (isPhone ? 'tap to drop' : 'click to drop')
+    : tool === 'freehand' ? (isPhone ? 'drag one finger to trace the outline' : 'hold + drag to trace the parcel outline')
+    : tool === 'rect' ? 'drag a rectangular boundary'
+    : tool === 'circle' ? 'drag a circular / pivot boundary'
+    : tool === 'measure' ? (isPhone ? 'tap points' : 'click points · dbl-click reset')
+    : tool === 'edit' ? (sel ? (isPhone ? 'drag a corner · tap an edge dot to add one' : 'drag a vertex · click an edge dot to add · right-click a vertex to remove') : 'select a field/parcel twin first, then edit its boundary')
+    : isPhone ? `tap corners, then Save · ${verts.length} pt` : `click corners · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`;
+  // Where floating notes sit: under the tool bar on a phone, at the top of the map otherwise.
+  const topNote = isPhone ? 'top-[3.75rem]' : 'top-4';
+  const sheetLabel = tab === 'twin' ? (sel ? `${sel.icon} ${sel.name}` : `Twins (${propertyTwins.length})`) : tab === 'health' ? 'Crop health' : 'Reports';
+
+  const panelNav = (
+    <nav aria-label="Panel" className="flex gap-1 border-b border-[var(--border)] p-2 text-xs">
+      {(['twin', 'health', 'reports'] as Tab[]).map((k) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`rounded-full px-3 capitalize transition ${isPhone ? 'py-2' : 'py-1.5'} ${tab === k ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{k === 'twin' ? (sel ? 'Twin' : `Twins (${propertyTwins.length})`) : k === 'health' ? 'Crop health' : k}</button>)}
+    </nav>
+  );
+  const panelBody = (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      {tab === 'twin' && <TwinInspector sel={sel} twins={propertyTwins} onSelect={(id) => setSelected(id)} onUpdate={updateTwin} onDelete={deleteTwin} onDuplicate={duplicateTwin} onOpenLibrary={() => { setLibraryOpen(true); if (isPhone) setSheetOpen(false); }} signals={signals} scanOpts={SCAN_OPTIONS} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} bbox={bbox} />}
+      {tab === 'reports' && <ReportsPanel property={property} />}
+      {tab === 'health' && (
+        <div className="p-4">
+          <h3 className="mb-3 text-sm font-semibold text-[var(--fg)]">Crop health</h3>
+          {property ? <FeatureGate feature="crop-health" reading><CropHealthPanel farmId={property.id} /></FeatureGate>
+            : <p className="text-[13px] text-[var(--fg-muted)]">Select a property first.</p>}
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--fg)]">
+    <div className={`flex flex-col bg-[var(--bg)] text-[var(--fg)] ${isPhone ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'}`}>
       <StudioHeader
         crumbs={<><a href="/studio.html?view=explorer" className="hover:text-[var(--fg)]">Studio</a><span className="mx-2 opacity-40">/</span><span className="text-[var(--fg)]">Property Map</span></>}
         right={
           <>
             <div className="relative">
-              <button onClick={() => setPickerOpen((v) => !v)} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--fg)] hover:border-[var(--accent)]"><Sprout className="size-3.5 text-[var(--accent)]" /> {property ? property.name : farms === null ? 'Loading…' : 'Select property'} <ChevronDown className="size-3.5 opacity-60" /></button>
+              <button onClick={() => setPickerOpen((v) => !v)} aria-expanded={pickerOpen} className="inline-flex max-w-[60vw] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--fg)] hover:border-[var(--accent)]"><Sprout className="size-3.5 shrink-0 text-[var(--accent)]" /> <span className="truncate">{property ? property.name : farms === null ? 'Loading…' : 'Select property'}</span> <ChevronDown className="size-3.5 shrink-0 opacity-60" /></button>
               {pickerOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1 max-h-72 w-64 overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-popover)]">
+                <div className="absolute right-0 top-full z-40 mt-1 max-h-72 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-popover)]">
                   {(farms ?? []).length === 0 ? <div className="px-3 py-3 text-xs text-[var(--fg-muted)]">No farms. <a href="/operations.html?view=onboard" className="text-[var(--accent)] hover:underline">Onboard →</a></div>
                     : (farms ?? []).map((f) => <button key={f.id} onClick={() => { setPropertyId(f.id); setPickerOpen(false); setSelected(null); }} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition ${f.id === propertyId ? 'bg-[color-mix(in_oklch,var(--accent)_12%,transparent)] text-[var(--fg)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)]'}`}><MapPinned className="size-3.5 text-[var(--accent)]" /><span className="flex-1 truncate">{f.name}</span>{f.id === propertyId && <span className="text-[var(--accent)]">✓</span>}</button>)}
                 </div>
@@ -698,10 +795,10 @@ export function StudioMap() {
         }
       />
 
-      <div className="relative flex flex-1">
-        <div className="relative flex-1">
-          {failed ? <div className="grid h-full min-h-[74vh] place-items-center"><div className="text-center text-[var(--fg-muted)]"><MapPinned className="mx-auto size-6" /><p className="mt-2 text-sm">Map needs WebGL, which this browser couldn't start.</p></div></div>
-            : <div ref={containerRef} style={{ position: 'absolute', inset: 0, minHeight: '74vh' }} aria-label="Property placement map" />}
+      <div className={`relative flex min-h-0 flex-1 ${isPhone ? 'flex-col' : ''}`}>
+        <div className="relative min-h-0 flex-1">
+          {failed ? <div className={`grid h-full place-items-center ${isPhone ? '' : 'min-h-[74vh]'}`}><div className="text-center text-[var(--fg-muted)]"><MapPinned className="mx-auto size-6" /><p className="mt-2 text-sm">Map needs WebGL, which this browser couldn't start.</p></div></div>
+            : <div ref={containerRef} style={{ position: 'absolute', inset: 0, minHeight: isPhone ? undefined : '74vh' }} aria-label="Property placement map" />}
 
           {/* Photoreal soil-strata cutaway overlay — drawn on the pitched map when
               a property is isolated, so the parcel reads as a lifted 3D earth block. */}
@@ -711,73 +808,76 @@ export function StudioMap() {
           )}
 
           {!failed && isolate && property?.boundaries && (
-            <p className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center text-[12px] text-white/80">The soil layers are an illustration, not a survey of this farm.</p>
+            <p className={`pointer-events-none absolute z-10 text-[12px] text-white/80 ${isPhone ? 'bottom-10 left-2 right-16 text-left text-[11px]' : 'inset-x-0 top-4 text-center'}`}>The soil layers are an illustration, not a survey of this farm.</p>
           )}
 
           {!failed && property && unplaced(property) && (
-            <div role="status" className="absolute left-1/2 top-4 z-20 w-[min(92%,460px)] -translate-x-1/2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
+            <div role="status" className={`absolute left-1/2 ${topNote} z-20 w-[min(92%,460px)] -translate-x-1/2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]`}>
               <p className="font-semibold">{property.name} has no outline yet</p>
-              <p className="mt-1 text-[var(--fg-muted)]">So the map can't show where it is, and the picture behind this note is not this farm. Draw the farm's edge with the parcel tool on the left to place it.</p>
+              <p className="mt-1 text-[var(--fg-muted)]">So the map can't show where it is, and the picture behind this note is not this farm. {mayEdit ? "Draw the farm's edge with the parcel tool to place it." : "An owner or manager can draw the farm's edge to place it."}</p>
             </div>
           )}
 
           {deletedName && (
-            <div role="status" className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
-              <span>"{deletedName}" was deleted.</span>
+            <div role="status" className={`absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)] ${isPhone ? 'bottom-10' : 'bottom-4'}`}>
+              <span className="truncate">"{deletedName}" was deleted.</span>
               <button onClick={() => { undo(); setDeletedName(null); }} className="font-semibold text-[var(--accent)] hover:underline">Undo</button>
               <button onClick={() => setDeletedName(null)} aria-label="Close" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">×</button>
             </div>
           )}
 
-          {/* LEFT TOOL RAIL */}
-          <div className="absolute left-3 top-1/2 z-20 -translate-y-1/2">
-            <div className="flex flex-col items-center gap-0.5 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-1.5 shadow-[var(--shadow-popover)] backdrop-blur-xl">
-              <TB active={tool === 'select'} onClick={() => setTool('select')} title="Select & move" icon={MousePointer2} />
-              <TB active={tool === 'edit'} onClick={() => setTool(tool === 'edit' ? 'select' : 'edit')} title="Edit boundary — drag vertices · click an edge to add · right-click to remove" icon={Waypoints} />
-              <Div />
-              <TB active={tool === 'measure'} onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')} title="Measure (dbl-click reset)" icon={Ruler} />
-              <TB active={tool === 'parcel'} onClick={() => { const on = tool !== 'parcel'; setTool(on ? 'parcel' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Parcel — trace corners (click · dbl-click save). Or use ▢ ◯ ✎ for other shapes." icon={LandPlot} />
-              <TB active={tool === 'freehand'} onClick={() => { const on = tool !== 'freehand'; setTool(on ? 'freehand' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Freehand boundary — hold + drag to trace an organic parcel shape" icon={PenTool} />
-              <Div />
-              <TB active={libraryOpen || tool === 'place'} onClick={() => { setLibraryOpen((v) => !v); if (tool === 'place') setTool('select'); }} title="Object library" icon={Grid2x2} />
-              <TB active={tool === 'rect'} onClick={() => { const on = tool !== 'rect'; setTool(on ? 'rect' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Rectangle boundary (drag)" icon={Square} />
-              <TB active={tool === 'circle'} onClick={() => { const on = tool !== 'circle'; setTool(on ? 'circle' : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); }} title="Circle / pivot boundary (drag)" icon={Circle} />
-              <TB active={tool === 'row'} onClick={() => setTool(tool === 'row' ? 'select' : 'row')} title="Row / line (click · dbl-click finish)" icon={Spline} />
-              <TB onClick={() => selected && duplicateTwin(selected)} title="Duplicate (⌘D)" icon={Copy} />
-              <TB onClick={() => { if (selected) deleteTwin(selected); }} title="Delete (Del)" icon={Trash2} />
-              <TB onClick={undo} title="Undo (⌘Z)" icon={Undo2} />
-              <TB onClick={redo} title="Redo (⌘⇧Z)" icon={Redo2} />
-              <Div />
-              <TB active={isolate} onClick={() => setIsolate((v) => !v)} title="Isolate property" icon={EyeOff} />
-              <TB active={showLabels} onClick={() => setShowLabels((v) => !v)} title="Toggle labels" icon={Tag} />
-              <Div />
-              <TB active={tab === 'health'} onClick={() => setTab('health')} title="Crop health" icon={Activity} />
-              <TB active={tab === 'reports'} onClick={() => setTab('reports')} title="Reports" icon={FileText} />
+          {isPhone ? (
+            /* PHONE TOOL BAR: a few tools, the rest under More. */
+            <div className="absolute left-2 top-2 z-30">
+              <div role="toolbar" aria-label="Map tools" className="flex items-center gap-0.5 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_94%,transparent)] p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl">
+                {phoneTools.bar.map((id) => <TB key={id} big {...toolDef(id)} />)}
+                <button type="button" onClick={() => { setMoreOpen((v) => !v); setLibraryOpen(false); setSheetOpen(false); }} aria-expanded={moreOpen} aria-controls="studio-more-tools" aria-label="More tools" title="More tools" className={`grid size-10 place-items-center rounded-[var(--radius-lg)] transition ${moreOpen ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--fg)]'}`}><MoreHorizontal className="size-5" /></button>
+              </div>
+              {moreOpen && (
+                <div id="studio-more-tools" role="group" aria-label="More tools" className="mt-2 w-[calc(100vw-1rem)] max-w-[22rem] rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]">
+                  <div className="grid grid-cols-3 gap-1">
+                    {phoneTools.more.map((id) => { const d = toolDef(id); const Icon = d.icon; return (
+                      <button key={id} type="button" aria-pressed={d.active ?? undefined} disabled={d.disabled} onClick={() => { d.onClick(); setMoreOpen(false); }} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-[var(--radius-lg)] px-1 py-2 text-[11px] leading-tight transition disabled:opacity-40 ${d.active ? 'bg-[color-mix(in_oklch,var(--accent)_16%,transparent)] text-[var(--fg)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--fg)]'}`}>
+                        <Icon className="size-4" />{d.label}
+                      </button>
+                    ); })}
+                  </div>
+                  <label className="mt-2 flex items-center gap-3 border-t border-[var(--border)] px-1 pt-2 text-[11px] text-[var(--fg-muted)]">
+                    <span className="shrink-0">Satellite picture</span>
+                    <input type="range" min={0.2} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--accent)]" aria-label="Layer opacity" />
+                  </label>
+                </div>
+              )}
             </div>
-            {/* opacity slider */}
-            <div className="mt-2 flex flex-col items-center gap-1 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-2 backdrop-blur-xl">
-              <div className="text-[8px] uppercase tracking-wider text-[var(--accent)]">Opac</div>
-              <input type="range" min={0.2} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="h-20 w-1.5 accent-[var(--accent)]" style={{ writingMode: 'vertical-lr', WebkitAppearance: 'slider-vertical' } as React.CSSProperties} aria-label="Layer opacity" />
+          ) : (
+            /* LEFT TOOL RAIL */
+            <div className="absolute left-3 top-1/2 z-20 -translate-y-1/2">
+              <div role="toolbar" aria-label="Map tools" aria-orientation="vertical" className="flex flex-col items-center gap-0.5 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-1.5 shadow-[var(--shadow-popover)] backdrop-blur-xl">
+                {railTools.map((id, i) => (
+                  <React.Fragment key={id}>
+                    {i > 0 && toolGroup(id) !== toolGroup(railTools[i - 1]) && <Div />}
+                    <TB {...toolDef(id)} />
+                  </React.Fragment>
+                ))}
+              </div>
+              {/* opacity slider */}
+              <div className="mt-2 flex flex-col items-center gap-1 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-2 backdrop-blur-xl">
+                <div className="text-[8px] uppercase tracking-wider text-[var(--accent)]">Opac</div>
+                <input type="range" min={0.2} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="h-20 w-1.5 accent-[var(--accent)]" style={{ writingMode: 'vertical-lr', WebkitAppearance: 'slider-vertical' } as React.CSSProperties} aria-label="Layer opacity" />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* background HD-twin build jobs (non-blocking dock) */}
-          <ScanJobsRunner onOpenTwin={(id) => { setSelected(id); setTab('twin'); const t = twinsRef.current.find((x) => x.id === id); if (t) mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} />
+          <ScanJobsRunner onOpenTwin={(id) => { setSelected(id); showPanel('twin'); const t = twinsRef.current.find((x) => x.id === id); if (t) mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} />
 
           {/* contextual hint */}
           {(tool !== 'select') && (
-            <div className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[color-mix(in_oklch,var(--accent)_45%,transparent)] bg-[color-mix(in_oklch,var(--surface)_88%,transparent)] px-4 py-1.5 text-xs backdrop-blur-xl">
+            <div className={`absolute z-20 flex items-center gap-x-3 gap-y-1 border border-[color-mix(in_oklch,var(--accent)_45%,transparent)] bg-[color-mix(in_oklch,var(--surface)_88%,transparent)] px-4 py-1.5 text-xs backdrop-blur-xl ${isPhone ? 'inset-x-2 top-[3.75rem] flex-wrap rounded-[var(--radius-xl)]' : 'left-1/2 top-4 -translate-x-1/2 rounded-full'}`}>
               {pending && ['place', 'rect', 'circle', 'row', 'freehand', 'parcel'].includes(tool) && <span className="text-lg">{pending.icon}</span>}
               <span className="text-[var(--accent)] capitalize">{tool === 'place' && pending ? `Place ${pending.name}` : tool === 'freehand' ? 'Freehand parcel' : tool}</span>
-              <span className="text-[var(--fg-muted)]">
-                {tool === 'place' ? 'click to drop'
-                  : tool === 'freehand' ? 'hold + drag to trace the parcel outline'
-                  : tool === 'rect' ? 'drag a rectangular boundary'
-                  : tool === 'circle' ? 'drag a circular / pivot boundary'
-                  : tool === 'measure' ? 'click points · dbl-click reset'
-                  : tool === 'edit' ? (sel ? 'drag a vertex · click an edge dot to add · right-click a vertex to remove' : 'select a field/parcel twin first, then edit its boundary')
-                  : `click corners · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`}
-              </span>
+              <span className="text-[var(--fg-muted)]">{hint}</span>
+              {canFinish && <button onClick={() => (tool === 'parcel' ? finishField() : finishRow())} className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--fg-on-accent)]">Save</button>}
               <button onClick={() => { setTool('select'); setVerts([]); }} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)]">Cancel</button>
             </div>
           )}
@@ -786,46 +886,58 @@ export function StudioMap() {
           {!canPlace && !failed && <div className="pointer-events-none absolute inset-x-0 top-20 z-10 flex justify-center"><div className="pointer-events-auto rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] px-4 py-3 text-center text-sm text-[var(--fg-muted)] shadow-[var(--shadow-popover)] backdrop-blur-xl"><Sprout className="mx-auto size-5 text-[var(--accent)]" /><div className="mt-1 font-medium text-[var(--fg)]">Select your property to begin</div></div></div>}
 
           {/* library drawer */}
-          {libraryOpen && (
-            <div className="absolute left-16 top-4 z-30 flex w-[340px] max-w-[80vw] flex-col gap-2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_96%,transparent)] p-3 shadow-[var(--shadow-popover)] backdrop-blur-xl">
-              <div className="flex items-center justify-between"><div><div className="text-[10px] uppercase tracking-[0.22em] text-[var(--accent)]">Object Library</div><div className="text-sm font-medium text-[var(--fg)]">Place a digital twin</div></div><button onClick={() => setLibraryOpen(false)} className="text-[var(--fg-muted)] hover:text-[var(--fg)]"><X className="size-4" /></button></div>
+          {libraryOpen && mayEdit && (
+            <div role="dialog" aria-label="Object library" className={`absolute z-30 flex flex-col gap-2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_96%,transparent)] p-3 shadow-[var(--shadow-popover)] backdrop-blur-xl ${isPhone ? 'inset-x-2 top-[3.75rem]' : 'left-16 top-4 w-[340px] max-w-[80vw]'}`}>
+              <div className="flex items-center justify-between"><div><div className="text-[10px] uppercase tracking-[0.22em] text-[var(--accent)]">Object Library</div><div className="text-sm font-medium text-[var(--fg)]">Place a digital twin</div></div><button onClick={() => setLibraryOpen(false)} aria-label="Close the object library" className="text-[var(--fg-muted)] hover:text-[var(--fg)]"><X className="size-4" /></button></div>
               <div className="flex flex-wrap gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-sunken)] p-0.5 text-[10px]">{CATS.map((c) => <button key={c} onClick={() => setCat(c)} className={`rounded-full px-2 py-0.5 transition ${cat === c ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{CATEGORY_LABEL[c].split(' ')[0]}</button>)}</div>
-              <div className="grid max-h-[46vh] grid-cols-3 gap-2 overflow-y-auto">{CATALOG.filter((i) => i.category === cat).map((it) => <button key={it.kind} onClick={() => pickObject(it)} className="flex flex-col items-center gap-1 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-center transition hover:border-[var(--accent)]"><div className="flex size-10 items-center justify-center rounded-lg text-2xl" style={{ background: it.color + '22', border: `1px solid ${it.color}55` }}>{it.icon}</div><div className="text-[11px] font-medium leading-tight text-[var(--fg)]">{it.name}</div><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{it.defaultGeomType}</div></button>)}</div>
+              <div className={`grid grid-cols-3 gap-2 overflow-y-auto ${isPhone ? 'max-h-[45dvh]' : 'max-h-[46vh]'}`}>{CATALOG.filter((i) => i.category === cat).map((it) => <button key={it.kind} onClick={() => pickObject(it)} className="flex flex-col items-center gap-1 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-center transition hover:border-[var(--accent)]"><div className="flex size-10 items-center justify-center rounded-lg text-2xl" style={{ background: it.color + '22', border: `1px solid ${it.color}55` }}>{it.icon}</div><div className="text-[11px] font-medium leading-tight text-[var(--fg)]">{it.name}</div><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{it.defaultGeomType}</div></button>)}</div>
             </div>
           )}
 
-          {/* bottom: parcel strip */}
-          <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 px-4 pb-3">
-            {propertyTwins.length > 0 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">{propertyTwins.slice(0, 12).map((t) => <button key={t.id} onClick={() => { setSelected(t.id); setTab('twin'); mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs backdrop-blur-xl transition ${selected === t.id ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--surface)_90%,transparent)]' : 'border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)]'}`}><div className="flex items-center gap-2"><span>{t.icon}</span><span className="font-medium text-[var(--fg)]">{t.name}</span></div><div className="mt-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{t.kind}{geomAreaAcres(t.geom) != null ? ` · ${geomAreaAcres(t.geom)!.toFixed(1)} ac` : ''}</div></button>)}</div>
-            )}
-          </div>
+          {/* bottom: parcel strip (on a phone the twins are in the sheet instead) */}
+          {!isPhone && (
+            <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 px-4 pb-3">
+              {propertyTwins.length > 0 && (
+                <div className="flex gap-2 overflow-x-auto pb-1">{propertyTwins.slice(0, 12).map((t) => <button key={t.id} onClick={() => { setSelected(t.id); setTab('twin'); mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs backdrop-blur-xl transition ${selected === t.id ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--surface)_90%,transparent)]' : 'border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)]'}`}><div className="flex items-center gap-2"><span>{t.icon}</span><span className="font-medium text-[var(--fg)]">{t.name}</span></div><div className="mt-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{t.kind}{geomAreaAcres(t.geom) != null ? ` · ${geomAreaAcres(t.geom)!.toFixed(1)} ac` : ''}</div></button>)}</div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* RIGHT PANEL */}
-        <aside className="flex w-[360px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" style={{ maxHeight: 'calc(100vh - 3.5rem)' }}>
-          <nav className="flex gap-1 border-b border-[var(--border)] p-2 text-xs">
-            {(['twin', 'health', 'reports'] as Tab[]).map((k) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1.5 capitalize transition ${tab === k ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>{k === 'twin' ? (sel ? 'Twin' : `Twins (${propertyTwins.length})`) : k === 'health' ? 'Crop health' : k}</button>)}
-          </nav>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {tab === 'twin' && <TwinInspector sel={sel} twins={propertyTwins} onSelect={(id) => setSelected(id)} onUpdate={updateTwin} onDelete={deleteTwin} onDuplicate={duplicateTwin} onOpenLibrary={() => setLibraryOpen(true)} signals={signals} scanOpts={SCAN_OPTIONS} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} bbox={bbox} />}
-            {tab === 'reports' && <ReportsPanel property={property} />}
-            {tab === 'health' && (
-              <div className="p-4">
-                <h3 className="mb-3 text-sm font-semibold text-[var(--fg)]">Crop health</h3>
-                {property ? <FeatureGate feature="crop-health" reading><CropHealthPanel farmId={property.id} /></FeatureGate>
-                  : <p className="text-[13px] text-[var(--fg-muted)]">Select a property first.</p>}
+        {isPhone ? (
+          /* PHONE BOTTOM SHEET: a handle that is always there; the panel opens above it. */
+          <section aria-label="Twin panel" className="relative z-30 shrink-0 border-t border-[var(--border)] bg-[var(--surface)]">
+            {sheetOpen && (
+              <div ref={sheetRef} id="studio-sheet" className="absolute inset-x-0 bottom-full flex max-h-[min(65dvh,calc(100dvh-12rem))] flex-col rounded-t-[var(--radius-2xl)] border border-b-0 border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-popover)]">
+                <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-[var(--border-strong)]" aria-hidden />
+                {panelNav}
+                {panelBody}
               </div>
             )}
-          </div>
-        </aside>
+            <button ref={sheetBtnRef} type="button" onClick={() => { setSheetOpen((v) => !v); setMoreOpen(false); setLibraryOpen(false); }} aria-expanded={sheetOpen} aria-controls="studio-sheet" className="flex h-14 w-full items-center gap-3 px-4 text-left">
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--fg)]">{sheetLabel}</span>
+              {notSaved && !sheetOpen && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--risk-high)]"><span className="size-1.5 rounded-full bg-[var(--risk-high)]" aria-hidden />Not saved</span>}
+              <span className="shrink-0 text-xs text-[var(--fg-muted)]">{sheetOpen ? 'Close' : 'Open'}</span>
+              <ChevronUp className={`size-4 shrink-0 text-[var(--fg-muted)] transition-transform ${sheetOpen ? 'rotate-180' : ''}`} aria-hidden />
+            </button>
+          </section>
+        ) : (
+          /* RIGHT PANEL */
+          <aside className="flex w-[360px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" style={{ maxHeight: 'calc(100vh - 3.5rem)' }}>
+            {panelNav}
+            {panelBody}
+          </aside>
+        )}
       </div>
     </div>
   );
 }
 
-function TB({ active, onClick, title, icon: Icon }: { active?: boolean; onClick?: () => void; title: string; icon: React.ComponentType<{ className?: string }> }) {
-  return <button onClick={onClick} title={title} className={`grid size-8 place-items-center rounded-[var(--radius-lg)] transition ${active ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--fg)]'}`}><Icon className="size-4" /></button>;
+type ToolDef = { label: string; title: string; icon: React.ComponentType<{ className?: string }>; active?: boolean; disabled?: boolean; onClick: () => void };
+
+/** A map tool button. `active` is said as pressed for tools that stay on; `big` is the phone size. */
+function TB({ active, onClick, title, icon: Icon, disabled, big }: Omit<ToolDef, 'label'> & { label?: string; big?: boolean }) {
+  return <button type="button" onClick={onClick} title={title} aria-label={title} aria-pressed={active ?? undefined} disabled={disabled} className={`grid place-items-center rounded-[var(--radius-lg)] transition disabled:opacity-40 ${big ? 'size-10' : 'size-8'} ${active ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--fg)]'}`}><Icon className={big ? 'size-5' : 'size-4'} /></button>;
 }
 function Div() { return <div className="my-1 h-px w-5 bg-[var(--border)]" />; }
 
@@ -834,7 +946,7 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
   onUpdate: (id: string, patch: Partial<Twin>) => void; onDelete: (id: string) => void; onDuplicate: (id: string) => void; onOpenLibrary: () => void;
   signals: SignalsState; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null; bbox: [number, number, number, number] | null;
 }) {
-  const canEdit = useHasRole('farm:onboard');
+  const canEdit = useCanEditStudio();
   // Twins not in this plan (the Buyer plan has the map without them): the map still works.
   const blocked = useTwinsBlocked();
   if (!sel) {
@@ -843,21 +955,21 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
         <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3>{canEdit && !blocked && <button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button>}</div>
         <TwinSaveNote className="mb-3" />
         {/* live signals for the property */}
-        <SignalsCard signals={signals} bbox={bbox} scanOpts={scanOpts} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} />
+        <SignalsCard signals={signals} bbox={bbox} scanOpts={scanOpts} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} canBuild={canEdit && !blocked} />
         {!blocked && <div className="mt-3 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">On this property · {twins.length}</div>}
-        {blocked ? null : twins.length === 0 ? <div className="mt-2 rounded-[var(--radius-lg)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--fg-muted)]">No twins yet. Open the object library and draw one.</div>
+        {blocked ? null : twins.length === 0 ? <div className="mt-2 rounded-[var(--radius-lg)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--fg-muted)]">{canEdit ? 'No twins yet. Open the object library and draw one.' : 'No twins yet. An owner or manager can add them.'}</div>
           : <ul className="mt-2 space-y-1.5">{twins.map((t) => <li key={t.id}><button onClick={() => onSelect(t.id)} className="flex w-full items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-left hover:border-[var(--accent)]"><span className="flex size-8 items-center justify-center rounded-md text-lg" style={{ background: t.color + '22', border: `1px solid ${t.color}55` }}>{t.icon}</span><span className="flex-1"><span className="block text-sm text-[var(--fg)]">{t.name}</span><span className="block text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind}</span></span>{t.status.online && <span className="text-[12px] text-[var(--fg-muted)]">In service</span>}</button></li>)}</ul>}
       </div>
     );
   }
   const t = sel; const g = t.geom;
-  const num = (label: string, value: number, on: (v: number) => void) => <label className="flex flex-col gap-1 text-[11px]"><span className="uppercase tracking-wider text-[var(--fg-subtle)]">{label}</span><input type="number" value={Number.isFinite(value) ? value : 0} step={0.1} onChange={(e) => on(Number(e.target.value))} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-sm text-[var(--fg)]" /></label>;
+  const num = (label: string, value: number, on: (v: number) => void) => <label className="flex flex-col gap-1 text-[11px]"><span className="uppercase tracking-wider text-[var(--fg-subtle)]">{label}</span><input type="number" value={Number.isFinite(value) ? value : 0} step={0.1} readOnly={!canEdit} onChange={(e) => { if (canEdit) on(Number(e.target.value)); }} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-sm text-[var(--fg)]" /></label>;
   return (
     <div className="p-4">
       <div className="mb-3 flex items-center gap-2"><button onClick={() => onSelect(null)} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)]">← All</button><a href={`/studio.html?twin=${t.id}`} className="ml-auto inline-flex items-center gap-1 text-[11px] text-[var(--accent)] hover:underline">Full detail <ExternalLink className="size-3" /></a></div>
       <div className="mb-3 flex items-start gap-3 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
         <div className="flex size-12 items-center justify-center rounded-lg text-2xl" style={{ background: t.color + '22', border: `1px solid ${t.color}55` }}>{t.icon}</div>
-        <div className="flex-1"><input value={t.name} onChange={(e) => onUpdate(t.id, { name: e.target.value })} className="w-full bg-transparent text-base font-medium text-[var(--fg)] outline-none" /><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind} · {g.type}{geomAreaAcres(g) != null ? ` · ${geomAreaAcres(g)!.toFixed(1)} ac` : ''}</div></div>
+        <div className="flex-1"><input value={t.name} readOnly={!canEdit} aria-label="Twin name" onChange={(e) => { if (canEdit) onUpdate(t.id, { name: e.target.value }); }} className="w-full bg-transparent text-base font-medium text-[var(--fg)] outline-none" /><div className="text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind} · {g.type}{geomAreaAcres(g) != null ? ` · ${geomAreaAcres(g)!.toFixed(1)} ac` : ''}</div></div>
       </div>
       {canEdit && <div className="mb-3 grid grid-cols-3 gap-1">
         <button onClick={() => onDuplicate(t.id)} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11px] text-[var(--fg)] hover:border-[var(--accent)]">Duplicate</button>
@@ -869,7 +981,7 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
       {g.type === 'circle' && <div className="mb-3">{num('Radius (m)', g.radiusM, (v) => onUpdate(t.id, { geom: { ...g, radiusM: v } }))}</div>}
       {g.type === 'point' && <div className="mb-3 grid grid-cols-2 gap-2">{num('Scale', g.scale, (v) => onUpdate(t.id, { geom: { ...g, scale: v } }))}{num('Rotation°', g.rotation, (v) => onUpdate(t.id, { geom: { ...g, rotation: v } }))}</div>}
       {t.status.readings.length > 0 && <div className="mb-3"><div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">Readings</div><div className="grid grid-cols-2 gap-1">{t.status.readings.map((r, i) => <div key={i} className="rounded-md border border-[var(--border)] bg-[var(--surface-sunken)] px-2 py-1 text-xs"><div className="text-[9px] uppercase tracking-wider text-[var(--fg-subtle)]">{r.label}</div><div className="text-[var(--fg)]">{r.value}{r.unit && <span className="ml-1 text-[var(--fg-muted)]">{r.unit}</span>}</div></div>)}</div></div>}
-      <a href={`/studio.html?twin=${t.id}`} className="block rounded-md bg-[var(--accent)] px-3 py-2 text-center text-xs font-semibold text-[var(--fg-on-accent)]">Edit specs · maintenance · docs →</a>
+      <a href={`/studio.html?twin=${t.id}`} className="block rounded-md bg-[var(--accent)] px-3 py-2 text-center text-xs font-semibold text-[var(--fg-on-accent)]">{canEdit ? 'Edit specs · maintenance · docs →' : 'Specs · maintenance · docs →'}</a>
       <TwinSaveNote className="mt-2" />
     </div>
   );
@@ -878,14 +990,16 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
 function SignalsCard(props: Parameters<typeof LiveSignals>[0]) {
   return <FeatureGate feature="gateway-scan"><LiveSignals {...props} /></FeatureGate>;
 }
-function LiveSignals({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg }: { signals: SignalsState; bbox: [number, number, number, number] | null; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null }) {
+function LiveSignals({ signals, bbox, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg, canBuild }: { signals: SignalsState; bbox: [number, number, number, number] | null; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null; canBuild: boolean }) {
   const count = signals.kind === 'ready' ? signals.features.length : 0;
   return (
     <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
       <div className="flex items-center justify-between"><div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--fg-muted)]"><Activity className="size-3.5 text-[var(--accent)]" /> Satellite signals</div>{signals.kind === 'loading' ? <Loader2 className="size-3.5 animate-spin text-[var(--fg-subtle)]" /> : signals.kind === 'ready' && <span className="rounded-full bg-[color-mix(in_oklch,var(--risk-healthy-fill)_60%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--risk-healthy)] tabular-nums">{count}</span>}</div>
-      <div className="mt-1.5 text-[11px] text-[var(--fg-muted)]">{!bbox ? 'This farm has no outline yet.' : signals.kind === 'unconfigured' ? 'Satellite signals are not connected yet.' : signals.kind === 'error' ? "Couldn't load the signals. Try again later." : signals.kind === 'ready' && count === 0 ? 'No signals yet. Build one below.' : signals.kind === 'ready' ? `${count} signal${count === 1 ? '' : 's'} over this farm.` : 'Loading…'}</div>
+      <div className="mt-1.5 text-[11px] text-[var(--fg-muted)]">{!bbox ? 'This farm has no outline yet.' : signals.kind === 'unconfigured' ? 'Satellite signals are not connected yet.' : signals.kind === 'error' ? "Couldn't load the signals. Try again later." : signals.kind === 'ready' && count === 0 ? (canBuild ? 'No signals yet. Build one below.' : 'No signals yet.') : signals.kind === 'ready' ? `${count} signal${count === 1 ? '' : 's'} over this farm.` : 'Loading…'}</div>
+      {!canBuild ? <p className="mt-2 text-[12px] text-[var(--fg-muted)]">Only owners and managers can start a build.</p> : <>
       <div className="mt-2 flex flex-wrap gap-1">{scanOpts.map((o) => { const on = scanPick.has(o.id); return <button key={o.id} onClick={() => setScanPick((p) => { const n = new Set(p); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n; })} className={`rounded-full border px-2 py-0.5 text-[11px] transition ${on ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--accent)_14%,transparent)] text-[var(--fg)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}>{o.label}</button>; })}</div>
       <button onClick={runScanNow} disabled={!bbox || scanBusy || !!scanMsg?.hold || scanPick.size === 0} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-on-accent)] hover:brightness-110 disabled:opacity-40">{scanBusy ? <><Loader2 className="size-3.5 animate-spin" /> Queuing…</> : <><Satellite className="size-3.5" /> Build HD twin</>}</button>
+      </>}
       {scanMsg?.failed
         ? <p role="alert" className="mt-1.5 text-[12px] text-[var(--risk-high)]">{scanMsg.text}</p>
         : <div aria-live="polite" className="mt-1.5 text-[12px] text-[var(--fg-muted)]">{scanMsg?.text}</div>}
