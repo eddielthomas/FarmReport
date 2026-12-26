@@ -14,8 +14,9 @@ const { routeCapability } = await import('../../api/v1/platform/catalogue.mjs');
 const { handlers } = await import('../../api/v1/farm/features/data-export/handlers.mjs');
 
 const US = 'aaaaaaaa-0000-4000-8000-000000000001'; const THEM = 'bbbbbbbb-0000-4000-8000-000000000002';
-const FILES = ['farms.geojson', 'parcels.geojson', 'zones.geojson', 'greenness-readings.csv', 'alerts.csv', 'reports.csv'];
-const TABLE = { farm_profile: 'farms.geojson', parcel: 'parcels.geojson', zone: 'zones.geojson', observation: 'greenness-readings.csv', alert: 'alerts.csv', report: 'reports.csv' };
+const FILES = ['farms.geojson', 'parcels.geojson', 'zones.geojson', 'greenness-readings.csv', 'alerts.csv', 'reports.csv', 'twins.geojson', 'scan-jobs.csv'];
+const TABLE = { farm_profile: 'farms.geojson', parcel: 'parcels.geojson', zone: 'zones.geojson', observation: 'greenness-readings.csv', alert: 'alerts.csv', report: 'reports.csv',
+  twin: 'twins.geojson', twin_scan_job: 'scan-jobs.csv' };
 const ROOMY = { rows: 100_000, bytes: 16 * 1024 * 1024, atOnce: 2 };
 const SQUARE = '{"type":"Polygon","coordinates":[[[-93.7,41.99],[-93.66,41.99],[-93.66,42.02],[-93.7,42.02],[-93.7,41.99]]]}';
 const day = (n) => new Date(Date.UTC(2026, 5, 1 + n, 16, 50));
@@ -29,6 +30,7 @@ beforeEach(() => {
   const ours = (row) => ({ tenant: US, row }); const theirs = (row) => ({ tenant: THEM, row });
   w = {
     asked: [], open: 0, closed: 0, audits: [], failOn: null, locked: new Set(), hold: null,
+    tables: new Set(['farm.twin', 'farm.twin_scan_job']),   // the tables of other features that are there
     rows: {
       'farms.geojson': [ours({ geometry: SQUARE, farm_id: 'f1', name: 'Home Farm', status: 'active', crops: ['corn'], farm_types: [], acres: 120.5, timezone: 'America/Chicago', supplier: null, sourcing_region: null, created_at: day(0) }),
         ours({ geometry: null, farm_id: 'f2', name: '=Second', status: 'active', crops: [], farm_types: [], acres: null, timezone: 'UTC', created_at: day(1) }),
@@ -44,6 +46,11 @@ beforeEach(() => {
         theirs({ farm: 'Their Farm', created_at: day(1), title: 'Their alert', status: 'open', farm_id: 'x1', alert_id: 'xa' })],
       'reports.csv': [ours({ title: 'Field report', kind: 'field', farm: 'Home Farm', period_start: day(0), period_end: day(30), created_at: day(31), type: 'on-demand', status: 'final', summary: 'All fields steady.', farm_id: 'f1', report_id: 'r1' }),
         theirs({ title: 'Their report', created_at: day(2), farm_id: 'x1', report_id: 'xr' })],
+      'twins.geojson': [ours({ shape: { type: 'point', lng: -93.68, lat: 42.0, rotation: 0, scale: 1 }, twin_id: 'barn-1', name: 'Barn', kind: 'barn', farm_id: 'f1', farm: 'Home Farm', details: { category: 'structure' }, created_at: day(0), updated_at: day(1) }),
+        ours({ shape: { type: 'circle', center: [-93.7, 42.01], radiusM: 200 }, twin_id: 'pivot-1', name: 'Pivot', kind: 'pivot', farm_id: null, farm: null, details: {}, created_at: day(2), updated_at: day(2) }),
+        theirs({ shape: { type: 'point', lng: -93.1, lat: 42.1 }, twin_id: 'their-twin', name: 'Their barn', kind: 'barn', farm_id: 'x1', farm: 'Their Farm', details: {}, created_at: day(0), updated_at: day(0) })],
+      'scan-jobs.csv': [ours({ farm: 'Home Farm', data: { jobId: 'g-1', label: 'North field', status: 'complete', pct: 100, startedAt: day(3).getTime() }, farm_id: 'f1', build_id: 'job-1', created_at: day(3) }),
+        theirs({ farm: 'Their Farm', data: { jobId: 'g-x', label: 'Their build' }, farm_id: 'x1', build_id: 'their-job', created_at: day(1) })],
     },
   };
 });
@@ -65,6 +72,10 @@ function conn(tenant) {
         if (w.hold) await w.hold;
         return { rows: [{ got: !w.locked.has(tenant) }] };
       }
+      // Whether another feature's table is there: no customer data in it.
+      if (sql.startsWith('SELECT to_regclass($1)')) return { rows: [{ found: w.tables.has(params[0]) }] };
+      const from = /FROM farm\.(\w+)/.exec(sql)?.[1];
+      if (from?.startsWith('twin') && !w.tables.has(`farm.${from}`)) throw new Error(`relation "farm.${from}" does not exist`);
       assert.match(sql, /tenant_id = \$1/, 'every query names the customer');
       assert.deepEqual(params, [tenant], 'and carries the caller\'s own id, nothing else');
       const mine = w.rows[TABLE[/FROM farm\.(\w+)/.exec(sql)[1]]].filter((r) => r.tenant === tenant).map((r) => r.row);
@@ -138,10 +149,11 @@ describe('the list', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.json.data, {
       files: [{ file: 'farms.geojson', total: 2 }, { file: 'parcels.geojson', total: 1 }, { file: 'zones.geojson', total: 2 },
-        { file: 'greenness-readings.csv', total: 4 }, { file: 'alerts.csv', total: 2 }, { file: 'reports.csv', total: 1 }],
+        { file: 'greenness-readings.csv', total: 4 }, { file: 'alerts.csv', total: 2 }, { file: 'reports.csv', total: 1 },
+        { file: 'twins.geojson', total: 2 }, { file: 'scan-jobs.csv', total: 1 }],
       zip: 'everything.zip', limits: { rows: 100_000, megabytes: 16 },
     });
-    assert.deepEqual((await ask('', { req: person(THEM) })).json.data.files.map((f) => f.total), [1, 0, 1, 1, 1, 1]);
+    assert.deepEqual((await ask('', { req: person(THEM) })).json.data.files.map((f) => f.total), [1, 0, 1, 1, 1, 1, 1, 1]);
     assert.deepEqual(w.audits, [], 'looking is not downloading');
   });
 });
@@ -223,7 +235,39 @@ describe('everything in one zip', () => {
     assert.match(guide, /for Home Farms LLC\./);
     assert.match(guide, /greenness-readings\.csv\s+4 greenness readings\r\n/);
     assert.deepEqual(res.contents.map((c) => `${c.file} ${c.included}/${c.total} ${c.cut}`),
-      ['farms.geojson 2/2 false', 'parcels.geojson 1/1 false', 'zones.geojson 2/2 false', 'greenness-readings.csv 4/4 false', 'alerts.csv 2/2 false', 'reports.csv 1/1 false']);
+      ['farms.geojson 2/2 false', 'parcels.geojson 1/1 false', 'zones.geojson 2/2 false', 'greenness-readings.csv 4/4 false', 'alerts.csv 2/2 false', 'reports.csv 1/1 false',
+        'twins.geojson 2/2 false', 'scan-jobs.csv 1/1 false']);
+  });
+});
+
+describe('twins and satellite builds', () => {
+  test('twins come as GeoJSON with the studio\'s shape kept, on a farm or on none', async () => {
+    const res = await ask('twins.geojson');
+    assert.equal(res.status, 200);
+    const doc = JSON.parse(res.text);
+    assert.deepEqual(doc.features.map((f) => [f.properties.twin_id, f.properties.farm, f.geometry.type]), [['barn-1', 'Home Farm', 'Point'], ['pivot-1', null, 'Polygon']]);
+    assert.deepEqual(doc.features[0].geometry.coordinates, [-93.68, 42]);
+    assert.deepEqual(doc.features[1].properties.shape, { type: 'circle', center: [-93.7, 42.01], radiusM: 200 });
+    assert.equal(doc.features[1].geometry.coordinates[0].length, 49);
+    assert.equal(doc.features[0].properties.category, 'structure');
+    assert.ok(!res.text.includes('Their barn'));
+  });
+  test('builds come as a table, only the caller\'s', async () => {
+    const rows = readTable((await ask('scan-jobs.csv')).text);
+    assert.deepEqual(rows.map((r) => [r.build_id, r.build, r.status, r.percent_done, r.service_job_id, r.started]),
+      [['job-1', 'North field', 'complete', '100', 'g-1', day(3).toISOString()]]);
+  });
+  test('where the twin store\'s tables are not there, both files are there and empty', async () => {
+    w.tables.clear();
+    const list = await ask('');
+    assert.deepEqual(list.json.data.files.slice(-2), [{ file: 'twins.geojson', total: 0 }, { file: 'scan-jobs.csv', total: 0 }]);
+    const twins = await ask('twins.geojson');
+    assert.equal(twins.status, 200);
+    assert.deepEqual(JSON.parse(twins.text).features, []);
+    assert.deepEqual(readTable((await ask('scan-jobs.csv')).text), []);
+    assert.equal((await ask('scan-jobs.csv', { query: '?part=2' })).status, 404);
+    const zip = await JSZip.loadAsync((await ask('everything.zip')).body);
+    assert.ok(zip.file('twins.geojson') && zip.file('scan-jobs.csv'));
   });
 });
 
@@ -412,6 +456,6 @@ describe('what is recorded', () => {
   });
   test('every cursor that was opened was closed', async () => {
     await ask('everything.zip');
-    assert.deepEqual([w.open, w.closed], [6, 6]);
+    assert.deepEqual([w.open, w.closed], [8, 8]);
   });
 });

@@ -1,10 +1,10 @@
 # Data export ("Your data")
 
-Account owners download their farms, parcels and zones, their greenness readings, their alerts and the list of their reports. This is **not** everything Report.Farm holds for an account: the page, the zip's guide and "Left out" below list what is not included.
+Account owners download their farms, parcels and zones, their greenness readings, their alerts, the list of their reports, the account's Twin Studio twins and the satellite builds they started themselves. This is **not** everything Report.Farm holds for an account: the page, the zip's guide and "Left out" below list what is not included.
 
 ## What it does
 
-A page at `/operations.html?view=data-export`, with a top-bar link "Your data", shown to account owners only. It lists six files with how many rows each holds, and offers each one alone or all of them in one zip.
+A page at `/operations.html?view=data-export`, with a top-bar link "Your data", shown to account owners only. It lists eight files with how many rows each holds, and offers each one alone or all of them in one zip.
 
 | File | What is in it |
 |---|---|
@@ -14,7 +14,9 @@ A page at `/operations.html?view=data-export`, with a top-bar link "Your data", 
 | `greenness-readings.csv` | One row per satellite pass per zone: date, NDVI, the 10th and 90th percentile, cloud %, the check mark, source collection and image id |
 | `alerts.csv` | Every alert, open or closed: when, kind, severity, title, summary, status, when and why it was closed, the close note, the evidence as JSON |
 | `reports.csv` | The list of reports (title, kind, farm, period, when made, scheduled or on demand, status, summary). Not their pages |
-| `everything.zip` | The six files above plus `README.txt`, which explains every column |
+| `twins.geojson` | Every Twin Studio twin of the account (added 2026-12-26, owner decision): id, name, kind, category, farm (null for a twin on no farm, for example one kept after its farm was deleted), `shape` (the studio's own shape, as kept), `details` (everything else the studio saved: specs, readings, logs, dates), when added and last changed. Who drew or changed it is left out |
+| `scan-jobs.csv` | The satellite builds **the downloading owner** started (added 2026-12-26): farm, name, status, percent done, stage, message, started, last update, boundary and signals (JSON), the twin it came from and the twin it made, the scanning service's job and area ids, anything else kept (`other`, JSON), when saved, ids |
+| `everything.zip` | The eight files above plus `README.txt`, which explains every column |
 
 Server: `app/api/v1/farm/features/data-export/` (`feature.mjs` routes, `handlers.mjs` what they do, `files.mjs` queries, `rules.mjs` the pure decisions). Screen: `app/src/crm/features/data-export/`.
 
@@ -30,12 +32,21 @@ Both need `owner` and no capability: data portability is not something a plan se
 
 ## How each value is made
 
+- **Twin outlines**: the studio keeps a twin's shape in its own JSON (`farm.twin.geometry` is `jsonb`, not PostGIS): point, polyline, polygon, and rect and circle given by a centre and metres. `rules.mjs twinGeometry` turns each into GeoJSON the way the studio map draws it (`src/crm/lib/twins-store.ts` `circlePolygon`, `rectPolygon`): a circle as 48 points, a rectangle by its four corners turned by its rotation, metres to degrees on a flat patch around the centre (111,320 m a degree). So a rectangle's or circle's outline is close to, not exactly, the shape; the shape itself is in `shape`. A polygon ring is closed if it was not. Coordinates rounded to 7 decimals like the other outlines. A shape that cannot be drawn (wrong type, a number missing or out of range) is `null` geometry, and the twin is still listed.
+- **Builds**: every value comes from the build's saved details, checked for its type (text, a number for percent done, a list for boundary and signals); anything else is an empty cell, never a guess. `started` and `last_update` are the studio's own times; `saved` is when our server first stored it.
+
 Nothing is calculated for the export except what the app already shows:
 
 - **Acres**: the area recorded for a farm or parcel, else the area of its outline (`ST_Area` / 4046.8564). For a zone, always the area of its outline. Rounded to two decimals.
 - **Outlines**: the database's own GeoJSON, 7 decimals of a degree (about 1 cm). WGS 84 longitude and latitude.
 - **Check mark on readings**: `checkSeries` from the kit, the same function the farm page uses, so the file says "ok", "sharp drop, waiting for a second pass" or "ignored, likely haze" exactly where the page does. An integration test compares the two.
 - **Missing values** are empty cells in CSV and `null` in GeoJSON, never zero. The guide in the zip says so.
+
+Twins are ordered by their farm (the farms added first), then the twins on no farm, oldest first; builds newest first.
+
+**Builds are only the owner's own.** `farm.twin_scan_job` has a restrictive row rule (`scan_job_owner`, migration 670): a person sees only builds they started. The export runs through `withTenantConn` as the owner who asks, so that rule applies, and the query says `user_id = app.actor_id` as well, so it would not widen if the rule changed. Builds started by managers, viewers or other owners are therefore in nobody else's download, and people who are not owners cannot download theirs at all (the export is for owners). The page, the zip's guide and "Left out" say so. This was not bypassed.
+
+**When the twin store is not there.** The twin files read tables the twin-store feature adds. In production every feature's migrations run, so they are there. A test of this feature alone (`--features data-export`) leaves them out; then the two files are listed with 0 rows and download empty (part 2 and on: 404), checked with `to_regclass` before any query (`files.mjs there`). This was chosen over declaring a dependency so the export never fails because another feature's tables are missing. The download does not depend on the `twin-objects` capability being on.
 
 Only NDVI readings of zones that still exist are exported. Other measurements and readings whose zone was removed are left out (the guide says so).
 
@@ -47,7 +58,7 @@ Only NDVI readings of zones that still exist are exported. Other measurements an
 
 ## Limits
 
-One file (or one part of a file) holds at most **100,000 rows** and about **16 MB** of text. These are our own starting points, not measurements: high enough that a single farm or a buyer with a few hundred suppliers fits comfortably, low enough that one request cannot hold the server for long. The zip is built in memory, so the worst case for one zip request is about six times 16 MB of text plus the zip itself; keep that in mind before raising them.
+One file (or one part of a file) holds at most **100,000 rows** and about **16 MB** of text. These are our own starting points, not measurements: high enough that a single farm or a buyer with a few hundred suppliers fits comfortably, low enough that one request cannot hold the server for long. The zip is built in memory, so the worst case for one zip request is about eight times 16 MB of text plus the zip itself; keep that in mind before raising them.
 
 The size of a row is the text actually written for it: the whole CSV line, or the whole GeoJSON feature with its properties (a zone's settings and tags included). Readings get 40 bytes extra for the check wording, which is decided after the cut. In practice greenness readings reach the 16 MB limit first, at roughly 73,000 rows (measured by a reviewer with 120,000 readings), so the page does not promise a row count at which a file stops.
 
@@ -93,13 +104,14 @@ A value that is not a whole number in range is ignored and the default is used.
 
 ## Left out, and why
 
-The export reads six of the account's tables: `farm.farm_profile` (with its supplier and sourcing region names), `farm.parcel`, `farm.zone`, `farm.observation` (NDVI of existing zones only), `farm.alert` and `farm.report` (the list). Everything else is left out, and the page and `README.txt` say so in plain words (`NOT_INCLUDED` in `rules.mjs`, the same list in `index.tsx`):
+The export reads eight of the account's tables: `farm.farm_profile` (with its supplier and sourcing region names), `farm.parcel`, `farm.zone`, `farm.observation` (NDVI of existing zones only), `farm.alert`, `farm.report` (the list), `farm.twin` and `farm.twin_scan_job` (the owner's own). Everything else is left out, and the page and `README.txt` say so in plain words (`NOT_INCLUDED` in `rules.mjs`, the same list in `index.tsx`):
 
 - **Deleting the account.** It cannot be undone and needs the owner's decision about how it should work (waiting period, who confirms, what happens to shared report links and billing). Not built.
 - **Report pages.** Only the list of reports. The stored body of each report is not, because its shape differs by kind; owners can open and print each one.
 - **Report schedules and shared links** (`report_schedule`, `report_share`); **alert rules** (`zone_rule`, `weather_rule`, `season_weather_setting`).
 - **Suppliers and sourcing regions with no farm** (`supplier`, `sourcing_region`; those with farms are named in `farms.geojson`).
 - **Livestock** (`livestock_farm`, `livestock_pasture`), **irrigation zones**, **assets**, **sensor connectors**.
+- **Satellite builds other people started** (`twin_scan_job` rows of other people: kept per person, see above) and **who drew or changed a twin** (`created_by`, `updated_by`).
 - **Action cards** (`action_card_note/step/value`, `action_feedback`), **recommendations**.
 - **Other measurements** in `farm.observation`, and **NDVI of removed zones**.
 - **Derived and lookup data**: scans, imagery scenes, land and weather lookups, forecasts, risk scores, region outlooks, yield at risk, derived signals.
@@ -112,6 +124,7 @@ The export reads six of the account's tables: `farm.farm_profile` (with its supp
 
 ## Tests
 
-- `tests/unit/data-export.test.mjs`: the pure rules (cells, CSV, GeoJSON, names, headers, the guide, the check marks at a cut).
+- `tests/unit/data-export.test.mjs`: the pure rules (cells, CSV, GeoJSON, names, headers, the guide, the check marks at a cut, twin shapes to GeoJSON, build rows).
 - `tests/unit/data-export-routes.test.mjs`: the routes against a stand-in kit and connection, including parts, the size of outlines with large settings, and downloads at the same time (one per account, a few per server, a lock held by another process).
+- `tests/integration/data-export-twins.test.mjs` (`--features data-export,twin-store`): twins on a farm and on no farm (also after the farm is deleted), shapes and details, another customer's twins absent both ways, only the owner's own builds (a manager's and another customer's absent), formula safety in builds, the zip and its guide.
 - `tests/integration/data-export.test.mjs`: through the API on a throwaway database: owner only, other customer sees nothing of ours, staff refused in a customer's account, no capability needed, files and headers, formula safety, limits, parts adding up to the whole file, outline size with large settings, a download refused while the account's lock is held, audit, empty account, repeat requests change nothing.

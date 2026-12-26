@@ -141,7 +141,7 @@
       <li><b>Sign-in cookie</b> (<code>rf.signin</code>). Used only while you sign in, for up to 15 minutes.</li>
       <li><b>Preview pass</b> (<code>rwr.access_pass</code>). Set only while the site is in passcode-protected preview. It lasts one hour.</li>
       <li><b>Browser storage.</b> The app keeps a few things in your browser: your name, email and role while you are signed in, the account you chose, your screen theme, which help tours you have seen, and, briefly, studio changes that have not reached our server yet. These are removed when you sign out.</li>
-      <li><b>Studio twins and builds.</b> The assets, notes and outlines you draw in the Twin Studio are kept on our server for your whole account: everyone in the account can see them, and owners and managers can change them. Satellite builds you start are kept on our server for you alone. They stay in the account when a farm is deleted (on no farm), and are erased with everything else when the account is closed. They are not in the data download yet.</li>
+      <li><b>Studio twins and builds.</b> The assets, notes and outlines you draw in the Twin Studio are kept on our server for your whole account: everyone in the account can see them, and owners and managers can change them. Satellite builds you start are kept on our server for you alone. They stay in the account when a farm is deleted (on no farm), and are erased with everything else when the account is closed. Account owners can download the twins with the rest of the account's data, together with the satellite builds they started themselves. Builds another person started are kept for that person alone, so they are not in an owner's download.</li>
     </ul>
     <p>Our pages load no analytics or advertising scripts.</p>
     <p>Stripe's payment pages, the Cloudflare bot check and our sign-in pages may set their own cookies. <span class="owner">[Owner: list these after checking the live sign-in and payment pages.]</span></p>
@@ -217,7 +217,7 @@
 
     <h2 class="section-title" style="margin-top:40px">What you can do</h2>
     <ul>
-      <li><b>Download your data.</b> Account owners can download farms, parcels and zones (GeoJSON), and greenness readings, alerts and reports (CSV), one file at a time or all in one zip.</li>
+      <li><b>Download your data.</b> Account owners can download farms, parcels and zones (GeoJSON), greenness readings, alerts and reports (CSV), the twins drawn in the Twin Studio (GeoJSON) and the satellite builds they started themselves (CSV), one file at a time or all in one zip.</li>
       <li><b>Close your account.</b> Account owners can close it from the app by typing the account's name. Everyone is signed out at once and any paid plan stops. Time already paid for is not refunded.</li>
       <li><b>Stop sharing.</b> Stop a report link, remove a webhook, or change who receives scheduled reports.</li>
       <li><b>Leave the newsletter</b> or ask us anything else about your data, including a copy or a correction: write to <span class="owner">[privacy contact email]</span>.</li>

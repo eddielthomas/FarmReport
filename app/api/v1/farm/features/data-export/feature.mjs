@@ -6,7 +6,7 @@
 //   GET /farm/data-export/:file?part=2   the next part of a file too large for one download
 //
 // The files: farms.geojson, parcels.geojson, zones.geojson, greenness-readings.csv,
-// alerts.csv, reports.csv.
+// alerts.csv, reports.csv, twins.geojson, scan-jobs.csv (the caller's own builds only).
 //
 // For account owners, with no capability: this is not something a plan sells. It only
 // reads, and only the account the caller is signed in to. There is no account, farm or

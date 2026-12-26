@@ -40,8 +40,14 @@ export const FILES = Object.freeze({
   'greenness-readings.csv': { kind: 'csv', one: 'greenness reading', many: 'greenness readings', first: 'those on the farms you added first' },
   'alerts.csv': { kind: 'csv', one: 'alert', many: 'alerts', first: 'the newest' },
   'reports.csv': { kind: 'csv', one: 'report', many: 'reports', first: 'the newest' },
+  // Twin Studio (feature twin-store). A build belongs to the person who started it, so the
+  // file holds only the downloading owner's own (files.mjs).
+  'twins.geojson': { kind: 'geojson', one: 'twin', many: 'twins', first: 'those on the farms you added first, then those on no farm' },
+  'scan-jobs.csv': { kind: 'csv', one: 'satellite build', many: 'satellite builds', first: 'the newest' },
 });
 export const READINGS = 'greenness-readings.csv';
+export const TWINS = 'twins.geojson';
+export const SCAN_JOBS = 'scan-jobs.csv';
 export const ZIP = 'everything.zip';
 export const GUIDE = 'README.txt';
 export const TYPES = Object.freeze({
@@ -96,6 +102,53 @@ export const collection = (name, features, { part = 1, first = 1, included, tota
   `{"type":"FeatureCollection","name":${JSON.stringify(name)},"report_farm":${JSON.stringify({ complete: !cut && first === 1, part, first, included, total, more_parts: cut })},"features":[${
     features.length ? `\n${features.join(',\n')}\n` : ''}]}\n`;
 
+// --- twins: the studio's shapes as GeoJSON ---------------------------------------------
+// The studio keeps a twin's shape in its own form (twin-store rules.mjs cleanGeometry):
+// point, rect and circle (a centre and sizes in metres), polyline, polygon. Mapping
+// software needs GeoJSON, so each is drawn the way the studio's map draws it
+// (src/crm/lib/twins-store.ts circlePolygon, rectPolygon): a circle as 48 points around it,
+// a rectangle by its four corners turned by its rotation, metres turned into degrees on a
+// flat patch around the centre. The shape as kept is in the file too (`shape`), so nothing
+// is lost. A shape that cannot be drawn is null.
+const M_PER_DEG = 111320;
+const CIRCLE_POINTS = 48;
+const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+const lngLat = (p) => Array.isArray(p) && p.length === 2 && fin(p[0]) && fin(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+const deg = (v) => Math.round(v * 1e7) / 1e7;   // the same 7 decimals as the other outlines
+const pos = ([x, y]) => [deg(x), deg(y)];
+// A point dx, dy metres east and north of `center`.
+const moved = ([cx, cy], dx, dy) => [cx + dx / (M_PER_DEG * Math.cos((cy * Math.PI) / 180)), cy + dy / M_PER_DEG];
+const closed = (ring) => {
+  const [a, z] = [ring[0], ring[ring.length - 1]];
+  return a[0] === z[0] && a[1] === z[1] ? ring : [...ring, a];
+};
+const drawable = (coords) => (coords.flat(Infinity).every(fin) ? coords : null);
+
+export function twinGeometry(g) {
+  if (!g || typeof g !== 'object') return null;
+  let out = null;
+  if (g.type === 'point' && lngLat([g.lng, g.lat])) out = { type: 'Point', coordinates: drawable(pos([g.lng, g.lat])) };
+  else if (g.type === 'polyline' && Array.isArray(g.points) && g.points.length >= 2 && g.points.every(lngLat)) {
+    out = { type: 'LineString', coordinates: drawable(g.points.map(pos)) };
+  } else if (g.type === 'polygon' && Array.isArray(g.ring) && g.ring.length >= 3 && g.ring.every(lngLat)) {
+    out = { type: 'Polygon', coordinates: drawable([closed(g.ring).map(pos)]) };
+  } else if (g.type === 'circle' && lngLat(g.center) && fin(g.radiusM) && g.radiusM >= 0) {
+    const ring = [];
+    for (let i = 0; i < CIRCLE_POINTS; i++) {
+      const a = (i / CIRCLE_POINTS) * Math.PI * 2;
+      ring.push(pos(moved(g.center, Math.cos(a) * g.radiusM, Math.sin(a) * g.radiusM)));
+    }
+    out = { type: 'Polygon', coordinates: drawable([[...ring, ring[0]]]) };
+  } else if (g.type === 'rect' && lngLat(g.center) && fin(g.widthM) && fin(g.heightM) && fin(g.rotation ?? 0)) {
+    const rad = ((g.rotation ?? 0) * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+    const [hw, hh] = [g.widthM / 2, g.heightM / 2];
+    const ring = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => pos(moved(g.center, x * cos - y * sin, x * sin + y * cos)));
+    out = { type: 'Polygon', coordinates: drawable([[...ring, ring[0]]]) };
+  }
+  return out && out.coordinates ? out : null;
+}
+
 // --- what goes in each file ---------------------------------------------------------
 // A row here is what the file's query in files.mjs returns.
 export const SHAPES = Object.freeze({
@@ -111,6 +164,13 @@ export const SHAPES = Object.freeze({
     zone_id: r.zone_id, name: r.name, type: r.type ?? null, farm: r.farm, farm_id: r.farm_id, parcel_id: r.parcel_id ?? null,
     acres: num(r.acres), settings: r.settings ?? {}, tags: r.tags ?? [], added: iso(r.created_at),
   }),
+  // Who drew or changed a twin is not in the file, as for alerts.
+  [TWINS]: (r) => ({
+    twin_id: r.twin_id, name: r.name, kind: r.kind ?? null,
+    category: typeof r.details?.category === 'string' ? r.details.category : null,
+    farm: r.farm ?? null, farm_id: r.farm_id ?? null, shape: r.shape ?? null, details: r.details ?? {},
+    added: iso(r.created_at), changed: iso(r.updated_at),
+  }),
 });
 
 // The words the farm page uses for the same marks (CropHealthPanel.tsx).
@@ -119,6 +179,21 @@ const CHECK = Object.freeze({ ok: 'ok', unconfirmed: 'sharp drop, waiting for a 
 const STATUS = Object.freeze({ open: 'open', ack: 'seen', resolved: 'closed', suppressed: 'hidden' });
 const known = (words, key) => (typeof key === 'string' && Object.hasOwn(words, key) ? words[key] : (key ?? null));
 const filled = (v) => (v && typeof v === 'object' && Object.keys(v).length ? v : null);
+
+// A satellite build as the studio keeps it (src/crm/lib/scan-jobs.ts ScanJob). Its details
+// are whatever the studio sent, so each is checked for its type; what has no column of its
+// own goes, as JSON, in `other`, so nothing kept is left out.
+const BUILD_KEYS = ['label', 'status', 'pct', 'stage', 'message', 'startedAt', 'updatedAt', 'boundary', 'signals', 'twinId', 'resultTwinId', 'jobId', 'aoiId'];
+const text = (v) => (typeof v === 'string' ? v : null);
+const when = (v) => (typeof v === 'number' || typeof v === 'string' ? iso(v) : null);
+const list = (v) => (Array.isArray(v) ? v : null);
+const buildRow = (r) => {
+  const d = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : {};
+  const other = filled(Object.fromEntries(Object.entries(d).filter(([k]) => !BUILD_KEYS.includes(k))));
+  return [r.farm, text(d.label), text(d.status), num(d.pct), text(d.stage), text(d.message), when(d.startedAt), when(d.updatedAt),
+    list(d.boundary), list(d.signals), text(d.twinId), text(d.resultTwinId), text(d.jobId), text(d.aoiId), other, iso(r.created_at),
+    r.farm_id, r.build_id];
+};
 
 export const SHEETS = Object.freeze({
   [READINGS]: {
@@ -134,6 +209,11 @@ export const SHEETS = Object.freeze({
   'reports.csv': {
     head: ['title', 'kind', 'farm', 'period_start', 'period_end', 'made', 'made_how', 'status', 'summary', 'farm_id', 'report_id'],
     row: (r) => [r.title, r.kind, r.farm, iso(r.period_start), iso(r.period_end), iso(r.created_at), r.type, r.status, r.summary, r.farm_id, r.report_id],
+  },
+  [SCAN_JOBS]: {
+    head: ['farm', 'build', 'status', 'percent_done', 'stage', 'message', 'started', 'last_update', 'boundary', 'signals',
+      'twin_id', 'result_twin_id', 'service_job_id', 'service_area_id', 'other', 'saved', 'farm_id', 'build_id'],
+    row: buildRow,
   },
 });
 
@@ -196,6 +276,7 @@ export const NOT_INCLUDED = Object.freeze([
   'Alert rules for zones, and weather alert settings.',
   'Suppliers and sourcing regions that have no farm (those with farms are named in farms.geojson).',
   'Livestock farms and pastures, irrigation zones, equipment and other assets, and sensor connections.',
+  'Satellite builds started by other people in your account: each person\'s builds are kept for them alone, so scan-jobs.csv holds only yours. Who drew or changed each twin.',
   'Action cards with their steps, notes and values, and recommendations.',
   'Readings other than greenness (NDVI), and greenness readings of zones you removed.',
   'Scans, satellite image records, soil and land look-ups, stored forecasts, risk scores, outlooks and other figures worked out from your data.',
@@ -274,6 +355,35 @@ export function readme({ account, at, contents, limits }) {
     '    read or print it.',
     '    made_how          How the report was made, as recorded: scheduled, or on-demand',
     '                      when a person asked for it.',
+    `  ${TWINS}`,
+    '    The twins drawn in the Twin Studio: buildings, machines, crop beds, fields, herds,',
+    '    water and other assets.',
+    '    farm, farm_id     The farm a twin is on. Empty (null) for a twin on no farm, for',
+    '                      example one kept after its farm was deleted.',
+    '    shape             The shape as the studio keeps it: a point, a line, an outline, or',
+    '                      a rectangle or circle given by its centre and its size in metres.',
+    '    geometry          The same shape for mapping software. A rectangle or circle is',
+    '                      drawn the way the studio map draws it (a circle as 48 points),',
+    '                      so its outline is close to, not exactly, the shape. null when the',
+    '                      shape cannot be drawn.',
+    '    details           Everything else kept for the twin (specs, readings, logs, dates,',
+    '                      notes), as the studio saved it. Readings and logs are what people',
+    '                      typed or what a satellite build copied in.',
+    '    added, changed    When the twin was first saved and last changed on our server.',
+    `  ${SCAN_JOBS}`,
+    '    The satellite builds YOU started from the Twin Studio. Each person\'s builds are kept',
+    '    for them alone, so builds started by other people in your account are not here.',
+    '    build             The name shown for the build.',
+    '    status, percent_done, stage, message   How far the build had got when last saved.',
+    '    started, last_update   As the studio recorded them, in UTC.',
+    '    boundary          The outline sent for the build, as JSON longitude, latitude pairs.',
+    '    signals           The kinds of satellite data asked for (such as sar, moisture or',
+    '                      thermal), as JSON.',
+    '    twin_id, result_twin_id   The twin it was started from, and the twin it made.',
+    '    service_job_id, service_area_id   The build\'s numbers on the scanning service.',
+    '    other             Anything else the studio kept for the build, as JSON.',
+    '    saved             When the build was first saved on our server.',
+    '    build_id          The build\'s own id, the same in the studio.',
     '',
   ].join('\r\n');
 }
