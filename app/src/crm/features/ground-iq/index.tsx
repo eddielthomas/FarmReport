@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Mountain } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Zone {
@@ -26,6 +27,8 @@ function GroundPanel({ farmId }: { farmId: string }) {
     queryFn: () => apiGet<Page>(`/farm/farms/${farmId}/ground-iq`),
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
   });
+  // Worst first: worth a look, then below the review mark, then not shown.
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [z.state !== 'shown' ? 2 : z.review ? 0 : 1], (z) => z.zone_name), [q.data]));
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.error instanceof ApiError && q.error.status === 404) return <EmptyNote>Ground movement is not available for this farm yet.</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load ground movement. Reload the page to try again.</p>;
@@ -46,7 +49,10 @@ function GroundPanel({ farmId }: { farmId: string }) {
           No zone has a checked ground movement figure yet. A missing figure is not an all-clear: it means nothing has been measured well enough to show.
         </p>
       )}
-      <ul className="space-y-0">{zones.map((z) => <Row key={z.zone_id} z={z} />)}</ul>
+      <div>
+        <ul id={top.listId} className="space-y-0">{top.shown.map((z) => <Row key={z.zone_id} z={z} />)}</ul>
+        <ShowAllZones limit={top} order="those worth a look first" />
+      </div>
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{caveat}</p>
     </div>
   );

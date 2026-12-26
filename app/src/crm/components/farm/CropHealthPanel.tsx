@@ -7,6 +7,7 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { ApiError, apiGet, apiPost } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
+import { ShowAllZones, byNeed, useZoneLimit } from './ZoneListLimit';
 
 export interface Reading {
   date: string; value: number; low: number | null; high: number | null;
@@ -81,6 +82,8 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
   const running = run?.status === 'running' || refresh.isPending;
   const zones = q.data?.zones ?? [];
   const measured = zones.some((z) => z.readings.length > 0);
+  // Worst first: a sharp drop waiting for a second pass, then the biggest fall over the month (as the field report orders them).
+  const top = useZoneLimit(React.useMemo(() => byNeed(zones, (z) => [z.unconfirmed ? 0 : 1, z.change ?? Infinity], (z) => z.name), [zones]));
 
   return (
     <div className="space-y-4">
@@ -93,7 +96,8 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
               : run ? 'No clear satellite pass over these zones yet.'
               : 'No satellite readings yet.'}
           </Note>
-        ) : zones.map((z) => <ZoneRow key={z.zone_id} zone={z} />)}
+        ) : <div id={top.listId} className="space-y-4">{top.shown.map((z) => <ZoneRow key={z.zone_id} zone={z} />)}</div>}
+      {measured && <ShowAllZones limit={top} order="sharp drops and the biggest falls first" />}
 
       {run?.status === 'failed' && !running && (
         <p role="alert" className="text-[12px] text-[var(--risk-high)]">

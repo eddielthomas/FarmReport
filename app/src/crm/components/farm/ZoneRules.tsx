@@ -5,6 +5,7 @@ import { apiGet, apiPut } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
+import { ShowAllZones, useZoneLimit } from './ZoneListLimit';
 
 type Level = 'off' | 'big' | 'normal' | 'small';
 interface Rule { zone_id: string; name: string; level: Level; minimum: number | null; quiet_until: string | null }
@@ -22,11 +23,14 @@ export function ZoneRules({ farmId }: { farmId: string }) {
   const { readable, usable } = useCapability('zone-rules');
   const canEdit = useHasRole('alert:manage') && usable;
   const q = useQuery({ queryKey: ['farm', 'zone-rules', farmId], enabled: readable, queryFn: () => apiGet<Rule[]>(`/farm/farms/${farmId}/zone-rules`) });
+  // Settings, not findings: no attention signal, so the server's order is kept.
+  const top = useZoneLimit(q.data ?? []);
   if (!readable || !q.data?.length) return q.isError ? <p role="alert" className="mt-4 text-[12px] text-[var(--risk-high)]">Couldn't load alert rules.</p> : null;
   return (
     <section className="mt-5 border-t border-[var(--border)] pt-4">
       <h3 className="text-[13px] font-semibold">When to alert</h3>
-      <ul className="mt-1">{q.data.map((r) => <Row key={r.zone_id} rule={r} farmId={farmId} canEdit={canEdit} />)}</ul>
+      <ul id={top.listId} className="mt-1">{top.shown.map((r) => <Row key={r.zone_id} rule={r} farmId={farmId} canEdit={canEdit} />)}</ul>
+      <ShowAllZones limit={top} />
     </section>
   );
 }

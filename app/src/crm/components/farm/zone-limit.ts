@@ -1,0 +1,55 @@
+// Long zone lists: the zones that need attention first, and the rest behind a button.
+// Big farms have hundreds of zones, and one block per zone made a tab hundreds of
+// screens tall on a phone (owner decision 2026-12-26: about 10 first, then "Show all").
+// This is the pure part (ordering and slicing), kept free of React so it can be tested
+// on its own; the button is ZoneListLimit.tsx.
+
+/** How many zones a list shows before "Show all". */
+export const ZONE_LIMIT = 10;
+
+/** A sort key: compared item by item, lower first. NaN counts as last. */
+export type NeedKey = readonly number[];
+
+const num = (v: number | undefined) => (v === undefined || Number.isNaN(v) ? Infinity : v);
+
+function compareKeys(a: NeedKey, b: NeedKey): number {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const x = num(a[i]), y = num(b[i]);
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
+/**
+ * Worst first: by the list's own attention signal (`need`, lower = sooner), then by name.
+ * Equal items keep the order they came in. The input is not changed.
+ */
+export function byNeed<T>(items: readonly T[], need: (t: T) => NeedKey, name: (t: T) => string | null | undefined): T[] {
+  return items
+    .map((t, i) => ({ t, i, k: need(t), n: name(t) ?? '' }))
+    .sort((a, b) => compareKeys(a.k, b.k) || byName(a.n, b.n) || a.i - b.i)
+    .map((x) => x.t);
+}
+
+export interface Limited<T> { shown: T[]; total: number; hidden: number; limited: boolean }
+
+/** The first `limit` items unless `open`. A list of `limit` or fewer is shown whole. */
+export function limitZones<T>(items: readonly T[], open: boolean, limit = ZONE_LIMIT): Limited<T> {
+  const limited = items.length > limit;
+  const shown = limited && !open ? items.slice(0, limit) : [...items];
+  return { shown, total: items.length, hidden: items.length - shown.length, limited };
+}
+
+/** The button's words. */
+export function toggleWords(total: number, open: boolean, noun = 'zones'): string {
+  return open ? 'Show fewer' : `Show all ${total.toLocaleString('en-US')} ${noun}`;
+}
+
+/** The line beside the button while the list is cut short. `order` says how it is ordered, if it is. */
+export function limitNote(shown: number, total: number, noun = 'zones', order?: string): string {
+  const of = `${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${noun}`;
+  return order ? `Showing ${of}, ${order}.` : `Showing the first ${of}.`;
+}

@@ -9,6 +9,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Pair { probe_id: string; probe_label: string; probe_depth_cm: number | null; estimate_depth_cm: number; support_note: string; origin: string }
@@ -39,6 +40,8 @@ function DisagreementPanel({ farmId }: { farmId: string }) {
     queryFn: () => apiGet<Page>(`/farm/farms/${farmId}/sensor-disagreement`),
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
   });
+  // Worst first: the sensors disagree, then compared, then nothing to compare.
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.zones ?? [], (z) => [z.state !== 'shown' ? 2 : z.flagged ? 0 : 1], (z) => z.zone_name), [q.data]));
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.error instanceof ApiError && q.error.status === 404) return <EmptyNote>Sensor comparisons are not available for this farm yet.</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load the sensor comparisons. Reload the page to try again.</p>;
@@ -55,7 +58,10 @@ function DisagreementPanel({ farmId }: { farmId: string }) {
           No zone has a probe reading and a checked electrical estimate to compare yet. That is not an all-clear: it means nothing could be compared.
         </p>
       )}
-      <ul>{zones.map((z) => <Row key={z.zone_id} z={z} farmId={farmId} probes={probes} canPair={manages && usable} />)}</ul>
+      <div>
+        <ul id={top.listId}>{top.shown.map((z) => <Row key={z.zone_id} z={z} farmId={farmId} probes={probes} canPair={manages && usable} />)}</ul>
+        <ShowAllZones limit={top} order="those where the sensors disagree first" />
+      </div>
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{caveat}</p>
     </div>
   );

@@ -6,8 +6,9 @@ import { CircleHelp } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
-import { Certainty, CertaintyNote, type CertaintyLabel } from './Certainty';
+import { Certainty, CertaintyNote, LEVELS, type CertaintyLabel } from './Certainty';
 
 interface Off { kind: string; available: false }
 interface On { kind: string; available: true; checked_at: string }
@@ -65,17 +66,22 @@ function Checked({ at }: { at: string }) {
 function CropCertainty({ farmId }: { farmId: string }) {
   const q = useQuery({ queryKey: key('crop-health', farmId), queryFn: () => apiGet<Greenness>(url(farmId, 'greenness')), staleTime: 60_000, refetchInterval: HALF_HOUR });
   useFollow('crop-health', farmId);
+  // Least sure first: no label, then thin, fair, strong (by the level's bars).
+  const top = useZoneLimit(React.useMemo(() => byNeed(q.data?.available ? q.data.zones : [], (z) => [z.level ? LEVELS[z.level].bars : -1], (z) => z.name), [q.data]));
   const wait = waiting(q, 'Crop health is');
   if (wait || !q.data?.available) return <>{wait}</>;
   const { zones } = q.data;
   if (!zones.length) return <EmptyNote>Draw a zone first. Greenness is read for each zone, and each zone gets its own label.</EmptyNote>;
   return (
     <div className="space-y-4">
-      <ul className="space-y-4">
-        {zones.map((z, i) => (
-          <li key={z.id} className={i ? 'border-t border-[var(--border)] pt-4' : ''}><Certainty name={z.name} label={z} /></li>
-        ))}
-      </ul>
+      <div>
+        <ul id={top.listId} className="space-y-4">
+          {top.shown.map((z, i) => (
+            <li key={z.id} className={i ? 'border-t border-[var(--border)] pt-4' : ''}><Certainty name={z.name} label={z} /></li>
+          ))}
+        </ul>
+        <ShowAllZones limit={top} order="the least sure first" />
+      </div>
       <Checked at={q.data.checked_at} />
       <CertaintyNote />
     </div>
