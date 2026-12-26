@@ -2,7 +2,7 @@
 
 Written 2026-12-23 for RF2 (package B). Catalogue capability: `farm-consent` ("Data agreement", 650). Behind `FARM_RF2=1`.
 
-**State: built and tested, not switched on. The agreement wording below is a DRAFT for the owner to review.** Not seen in a browser.
+**State: built and tested, not switched on. The agreement wording below was approved by the owner as final on 2026-12-26 (version v1).** Not seen in a browser.
 
 ## What it does
 
@@ -38,9 +38,9 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 
 `consentOf()` (shared, not this package's) counts only an agreement to the current words (`CONSENT_VERSION`). An agreement to older words counts as none, so every view answers `no_consent` until the owner agrees again. `liveAgreement()` returns the live row whatever its version; only this consent page uses it, to show "outdated" and replace the old agreement.
 
-## The agreement, version v1 (DRAFT)
+## The agreement, version v1 (approved 2026-12-26)
 
-**DRAFT: for the owner to review before the feature is switched on.** The same words are in `app/api/v1/farm/features/farm-consent/agreement.mjs`, which the screen shows; a unit test fails if the two differ. When the owner has approved them, set `draft: false` there. Any change of meaning needs a new version (`CONSENT_VERSION` in `_rf2/shared.mjs`), so an old agreement is never read as agreeing to new words.
+**Approved by the owner on 2026-12-26.** The same words are in `app/api/v1/farm/features/farm-consent/agreement.mjs` (`draft: false`), which the screen shows; a unit test fails if the two differ. Migration 671 removed the "draft" sentence from the catalogue's limits text. Any change of meaning needs a new version (`CONSENT_VERSION` in `_rf2/shared.mjs`), so an old agreement is never read as agreeing to new words.
 
 > **Using your farm's own records**
 >
@@ -78,7 +78,7 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 
 ## Tests
 
-- `node --test tests/unit/farm-consent.test.mjs`: where the agreement stands (never given, given, outdated, withdrawn, someone who left); "I agree" must name the current version; the words are v1, a draft, cover the four uses, and are the same here as in code; no promise of savings, yield or safety; with `FARM_RF2` off there are no routes and every handler answers 404 without touching the database. **11 of 11 pass** (2026-12-23).
+- `node --test tests/unit/farm-consent.test.mjs`: where the agreement stands (never given, given, outdated, withdrawn, someone who left); "I agree" must name the current version; the words are v1, approved as final, cover the four uses, and are the same here as in code; no promise of savings, yield or safety; with `FARM_RF2` off there are no routes and every handler answers 404 without touching the database. **11 of 11 pass** (2026-12-23).
 - `node scripts/dev/test.mjs --features farm-consent tests/integration/farm-consent.test.mjs` (with `FARM_RF2=1` set by the file): **17 of 17 pass** (2026-12-24). Covers: another customer gets 404 on every route; a manager and a viewer cannot agree or withdraw; staff cannot agree but can withdraw; switched off or not in the plan refuses reading and agreeing but withdrawing still works; paused keeps reading; bad input refused; agreeing or withdrawing twice changes nothing; no agreement stays "not given"; every change is in the audit log; the migration runs twice and does not switch anything on.
 - `node scripts/dev/typecheck.mjs src/crm/features/farm-consent`: no new type errors.
 - `consentOf()` (shared) is checked against what the owner did: none, given, another customer's id, withdrawn, and an agreement to older words (counts as none; `liveAgreement()` still sees it).

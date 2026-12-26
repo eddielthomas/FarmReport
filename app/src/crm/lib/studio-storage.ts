@@ -46,16 +46,15 @@ export function studioKey(kind: StudioKind, tenantId: unknown, userId: unknown):
 }
 
 /**
- * Removes what an old unscoped key (LEGACY_KEYS) still holds, without moving it anywhere:
- * nothing in it says which customer it was made for. → how many items it held (0 when
- * missing, empty or damaged). Never throws.
+ * Counts what an old unscoped key (LEGACY_KEYS) holds, without moving or removing it:
+ * nothing in it says which customer it was made for, so it is never uploaded, and it is
+ * left as it is (owner's preference: keep data rather than delete it). Sign-out removes it,
+ * as before. → how many items it holds (0 when missing, empty or damaged). Never throws.
  */
-export function dropLegacy(store: KeyValueStore, legacyKey: string): number {
+export function countLegacy(store: KeyValueStore, legacyKey: string): number {
   let raw: string | null;
   try { raw = store.getItem(legacyKey); } catch { return 0; }
-  if (raw === null) return 0;
-  try { store.removeItem(legacyKey); } catch { /* blocked: it is never read again either way */ }
-  return readList(raw).length;
+  return raw === null ? 0 : readList(raw).length;
 }
 
 /** On sign-out: removes every studio key (any customer, any person) and the others listed. */

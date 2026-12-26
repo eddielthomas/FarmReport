@@ -76,6 +76,15 @@ describe('faults', () => {
     const page = (await s.viewer.get(path())).data;
     assert.deepEqual([page.consent, page.reason, page.instruments], [false, 'no_consent', []]);
   });
+  test('without the data agreement the default period does not reveal the newest reading day', async () => {
+    await upload(harness, s.manager, s.farm, records(s.zone, { days: 2 }));
+    const given = (await s.viewer.get(path(s.farm, ''))).data;
+    const newest = given.period.to;
+    await harness.db.query('DELETE FROM farm.farm_consent');
+    const page = (await s.viewer.get(path(s.farm, ''))).data;
+    assert.equal(page.reason, 'no_consent');
+    assert.notEqual(page.period.to, newest, 'period ends today, not on the newest reading');
+  });
   test('reading twice gives the same; bad periods are refused', async () => {
     await upload(harness, s.manager, s.farm, records(s.zone, { days: 2 }));
     assert.deepEqual((await s.viewer.get(path())).data, (await s.viewer.get(path())).data);

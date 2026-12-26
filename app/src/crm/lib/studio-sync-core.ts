@@ -22,8 +22,9 @@
 //
 // Signed out in another tab: changes not yet saved are held on this page, for the same
 // person and customer only. They are sent when that same person is signed in again (the
-// list is read again first); after anyone else signs in, or another customer is opened,
-// they are dropped, never sent.
+// list is read again first), and only to the customer they were made in. If this tab sees
+// another person or customer it drops them; a change made in another tab is not seen here,
+// so they simply wait in memory (docs/features/twin-store.md).
 //
 // One request per item at a time: the last try on the way out (pagehide) skips an item
 // already on its way, and a flush skips one the way out already sent. Only small changes
@@ -35,7 +36,7 @@ import {
   uploadBrowserCopy, uploadNotice, settleAlready, isRefusal, refusalCode, refusalWords,
   type UploadResult, type UploadOutcome,
 } from './studio-upload.ts';
-import { dropLegacy } from './studio-storage.ts';
+import { countLegacy } from './studio-storage.ts';
 import type { KeyValueStore } from './studio-storage';
 
 export type SyncPhase = 'signed-out' | 'loading' | 'ready' | 'failed';
@@ -94,7 +95,7 @@ export interface SyncConfig<T, W> {
   writes: 'create' | 'upsert';
   /** Each change names the version it was made on; one changed elsewhere since is not overwritten (twins). */
   versioned?: boolean;
-  /** An old browser key whose items record no customer: removed unread, never uploaded (dropLegacy). */
+  /** An old browser key whose items record no customer: left in place, never uploaded (countLegacy). */
   legacyKey?: string;
   saveDelayMs: number;
   retryMs?: number;
@@ -128,6 +129,10 @@ export const CHANGED_ELSEWHERE_TEXT = 'Someone else changed this at the same tim
 
 /** What may go on the way out with keepalive, in all (browsers allow about 64 KB). */
 export const KEEPALIVE_BUDGET = 60_000;
+// Browsers cap every keepalive body in flight together, not per list, so the twins and the
+// builds lists share one budget for each way out: the first list to hear a pagehide event
+// starts it, and the next list hearing the same event uses what is left.
+const wayOut: { event: unknown; room: number } = { event: null, room: KEEPALIVE_BUDGET };
 const RETRY_MS = 15_000;
 
 /** The words for a change the server refused. */
@@ -146,11 +151,11 @@ export function blockedText(noun: 'twin' | 'build', code: string | null): string
   return null;
 }
 
-/** Said once when an old browser key that records no customer was removed. */
+/** Said when an old browser key that records no customer is found (it is left in place). */
 export function legacyNotice(noun: 'twin' | 'build', n: number): string | null {
   if (!n) return null;
   const one = n === 1;
-  return `${n} ${noun}${one ? '' : 's'} kept in this browser by an older version of the studio ${one ? 'was' : 'were'} removed, not saved: that version did not record which customer ${one ? 'it was' : 'they were'} made for, so ${one ? 'it' : 'they'} could not be saved to the right one.`;
+  return `${n} ${noun}${one ? '' : 's'} kept in this browser by an older version of the studio ${one ? 'was' : 'were'} not saved: that version did not record which customer ${one ? 'it was' : 'they were'} made for. ${one ? 'It stays' : 'They stay'} in this browser until you sign out.`;
 }
 
 /** Said while signed out with changes held on this page. */
@@ -288,8 +293,8 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
           kept = Array.isArray(list) ? (list as T[]).filter((t) => t && typeof t.id === 'string' && !onServer.has(t.id)) : [];
         } catch { kept = []; }
       }
-      // An old key that records no customer is removed unread: never uploaded to this one.
-      const dropped = store && cfg.legacyKey ? dropLegacy(store, cfg.legacyKey) : 0;
+      // An old key that records no customer is left as it is and never uploaded to this one.
+      const dropped = store && cfg.legacyKey ? countLegacy(store, cfg.legacyKey) : 0;
       let list = [...items, ...kept];
       // Signed out in another tab, and back as the same person for the same customer: what
       // was not saved is put back on the page, each on the version it was made on.
@@ -466,13 +471,13 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
       e.preventDefault();
       (e as BeforeUnloadEvent).returnValue = '';
     });
-    deps.window.addEventListener('pagehide', () => {
-      let room = KEEPALIVE_BUDGET;
+    deps.window.addEventListener('pagehide', (e: Event) => {
+      if (wayOut.event !== e) { wayOut.event = e; wayOut.room = KEEPALIVE_BUDGET; }
       for (const [id, entry] of [...queue]) {
         if (inFlight.has(id)) continue;      // already on its way (a flush is running): not sent twice
         const size = wayOutBytes(id, entry);
-        if (size > room) continue;           // too large for the way out: the question before leaving covers it
-        room -= size;
+        if (size > wayOut.room) continue;    // too large for the way out: the question before leaving covers it
+        wayOut.room -= size;
         inFlight.set(id, entry);
         const g = gen;
         void sendOne(id, entry, true)

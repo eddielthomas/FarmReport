@@ -112,7 +112,7 @@ function setup({ writes = 'create', versioned = false, legacyKey, answer, store 
   };
   const writesSent = () => calls.filter((c) => c.method !== 'GET' && !c.path.endsWith('/import'));
   const gets = () => calls.filter((c) => c.method === 'GET').length;
-  return { list, calls, env, pending, fire, writesSent, gets, event, notify };
+  return { list, calls, env, pending, fire, writesSent, gets, event, notify, handlers };
 }
 
 describe('sending changes', () => {
@@ -515,6 +515,20 @@ describe('the last try on the way out', () => {
     s.event('pagehide');
     assert.deepEqual(s.writesSent().map((c) => c.body.id), ['one', 'three']);
   });
+
+  test('the twins and the builds lists share one budget on the same way out', async () => {
+    const twins = setup(); const builds = setup();
+    await twins.list.ready(); await builds.list.ready();
+    twins.list.apply([{ id: 't', name: 'x'.repeat(35_000) }]);
+    builds.list.apply([{ id: 'b', name: 'y'.repeat(35_000) }]);
+    // One page leaving: both lists hear the same pagehide event.
+    const e = { asked: false, preventDefault() {}, returnValue: undefined };
+    for (const s of [twins, builds]) s.handlers.pagehide.forEach((h) => h(e));
+    assert.deepEqual([twins.writesSent().length, builds.writesSent().length], [1, 0], 'the second would go over the shared cap');
+    // A later way out starts a fresh budget.
+    builds.handlers.pagehide.forEach((h) => h({ ...e }));
+    assert.equal(builds.writesSent().length, 1);
+  });
 });
 
 describe('reloading, and signing out in another tab', () => {
@@ -629,15 +643,15 @@ describe('a plan without twins', () => {
 });
 
 describe('old browser data that records no customer', () => {
-  test('is removed unread, never uploaded, and the page says so', async () => {
+  test('is left in place, never uploaded, and the page says so', async () => {
     const OLD = 'rf.studio.twins.v1';
     const store = memoryStore({ [OLD]: JSON.stringify([{ id: 't1', name: 'old' }, { id: 't2', name: 'older' }]) });
     const s = setup({ store, legacyKey: OLD });
     await s.list.ready();
-    assert.equal(store.getItem(OLD), null);
+    assert.ok(store.getItem(OLD), 'left in place, not deleted');
     assert.equal(store.getItem(A.key), null, 'not moved to this customer either');
     assert.ok(!s.calls.some((c) => c.path.endsWith('/import')), 'nothing uploaded');
     assert.deepEqual(s.list.snapshot().items, []);
-    assert.match(s.list.snapshot().notice, /^2 twins kept in this browser by an older version of the studio were removed, not saved/);
+    assert.match(s.list.snapshot().notice, /^2 twins kept in this browser by an older version of the studio were not saved: .* They stay in this browser until you sign out\./);
   });
 });

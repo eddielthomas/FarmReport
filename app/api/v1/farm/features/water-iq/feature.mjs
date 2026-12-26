@@ -38,9 +38,11 @@ async function show(req, res, { farmId }) {
     const tenantId = req.tenant.id;
     if (!(await farmOf(c, farmId, tenantId))) return null;
     const { rows: [{ timezone: tz }] } = await c.query('SELECT timezone FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, tenantId]);
+    // Consent first: without it nothing from the farm's own records is read, not even a date.
+    const consent = await consentOf(c, farmId, tenantId);
     // With no end day asked for, the period ends at the newest reading (or today, if sooner),
     // so a farm whose records stop in the past still opens on them.
-    const { rows: [{ newest }] } = await c.query(
+    const { rows: [{ newest }] } = !consent ? { rows: [{ newest: null }] } : await c.query(
       `SELECT max(local_day)::text AS newest FROM farm.instrument_reading WHERE tenant_id = $1 AND farm_id = $2 AND origin = ANY($3)`,
       [tenantId, farmId, await originsFor(tenantId, c)]);
     const today0 = todayIn(tz);
@@ -51,7 +53,7 @@ async function show(req, res, { farmId }) {
     const wetted = await wettedOf(c, farmId, tenantId);
     const wettedShown = (z) => (wetted.has(z) ? { acres: Math.round((wetted.get(z).area_m2 / M2_PER_ACRE) * 100) / 100, area_m2: wetted.get(z).area_m2, method: wetted.get(z).method, verified_at: wetted.get(z).verified_at } : null);
     const base = { period: p, timezone: tz };
-    if (!(await consentOf(c, farmId, tenantId))) {
+    if (!consent) {
       const none = unavailable('no_consent');
       return { ...base, consent: false, ...none, rain: none,
         zones: zones.map((z) => ({ zone_id: z.id, name: z.name, delivered: none, rain: none, applied: none, probes: [], wetted_area: wettedShown(z.id) })) };

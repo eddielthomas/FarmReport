@@ -4,8 +4,8 @@
 // One agreement per farm covers everything (owner, 2026-12-23): measuring the farm,
 // results made from it, model training and regional totals. The same text is in
 // docs/features/farm-consent.md, where the owner reviews it; a unit test checks that
-// the two agree. Until the owner has reviewed it, `draft` stays true and the screen
-// says the wording is not final.
+// the two agree. The owner approved the wording as final on 2026-12-26, so `draft` is
+// false and the screen no longer says the wording is not final.
 //
 // Changing the meaning of the text needs a new version (CONSENT_VERSION in
 // _rf2/shared.mjs), so an old agreement is never read as agreeing to new words.
@@ -15,7 +15,7 @@ import { CONSENT_VERSION } from '../_rf2/shared.mjs';
 
 export const AGREEMENT = Object.freeze({
   version: CONSENT_VERSION,
-  draft: true,
+  draft: false,
   title: 'Using your farm\'s own records',
   paragraphs: Object.freeze([
     'This agreement is about the records that come from your own farm: water meter readings, soil probe readings, and other instrument records you bring in. Pictures from public satellites do not need it.',

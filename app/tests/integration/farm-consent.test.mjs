@@ -56,7 +56,7 @@ describe('reading', () => {
     const d = await read();
     assert.deepEqual([d.state, d.current_version, d.live, d.history], ['not_given', 'v1', null, []]);
     assert.equal(d.agreement_text.version, 'v1');
-    assert.equal(d.agreement_text.draft, true);
+    assert.equal(d.agreement_text.draft, false);
     assert.ok(d.agreement_text.paragraphs.length >= 4);
     assert.deepEqual(await rows(), []);
   });
@@ -212,7 +212,7 @@ test('the migration ships it built, worded honestly, and not switched on', async
   const src = readFileSync(new URL('../../api/v1/db/sql/651_feat_farm-consent.sql', import.meta.url), 'utf8');
   assert.ok(!/state\s*=/.test(src));
   assert.deepEqual([fresh.built, fresh.state], [true, 'planned']);
-  assert.match(fresh.summary, /own instrument records/); assert.match(fresh.limits_text, /draft/);
+  assert.match(fresh.summary, /own instrument records/); assert.doesNotMatch(fresh.limits_text, /draft/);   // 671: wording approved
   await db.query(src);   // safe to run twice
   const [again] = await all(`SELECT built, state, summary FROM platform.capability WHERE id = $1`, [CAP]);
   assert.deepEqual([again.built, again.summary], [true, fresh.summary]);

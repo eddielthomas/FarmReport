@@ -48,17 +48,17 @@ describe('"I agree" must name the words that were shown', () => {
 });
 
 describe('the words', () => {
-  test('are version v1, a draft, and cover all four uses in one agreement', () => {
+  test('are version v1, approved as final, and cover all four uses in one agreement', () => {
     assert.equal(AGREEMENT.version, CONSENT_VERSION);
     assert.equal(CONSENT_VERSION, 'v1');
-    assert.equal(AGREEMENT.draft, true, 'the owner has not reviewed them yet');
+    assert.equal(AGREEMENT.draft, false, 'the owner approved the wording on 2026-12-26');
     const all = AGREEMENT.paragraphs.join(' ');
     for (const use of [/measure your farm/, /keep the results/, /test and improve the methods and models/, /totals for a whole region/, /withdraw/]) assert.match(all, use);
     assert.ok(Object.isFrozen(AGREEMENT) && Object.isFrozen(AGREEMENT.paragraphs));
   });
   test('are the same in the notes the owner reviews', () => {
     const doc = readFileSync(new URL('../../../docs/features/farm-consent.md', import.meta.url), 'utf8');
-    assert.match(doc, /DRAFT/);
+    assert.match(doc, /approved by the owner as final on 2026-12-26/); assert.doesNotMatch(doc, /DRAFT/);
     for (const p of AGREEMENT.paragraphs) assert.ok(doc.includes(p), `missing from docs/features/farm-consent.md: ${p.slice(0, 60)}…`);
   });
   test('make no promise of savings, yield or safety', () => {

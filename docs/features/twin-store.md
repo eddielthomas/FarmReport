@@ -27,15 +27,16 @@ browser (`docs/core/studio.md`, open decision T.1). Now they are kept on the ser
   stays in the browser and the page says so. Nothing already on the server is overwritten, so
   sending twice adds nothing. A twin on a farm that is not (or no longer) this customer's is kept
   on no farm.
-- **The oldest browser keys are removed, not uploaded.** Keys from before 2026-12-20
+- **The oldest browser keys are left alone, never uploaded.** Keys from before 2026-12-20
   (`rf.studio.twins.v1`, `rf.studio.scanjobs.v1`) record no customer and no person. Uploading them
   would send them to whichever customer the studio happened to open first, which may not be the
-  one they were made in. So the first time the studio loads they are removed unread and never sent,
-  and the page says how many were removed and why (`dropLegacy` in `studio-storage.ts`,
-  `legacyNotice` in `studio-sync-core.ts`). Before this change they were moved to the first
-  person's key instead; anything moved that way already looks like that customer's own and is
-  uploaded as such. That only matters if a real browser held them, which, as far as we know, none
-  did before 2026-12-20.
+  one they were made in. So they are never sent or moved; they are counted, left in this browser
+  (owner's preference, 2026-12-26: keep data rather than delete it), and the page says how many
+  were not saved and that they stay until sign-out, which removes every studio key as before
+  (`countLegacy` in `studio-storage.ts`, `legacyNotice` in `studio-sync-core.ts`). Before
+  2026-12-26 they were moved to the first person's key instead; anything moved that way already
+  looks like that customer's own and is uploaded as such. That only matters if a real browser held
+  them, which, as far as we know, none did before 2026-12-20.
 - **Saving.** A change shows at once and is sent about half a second later (several quick edits
   to one twin go as one). If it does not reach the server, the page says so in words ("Your last
   change isn't saved…"), keeps it on the page, offers Try again, and retries every 15 seconds.
@@ -78,10 +79,14 @@ browser (`docs/core/studio.md`, open decision T.1). Now they are kept on the ser
   choice above) are held on the page, for that same person and that same customer only. The page
   says how many and asks before it is closed. When that same person is signed in again in another
   tab, the list is read again and the held changes are put back and sent, each on the version it
-  was made on, so one made elsewhere meanwhile is not overwritten. If anyone else signs in, or
-  another customer is opened, they are dropped and never sent. A session that ended by itself (the
-  page goes to the sign-in page and this tab forgets the person) cannot be picked up again this
-  way; the page asks before leaving, and the changes are lost if it is left.
+  was made on, so one made elsewhere meanwhile is not overwritten. If someone else signs in, or
+  another customer is opened, in another tab, this tab does not hear of it (the sign-in and
+  account stores do not follow other tabs): the held changes stay in this tab's memory and are
+  never sent to anyone else; they go, to the customer they were made in, only if the original
+  person signs in again for that customer. Any request from this tab that is answered "signed
+  out" (401) sends the tab to the sign-in page and forgets the person, and then the held changes
+  cannot be picked up again; the same is true of a session that ended by itself. The page asks
+  before leaving, and the changes are lost if it is left.
 - **A plan without twins.** Twins (`twin-objects`) and the farm map (`twin-layers`) are separate
   in the plans: the Buyer plan has the map and not twins. There the studio shows a plain note
   where twins would be, "Twins … aren't part of your plan … The farm map, its fields and crop

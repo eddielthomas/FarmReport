@@ -71,6 +71,15 @@ describe('what the meters delivered', () => {
     assert.deepEqual([r.consent, r.reason, zoneOf(r).delivered.reason, zoneOf(r).probes], [false, 'no_consent', 'no_consent', []]);
     assert.ok(!JSON.stringify(r).includes('6000'));
   });
+  test('without the data agreement the default period does not reveal the newest reading day', async () => {
+    await upload(harness, s.manager, s.farm, records(s.zone, { water: [[T0, 3, 6000]] }));
+    const given = (await s.viewer.get(path(s.farm, ''))).data;
+    assert.ok(given.period.to.startsWith('2026-07'), 'with the agreement it opens on the readings');
+    await harness.db.query('DELETE FROM farm.farm_consent');
+    const r = (await s.viewer.get(path(s.farm, ''))).data;
+    assert.equal(r.reason, 'no_consent');
+    assert.ok(!r.period.to.startsWith('2026-07'), `period ends today, not on the farm's newest reading (${r.period.to})`);
+  });
   test('reading twice gives the same answer', async () => {
     await upload(harness, s.manager, s.farm, records(s.zone, { water: [[T0, 3, 6000]] }));
     const a = (await s.viewer.get(path())).data; const b = (await s.viewer.get(path())).data;

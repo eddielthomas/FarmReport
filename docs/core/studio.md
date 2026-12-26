@@ -16,11 +16,11 @@ What follows is how the browser copy was kept before, and still applies to what 
 
 - **One customer, one person.** The browser key carries both:
   `rf.studio.twins.v2:<customer>:<person>` and `rf.studio.scanjobs.v2:<customer>:<person>`.
-- **Old data is removed, not moved.** Keys from before 2026-12-20 (`rf.studio.twins.v1`,
+- **Old data is left alone, not moved.** Keys from before 2026-12-20 (`rf.studio.twins.v1`,
   `rf.studio.scanjobs.v1`) record no customer, so they cannot be saved to the right one. Since
-  2026-12-26 they are removed unread the first time the studio loads, never uploaded, and the page
-  says how many (`docs/features/twin-store.md`). Until then they were moved to the first person who
-  opened the studio; what was moved that way cannot be told apart any more.
+  2026-12-26 they are never uploaded or moved; they stay in the browser until sign-out and the page
+  says how many were not saved (`docs/features/twin-store.md`). Until then they were moved to the
+  first person who opened the studio; what was moved that way cannot be told apart any more.
 - **Sign-out clears it.** `useAuthStore.clear()` removes every `rf.studio.*` key and
   `rwr.customer.active-project`, also when the session runs out.
 - **Signed out in another tab.** The studio compares the person this tab remembers with the
