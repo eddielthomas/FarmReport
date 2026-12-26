@@ -129,11 +129,28 @@ describe('what stays as it was', () => {
     const pass = await harness.passToken();
     assert.equal((await raw('GET', `/farm/data-export/${MINE}`, { pass, tenant: owner.tenant })).status, 401);
   });
-  test('with the studio switched off, the own-builds file is refused; the owner\'s full download still works', async () => {
-    await state('planned');
-    assert.equal((await get(manager, MINE)).status, 403);
-    assert.equal((await get(manager, 'mine')).status, 403);
-    assert.equal((await get(owner, 'scan-jobs.csv')).status, 200);
+  test('with the studio switched off, everyone still downloads their own builds (it is their data)', async () => {
+    for (const off of ['planned', 'paused', 'retired']) {
+      await state(off);
+      assert.deepEqual(ids(await mine(manager)), ['job-manager', 'job-manager-old'], off);
+      assert.equal((await get(manager, 'mine')).json?.data?.total, 2, off);
+      assert.equal((await get(viewer, 'mine')).json?.data?.total, 0, off);
+      assert.equal((await get(owner, 'scan-jobs.csv')).status, 200, off);
+    }
+  });
+  test('with the studio taken out of every plan, the same', async () => {
+    const plans = await all('SELECT plan_version_id, note FROM platform.plan_capability WHERE capability_id = $1', [STUDIO]);
+    await harness.db.query('DELETE FROM platform.plan_capability WHERE capability_id = $1', [STUDIO]);
+    try {
+      assert.deepEqual(ids(await mine(manager)), ['job-manager', 'job-manager-old']);
+      assert.equal((await get(manager, 'mine')).json?.data?.total, 2);
+      for (const path of ['', 'scan-jobs.csv']) {
+        const r = await get(manager, path);
+        assert.deepEqual([r.status, r.error], [403, 'account_owner_required'], `still only the own builds: ${path}`);
+      }
+    } finally {
+      for (const { plan_version_id: p, note } of plans) await harness.db.query('INSERT INTO platform.plan_capability (plan_version_id, capability_id, note) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [p, STUDIO, note]);
+    }
   });
   test('one download at a time for the account, whoever asks', async () => {
     const held = await harness.db.connect();

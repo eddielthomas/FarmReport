@@ -1,7 +1,8 @@
 // /operations.html?view=data-export: account owners download their farms, outlines, readings,
 // alerts, the list of their reports, their studio twins and their own satellite builds. Not everything we hold: NOT_INCLUDED says what is not.
 // Everyone else in the account sees only "Download your satellite builds" (MyBuilds): each
-// person's builds are kept for them alone (owner decision 2026-12-26).
+// person's builds are kept for them alone (owner decision 2026-12-26), and stay theirs to take
+// when the studio is switched off. Their top-bar link shows only when they have one (OwnLink).
 // Server: api/v1/farm/features/data-export/. Notes: docs/features/data-export.md.
 // It only reads. Nothing on this page changes or removes anything.
 import * as React from 'react';
@@ -9,7 +10,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Download } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
-import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import type { FeatureUi } from '../registry';
@@ -65,8 +65,6 @@ const REASONS: Record<string, string> = {
   no_such_part: 'That part is not there any more: your data changed since the last part. Download this file again from the first part.',
   access_gate_required: 'Your pass to this site has run out. Enter the site passcode again, then try once more.',
   signed_in_person_required: 'Your sign-in does not say who you are, so we cannot tell which builds are yours. Sign out, sign in again, then try once more.',
-  feature_not_available: 'The Twin Studio is not available on this account, so there are no builds to download.',
-  feature_not_in_plan: 'The Twin Studio is not in this account\'s plan, so there are no builds to download.',
 };
 const SIGNED_OUT = 'You are signed out. Reload the page and sign in again, then try once more.';
 const reason = (e: unknown) => {
@@ -134,10 +132,34 @@ function Done({ saved, busy, onNext }: { saved: Last; busy: boolean; onNext: (fi
   );
 }
 
+// --- pure: whether the top-bar link shows (tests/unit/data-export-link.test.mjs) ---
+/** Owners and staff always see "Your data". Anyone else only once the count of their own
+ *  builds is known and above 0: while it loads, if it fails, or at 0, the link is hidden. */
+export function showYourDataLink(x: { owner: boolean; total?: number | null; failed?: boolean }): boolean {
+  if (x.owner) return true;
+  if (x.failed) return false;
+  return typeof x.total === 'number' && x.total > 0;
+}
+// --- end pure ---
+
+// Asked once per page load at most: the link and the page share this answer.
+const mineQuery = {
+  queryKey: ['farm', 'data-export', 'mine'],
+  queryFn: () => apiGet<MineListing>('/farm/data-export/mine'),
+  staleTime: 10 * 60_000,
+  retry: false,
+} as const;
+
+/** Around the top-bar link: for people who are not owners, only when they have builds to download. */
+function OwnLink({ children }: { children: React.ReactNode }) {
+  const owner = useHasRole('account:owner');
+  const q = useQuery({ ...mineQuery, enabled: !owner });
+  return showYourDataLink({ owner, total: q.data?.total, failed: q.isError }) ? <>{children}</> : null;
+}
+
 /** For everyone in the account who is not an owner: a file of the builds they started. */
 function MyBuilds() {
-  const studio = useCapability('twin-objects');
-  const q = useQuery({ queryKey: ['farm', 'data-export', 'mine'], queryFn: () => apiGet<MineListing>('/farm/data-export/mine'), enabled: studio.readable });
+  const q = useQuery(mineQuery);
   const [busy, setBusy] = React.useState(false);
   const [saved, setSaved] = React.useState<Last | null>(null);
   const [failed, setFailed] = React.useState<string | null>(null);
@@ -169,11 +191,10 @@ function MyBuilds() {
         {saved && <Done saved={saved} busy={busy} onNext={(_f, part) => { void save(part); }} />}
         {failed && <p role="alert" className="mt-5 rounded-[var(--radius-lg)] border border-[var(--risk-high)] px-4 py-3 text-[13px] text-[var(--risk-high)]">{failed}</p>}
       </div>
-      {studio.loading && <div className="mt-6"><EmptyNote>Checking what you can download…</EmptyNote></div>}
-      {!studio.loading && !studio.readable && (
-        <div className="mt-6"><EmptyNote>There is nothing here for you to download: this account does not use the Twin Studio.</EmptyNote></div>
+      {q.data && total === 0 && (
+        <div className="mt-6"><EmptyNote>There is nothing here for you to download: you have not started any satellite builds.</EmptyNote></div>
       )}
-      {studio.readable && (
+      {(!q.data || total > 0) && (
         <section className={`mt-6 ${card}`} aria-labelledby="de-mine">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
@@ -181,7 +202,7 @@ function MyBuilds() {
               <p className="mt-0.5 text-[13px] text-[var(--fg-muted)]">The satellite builds you started from the Twin Studio: name, status, outline and when. Only yours: builds other people started are not in it.</p>
               {q.isLoading && <p className="mt-1 text-[13px]">Counting your builds…</p>}
               {q.isError && <p role="alert" className="mt-1 text-[13px] text-[var(--risk-high)]">{reason(q.error) ?? "Couldn't count your builds. Reload the page to try again."}</p>}
-              {q.data && <p className="mt-1 text-[13px] tabular-nums">{total === 0 ? 'You have not started any builds yet.' : `You have ${count(file, total)}.`}</p>}
+              {q.data && <p className="mt-1 text-[13px] tabular-nums">You have {count(file, total)}.</p>}
               {q.data && total > q.data.limits.rows && (
                 <p className="mt-1 text-[13px]"><span className="font-semibold">More than one file can hold, so it comes in parts.</span> Part 1 keeps the newest; this page then offers each next part.</p>
               )}
@@ -340,6 +361,7 @@ function DataPage() {
 const ui: FeatureUi = {
   name: 'data-export',
   // Everyone in the account: owners get every file, the rest their own satellite builds (YourData).
-  views: [{ view: 'data-export', View: YourData, nav: { label: 'Your data', icon: Download, order: 800 } }],
+  // The link shows to the rest only when they have builds of their own (OwnLink).
+  views: [{ view: 'data-export', View: YourData, nav: { label: 'Your data', icon: Download, order: 800, When: OwnLink } }],
 };
 export default ui;

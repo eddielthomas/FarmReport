@@ -38,6 +38,8 @@ interface NavLink {
   managers?: boolean;
   /** Only while the customer has this capability. */
   capability?: string;
+  /** Drawn around the link; it may hide it (a feature's nav.When). */
+  When?: React.ComponentType<{ children: React.ReactNode }>;
 }
 
 // Sprint 12 — link visibility is now driven by the canonical
@@ -82,7 +84,7 @@ function VisibleLinks() {
   // Pages that features added, after the platform's own.
   const more = views.filter((v) => v.nav && maySee(v)).sort((a, b) => a.nav!.order - b.nav!.order).map((v): NavLink => {
     const Icon = v.nav!.icon;
-    return { href: `/operations.html?view=${v.view}`, label: v.nav!.label, icon: <Icon className="size-3.5" />, key: `view:${v.view}`, surface: 'operations.html' };
+    return { href: `/operations.html?view=${v.view}`, label: v.nav!.label, icon: <Icon className="size-3.5" />, key: `view:${v.view}`, surface: 'operations.html', When: v.nav!.When };
   });
   return [...own, ...more];
 }
@@ -132,7 +134,7 @@ export function TopNav({ active }: { active: string }) {
             const here = window.location.pathname + window.location.search;
             const isActive = l.href.includes('?') ? here.startsWith(l.href)
               : active === l.key && !links.some((o) => o.href.includes('?') && here.startsWith(o.href));
-            return (
+            const a = (
               <a
                 key={l.key}
                 href={l.href}
@@ -154,6 +156,7 @@ export function TopNav({ active }: { active: string }) {
                 <span className="hidden md:inline">{l.label}</span>
               </a>
             );
+            return l.When ? <l.When key={l.key}>{a}</l.When> : a;
           })}
         </div>
       </div>

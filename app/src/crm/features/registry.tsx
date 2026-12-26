@@ -46,8 +46,12 @@ export interface PageView extends Audience {
   view: string;
   capability?: string; reading?: boolean;
   View: React.ComponentType;
-  /** A link in the top bar. */
-  nav?: { label: string; icon: LucideIcon; order: number };
+  /** A link in the top bar. `When`, if given, is drawn around the link: it renders its
+   *  children to show the link, or nothing to hide it (for a link that depends on the
+   *  person's own data, such as whether they have anything to download). Ask the server
+   *  once at most per page load (react-query, a long staleTime), and never per render.
+   *  Hiding is only tidiness: the server still decides. */
+  nav?: { label: string; icon: LucideIcon; order: number; When?: React.ComponentType<{ children: React.ReactNode }> };
 }
 export interface StoredReport {
   id?: string; farm_id?: string | null; title: string; period_start: string; period_end: string; created_at: string;

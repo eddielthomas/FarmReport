@@ -8,7 +8,8 @@
 //
 // Every route is checked here before its handler runs: the capability (is it
 // switched on, and in this customer's plan?) and then the caller's role. A route
-// that does not say what it needs is refused at load.
+// that does not say what it needs is refused at load. A route with no capability
+// is for owners, staff, or (portability) a person's own data only.
 //
 // A feature that fails to load is left out and logged. Its routes answer 404 and
 // the rest of the API runs.
@@ -19,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { forbid } from '../http.mjs';
 import { isOperator, requireCapability } from '../platform/catalogue.mjs';
-import { farmGate } from './gate.mjs';
+import { farmGate, UUID_RE } from './gate.mjs';
 import { repeat } from '../ops/lifecycle.mjs';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), 'features');
@@ -58,16 +59,33 @@ function compile(path) {
   return { re: new RegExp(`^${source}$`, 'i'), names };
 }
 
-function check(name, f) {
+// `portability: true`: a person takes away their OWN data, whatever is switched on or in
+// the plan (data portability is not something a plan sells). So it cannot become a way
+// round a paid capability, such a route may only read, names no capability, and lives at
+// /farm/<its feature>/mine or under it, with nothing in the address to choose (no :id):
+// whose data it is comes only from the sign-in. `run` refuses it without a signed-in person.
+// The handler must still read only that person's rows (row rule and its own filter).
+const MINE = (name) => new RegExp(`^/farm/${name.replace(/[.]/g, '\\.')}/mine(/[a-z0-9._-]+)*$`);
+function portable(name, r) {
+  if (r.portability !== true) throw new Error(`route ${r.path}: portability must be true or left out`);
+  if (r.method !== 'GET' || r.reading !== true) throw new Error(`route ${r.path}: a portability route only reads (GET, reading: true)`);
+  if (r.capability) throw new Error(`route ${r.path}: a portability route names no capability`);
+  if (r.needs === 'operator') throw new Error(`route ${r.path}: a portability route is for people in the account`);
+  if (typeof r.path !== 'string' || !MINE(name).test(r.path)) throw new Error(`route ${r.path}: a portability route is /farm/${name}/mine or under it, with nothing to choose`);
+}
+
+// Exported for tests (tests/unit/features-loader.test.mjs).
+export function check(name, f) {
   if (f?.name !== name) throw new Error(`its name must be "${name}"`);
   const routes = (f.routes ?? []).map((r) => {
     if (!METHODS.has(r.method)) throw new Error(`route method ${r.method}`);
     if (typeof r.path !== 'string' || !r.path.startsWith('/farm/')) throw new Error(`route ${r.path} must start with /farm/`);
     if (!Object.hasOwn(NEEDS, r.needs ?? '')) throw new Error(`route ${r.path} must say what it needs: ${Object.keys(NEEDS).join(', ')}`);
-    // Only account owners and staff may use something no plan sells.
-    if (!r.capability && r.needs !== 'owner' && r.needs !== 'operator') throw new Error(`route ${r.path} needs a capability`);
+    if (r.portability) portable(name, r);
+    // Only account owners and staff may use something no plan sells, and anyone their own data.
+    if (!r.capability && !r.portability && r.needs !== 'owner' && r.needs !== 'operator') throw new Error(`route ${r.path} needs a capability`);
     if (typeof r.handler !== 'function') throw new Error(`route ${r.path} has no handler`);
-    return { ...r, ...compile(r.path), capability: r.capability ?? null, reading: !!r.reading };
+    return { ...r, ...compile(r.path), capability: r.capability ?? null, reading: !!r.reading, portability: !!r.portability };
   });
   for (const [kind, r] of Object.entries(f.reports ?? {})) {
     if (!/^[a-z][a-z0-9-]{1,30}$/.test(kind) || !r.capability || typeof r.build !== 'function' || !['farm', 'account'].includes(r.scope)) throw new Error(`report ${kind} is incomplete`);
@@ -118,6 +136,7 @@ export async function find(method, path) {
 export async function run(req, res, { route, params }) {
   if (route.capability && !(await requireCapability(req, res, route.capability, { farmId: params.farmId ?? null, reading: route.reading }))) return;
   if (!allowed(req, res, route.needs)) return;
+  if (route.portability && !UUID_RE.test(String(req.user?.sub ?? ''))) { forbid(res, 'signed_in_person_required'); return; }
   await route.handler(req, res, params);
 }
 
