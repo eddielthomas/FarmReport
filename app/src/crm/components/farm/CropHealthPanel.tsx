@@ -9,6 +9,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { ShowAllZones, byNeed, useZoneLimit } from './ZoneListLimit';
 import { CopernicusCredit } from './Credits';
+import { Fold } from './Fold';
 
 export interface Reading {
   date: string; value: number; low: number | null; high: number | null;
@@ -97,7 +98,7 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
               : run ? 'No clear satellite pass over these zones yet.'
               : 'No satellite readings yet.'}
           </Note>
-        ) : <div id={top.listId} className="space-y-4">{top.shown.map((z) => <ZoneRow key={z.zone_id} zone={z} />)}</div>}
+        ) : <div id={top.listId}>{top.shown.map((z) => <ZoneRow key={z.zone_id} zone={z} />)}</div>}
       {measured && <ShowAllZones limit={top} order="sharp drops and the biggest falls first" />}
 
       {run?.status === 'failed' && !running && (
@@ -152,7 +153,7 @@ function Note({ children }: { children: React.ReactNode }) {
 function ZoneRow({ zone }: { zone: ZoneHealth }) {
   const { latest, change, since } = zone;
   return (
-    <section aria-label={`Crop health for ${zone.name}`} className="rounded-[var(--radius-lg)] border border-[var(--border)] p-3">
+    <section aria-label={`Crop health for ${zone.name}`} className="border-t border-[var(--border)] py-2.5 first:border-t-0 first:pt-0">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="min-w-0 truncate text-[12px] font-semibold text-[var(--fg)]">{zone.name}</h3>
         <span className="shrink-0 text-[18px] font-semibold tabular-nums font-[var(--font-display)] text-[var(--fg)]">
@@ -167,10 +168,10 @@ function ZoneRow({ zone }: { zone: ZoneHealth }) {
       {zone.unconfirmed && (
         <p className="mt-1.5 text-[12px] text-[var(--fg)]">The newest pass shows a sharp drop. It will count once a second clear pass agrees.</p>
       )}
-      {zone.readings.length > 1 && <Season readings={zone.readings} name={zone.name} />}
+      {/* The season chart and every reading behind one button: ten charts made this panel 2,500 px tall on a phone. */}
       {zone.readings.length > 0 && (
-        <details className="mt-2 text-[11px] text-[var(--fg-muted)]">
-          <summary className="cursor-pointer">All {zone.readings.length} readings</summary>
+        <Fold what={zone.readings.length > 1 ? `the season and all ${zone.readings.length} readings` : 'the reading'} about={zone.name} className="mt-1 text-[11px] text-[var(--fg-muted)]">
+          {zone.readings.length > 1 && <Season readings={zone.readings} name={zone.name} />}
           <div className="mt-1.5 max-h-48 overflow-y-auto">
             <table className="w-full tabular-nums">
               <thead><tr className="text-left"><th className="font-medium">Date</th><th className="font-medium">NDVI</th><th className="font-medium">Note</th></tr></thead>
@@ -181,7 +182,7 @@ function ZoneRow({ zone }: { zone: ZoneHealth }) {
               </tbody>
             </table>
           </div>
-        </details>
+        </Fold>
       )}
     </section>
   );

@@ -8,7 +8,8 @@ import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
-import { Certainty, CertaintyNote, LEVELS, type CertaintyLabel } from './Certainty';
+import { Certainty, CertaintyLevel, CertaintyNote, LEVELS, type CertaintyLabel } from './Certainty';
+import { Fold, sharedList } from '@crm/components/farm/Fold';
 
 interface Off { kind: string; available: false }
 interface On { kind: string; available: true; checked_at: string }
@@ -72,12 +73,42 @@ function CropCertainty({ farmId }: { farmId: string }) {
   if (wait || !q.data?.available) return <>{wait}</>;
   const { zones } = q.data;
   if (!zones.length) return <EmptyNote>Draw a zone first. Greenness is read for each zone, and each zone gets its own label.</EmptyNote>;
+  // How many zones at each level, least sure first; reasons every zone at a level shares are said here once.
+  const levels = ([null, 'thin', 'fair', 'strong'] as const)
+    .map((level) => {
+      const at = zones.filter((z) => z.level === level);
+      return { level, count: at.length, reasons: sharedList(at, (z) => z.reasons, 2, true) };
+    })
+    .filter((l) => l.count > 0);
+  const sharedAt = new Map(levels.map((l) => [l.level, !!l.reasons]));
   return (
     <div className="space-y-4">
+      <ul className="space-y-1.5 text-[13px]">
+        {levels.map((l) => (
+          <li key={l.level ?? 'none'} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <CertaintyLevel level={l.level} />
+            <span className="tabular-nums text-[var(--fg)]">{l.count.toLocaleString('en-US')} {l.count === 1 ? 'zone' : 'zones'}</span>
+            {l.reasons && <span className="basis-full text-[12px] text-[var(--fg-muted)]">{l.reasons.join(' ')}</span>}
+          </li>
+        ))}
+      </ul>
       <div>
-        <ul id={top.listId} className="space-y-4">
-          {top.shown.map((z, i) => (
-            <li key={z.id} className={i ? 'border-t border-[var(--border)] pt-4' : ''}><Certainty name={z.name} label={z} /></li>
+        {/* One line per zone, its reasons behind a button: with every reason spelled out the list ran to 1,500 px on a phone. */}
+        <ul id={top.listId}>
+          {top.shown.map((z) => (
+            <li key={z.id} className="border-t border-[var(--border)] py-2 first:border-t-0 first:pt-0">
+              <section aria-label={`How sure: ${z.name}`} className="min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h3 className="min-w-0 break-words text-[13px] font-semibold text-[var(--fg)]">{z.name}</h3>
+                  <CertaintyLevel level={z.level} />
+                </div>
+                {z.reasons.length > 0 && !sharedAt.get(z.level) && (
+                  <Fold what="the reasons" about={z.name}>
+                    <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-[var(--fg-muted)]">{z.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                  </Fold>
+                )}
+              </section>
+            </li>
           ))}
         </ul>
         <ShowAllZones limit={top} order="the least sure first" />
