@@ -117,8 +117,9 @@ const READ = {
     prepare: (r) => { const g = twinGeometry(r.shape); return { ...r, geometry: g ? JSON.stringify(g) : null }; },
   },
   // Satellite builds. Each is kept for the person who started it, and the database's own
-  // row rule (670 scan_job_owner) shows a person only theirs: the owner downloading gets
-  // their own builds, never another person's. The query says so too, so it would not
+  // row rule (670 scan_job_owner) shows a person only theirs: whoever downloads (an owner
+  // in the full download, anyone in the account in their own, feature.mjs) gets their own
+  // builds, never another person's. The query says so too, so it would not
   // widen if the rule changed.
   [SCAN_JOBS]: {
     table: 'farm.twin_scan_job',
@@ -185,12 +186,15 @@ export async function claim(c, tenantId) {
   return got === true;
 }
 
+// → how many rows one file has for this customer (for scan-jobs.csv: for the caller).
+export async function count(c, tenantId, file) {
+  return (await there(c, READ[file])) ? (await c.query(READ[file].count, [tenantId])).rows[0].n : 0;
+}
+
 // → { 'farms.geojson': 3, … }: how many of each this customer has.
 export async function counts(c, tenantId) {
   const out = {};
-  for (const file of Object.keys(FILES)) {
-    out[file] = (await there(c, READ[file])) ? (await c.query(READ[file].count, [tenantId])).rows[0].n : 0;
-  }
+  for (const file of Object.keys(FILES)) out[file] = await count(c, tenantId, file);
   return out;
 }
 

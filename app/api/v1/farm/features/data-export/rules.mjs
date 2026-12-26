@@ -49,6 +49,9 @@ export const READINGS = 'greenness-readings.csv';
 export const TWINS = 'twins.geojson';
 export const SCAN_JOBS = 'scan-jobs.csv';
 export const ZIP = 'everything.zip';
+// The name a person's own builds go out under when they download only those (anyone in
+// the account may: feature.mjs). The rows are scan-jobs.csv's.
+export const MINE = 'my-satellite-builds.csv';
 export const GUIDE = 'README.txt';
 export const TYPES = Object.freeze({
   geojson: 'application/geo+json; charset=utf-8', csv: 'text/csv; charset=utf-8', zip: 'application/zip',
@@ -276,7 +279,7 @@ export const NOT_INCLUDED = Object.freeze([
   'Alert rules for zones, and weather alert settings.',
   'Suppliers and sourcing regions that have no farm (those with farms are named in farms.geojson).',
   'Livestock farms and pastures, irrigation zones, equipment and other assets, and sensor connections.',
-  'Satellite builds started by other people in your account: each person\'s builds are kept for them alone, so scan-jobs.csv holds only yours. Who drew or changed each twin.',
+  'Satellite builds started by other people in your account: each person\'s builds are kept for them alone, so scan-jobs.csv holds only yours. Each person can download their own from Your data. Who drew or changed each twin.',
   'Action cards with their steps, notes and values, and recommendations.',
   'Readings other than greenness (NDVI), and greenness readings of zones you removed.',
   'Scans, satellite image records, soil and land look-ups, stored forecasts, risk scores, outlooks and other figures worked out from your data.',
@@ -373,6 +376,7 @@ export function readme({ account, at, contents, limits }) {
     `  ${SCAN_JOBS}`,
     '    The satellite builds YOU started from the Twin Studio. Each person\'s builds are kept',
     '    for them alone, so builds started by other people in your account are not here.',
+    '    Each of them can download their own builds from Your data.',
     '    build             The name shown for the build.',
     '    status, percent_done, stage, message   How far the build had got when last saved.',
     '    started, last_update   As the studio recorded them, in UTC.',

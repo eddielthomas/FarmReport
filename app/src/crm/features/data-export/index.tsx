@@ -1,17 +1,22 @@
 // /operations.html?view=data-export: account owners download their farms, outlines, readings,
 // alerts, the list of their reports, their studio twins and their own satellite builds. Not everything we hold: NOT_INCLUDED says what is not.
+// Everyone else in the account sees only "Download your satellite builds" (MyBuilds): each
+// person's builds are kept for them alone (owner decision 2026-12-26).
 // Server: api/v1/farm/features/data-export/. Notes: docs/features/data-export.md.
 // It only reads. Nothing on this page changes or removes anything.
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Download } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
+import { useHasRole } from '@crm/lib/auth-store';
+import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import type { FeatureUi } from '../registry';
-import { saveFile, type Held, type Saved } from './download';
+import { MINE, saveFile, type Held, type Saved } from './download';
 
 interface Listing { files: { file: string; total: number }[]; zip: string; limits: { rows: number; megabytes: number } }
+interface MineListing { file: string; total: number; limits: { rows: number; megabytes: number } }
 
 // The words for each file the server offers. `first` says which part a cut-off file keeps.
 const FILES: Record<string, { title: string; about: string; one: string; many: string; opens: string; first: string }> = {
@@ -42,7 +47,7 @@ const NOT_INCLUDED = [
   'Alert rules for zones, and weather alert settings.',
   'Suppliers and sourcing regions that have no farm (those with farms are named in the farms file).',
   'Livestock farms and pastures, irrigation zones, equipment and other assets, and sensor connections.',
-  "Satellite builds started by other people in your account: each person's builds are kept for them alone, so the builds file holds only yours. Who drew or changed each twin.",
+  "Satellite builds started by other people in your account: each person's builds are kept for them alone, so the builds file holds only yours. Each person can download their own from Your data. Who drew or changed each twin.",
   'Action cards with their steps, notes and values, and recommendations.',
   'Readings other than greenness (NDVI), and greenness readings of zones you removed.',
   'Scans, satellite image records, soil and land look-ups, stored forecasts, risk scores, outlooks and other figures worked out from your data.',
@@ -59,6 +64,9 @@ const REASONS: Record<string, string> = {
   busy_try_again: 'Report.Farm is making other downloads right now. Nothing was changed. Try again in a minute.',
   no_such_part: 'That part is not there any more: your data changed since the last part. Download this file again from the first part.',
   access_gate_required: 'Your pass to this site has run out. Enter the site passcode again, then try once more.',
+  signed_in_person_required: 'Your sign-in does not say who you are, so we cannot tell which builds are yours. Sign out, sign in again, then try once more.',
+  feature_not_available: 'The Twin Studio is not available on this account, so there are no builds to download.',
+  feature_not_in_plan: 'The Twin Studio is not in this account\'s plan, so there are no builds to download.',
 };
 const SIGNED_OUT = 'You are signed out. Reload the page and sign in again, then try once more.';
 const reason = (e: unknown) => {
@@ -122,6 +130,90 @@ function Done({ saved, busy, onNext }: { saved: Last; busy: boolean; onNext: (fi
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** For everyone in the account who is not an owner: a file of the builds they started. */
+function MyBuilds() {
+  const studio = useCapability('twin-objects');
+  const q = useQuery({ queryKey: ['farm', 'data-export', 'mine'], queryFn: () => apiGet<MineListing>('/farm/data-export/mine'), enabled: studio.readable });
+  const [busy, setBusy] = React.useState(false);
+  const [saved, setSaved] = React.useState<Last | null>(null);
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const file = 'scan-jobs.csv';
+
+  const save = async (part = 1) => {
+    if (busy) return;
+    const firstTotal = part > 1 && saved ? (saved.firstTotal ?? saved.contents[0]?.total ?? null) : null;
+    setBusy(true); setFailed(null);
+    if (part === 1) setSaved(null);
+    try {
+      const got = await saveFile(MINE, part);
+      setSaved({ ...got, file, zip: false, part, firstTotal: part === 1 ? (got.contents[0]?.total ?? null) : firstTotal });
+    } catch (e) {
+      setFailed(reason(e) ?? 'The download did not work. Nothing was changed. Try again in a minute.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const total = q.data?.total ?? 0;
+  return (
+    <>
+      <p className="mt-1 max-w-[70ch] text-[13px] text-[var(--fg-muted)]">
+        Downloading the account's farms, readings, alerts and reports is for the account's owners: ask one of them for a copy.
+        The satellite builds you started are kept for you alone, so you can download those yourself. Each download is recorded with who made it.
+      </p>
+      <div aria-live="polite">
+        {saved && <Done saved={saved} busy={busy} onNext={(_f, part) => { void save(part); }} />}
+        {failed && <p role="alert" className="mt-5 rounded-[var(--radius-lg)] border border-[var(--risk-high)] px-4 py-3 text-[13px] text-[var(--risk-high)]">{failed}</p>}
+      </div>
+      {studio.loading && <div className="mt-6"><EmptyNote>Checking what you can download…</EmptyNote></div>}
+      {!studio.loading && !studio.readable && (
+        <div className="mt-6"><EmptyNote>There is nothing here for you to download: this account does not use the Twin Studio.</EmptyNote></div>
+      )}
+      {studio.readable && (
+        <section className={`mt-6 ${card}`} aria-labelledby="de-mine">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h2 id="de-mine" className="text-[15px] font-semibold">Your satellite builds <span className="text-[12px] font-normal text-[var(--fg-muted)]">Spreadsheet (.csv)</span></h2>
+              <p className="mt-0.5 text-[13px] text-[var(--fg-muted)]">The satellite builds you started from the Twin Studio: name, status, outline and when. Only yours: builds other people started are not in it.</p>
+              {q.isLoading && <p className="mt-1 text-[13px]">Counting your builds…</p>}
+              {q.isError && <p role="alert" className="mt-1 text-[13px] text-[var(--risk-high)]">{reason(q.error) ?? "Couldn't count your builds. Reload the page to try again."}</p>}
+              {q.data && <p className="mt-1 text-[13px] tabular-nums">{total === 0 ? 'You have not started any builds yet.' : `You have ${count(file, total)}.`}</p>}
+              {q.data && total > q.data.limits.rows && (
+                <p className="mt-1 text-[13px]"><span className="font-semibold">More than one file can hold, so it comes in parts.</span> Part 1 keeps the newest; this page then offers each next part.</p>
+              )}
+            </div>
+            {total > 0 && (
+              <Button variant="outline" className="shrink-0 self-start" disabled={busy} onClick={() => { void save(); }}>
+                <Download aria-hidden />{busy ? 'Preparing…' : 'Download your satellite builds'}
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
+      <p className="mt-4 max-w-[70ch] text-[12px] text-[var(--fg-muted)]">
+        The file opens in Excel, Numbers or Google Sheets; times in it are in UTC. An empty cell means we do not have that value.
+      </p>
+    </>
+  );
+}
+
+/** Owners (and staff) get the whole account's download; everyone else their own builds. */
+function YourData() {
+  const owner = useHasRole('account:owner');
+  if (owner) return <DataPage />;
+  return (
+    <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
+      <div className="mx-auto max-w-[860px] px-5 py-6 sm:px-8">
+        <nav className="flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--fg-muted)]" aria-label="Breadcrumb">
+          <a href="/operations.html" className="hover:text-[var(--accent)]">Farms</a><ChevronRight className="size-3" aria-hidden /><span>Your data</span>
+        </nav>
+        <h1 className="mt-3 font-[var(--font-display)] text-[26px] font-semibold tracking-[var(--tracking-tight)]">Your data</h1>
+        <MyBuilds />
+      </div>
     </div>
   );
 }
@@ -247,6 +339,7 @@ function DataPage() {
 
 const ui: FeatureUi = {
   name: 'data-export',
-  views: [{ view: 'data-export', roles: ['account:owner'], View: DataPage, nav: { label: 'Your data', icon: Download, order: 800 } }],
+  // Everyone in the account: owners get every file, the rest their own satellite builds (YourData).
+  views: [{ view: 'data-export', View: YourData, nav: { label: 'Your data', icon: Download, order: 800 } }],
 };
 export default ui;

@@ -92,6 +92,7 @@ const kit = {
   ok: answer(200, true), badReq: answer(400, false), notFound: answer(404, false), forbid: answer(403, false),
   send: (res, status, body) => { res.status = status; res.json = body; },
   withTenantConn: async (req, fn) => fn(conn(req.tenant.id)),
+  actor: (req) => req?.user?.sub || null,   // the kit's needs a uuid; any id stands in here
   recordAudit: (a) => { w.audits.push({ tenant: a.req.tenant.id, who: a.req.user.sub, action: a.action, resource: a.resource, id: a.resourceId ?? null, payload: a.payload }); },
 };
 const person = (tenant = US, home = tenant) => ({ url: '/api/v1/farm/data-export', requestId: 'req-1', tenant: { id: tenant, display_name: tenant === US ? 'Home Farms LLC' : 'Them Inc' }, user: { sub: 'u-1', tenant_id: home, roles: ['account:owner'] } });
@@ -114,11 +115,12 @@ async function ask(file, { req = person(), limits = ROOMY, query = '', routes = 
 }
 
 describe('as the platform loads it', () => {
-  test('two routes, both only reading, for account owners, sold by no plan', async () => {
+  test('two routes for account owners, sold by no plan; two for everyone in the account, the studio\'s, working while it is paused', async () => {
     const [f, ...rest] = await features.load();
     assert.deepEqual([f?.name, rest.length], ['data-export', 0]);
-    assert.deepEqual(f.routes.map((r) => [r.method, r.path, r.needs, r.capability]),
-      [['GET', '/farm/data-export', 'owner', null], ['GET', '/farm/data-export/:file(slug)', 'owner', null]]);
+    assert.deepEqual(f.routes.map((r) => [r.method, r.path, r.needs, r.capability, r.reading]),
+      [['GET', '/farm/data-export/mine', 'view', 'twin-objects', true], ['GET', '/farm/data-export/mine/scan-jobs.csv', 'view', 'twin-objects', true],
+        ['GET', '/farm/data-export', 'owner', null, false], ['GET', '/farm/data-export/:file(slug)', 'owner', null, false]]);
     assert.deepEqual([f.workers, f.emails, f.on, f.alertKinds, f.reports], [undefined, undefined, undefined, undefined, undefined]);
   });
   test('the addresses reach it, and no route of the platform\'s own is in the way', async () => {
@@ -131,6 +133,17 @@ describe('as the platform loads it', () => {
     for (const method of ['POST', 'PUT', 'DELETE']) assert.equal(await features.find(method, '/farm/data-export/farms.geojson'), null, method);
     for (const bad of ['../x', 'a/b', '_hidden', '', 'x'.repeat(70), 'farms geojson', '%2e%2e']) assert.equal(await features.find('GET', `/farm/data-export/${bad}`), null, bad);
   });
+  test('the own-builds addresses reach their own routes, not the owners\' file route', async () => {
+    const { mineList, mineDownload } = handlers(kit, ROOMY);
+    const list = await features.find('GET', '/farm/data-export/mine');
+    const file = await features.find('GET', '/farm/data-export/mine/scan-jobs.csv');
+    assert.deepEqual([list.route.path, list.params, file.route.path, file.params],
+      ['/farm/data-export/mine', {}, '/farm/data-export/mine/scan-jobs.csv', {}]);
+    assert.deepEqual([list.route.handler.name, file.route.handler.name], [mineList.name, mineDownload.name]);
+    for (const bad of ['mine/alerts.csv', 'mine/everything.zip', 'mine/twins.geojson', 'mine/x', 'mine/scan-jobs.csv/x']) assert.equal(await features.find('GET', `/farm/data-export/${bad}`), null, bad);
+    for (const method of ['POST', 'PUT', 'DELETE']) assert.equal(await features.find(method, '/farm/data-export/mine/scan-jobs.csv'), null, method);
+    assert.equal(routeCapability('GET', '/farm/data-export/mine/scan-jobs.csv'), null, 'no platform route is in the way');
+  });
   test('managers, viewers and people with no role are refused before anything is read', async () => {
     for (const roles of [['farm:view', 'farm:onboard', 'alert:manage', 'report:generate'], ['farm:view'], []]) {
       for (const path of ['/farm/data-export', '/farm/data-export/farms.geojson', '/farm/data-export/everything.zip']) {
@@ -140,6 +153,88 @@ describe('as the platform loads it', () => {
       }
     }
     assert.deepEqual(w.asked, []);
+  });
+});
+
+// The own-builds routes, as anyone in the account asks them.
+const member = (tenant = US, over = {}) => ({ ...person(tenant), user: { sub: 'u-2', tenant_id: tenant, roles: ['farm:view', 'farm:onboard'] }, ...over });
+async function askMine(file, { req = member(), limits = ROOMY, query = '', routes = handlers(kit, limits) } = {}) {
+  const res = reply();
+  req.url += `/mine${file ? `/${file}` : ''}${query}`;
+  await (file ? routes.mineDownload(req, res, {}) : routes.mineList(req, res, {}));
+  res.text = res.body?.toString('utf8') ?? null;
+  res.contents = res.headers['x-export-contents'] ? JSON.parse(res.headers['x-export-contents']) : null;
+  res.name = /filename="([^"]+)"/.exec(res.headers['content-disposition'] ?? '')?.[1] ?? null;
+  return res;
+}
+
+describe('a person\'s own satellite builds', () => {
+  test('the file: scan-jobs.csv\'s rows, under its own name, recorded as theirs', async () => {
+    const res = await askMine('scan-jobs.csv');
+    assert.equal(res.status, 200);
+    assert.match(res.name, /^report-farm-my-satellite-builds-\d{4}-\d\d-\d\d\.csv$/);
+    assert.equal(res.headers['content-type'], 'text/csv; charset=utf-8');
+    assert.equal(res.text, (await ask('scan-jobs.csv')).text, 'the same rows and columns as in the owner\'s download');
+    assert.ok(!res.text.includes('Their build'));
+    assert.deepEqual(res.contents, [{ file: 'scan-jobs.csv', part: 1, first: 1, included: 1, total: 1, cut: false }]);
+    assert.deepEqual(w.audits[0], { tenant: US, who: 'u-2', action: 'farm.data_export.download', resource: 'farm.data_export', id: 'my-satellite-builds.csv',
+      payload: { name: res.name, bytes: res.body.length, contents: res.contents } });
+  });
+  test('the rows are read with the caller\'s own person in the query, not only by the row rule', async () => {
+    const seen = [];
+    const spy = { ...kit, withTenantConn: async (req, fn) => { const c = conn(req.tenant.id); return fn({ query: (sql, p) => { seen.push(sql); return c.query(sql, p); } }); } };
+    await askMine('scan-jobs.csv', { routes: handlers(spy, ROOMY) });
+    await askMine('', { routes: handlers(spy, ROOMY) });
+    const reads = seen.filter((sql) => sql.includes('twin_scan_job'));
+    assert.ok(reads.length >= 3);
+    for (const sql of reads) assert.match(sql, /user_id = \(SELECT NULLIF\(current_setting\('app\.actor_id', true\), ''\)::uuid\)/);
+  });
+  test('the count: how many they have, and the limits', async () => {
+    const res = await askMine('');
+    assert.deepEqual([res.status, res.json.data], [200, { file: 'scan-jobs.csv', total: 1, limits: { rows: 100_000, megabytes: 16 } }]);
+    assert.deepEqual(w.audits, [], 'looking is not downloading');
+  });
+  test('parts, as for every file', async () => {
+    w.rows['scan-jobs.csv'].push(...[2, 3].map((n) => ({ tenant: US, row: { farm: 'Home Farm', data: { label: `Build ${n}` }, farm_id: 'f1', build_id: `job-${n}`, created_at: day(n) } })));
+    const limits = { ...ROOMY, rows: 2 };
+    const one = await askMine('scan-jobs.csv', { limits });
+    const two = await askMine('scan-jobs.csv', { limits, query: '?part=2' });
+    assert.deepEqual([one.contents[0].cut, two.contents[0].cut, one.contents[0].total, readTable(two.text).length], [true, false, 3, 1]);
+    assert.match(one.name, /-part-1\.csv$/);
+    assert.deepEqual([(await askMine('scan-jobs.csv', { limits, query: '?part=3' })).status], [404]);
+  });
+  test('anything else after a "?" is refused, and nothing is read', async () => {
+    for (const [file, query] of [['', '?part=2'], ['', '?user=x'], ['scan-jobs.csv', '?user_id=u-1'], ['scan-jobs.csv', '?part=0'], ['scan-jobs.csv', '?part=10000']]) {
+      assert.deepEqual([(await askMine(file, { query })).status], [400], file + query);
+    }
+    assert.deepEqual(w.asked, []);
+  });
+  test('no signed-in person, nothing: refused before anything is read, never someone else\'s rows', async () => {
+    for (const user of [{ tenant_id: US, roles: ['farm:view'] }, { sub: '', tenant_id: US, roles: ['farm:view'] }]) {
+      for (const file of ['', 'scan-jobs.csv']) {
+        const res = await askMine(file, { req: member(US, { user }) });
+        assert.deepEqual([res.status, res.json.error], [403, 'signed_in_person_required'], file);
+      }
+    }
+    assert.deepEqual([w.asked, w.audits], [[], []]);
+  });
+  test('staff inside a customer\'s account are refused, and it is recorded', async () => {
+    const staff = member(THEM, { user: { sub: 'staff-1', tenant_id: US, roles: ['platform:admin'] } });
+    const res = await askMine('scan-jobs.csv', { req: staff });
+    assert.deepEqual([res.status, res.json.error], [403, 'own_account_only']);
+    assert.deepEqual([w.asked, w.audits.map((a) => a.action)], [[], ['farm.data_export.refused']]);
+  });
+  test('one download at a time for the account: an owner\'s running download holds a member\'s back, and the other way', async () => {
+    const routes = handlers(kit, ROOMY);
+    let release; w.hold = new Promise((r) => { release = r; });
+    const first = ask('everything.zip', { routes });
+    await new Promise((r) => { setImmediate(r); });
+    const second = await askMine('scan-jobs.csv', { routes });
+    assert.deepEqual([second.status, second.json.error], [429, 'export_in_progress']);
+    assert.equal((await askMine('', { routes })).status, 200, 'the count is not held up');
+    w.hold = null; release(); await first;
+    w.locked.add(US);
+    assert.deepEqual([(await askMine('scan-jobs.csv', { routes })).status], [429], 'a lock held by another server process too');
   });
 });
 

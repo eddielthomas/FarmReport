@@ -39,7 +39,7 @@ owner or a lawyer; they are listed in "Decisions" below.
 | Trial zones kept apart, same land cannot start another trial within 12 months | `api/v1/db/sql/350_trial_land_and_signup.sql:1-13`, `:20-21` (`share 0.20, months 12`) |
 | Payment on Stripe's page: card, billing address, name, tax number | `api/v1/billing/stripe.mjs:86-95` (`billing_address_collection: 'required'`, `tax_id_collection`, `automatic_tax`, `customer_update: { address, name }`) |
 | We keep Stripe customer id, billing email, subscription, invoices | `api/v1/billing/stripe.mjs:74-79`; `api/v1/db/sql/310_billing_stripe.sql:22`, `:34`, `:56-71` (`billing.invoice`: number, amounts, status, period) |
-| Record of actions with email, when, IP, browser; each email sent to an account member (address, subject) | `api/v1/email/notify.mjs:37-51` (`INSERT INTO iam.audit_event ... 'to', recipient, 'subject', subject`; with no account, `console.log` of `to=` instead); `api/v1/audit.mjs:6`, `:67-100` (`actor_email, ip, user_agent`); calls e.g. `auth-signup.mjs:155` (`auth.signup`), `farm/report-share.mjs:41`, `farm/features/data-export/feature.mjs:19`, `billing/trial-card.mjs:102`, `iam/close-account.mjs:59` |
+| Record of actions with email, when, IP, browser; each email sent to an account member (address, subject) | `api/v1/email/notify.mjs:37-51` (`INSERT INTO iam.audit_event ... 'to', recipient, 'subject', subject`; with no account, `console.log` of `to=` instead); `api/v1/audit.mjs:6`, `:67-100` (`actor_email, ip, user_agent`); calls e.g. `auth-signup.mjs:155` (`auth.signup`), `farm/report-share.mjs:41`, `farm/features/data-export/feature.mjs:30`, `billing/trial-card.mjs:102`, `iam/close-account.mjs:59` |
 
 ### Cookies and browser storage
 
@@ -49,7 +49,7 @@ owner or a lawyer; they are listed in "Decisions" below.
 | `rf.signin`, only during sign-in, 15 minutes | `api/v1/auth-oidc.mjs:25-26`, `:50` (`maxAge: 900`) |
 | `rwr.access_pass`, only in passcode preview, 1 hour | `api/v1/middleware/accessGate.mjs:35`, `:40` (3600 s), `:105-108` (off unless `ACCESS_GATE=1`), `:119-131` |
 | Browser storage: name, email, role; account chosen; theme; help tours; studio changes not yet saved to the server (cleared on sign-out) | `src/crm/lib/auth-store.ts:10-17`, `:31` (`clearStudioStorage` on sign-out), `:36` (`rwr.auth`); `src/crm/lib/tenant-store.ts:34`; `src/crm/lib/surface-store.ts:36`; `src/crm/components/ui/coachmark.tsx:47`; `src/crm/lib/studio-sync-core.ts` (queue held until saved) |
-| Studio twins and builds: on our server for the whole account (builds only for the person who started them); kept on no farm when a farm is deleted; erased when the account is closed; in the data download since 2026-12-26 (owner decision): every twin of the account, and only the downloading owner's own builds (the `scan_job_owner` row rule is not bypassed), so builds other people started are not in any owner's download | `api/v1/db/sql/668_feat_twin-store.sql` (tables `farm.twin`, `farm.twin_scan_job`), `669_feat_twin-store__keep-on-farm-delete.sql`, `670_feat_twin-store__scan-job-owner.sql` (builds private per person); `api/v1/farm/features/twin-store/feature.mjs`; `api/v1/iam/close-account.mjs:131-133` (erases every table with a tenant_id); the export reads farm_profile, parcel, zone, observation, alert, report, twin and twin_scan_job (`farm/features/data-export/files.mjs`, files `twins.geojson`, `scan-jobs.csv`) |
+| Studio twins and builds: on our server for the whole account (builds only for the person who started them); kept on no farm when a farm is deleted; erased when the account is closed; in the data download since 2026-12-26 (owner decision): every twin of the account, and only the downloading owner's own builds (the `scan_job_owner` row rule is not bypassed), so builds other people started are not in any owner's download; each person in the account (any role) downloads their own builds instead (owner decision 2026-12-26, `GET /farm/data-export/mine/scan-jobs.csv`, needs `twin-objects`) | `api/v1/db/sql/668_feat_twin-store.sql` (tables `farm.twin`, `farm.twin_scan_job`), `669_feat_twin-store__keep-on-farm-delete.sql`, `670_feat_twin-store__scan-job-owner.sql` (builds private per person); `api/v1/farm/features/twin-store/feature.mjs`; `api/v1/iam/close-account.mjs:131-133` (erases every table with a tenant_id); the export reads farm_profile, parcel, zone, observation, alert, report, twin and twin_scan_job (`farm/features/data-export/files.mjs`, files `twins.geojson`, `scan-jobs.csv`) |
 | No analytics or advertising scripts | grep of `*.html`, `src/`, `marketing/`, `public/` for Google Analytics, Tag Manager, gtag, Plausible, PostHog, Hotjar, Clarity, Segment: no hits. `marketing/site.js` sets no cookie or storage. CSP `api/v1/lib/hardening.mjs:113-119` lists no analytics host |
 
 ### Who receives data
@@ -76,7 +76,7 @@ owner or a lawyer; they are listed in "Decisions" below.
 | Browser: MapLibre and OpenMapTiles fonts | `src/crm/components/farm/FarmMap.tsx:27`, `src/crm/pages/farm/studio/StudioMap.tsx:51` |
 | Browser: Nominatim gets the typed address or pin and the visitor IP whenever our parcel lookup finds no outline or does not answer | `src/crm/lib/gateway-parcel.ts:84-89` (`normalizeParcel` returns null on nocoverage or no polygon), `:142`, `:150` (direct browser fetch to Nominatim), `:163-180`, `:186-199` (any gateway error or null parcel falls through to OSM); `api/v1/farm/gateway.mjs:90-91` ("No cadastral table is loaded yet"). So in most lookups the address goes to both AlphaGeo and OSM |
 | Browser: Google Fonts on our pages, including the app, sign-in and shared reports | `contact.html:35-37`, `company.html:34-36`, `operations.html:11-14`, `studio.html:11-14`, `report.html:15-18`, `login.html:8-11`, `signup.html:8-11`, `register.html:8-11` (and this page; other HTML files in `app/` also load it) |
-| Staff can open your account | `api/v1/farm/features/data-export/handlers.mjs:36-37` |
+| Staff can open your account | `api/v1/farm/features/data-export/handlers.mjs:36-39` |
 
 ### What we do not do
 
@@ -105,7 +105,7 @@ owner or a lawyer; they are listed in "Decisions" below.
 
 | Page says | Evidence |
 |---|---|
-| Owners download GeoJSON and CSV, singly or zipped | `api/v1/farm/features/data-export/feature.mjs:1-12`, `:40-41` (`needs: 'owner'`) |
+| Owners download GeoJSON and CSV, singly or zipped; everyone else in the account their own satellite builds (CSV) | `api/v1/farm/features/data-export/feature.mjs:1-14`, `:57-58` (`needs: 'owner'`), `:55-56` (`needs: 'view'`, capability `twin-objects`: own builds only, `files.mjs` `user_id = app.actor_id`) |
 | Owners close by typing the name; signed out at once; plan stops, no refund | `api/v1/iam/close-account.mjs:4-7`, `:32-41`, `:71-73`; `src/crm/components/farm/CloseAccount.tsx:26-30` |
 | Stop a link, remove a webhook, change schedule recipients | `farm/report-share.mjs:6`; `farm/features/webhooks/` (delete route); `farm/report-schedule.mjs:4-6` |
 | Row-level security per customer | `api/v1/db/sql/210_farm_rls.sql` (referenced from `200_farm_schema.sql:12`); e.g. `445_feat_assistant.sql:33-38`, `310_billing_stripe.sql:86-97` |
