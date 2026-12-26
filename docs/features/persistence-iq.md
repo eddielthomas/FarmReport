@@ -90,6 +90,6 @@ None called.
 
 ## Tests
 
-- `node --test tests/unit/persistence-iq.test.mjs` (11): the peer, 4 of 5, exactly -0.10, 3 of 5, too few, the 45-day window, stale, as-of, set-aside readings, same-day median.
+- `node --test tests/unit/persistence-iq.test.mjs` (12): the peer, 4 of 5, 3 of 5, too few, the 45-day window, stale, as-of, set-aside readings, same-day median, and judged on the unrounded gap like the kit (0.60 against 0.70 does not count; a gap of -0.0996 shown as -0.100 does not count).
 - `node --test tests/unit/field-watch-flag.test.mjs` also checks this feature with the flag off.
 - `node scripts/dev/test.mjs --features field-watch,persistence-iq tests/integration/persistence-iq.test.mjs` (17): flagged and not flagged, no reference (pond, one-field farm), no data, too few, stale, as-of replay, reading twice changes nothing, public reference hidden from a customer and shown to a demo account, another customer 404, viewer cannot change anything, bad input 400, off refused, paused readable, crop health off refused, not in plan 402, migration safe to re-run and never sets state.

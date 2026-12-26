@@ -12,7 +12,7 @@ interface Judged { state: 'shown' | 'unavailable'; detail?: string; observation?
 interface Depth { depth_cm: number; band: 'shallow' | 'deep'; probes: { label: string; rise: number | null }[]; majority: Judged; pre_post: Judged }
 interface Window {
   id: string; zone_id: string | null; zone_name: string | null; kind: 'event' | 'control'; day: string; litres: number | null;
-  rain_mm: number | null; rain_state: 'dry' | 'rain' | 'unknown'; origin: string; overlapped: boolean; depths: Depth[];
+  rain_mm: number | null; rain_state: 'dry' | 'rain' | 'unknown' | 'unusable'; origin: string; overlapped: boolean; depths: Depth[];
   nearest_control: { id: string; day: string } | null;
 }
 interface Tally { zone_id: string; depth_cm: number; band: string; events: { responded: number; judged: number }; controls: { rose: number; judged: number } }
@@ -21,7 +21,7 @@ interface Page { consent: boolean; state?: string; reason?: string; zones: { id:
 const gal = (l: number) => Math.round(l / 3.785411784).toLocaleString('en-US');
 const depth = (cm: number) => `${Math.round((cm / 2.54) * 10) / 10} in`;
 const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const RAIN: Record<string, string> = { dry: 'No rain', rain: 'Rain fell around it', unknown: 'Rain not known' };
+const RAIN: Record<string, string> = { dry: 'No rain', rain: 'Rain fell around it', unknown: 'Rain not known', unusable: 'The rain reading can\'t be used' };
 const ORIGIN: Record<string, string> = { public_reference: 'Public research data, an example', simulated: 'Simulated example' };
 const NOT: Record<string, string> = {
   needs_three_probes: 'Not judged: this rule needs three probes at the depth.',

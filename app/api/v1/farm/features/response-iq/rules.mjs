@@ -25,31 +25,37 @@ export const band = (depthCm) => (depthCm >= DEEP_FROM_CM ? 'deep' : 'shallow');
 const round = (v, k = 4) => (v === null || v === undefined ? null : Math.round(v * 10 ** k) / 10 ** k + 0);
 const points = (theta) => round(theta * 100, 2);   // volumetric fraction → percentage points
 
-// A reading that is missing, not a number, not finite or below zero is no reading: unknown.
+// No reading (missing or blank) is 'unknown': no gauge covers the period. A reading that is
+// there but cannot be used (not a number, not finite or below zero) is 'unusable': the gauge
+// record itself needs a look. Neither is rain-free, so neither counts in the tallies.
 export function rainState(mm) {
-  if (mm === null || mm === undefined || mm === '' || typeof mm === 'boolean') return 'unknown';
+  if (mm === null || mm === undefined || (typeof mm === 'string' && mm.trim() === '')) return 'unknown';
+  if (typeof mm !== 'number' && typeof mm !== 'string') return 'unusable';
   const n = Number(mm);
-  if (!Number.isFinite(n) || n < 0) return 'unknown';
+  if (!Number.isFinite(n) || n < 0) return 'unusable';
   return n === 0 ? 'dry' : 'rain';
 }
 
 // The kit judges a watering only when it was rain-free (farm.py `panel`: rain == 0; the
-// board: "General rain-free panel"). When rain fell in the window, or no gauge covers it,
-// a rise (or none) cannot be put down to the watering, so the next check says that instead
-// of asking to check the flow and the probes. Only the recorded rain_mm is known here; the
-// window holds no forecast.
+// board: "General rain-free panel"). When rain fell in the window, no gauge covers it, or
+// the gauge's reading cannot be used, a rise (or none) cannot be put down to the watering,
+// so the next check says that instead of asking to check the flow and the probes. Only the
+// recorded rain_mm is known here; the window holds no forecast.
 export const RAIN_CHECK = Object.freeze({
   rain: 'Rain fell in this period, so a rise or its absence cannot be put down to the watering. Look again after the next rain-free watering before checking the flow or the probes.',
   unknown: 'No rain gauge covers this period, so rain cannot be ruled out. Look again after a watering on a day known to be dry before checking the flow or the probes.',
+  unusable: 'The rain reading for this period can\'t be used; check the gauge record.',
 });
 const RAIN_ALTERNATIVE = Object.freeze({
   rain: 'Rain fell in the same period and wets the soil as well.',
   unknown: 'Rain may have fallen in the same period; no gauge covers it.',
+  unusable: 'Rain may have fallen in the same period; its reading cannot be used.',
 });
-// A rise with rain (or no gauge) in the window is not credited to the watering.
+// A rise with rain (or no gauge, or an unusable reading) in the window is not credited to the watering.
 const RAIN_RISE = Object.freeze({
   rain: 'The soil at this depth got wetter, but rain fell in the same period, so this cannot be put down to the watering.',
   unknown: 'The soil at this depth got wetter, but rain cannot be ruled out, so this cannot be put down to the watering.',
+  unusable: 'The soil at this depth got wetter, but the rain reading for this period cannot be used, so this cannot be put down to the watering.',
 });
 // The kit also leaves out a watering with another watering inside its response period
 // (only these count in the tallies), so it gets no flow or probe check either.

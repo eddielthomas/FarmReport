@@ -7,7 +7,7 @@
 
 A list of instrument faults for whoever looks after the instruments: stuck probes, meters that went backwards, missing and failed readings, loggers that stopped, and clocks that are ahead or drifting. It raises **no alerts and sends nothing** (RF2 board: "Route telemetry faults to technicians instead of farmer alarm queues"). The panel is shown to managers and owners; the route answers anyone in the account.
 
-`GET /farm/farms/:farmId/data-quality?from=YYYY-MM-DD&to=YYYY-MM-DD` (default the last 30 farm days, at most 366). Needs the farm's data agreement. Reference and simulated instruments only in demonstration accounts. Every route answers 404 unless `FARM_RF2=1`.
+`GET /farm/farms/:farmId/data-quality?from=YYYY-MM-DD&to=YYYY-MM-DD` (farm days, at most 366; with no `to`, the period ends on the newest reading's day, or on today if there is no reading or the newest is not in the past; with no `from`, it is 30 days long). Needs the farm's data agreement. Reference and simulated instruments only in demonstration accounts. Every route answers 404 unless `FARM_RF2=1`.
 
 ## How each flag is made (`rules.mjs`)
 

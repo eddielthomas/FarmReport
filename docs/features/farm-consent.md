@@ -81,7 +81,7 @@ There are no numbers. The rule is in `app/api/v1/farm/features/farm-consent/rule
 - `node --test tests/unit/farm-consent.test.mjs`: where the agreement stands (never given, given, outdated, withdrawn, someone who left); "I agree" must name the current version; the words are v1, a draft, cover the four uses, and are the same here as in code; no promise of savings, yield or safety; with `FARM_RF2` off there are no routes and every handler answers 404 without touching the database. **11 of 11 pass** (2026-12-23).
 - `node scripts/dev/test.mjs --features farm-consent tests/integration/farm-consent.test.mjs` (with `FARM_RF2=1` set by the file): **17 of 17 pass** (2026-12-24). Covers: another customer gets 404 on every route; a manager and a viewer cannot agree or withdraw; staff cannot agree but can withdraw; switched off or not in the plan refuses reading and agreeing but withdrawing still works; paused keeps reading; bad input refused; agreeing or withdrawing twice changes nothing; no agreement stays "not given"; every change is in the audit log; the migration runs twice and does not switch anything on.
 - `node scripts/dev/typecheck.mjs src/crm/features/farm-consent`: no new type errors.
-- `consentOf()` (shared) is checked against what the owner did: none, given, another customer's id, withdrawn.
+- `consentOf()` (shared) is checked against what the owner did: none, given, another customer's id, withdrawn, and an agreement to older words (counts as none; `liveAgreement()` still sees it).
 
 ## Not verified
 

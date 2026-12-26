@@ -5,7 +5,7 @@
 
 ## What it does
 
-For each zone and a period of the farm's own days (default the last 30, at most 366): what the meters delivered, the rain, and what the soil probes read. The page shows gallons and inches; the data keeps litres and mm. Applied depth (inches) is shown only for a zone with a wetted area someone has checked (RF2 board: "Show applied mm only with verified wetted area").
+For each zone and a period of the farm's own days (at most 366; with no `to`, the period ends on the newest reading's day, or on today if there is no reading or the newest is not in the past; with no `from`, it is 30 days long): what the meters delivered, the rain, and what the soil probes read. The page shows gallons and inches; the data keeps litres and mm. Applied depth (inches) is shown only for a zone with a wetted area someone has checked (RF2 board: "Show applied mm only with verified wetted area").
 
 | Route | Who |
 |---|---|

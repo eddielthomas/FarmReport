@@ -82,12 +82,11 @@ None.
 ## Tests
 
 - `node --test tests/unit/review-drafts.test.mjs` (15 pass, 2026-12-23)
-- `node scripts/dev/test.mjs --features review-drafts tests/integration/review-drafts.test.mjs` (16 pass, 2026-12-24)
+- `node scripts/dev/test.mjs --features review-drafts tests/integration/review-drafts.test.mjs` (17 pass, 2026-12-26)
 - `node scripts/dev/typecheck.mjs src/crm/features/review-drafts` (no new type errors)
 
-## Known platform gap
+## Origins asked in the tenant connection
 
-`visibleOrigins(c, …)` in `_rf2/shared.mjs` fails inside `withTenantConn` (the tenant role may
-not read `platform.demo_account`). This feature asks through the pool with the signed-in
-tenant id, as `field-watch` does. A `GRANT SELECT ON platform.demo_account TO farm_app` (or a
-security-definer function) would let it run in the tenant connection.
+`visibleOrigins(c, …)` runs inside `withTenantConn`: 650 grants the tenant role (`farm_app`)
+`SELECT` on `platform.demo_account`. Since 2026-12-24 this feature asks there, not through the
+pool.

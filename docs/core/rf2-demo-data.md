@@ -154,13 +154,20 @@ say `synthetic`; it is stored as origin `simulated`. Made-up choices, all labell
   (`electrical_ok = 1`), so the example's estimates are marked QUALIFIED so the views can
   be demonstrated. This is part of the simulation, not a real check. Heat and moisture
   have no uncertainty in the file, so ThermalIQ and ElectricalIQ still show them as not
-  checked well enough; GroundIQ and sensor disagreement show them.
+  checked well enough, and so does sensor disagreement, which since 2026-12-24 compares only
+  an estimate with an uncertainty. GroundIQ shows ground movement, which has one.
 - **A sensor pairing** (East, the example probe, 30 cm), because every row says `matched`;
   the moisture estimate's time is the after reading's.
-- **A data agreement** for the example farm, so its views can be shown.
+- **A data agreement** for the example farm, so its views can be shown. It is to the current
+  words (`CONSENT_VERSION` in `_rf2/shared.mjs`), because the views count an agreement to
+  older words as none. If the words have changed since an earlier load, the loader withdraws
+  the old agreement and gives the current one (`consent: 'replaced'` in its answer);
+  otherwise it leaves it as it is (`'kept'`). Only the example farm's agreement is touched.
 
-On Pivot 07, sensor disagreement flags only the last day (estimate 0.2311 against the probe's
-0.171), as the kit's "Check calibration mismatch" does.
+On Pivot 07 the kit flags only the last day (estimate 0.2311 against the probe's 0.171,
+"Check calibration mismatch"). Sensor disagreement shows that day as the zone's newest but
+holds it back as not checked well enough (`not_qualified`), because the made-up estimate has
+no uncertainty.
 
 ## Left out
 
