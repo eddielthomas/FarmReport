@@ -8,6 +8,8 @@
 // failed scan, a farm with no fields), in words.
 // =============================================================================
 
+import { withNotice } from '../../copernicus-notice.mjs';
+
 // Starting points, chosen for this feature (docs/features/report-command.md says why).
 export const LIMITS = {
   morningHour: 6,     // "the previous morning" is 6:00 on the day before today
@@ -249,7 +251,7 @@ export function compose(g, { now, ids = false }) {
   const sources = [
     alerts.some((a) => CROP_KINDS.includes(a.category)) && 'Crop alerts: raised by Report.Farm when two clear satellite passes in a row show a field lower than before. They cannot say why greenness fell.',
     (warnings.length > 0 || alerts.some((a) => WEATHER_KINDS.includes(a.category))) && 'Weather warnings: from National Weather Service forecasts. A forecast, not a record of what happened.',
-    checked.length > 0 && 'Satellite readings: greenness (NDVI) from free Copernicus Sentinel-2 images. Cloudy passes give no reading.',
+    checked.length > 0 && withNotice('Satellite readings: greenness (NDVI) from free Copernicus Sentinel-2 images. Cloudy passes give no reading.', checked.map((f) => f.newest)),
     'Scans and fields: Report.Farm\'s own records of each scan run and of the fields drawn on each farm.',
   ].filter(Boolean);
 

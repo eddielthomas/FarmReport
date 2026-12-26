@@ -7,6 +7,7 @@ import { Eye } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
+import { CopernicusCredit } from '@crm/components/farm/Credits';
 import type { FeatureUi } from '../registry';
 
 interface Point { date: string; day: string; value: number; gap_days: number | null }
@@ -131,6 +132,7 @@ function FieldWatchPanel({ farmId }: { farmId: string }) {
         Greenness does not say why a crop looks the way it does.
         {from ? ` Your plan shows readings from ${day(from)}.` : ''} The gap and age settings are provisional.
       </p>
+      <CopernicusCredit dates={zones.flatMap((z) => [z.latest?.date, ...z.history.map((p) => p.date)])} />
     </div>
   );
 }

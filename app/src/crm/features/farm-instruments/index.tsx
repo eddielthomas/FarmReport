@@ -9,6 +9,8 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import type { FeatureUi } from '../registry';
 
 interface Instrument {
@@ -103,6 +105,7 @@ function FarmInstrumentsPanel({ farmId }: { farmId: string }) {
           <ul>{p.imports.map((i) => <ImportRow key={i.id} i={i} farmId={farmId} canAct={canAct} changed={changed} />)}</ul>
         </section>
       )}
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(p.instruments.map((i) => i.origin))} />
     </div>
   );
 }

@@ -34,6 +34,8 @@ import {
 import { segmentFieldAtPoint, pickFieldForPin } from '@crm/lib/gateway-vision';
 import { useCapability, useCatalogue } from '@crm/lib/catalogue';
 import { acresText } from './farm-words';
+import { OpenStreetMapCredit } from './Credits';
+import { fromOpenStreetMap } from './credit-words';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
@@ -211,6 +213,7 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
           </span>
         </div>
       )}
+      {status === 'found' && fromOpenStreetMap(found) && <OpenStreetMapCredit className="-mt-1 px-1" />}
       {status === 'notfound' && (
         <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)]/60 px-3 py-2 text-[12px] text-[var(--fg-muted)]">
           <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />

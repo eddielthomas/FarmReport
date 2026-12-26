@@ -11,6 +11,7 @@
 import { withTenantConn } from '../db/pool.mjs';
 import { access } from '../platform/catalogue.mjs';
 import { cropHealthByZone } from './crop-readings.mjs';
+import { withNotice } from './copernicus-notice.mjs';
 import * as land from './land/land.mjs';
 import * as weather from './weather/weather.mjs';
 import { daily } from './weather/rules.mjs';
@@ -99,7 +100,8 @@ export function compose(g) {
   if (warnings.length) highlights.push(`${warnings.length} weather ${warnings.length === 1 ? 'warning' : 'warnings'}.`);
 
   const sources = [
-    fields.some((f) => f.crop) && 'Crop health: Copernicus Sentinel-2 satellite images. Greenness is the NDVI index, averaged over each field; higher means more green cover. It shows change, not its cause, and has not been checked against measurements on this farm.',
+    fields.some((f) => f.crop) && withNotice('Crop health: Copernicus Sentinel-2 satellite images. Greenness is the NDVI index, averaged over each field; higher means more green cover. It shows change, not its cause, and has not been checked against measurements on this farm.',
+      fields.flatMap((f) => (f.crop?.series ?? []).map((r) => r.date))),
     (days.length || warnings.length) && 'Weather: National Weather Service forecasts. A forecast, not a record of what happened.',
     fields.some((f) => f.soil) && 'Soil: USDA Natural Resources Conservation Service, SSURGO soil survey. It describes mapped areas and does not replace a soil test.',
     fields.some((f) => f.crops) && 'Crop history: USDA National Agricultural Statistics Service, Cropland Data Layer. Read from satellites: about 9 in 10 right for corn and soybeans, less for other crops.',

@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Thermometer } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import { ShowAllZones, byNeed, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
@@ -54,6 +56,7 @@ function ThermalPanel({ farmId }: { farmId: string }) {
         <ShowAllZones limit={top} order="those worth a look first" />
       </div>
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{caveat}</p>
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(zones.map((z) => z.origin))} />
     </div>
   );
 }

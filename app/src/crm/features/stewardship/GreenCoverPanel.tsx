@@ -9,6 +9,7 @@ import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ShowAllZones, byNeed, useEditing, useMarkEditing, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import { PassTable, day, seasonLabel, useEvidence, type ZoneEvidence } from './shared';
+import { CopernicusCredit } from '@crm/components/farm/Credits';
 
 const field = 'mt-1 block h-9 w-full max-w-[220px] rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[13px]';
 const NEED: Record<string, number> = { no_green_cover: 0, not_enough: 1, green_cover: 2, none: 3 };
@@ -60,6 +61,7 @@ export function GreenCoverPanel({ farmId }: { farmId: string }) {
         of the zone is covered, or anything about tillage. A thin, young or late-sown cover crop can stay under the {d.green_line.toFixed(2)} line all
         season, so &quot;no green cover seen&quot; does not mean nothing was sown. Cloud, haze and snow hide the ground, so a day with no clear pass says nothing either way.
       </p>
+      <CopernicusCredit dates={d.zones.flatMap((z) => z.passes.map((p) => p.date))} />
     </div>
   );
 }

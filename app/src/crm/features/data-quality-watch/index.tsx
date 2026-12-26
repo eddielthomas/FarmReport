@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Wrench } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import type { FeatureUi } from '../registry';
 
 interface Issue { code: string; title: string; check: string; count?: number; missed?: number; since?: string; by_min?: number }
@@ -57,6 +59,7 @@ function QualityPanel({ farmId }: { farmId: string }) {
           ))}</ul>
         )}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">Worked out from the readings alone, with provisional settings. A flag shows what the records look like, not what broke.</p>
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(faulty.map((i) => i.origin))} />
     </div>
   );
 }
