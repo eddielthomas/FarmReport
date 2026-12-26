@@ -29,3 +29,12 @@ describe('the "Your data" link', () => {
     assert.equal(show({ owner: false, failed: true, total: 4 }), false, 'a failed refetch hides it rather than trusting an old count');
   });
 });
+
+test('the link counts again when the studio says a new build was saved: both sides use one event name', () => {
+  const jobs = readFileSync(new URL('../../src/crm/lib/scan-jobs.ts', import.meta.url), 'utf8');
+  const name = /export const BUILD_SAVED = '([^']+)'/.exec(jobs)?.[1];
+  assert.ok(name, 'scan-jobs.ts names BUILD_SAVED');
+  assert.match(jobs, /dispatchEvent\(new Event\(BUILD_SAVED\)\)/);
+  assert.ok(src.includes(`addEventListener('${name}'`), 'the link listens for it');
+  assert.ok(src.includes(`removeEventListener('${name}'`), 'and stops listening');
+});

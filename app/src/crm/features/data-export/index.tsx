@@ -6,7 +6,7 @@
 // Server: api/v1/farm/features/data-export/. Notes: docs/features/data-export.md.
 // It only reads. Nothing on this page changes or removes anything.
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Download } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
@@ -154,6 +154,15 @@ const mineQuery = {
 function OwnLink({ children }: { children: React.ReactNode }) {
   const owner = useHasRole('account:owner');
   const q = useQuery({ ...mineQuery, enabled: !owner });
+  const client = useQueryClient();
+  // A build just started in the studio: count again so the link shows at once.
+  // The event name is BUILD_SAVED in lib/scan-jobs.ts (not imported: that would start its store here).
+  React.useEffect(() => {
+    if (owner) return undefined;
+    const again = () => { void client.invalidateQueries({ queryKey: mineQuery.queryKey }); };
+    window.addEventListener('farm:build-saved', again);
+    return () => window.removeEventListener('farm:build-saved', again);
+  }, [owner, client]);
   return showYourDataLink({ owner, total: q.data?.total, failed: q.isError }) ? <>{children}</> : null;
 }
 

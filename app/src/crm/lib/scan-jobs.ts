@@ -300,9 +300,15 @@ export async function launchScanJob(args: {
     updatedAt: now,
   };
   persist([...loadJobs(), job]);
-  void store.flush();
+  // Once the server has it, tell the page: the "Your data" link counts saved builds.
+  void store.flush().then((saved) => {
+    if (saved && typeof window !== 'undefined') window.dispatchEvent(new Event(BUILD_SAVED));
+  });
   return job;
 }
+
+/** Sent on window when a newly started build has been saved on the server. */
+export const BUILD_SAVED = 'farm:build-saved';
 
 function twinLooksReady(t: CompositeTwin): boolean {
   const sig = Array.isArray(t.signals) ? t.signals : (t.signals as { features?: unknown[] } | undefined)?.features;
