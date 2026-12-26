@@ -102,6 +102,11 @@ browser (`docs/core/studio.md`, open decision T.1). Now they are kept on the ser
   (`docs/features/data-export.md`). The export runs as the owner who asks, so the per-person row
   rule (670) holds there too: builds other people started are in nobody else's download. The
   download works whether `twin-objects` is switched on or not (data portability is not sold).
+- **Everyone's own builds** (owner decision 2026-12-26). Anyone in the account, any role, downloads
+  a file of only the builds they started themselves from "Your data"
+  (`GET /farm/data-export/mine/scan-jobs.csv`, the same rows as `scan-jobs.csv`). So a manager's or
+  viewer's builds are no longer in nobody's download: they are in that person's own. That route
+  needs `twin-objects` (readable, so it works while paused); the full download stays owners-only.
 
 ## Routes (capability `twin-objects`)
 
@@ -187,4 +192,5 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 - **Deleting a farm** (2026-12-24): its twins and builds are kept on no farm
   (`ON DELETE SET NULL`, migration 669), so nothing is lost by accident.
 - **The data download** (2026-12-26): twins and builds are in it. Builds stay per person: an
-  owner's download holds only the builds that owner started.
+  owner's download holds only the builds that owner started, and everyone else in the account
+  downloads their own builds from "Your data" (`/farm/data-export/mine/scan-jobs.csv`).

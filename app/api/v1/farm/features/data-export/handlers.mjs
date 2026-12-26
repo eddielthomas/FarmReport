@@ -1,13 +1,13 @@
 // =============================================================================
-// data-export/handlers.mjs: what the two routes do.
+// data-export/handlers.mjs: what the routes do.
 // -----------------------------------------------------------------------------
 // The kit is handed in, so tests/unit/data-export-routes.test.mjs can run these
 // against a stand-in with no database. feature.mjs hands in the real one.
 // =============================================================================
 
 import JSZip from 'jszip';
-import { FILES, GUIDE, MOST_PARTS, TYPES, ZIP, askedPart, downloadHeaders, downloadName, megabytes, readme } from './rules.mjs';
-import { build, claim, counts } from './files.mjs';
+import { FILES, GUIDE, MINE, MOST_PARTS, SCAN_JOBS, TYPES, ZIP, askedPart, downloadHeaders, downloadName, megabytes, readme } from './rules.mjs';
+import { build, claim, count, counts } from './files.mjs';
 import { corsOrigin } from '../../../lib/hardening.mjs';
 
 // The same origin rule as every other answer (http.mjs), so the page can read the headers.
@@ -26,7 +26,7 @@ const BUSY = Symbol('export_in_progress');
 
 // limits: { rows, bytes }, the most one file may hold; atOnce, the most downloads the
 // whole server makes at the same time.
-export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn, recordAudit }, limits) {
+export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn, recordAudit, actor }, limits) {
   // Downloads running now, in this process: how many, and for which accounts. A download
   // holds a database connection while it reads and builds its file in memory, so one
   // owner (or many) asking again and again must not slow everyone else down.
@@ -39,6 +39,15 @@ export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn, r
     if (req.user?.tenant_id && req.user.tenant_id === req.tenant.id) return true;
     recordAudit({ req, action: 'farm.data_export.refused', resource: 'farm.data_export', payload: { reason: 'own_account_only' } });
     forbid(res, 'own_account_only');
+    return false;
+  }
+
+  // The person's own builds need a signed-in person: without one, the database's row
+  // rule and the query's own filter would find nothing, and we say so rather than send an
+  // empty file.
+  function signedInPerson(req, res) {
+    if (actor(req)) return true;
+    forbid(res, 'signed_in_person_required');
     return false;
   }
 
@@ -59,19 +68,41 @@ export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn, r
     if (!ownAccount(req, res)) return;
     const part = all ? (hasQuery(req) ? null : 1) : askedPart(search(req));
     if (part === null || part > MOST_PARTS) return badReq(res, 'no_parameters_accepted');
+    await oneAtATime(req, res, () => answer(req, res, { file, all, part }));
+  }
 
+  // Anyone in the account who may use the studio: how many builds they started themselves.
+  async function mineList(req, res) {
+    if (!ownAccount(req, res) || !signedInPerson(req, res)) return;
+    if (hasQuery(req)) return badReq(res, 'no_parameters_accepted');
+    const total = await withTenantConn(req, (c) => count(c, req.tenant.id, SCAN_JOBS));
+    ok(res, { file: SCAN_JOBS, total, limits: { rows: limits.rows, megabytes: megabytes(limits.bytes) } });
+  }
+
+  // …and the file of them: the same file, rows and limits as scan-jobs.csv in the owner's
+  // download, which already holds only the caller's own builds.
+  async function mineDownload(req, res) {
+    if (!ownAccount(req, res) || !signedInPerson(req, res)) return;
+    const part = askedPart(search(req));
+    if (part === null || part > MOST_PARTS) return badReq(res, 'no_parameters_accepted');
+    await oneAtATime(req, res, () => answer(req, res, { file: SCAN_JOBS, all: false, part, as: MINE }));
+  }
+
+  // One download at a time for an account, whoever in it asks, and a few for the server.
+  async function oneAtATime(req, res, go) {
     const tenant = req.tenant.id;
     if (running.has(tenant)) return tooMany(res, 'export_in_progress');
     if (running.size >= limits.atOnce) return tooMany(res, 'busy_try_again');
     running.add(tenant);
     try {
-      await answer(req, res, file, all, part);
+      await go();
     } finally {
       running.delete(tenant);
     }
   }
 
-  async function answer(req, res, file, all, part) {
+  // `as`: the name the file goes out under, when it is not `file` (the person's own builds).
+  async function answer(req, res, { file, all, part, as = file }) {
     const at = new Date();
     let made;
     try {
@@ -100,15 +131,15 @@ export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn, r
 
     // A single file that comes in parts is named by its part; a whole one has no suffix.
     const inParts = !all && (part > 1 || contents[0].cut);
-    const name = downloadName(file, at.toISOString().slice(0, 10), { cut: contents.some((c) => c.cut), part: inParts ? part : null });
+    const name = downloadName(as, at.toISOString().slice(0, 10), { cut: contents.some((c) => c.cut), part: inParts ? part : null });
     res.writeHead(200, {
       ...downloadHeaders({ type: all ? TYPES.zip : TYPES[FILES[file].kind], name, bytes: body.length, contents }),
       ...CORS,
       ...(req.requestId ? { 'x-request-id': req.requestId } : {}),
     });
     res.end(body);
-    recordAudit({ req, action: 'farm.data_export.download', resource: 'farm.data_export', resourceId: file, payload: { name, bytes: body.length, contents } });
+    recordAudit({ req, action: 'farm.data_export.download', resource: 'farm.data_export', resourceId: as, payload: { name, bytes: body.length, contents } });
   }
 
-  return { list, download };
+  return { list, download, mineList, mineDownload };
 }
