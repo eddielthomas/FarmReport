@@ -9,7 +9,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
-import { ShowAllZones, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
+import { ShowAllZones, useEditing, useMarkEditing, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
 interface Part { state: 'shown' | 'unavailable'; reason?: string; detail?: string; observation?: string; nextCheck?: string | null; observedAt?: string | null }
@@ -48,7 +48,9 @@ function WaterPanel({ farmId }: { farmId: string }) {
   const usable = useCapability('water-iq').usable;
   const canSet = manages && usable;
   // No attention signal in this list (a delivered amount is not good or bad), so the server's order is kept.
-  const top = useZoneLimit(q.data?.zones ?? []);
+  // A zone whose wetted area is being changed stays shown when the list is cut short.
+  const { editing, mark } = useEditing();
+  const top = useZoneLimit(q.data?.zones ?? [], undefined, { key: (z) => z.zone_id, editing });
 
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load the water records. Reload the page to try again.</p>;
@@ -59,7 +61,7 @@ function WaterPanel({ farmId }: { farmId: string }) {
       <Period period={p.period} onChange={setRange} />
       {p.zones.length === 0 ? <EmptyNote>Draw a zone first. Water is shown zone by zone.</EmptyNote> : (
         <div>
-          <ul id={top.listId} className="space-y-4">{top.shown.map((z) => <ZoneWater key={z.zone_id} z={z} farmId={farmId} canSet={canSet} />)}</ul>
+          <ul id={top.listId} className="space-y-4">{top.shown.map((z) => <ZoneWater key={z.zone_id} z={z} farmId={farmId} canSet={canSet} mark={mark} />)}</ul>
           <ShowAllZones limit={top} />
         </div>
       )}
@@ -81,7 +83,9 @@ function Period({ period, onChange }: { period: Page['period']; onChange: (p: { 
   );
 }
 
-function ZoneWater({ z, farmId, canSet }: { z: Zone; farmId: string; canSet: boolean }) {
+type Mark = (id: string, on: boolean) => void;
+
+function ZoneWater({ z, farmId, canSet, mark }: { z: Zone; farmId: string; canSet: boolean; mark: Mark }) {
   const d = z.delivered;
   return (
     <li className="space-y-2 border-b border-[var(--border)] pb-4 last:border-b-0 last:pb-0">
@@ -127,7 +131,7 @@ function ZoneWater({ z, farmId, canSet }: { z: Zone; farmId: string; canSet: boo
           <p className="px-2 py-1 text-[12px] text-[var(--fg-muted)]">Soil water as a percent of soil volume.</p>
         </div>
       )}
-      <Wetted z={z} farmId={farmId} canSet={canSet} />
+      <Wetted z={z} farmId={farmId} canSet={canSet} mark={mark} />
     </li>
   );
 }
@@ -137,7 +141,7 @@ const REFUSED: Record<string, string> = {
   invalid_method: 'Say in a few words how the area was checked.', feature_not_available: 'This is paused, so nothing can be changed.',
 };
 
-function Wetted({ z, farmId, canSet }: { z: Zone; farmId: string; canSet: boolean }) {
+function Wetted({ z, farmId, canSet, mark }: { z: Zone; farmId: string; canSet: boolean; mark: Mark }) {
   const qc = useQueryClient();
   const [editing, setEditing] = React.useState(false);
   const [acres, setAcres] = React.useState(z.wetted_area ? String(z.wetted_area.acres) : '');
@@ -147,6 +151,7 @@ function Wetted({ z, farmId, canSet }: { z: Zone; farmId: string; canSet: boolea
   const done = (w: string) => { setSaid(w); setEditing(false); return qc.invalidateQueries({ queryKey: ['farm', 'water-iq', farmId] }); };
   const save = useMutation({ mutationFn: () => apiPut(url, { area_acres: Number(acres), method }), onSuccess: () => done('Saved the checked wetted area.') });
   const clear = useMutation({ mutationFn: () => apiDel(url), onSuccess: () => done('Took the wetted area away.') });
+  useMarkEditing(mark, z.zone_id, editing || save.isPending || clear.isPending);
   return (
     <div className="text-[12px]">
       {z.wetted_area

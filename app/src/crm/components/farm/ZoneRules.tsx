@@ -5,7 +5,7 @@ import { apiGet, apiPut } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
-import { ShowAllZones, useZoneLimit } from './ZoneListLimit';
+import { ShowAllZones, useEditing, useMarkEditing, useZoneLimit } from './ZoneListLimit';
 
 type Level = 'off' | 'big' | 'normal' | 'small';
 interface Rule { zone_id: string; name: string; level: Level; minimum: number | null; quiet_until: string | null }
@@ -24,25 +24,36 @@ export function ZoneRules({ farmId }: { farmId: string }) {
   const canEdit = useHasRole('alert:manage') && usable;
   const q = useQuery({ queryKey: ['farm', 'zone-rules', farmId], enabled: readable, queryFn: () => apiGet<Rule[]>(`/farm/farms/${farmId}/zone-rules`) });
   // Settings, not findings: no attention signal, so the server's order is kept.
-  const top = useZoneLimit(q.data ?? []);
+  // A rule being changed stays shown when the list is cut short, so a half-made change is not thrown away.
+  const { editing, mark } = useEditing();
+  const top = useZoneLimit(q.data ?? [], undefined, { key: (r) => r.zone_id, editing });
   if (!readable || !q.data?.length) return q.isError ? <p role="alert" className="mt-4 text-[12px] text-[var(--risk-high)]">Couldn't load alert rules.</p> : null;
   return (
     <section className="mt-5 border-t border-[var(--border)] pt-4">
       <h3 className="text-[13px] font-semibold">When to alert</h3>
-      <ul id={top.listId} className="mt-1">{top.shown.map((r) => <Row key={r.zone_id} rule={r} farmId={farmId} canEdit={canEdit} />)}</ul>
+      <ul id={top.listId} className="mt-1">{top.shown.map((r) => <Row key={r.zone_id} rule={r} farmId={farmId} canEdit={canEdit} mark={mark} />)}</ul>
       <ShowAllZones limit={top} />
     </section>
   );
 }
 
-function Row({ rule, farmId, canEdit }: { rule: Rule; farmId: string; canEdit: boolean }) {
+function Row({ rule, farmId, canEdit, mark }: { rule: Rule; farmId: string; canEdit: boolean; mark: (id: string, on: boolean) => void }) {
   const qc = useQueryClient();
   const [edit, setEdit] = React.useState<{ level: Level; minimum: string; quiet_until: string } | null>(null);
   const save = useMutation({
     mutationFn: () => apiPut(`/farm/farms/${farmId}/zone-rules/${rule.zone_id}`, {
       level: edit!.level, minimum: edit!.minimum === '' ? null : Number(edit!.minimum), quiet_until: edit!.quiet_until || null }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['farm', 'zone-rules', farmId] }); setEdit(null); },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['farm', 'zone-rules', farmId] }); refocus.current = true; setEdit(null); },
   });
+  useMarkEditing(mark, rule.zone_id, edit !== null || save.isPending);
+  // "Change" goes away while the form is open: back to it after Save or Cancel, so a keyboard user keeps their place.
+  const changeBtn = React.useRef<HTMLButtonElement>(null);
+  const refocus = React.useRef(false);
+  React.useEffect(() => {
+    if (edit || !refocus.current) return;
+    refocus.current = false;
+    if (!document.activeElement || document.activeElement === document.body) changeBtn.current?.focus();
+  }, [edit]);
   const quiet = rule.quiet_until && rule.quiet_until >= today() ? rule.quiet_until : null;
   return (
     <li className="border-b border-[var(--border)] py-2.5 last:border-b-0">
@@ -54,13 +65,13 @@ function Row({ rule, farmId, canEdit }: { rule: Rule; farmId: string; canEdit: b
             {quiet && `. Quiet until ${new Date(`${quiet}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}`}
           </div>
         </div>
-        {canEdit && !edit && <Button size="sm" variant="outline" aria-label={`Change alert rule for ${rule.name}`}
+        {canEdit && !edit && <Button ref={changeBtn} size="sm" variant="outline" aria-label={`Change alert rule for ${rule.name}`}
           onClick={() => { save.reset(); setEdit({ level: rule.level, minimum: rule.minimum?.toString() ?? '', quiet_until: quiet ?? '' }); }}>Change</Button>}
       </div>
       {edit && (
         <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <label className="block text-[12px]">Alert me about drops in greenness
-            <select className={field} value={edit.level} onChange={(e) => setEdit({ ...edit, level: e.target.value as Level })}>
+            <select autoFocus className={field} value={edit.level} onChange={(e) => setEdit({ ...edit, level: e.target.value as Level })}>
               {LEVELS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
@@ -74,7 +85,7 @@ function Row({ rule, farmId, canEdit }: { rule: Rule; farmId: string; canEdit: b
           </>}
           <div className="flex gap-2">
             <Button size="sm" type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
-            <Button size="sm" type="button" variant="ghost" disabled={save.isPending} onClick={() => setEdit(null)}>Cancel</Button>
+            <Button size="sm" type="button" variant="ghost" disabled={save.isPending} onClick={() => { refocus.current = true; setEdit(null); }}>Cancel</Button>
           </div>
           <p className="text-[12px] text-[var(--fg-muted)]">Used from the next satellite pass.</p>
           {save.isError && <p role="alert" className="text-[12px] text-[var(--risk-high)]">That didn't save. Check the values and try again.</p>}
