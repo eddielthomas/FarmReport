@@ -15,7 +15,9 @@ const { withTenantConn } = await import('../../api/v1/db/pool.mjs');
 const { cropHealthByZone } = await import('../../api/v1/farm/kit.mjs');
 const { build, counts } = await import('../../api/v1/farm/features/data-export/files.mjs');
 
-const FILES = ['farms.geojson', 'parcels.geojson', 'zones.geojson', 'greenness-readings.csv', 'alerts.csv', 'reports.csv'];
+// The last two are the Twin Studio's (tests/integration/data-export-twins.test.mjs). This file
+// runs with the twin store loaded or not: here there are no twins, so they are empty either way.
+const FILES = ['farms.geojson', 'parcels.geojson', 'zones.geojson', 'greenness-readings.csv', 'alerts.csv', 'reports.csv', 'twins.geojson', 'scan-jobs.csv'];
 const ZIP = 'everything.zip';
 const ROOMY = { rows: 100_000, bytes: 16 * 1024 * 1024 };
 const RISKY_FARM = '+Farm "North", east';
@@ -132,7 +134,8 @@ describe('who may download', () => {
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.json.data, {
       files: [{ file: 'farms.geojson', total: 2 }, { file: 'parcels.geojson', total: 1 }, { file: 'zones.geojson', total: 2 },
-        { file: 'greenness-readings.csv', total: 5 }, { file: 'alerts.csv', total: 2 }, { file: 'reports.csv', total: 2 }],
+        { file: 'greenness-readings.csv', total: 5 }, { file: 'alerts.csv', total: 2 }, { file: 'reports.csv', total: 2 },
+        { file: 'twins.geojson', total: 0 }, { file: 'scan-jobs.csv', total: 0 }],
       zip: ZIP, limits: { rows: 12, megabytes: 16 },
     });
   });
@@ -169,7 +172,7 @@ describe('who may download', () => {
 
 describe('only the caller\'s own account', () => {
   test('another customer gets their own data and none of ours', async () => {
-    assert.deepEqual((await get(rival, '')).json.data.files.map((f) => f.total), [1, 0, 1, 1, 1, 1]);
+    assert.deepEqual((await get(rival, '')).json.data.files.map((f) => f.total), [1, 0, 1, 1, 1, 1, 0, 0]);
     assert.deepEqual((await shapes(rival, 'farms.geojson')).features.map((f) => f.properties.name), ['Rival Ranch']);
     assert.deepEqual((await table(rival, 'alerts.csv')).map((a) => a.title), ['Rival alert']);
     const zip = await JSZip.loadAsync((await get(rival, ZIP)).bytes);
@@ -332,9 +335,10 @@ describe('every download', () => {
   test('says what it holds', async () => {
     assert.deepEqual((await get(owner, 'zones.geojson')).contents, [{ file: 'zones.geojson', part: 1, first: 1, included: 2, total: 2, cut: false }]);
     assert.deepEqual((await get(owner, ZIP)).contents.map((c) => `${c.file} ${c.included}/${c.total} ${c.cut}`),
-      ['farms.geojson 2/2 false', 'parcels.geojson 1/1 false', 'zones.geojson 2/2 false', 'greenness-readings.csv 5/5 false', 'alerts.csv 2/2 false', 'reports.csv 2/2 false']);
+      ['farms.geojson 2/2 false', 'parcels.geojson 1/1 false', 'zones.geojson 2/2 false', 'greenness-readings.csv 5/5 false', 'alerts.csv 2/2 false', 'reports.csv 2/2 false',
+        'twins.geojson 0/0 false', 'scan-jobs.csv 0/0 false']);
   });
-  test('the zip holds the same six files, and a guide', async () => {
+  test('the zip holds the same files, and a guide', async () => {
     const r = await get(owner, ZIP);
     assert.deepEqual([r.bytes[0], r.bytes[1]], [0x50, 0x4b], 'a zip file');
     const zip = await JSZip.loadAsync(r.bytes, { checkCRC32: true });
@@ -408,7 +412,7 @@ describe('an account with nothing yet', () => {
       assert.equal(r.text.split('\r\n').length, 2, 'the header line and nothing else');
     }
     const guide = await (await JSZip.loadAsync((await get(rival, ZIP)).bytes)).file('README.txt').async('string');
-    assert.equal(guide.match(/none yet/g).length, 6);
+    assert.equal(guide.match(/none yet/g).length, FILES.length);
   });
 });
 
@@ -463,7 +467,7 @@ describe('the limit on one file', () => {
     assert.deepEqual([zones.included, zones.total, zones.cut], [1, 2, true]);
     assert.equal(JSON.parse(zones.text).features.length, 1);
     const have = { 'farms.geojson': 2, 'parcels.geojson': 1, 'zones.geojson': 2, 'greenness-readings.csv': 5, 'alerts.csv': 2, 'reports.csv': 2 };
-    for (const name of FILES) {
+    for (const name of Object.keys(have)) {
       const tiny = await mine(name, { rows: 1000, bytes: 1 });
       assert.deepEqual([tiny.included, tiny.total, tiny.cut], [1, have[name], have[name] > 1], name);
     }

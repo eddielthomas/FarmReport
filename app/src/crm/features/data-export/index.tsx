@@ -1,5 +1,5 @@
 // /operations.html?view=data-export: account owners download their farms, outlines, readings,
-// alerts and the list of their reports. Not everything we hold: NOT_INCLUDED says what is not.
+// alerts, the list of their reports, their studio twins and their own satellite builds. Not everything we hold: NOT_INCLUDED says what is not.
 // Server: api/v1/farm/features/data-export/. Notes: docs/features/data-export.md.
 // It only reads. Nothing on this page changes or removes anything.
 import * as React from 'react';
@@ -24,6 +24,14 @@ const FILES: Record<string, { title: string; about: string; one: string; many: s
   },
   'alerts.csv': { title: 'Alerts', about: 'Every alert, open or closed: what it said, when it came, and what was recorded when it was closed.', one: 'alert', many: 'alerts', opens: 'Spreadsheet', first: 'the newest' },
   'reports.csv': { title: 'Reports', about: 'The list of your reports: title, farm, period and date. Not their pages: open a report to read or print it.', one: 'report', many: 'reports', opens: 'Spreadsheet', first: 'the newest' },
+  'twins.geojson': {
+    title: 'Studio twins', about: 'Everything drawn in the Twin Studio, with its shape, its farm (or none) and the details kept for it.',
+    one: 'twin', many: 'twins', opens: 'Map file', first: 'those on the farms you added first, then those on no farm',
+  },
+  'scan-jobs.csv': {
+    title: 'Your satellite builds', about: 'The satellite builds you started from the Twin Studio: name, status, outline and when. Only yours: builds other people started are kept for them alone.',
+    one: 'build', many: 'builds', opens: 'Spreadsheet', first: 'the newest',
+  },
 };
 const known = (file: string) => Object.hasOwn(FILES, file);
 
@@ -34,6 +42,7 @@ const NOT_INCLUDED = [
   'Alert rules for zones, and weather alert settings.',
   'Suppliers and sourcing regions that have no farm (those with farms are named in the farms file).',
   'Livestock farms and pastures, irrigation zones, equipment and other assets, and sensor connections.',
+  "Satellite builds started by other people in your account: each person's builds are kept for them alone, so the builds file holds only yours. Who drew or changed each twin.",
   'Action cards with their steps, notes and values, and recommendations.',
   'Readings other than greenness (NDVI), and greenness readings of zones you removed.',
   'Scans, satellite image records, soil and land look-ups, stored forecasts, risk scores, outlooks and other figures worked out from your data.',
@@ -78,7 +87,7 @@ function Done({ saved, busy, onNext }: { saved: Last; busy: boolean; onNext: (fi
     <div className="mt-5 rounded-[var(--radius-lg)] border border-[var(--border-strong)] px-4 py-3 text-[13px]">
       <p>
         <span className="break-all font-medium">{saved.name}</span> was sent to your browser. Look for it in your downloads.
-        {saved.zip && ' It holds the six files below and a short guide to what each column means.'}
+        {saved.zip && ' It holds every file below and a short guide to what each column means.'}
         {one && !inParts && (one.included === 0 ? ` You have no ${FILES[one.file].many} yet, so it is empty.` : ` It holds ${count(one.file, one.included)}.`)}
       </p>
       {one && inParts && (
@@ -182,7 +191,7 @@ function DataPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <h2 id="de-all" className="text-[15px] font-semibold">Everything in one file</h2>
-                  <p className="mt-1 text-[13px] text-[var(--fg-muted)]">A zip file with the six files below and a short guide to what each column means.</p>
+                  <p className="mt-1 text-[13px] text-[var(--fg-muted)]">A zip file with every file below and a short guide to what each column means.</p>
                 </div>
                 <Button className="shrink-0 self-start sm:self-auto" disabled={busy !== null} onClick={() => { void save(list.zip); }}>
                   <Download aria-hidden />{busy === list.zip ? 'Preparing…' : 'Download everything'}

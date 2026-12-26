@@ -12,7 +12,7 @@
 // =============================================================================
 
 import { ACRES_PER_HA, checkSeries } from '../../kit.mjs';
-import { FILES, READINGS, SHAPES, SHEETS, collection, csv, feature, line, withChecks } from './rules.mjs';
+import { FILES, READINGS, SCAN_JOBS, SHAPES, SHEETS, TWINS, collection, csv, feature, line, twinGeometry, withChecks } from './rules.mjs';
 
 const M2_PER_ACRE = 4046.8564;
 const DIGITS = 7;   // decimals of a degree in an outline: about half an inch
@@ -24,6 +24,7 @@ const outline = (file) => (r) => Buffer.byteLength(feature(r.geometry, SHAPES[fi
 const tableRow = (file) => (r) => Buffer.byteLength(line(SHEETS[file].row(r))) + 2;   // the line itself
 
 // file → how many there are, the rows in the file's order, and what one row weighs.
+// `prepare` (optional) turns a row as read into the row the file is written from.
 // The order decides what is kept when a file is cut off: rules.mjs FILES[file].first.
 const READ = {
   'farms.geojson': {
@@ -98,7 +99,46 @@ const READ = {
             ORDER BY r.created_at DESC, r.id`,
     batch: MANY, weigh: tableRow('reports.csv'),
   },
+  // Twin Studio twins (feature twin-store, 668_feat_twin-store.sql). A twin may be on no
+  // farm (kept after its farm was deleted): those come last. Its shape is kept as the
+  // studio's own JSON, not as an outline the database can draw, so `prepare` turns it
+  // into GeoJSON (rules.mjs twinGeometry).
+  // `table`: the file reads a table another feature adds. Where that feature's migrations
+  // were not run (a test of this feature alone), the file is there and empty.
+  [TWINS]: {
+    table: 'farm.twin',
+    count: 'SELECT count(*)::int AS n FROM farm.twin WHERE tenant_id = $1',
+    rows: `SELECT t.geometry AS shape, t.id AS twin_id, t.name, t.kind, t.farm_id, f.name AS farm, t.data AS details, t.created_at, t.updated_at
+             FROM farm.twin t
+             LEFT JOIN farm.farm_profile f ON f.id = t.farm_id AND f.tenant_id = t.tenant_id
+            WHERE t.tenant_id = $1
+            ORDER BY f.created_at NULLS LAST, f.id NULLS LAST, t.created_at, t.id`,
+    batch: FEW, weigh: outline(TWINS),
+    prepare: (r) => { const g = twinGeometry(r.shape); return { ...r, geometry: g ? JSON.stringify(g) : null }; },
+  },
+  // Satellite builds. Each is kept for the person who started it, and the database's own
+  // row rule (670 scan_job_owner) shows a person only theirs: the owner downloading gets
+  // their own builds, never another person's. The query says so too, so it would not
+  // widen if the rule changed.
+  [SCAN_JOBS]: {
+    table: 'farm.twin_scan_job',
+    count: `SELECT count(*)::int AS n FROM farm.twin_scan_job
+             WHERE tenant_id = $1 AND user_id = (SELECT NULLIF(current_setting('app.actor_id', true), '')::uuid)`,
+    rows: `SELECT f.name AS farm, j.data, j.farm_id, j.id AS build_id, j.created_at
+             FROM farm.twin_scan_job j
+             LEFT JOIN farm.farm_profile f ON f.id = j.farm_id AND f.tenant_id = j.tenant_id
+            WHERE j.tenant_id = $1 AND j.user_id = (SELECT NULLIF(current_setting('app.actor_id', true), '')::uuid)
+            ORDER BY j.created_at DESC, j.id`,
+    batch: MANY, weigh: tableRow(SCAN_JOBS),
+  },
 };
+
+// Is the table a file reads there? Only files with `table` ask.
+async function there(c, read) {
+  if (!read.table) return true;
+  const { rows: [{ found }] } = await c.query('SELECT to_regclass($1) IS NOT NULL AS found', [read.table]);
+  return found === true;
+}
 
 // Reads rows until part `part` of the file is full. Each part takes its first row
 // whatever it weighs, so no part is empty because one outline is larger than the limit.
@@ -113,7 +153,8 @@ async function take(c, read, tenantId, limits, part) {
   try {
     for (let more = true; more && !next;) {
       const { rows: got } = await c.query(`FETCH ${read.batch} FROM data_export`);
-      for (const r of got) {
+      for (const raw of got) {
+        const r = read.prepare ? read.prepare(raw) : raw;
         const size = read.weigh(r);
         if (n >= limits.rows || (n > 0 && bytes + size > limits.bytes)) {
           if (p === part) { next = r; break; }
@@ -147,7 +188,9 @@ export async function claim(c, tenantId) {
 // → { 'farms.geojson': 3, … }: how many of each this customer has.
 export async function counts(c, tenantId) {
   const out = {};
-  for (const file of Object.keys(FILES)) out[file] = (await c.query(READ[file].count, [tenantId])).rows[0].n;
+  for (const file of Object.keys(FILES)) {
+    out[file] = (await there(c, READ[file])) ? (await c.query(READ[file].count, [tenantId])).rows[0].n : 0;
+  }
   return out;
 }
 
@@ -158,8 +201,9 @@ export async function counts(c, tenantId) {
 //   `cut` means more parts follow.
 export async function build(c, tenantId, file, limits, part = 1) {
   const read = READ[file];
-  const { rows: [{ n }] } = await c.query(read.count, [tenantId]);
-  const got = await take(c, read, tenantId, limits, part);
+  const present = await there(c, read);
+  const n = present ? (await c.query(read.count, [tenantId])).rows[0].n : 0;
+  const got = present ? await take(c, read, tenantId, limits, part) : part === 1 ? { rows: [], next: null, skipped: 0, before: [] } : null;
   if (!got) return null;
   const { rows, next, skipped, before } = got;
   // The count and the rows are two looks at the database. When nothing was left out,

@@ -97,6 +97,12 @@ browser (`docs/core/studio.md`, open decision T.1). Now they are kept on the ser
   or, before that answer, from the catalogue; once the list has loaded, twins are shown whatever
   the catalogue said (`useTwinsBlocked` in `studio-ui.tsx`).
 
+- **In the data download** (since 2026-12-26). Account owners get every twin of the account as
+  `twins.geojson` and their own builds as `scan-jobs.csv` from "Your data"
+  (`docs/features/data-export.md`). The export runs as the owner who asks, so the per-person row
+  rule (670) holds there too: builds other people started are in nobody else's download. The
+  download works whether `twin-objects` is switched on or not (data portability is not sold).
+
 ## Routes (capability `twin-objects`)
 
 | Route | Who |
@@ -180,3 +186,5 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 
 - **Deleting a farm** (2026-12-24): its twins and builds are kept on no farm
   (`ON DELETE SET NULL`, migration 669), so nothing is lost by accident.
+- **The data download** (2026-12-26): twins and builds are in it. Builds stay per person: an
+  owner's download holds only the builds that owner started.
