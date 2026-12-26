@@ -9,11 +9,15 @@
 // something unsaved. "Show fewer" keeps those shown until the list is opened again, so a
 // half-written note is never thrown away by collapsing. useEditing() keeps that set.
 import * as React from 'react';
-import { ZONE_LIMIT, limitNote, limitZones, toggleWords, type Limited } from './zone-limit';
+import { NO_KEEP, ZONE_LIMIT, isKept, keepOnToggle, keepPinned, limitNote, limitZones, toggleWords, type KeepState, type Limited } from './zone-limit';
 
 export { ZONE_LIMIT, LIST_LIMIT, byNeed, type NeedKey } from './zone-limit';
 
-export interface ZoneLimit<T> extends Limited<T> { open: boolean; setOpen: (open: boolean) => void; listId: string }
+export interface ZoneLimit<T> extends Limited<T> {
+  open: boolean; setOpen: (open: boolean) => void; listId: string;
+  /** Keep this item (by `keep.key`) shown after a save moved it, until the list is next opened or cut short. */
+  pin: (id: string) => void;
+}
 
 export interface KeepEditing<T> { key: (t: T) => string; editing: ReadonlySet<string> }
 
@@ -21,12 +25,14 @@ const NONE: ReadonlySet<string> = new Set();
 
 export function useZoneLimit<T>(items: readonly T[], limit = ZONE_LIMIT, keep?: KeepEditing<T>): ZoneLimit<T> {
   const [open, setOpenState] = React.useState(false);
-  // What was being edited when the list was cut short: shown until it is opened again.
-  const [kept, setKept] = React.useState<ReadonlySet<string>>(NONE);
+  // What was being edited when the list was cut short, and what was just saved: shown past the limit.
+  const [held, setHeld] = React.useState<KeepState>(NO_KEEP);
   const listId = React.useId();
-  const setOpen = (next: boolean) => { setKept(!next && keep ? new Set(keep.editing) : NONE); setOpenState(next); };
-  const keepFn = keep && kept.size > 0 ? (t: T) => kept.has(keep.key(t)) : undefined;
-  return { ...limitZones(items, open, limit, keepFn), open, setOpen, listId };
+  const setOpen = (next: boolean) => { setHeld(keep ? keepOnToggle(next, keep.editing) : NO_KEEP); setOpenState(next); };
+  const pin = React.useCallback((id: string) => setHeld((s) => keepPinned(s, id)), []);
+  const any = held.kept.size > 0 || held.pinned.size > 0;
+  const keepFn = keep && any ? (t: T) => isKept(held, keep.key(t)) : undefined;
+  return { ...limitZones(items, open, limit, keepFn), open, setOpen, listId, pin };
 }
 
 /** The same hook, named for lists that are not zones. */

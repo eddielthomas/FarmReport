@@ -48,6 +48,27 @@ export function limitZones<T>(items: readonly T[], open: boolean, limit = ZONE_L
   return { shown, total: items.length, hidden: items.length - shown.length, limited };
 }
 
+/**
+ * Which items past the limit stay shown while the list is cut short.
+ * `kept`: those being edited when "Show fewer" was pressed. `pinned`: those just saved, which
+ * may have moved down the order; they stay until the list is next opened or cut short.
+ */
+export interface KeepState { kept: ReadonlySet<string>; pinned: ReadonlySet<string> }
+
+export const NO_KEEP: KeepState = { kept: new Set(), pinned: new Set() };
+
+/** The list is opened or cut short: start again, keeping only what is being edited when it is cut. */
+export function keepOnToggle(nextOpen: boolean, editing: ReadonlySet<string>): KeepState {
+  return { kept: nextOpen ? new Set() : new Set(editing), pinned: new Set() };
+}
+
+/** An item was just saved: keep it shown wherever the order now puts it. */
+export function keepPinned(s: KeepState, id: string): KeepState {
+  return s.pinned.has(id) ? s : { ...s, pinned: new Set([...s.pinned, id]) };
+}
+
+export const isKept = (s: KeepState, id: string) => s.kept.has(id) || s.pinned.has(id);
+
 /** The same, for lists that are not zones. */
 export const LIST_LIMIT = ZONE_LIMIT;
 export const limitList = limitZones;

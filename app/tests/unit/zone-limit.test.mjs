@@ -2,7 +2,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ZONE_LIMIT, byNeed, limitZones, limitNote, toggleWords } from '../../src/crm/components/farm/zone-limit.ts';
+import { ZONE_LIMIT, NO_KEEP, byNeed, isKept, keepOnToggle, keepPinned, limitZones, limitNote, toggleWords } from '../../src/crm/components/farm/zone-limit.ts';
 
 const names = (xs) => xs.map((x) => x.name);
 const zones = (n) => Array.from({ length: n }, (_, i) => ({ name: `Zone ${i + 1}` }));
@@ -58,6 +58,32 @@ describe('limitZones', () => {
     assert.deepEqual(names(r.shown).slice(-2), ['Zone 10', 'Zone 15']);
     // A kept item inside the first ten changes nothing.
     assert.equal(limitZones(zones(20), false, 10, (z) => z.name === 'Zone 3').shown.length, 10);
+  });
+});
+
+describe('keeping rows being edited or just saved', () => {
+  const ids = new Set(['Zone 14']);
+  test('cutting the list short keeps what is being edited; opening it keeps nothing', () => {
+    const cut = keepOnToggle(false, ids);
+    assert.ok(isKept(cut, 'Zone 14'));
+    assert.ok(!isKept(cut, 'Zone 15'));
+    assert.ok(!isKept(keepOnToggle(true, ids), 'Zone 14'));
+  });
+  test('what is being edited is copied, so a later change to the set does not leak in', () => {
+    const editing = new Set(['Zone 14']);
+    const cut = keepOnToggle(false, editing);
+    editing.add('Zone 16');
+    assert.ok(!isKept(cut, 'Zone 16'));
+  });
+  test('a just-saved row stays shown wherever it moves, until the list is next cut short', () => {
+    let s = keepPinned(NO_KEEP, 'Zone 3');
+    const order = [...zones(20).filter((z) => z.name !== 'Zone 3'), { name: 'Zone 3' }]; // the save moved it to the end
+    const r = limitZones(order, false, 10, (z) => isKept(s, z.name));
+    assert.deepEqual([r.shown.length, r.shown.at(-1).name], [11, 'Zone 3']);
+    assert.equal(keepPinned(s, 'Zone 3'), s);
+    s = keepOnToggle(false, new Set());
+    assert.ok(!isKept(s, 'Zone 3'));
+    assert.equal(NO_KEEP.kept.size + NO_KEEP.pinned.size, 0);
   });
 });
 
