@@ -29,6 +29,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CONSENT_VERSION, liveAgreement } from '../../api/v1/farm/features/_rf2/shared.mjs';
 
 const NAME = 'load-rf2-demo';
 export const DEMO_DATABASE = 'farm_demo_test';
@@ -360,9 +361,18 @@ async function loadPivot(c, tenantId, { sha, rows }) {
       counts.pairs_added += p.rowCount;
     }
   }
-  // The example's data agreement, so its views can be shown in the demonstration.
-  const { rows: live } = await c.query('SELECT 1 FROM farm.farm_consent WHERE tenant_id = $1 AND farm_id = $2 AND revoked_at IS NULL', [tenantId, farm.id]);
-  if (!live.length) await c.query(`INSERT INTO farm.farm_consent (tenant_id, farm_id, version) VALUES ($1, $2, 'v1')`, [tenantId, farm.id]);
+  // The example's data agreement, so its views can be shown in the demonstration. It must be
+  // to the current words: the views count an agreement to older words as none (consentOf).
+  // So an older one is withdrawn and the current one given, as the consent page does; one to
+  // the current words is left as it is. Only this demo farm, in a demo account (checked above).
+  const live = await liveAgreement(c, farm.id, tenantId);
+  counts.consent = live?.version === CONSENT_VERSION ? 'kept' : live ? 'replaced' : 'given';
+  if (counts.consent === 'replaced') {
+    await c.query('UPDATE farm.farm_consent SET revoked_at = now() WHERE tenant_id = $1 AND farm_id = $2 AND revoked_at IS NULL', [tenantId, farm.id]);
+  }
+  if (counts.consent !== 'kept') {
+    await c.query('INSERT INTO farm.farm_consent (tenant_id, farm_id, version) VALUES ($1, $2, $3)', [tenantId, farm.id, CONSENT_VERSION]);
+  }
   return counts;
 }
 

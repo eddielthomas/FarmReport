@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRf2Demo, removeRf2Demo, KIT_SHA256 } from '../../scripts/demo/load-rf2-demo.mjs';
+import { CONSENT_VERSION } from '../../api/v1/farm/features/_rf2/shared.mjs';
 
 const harness = await import('./harness.mjs');
 const { start, stop, login } = harness;
@@ -106,6 +107,36 @@ describe('loading the made-up files', () => {
     assert.equal(m.value, Math.round((0.5 - 0.05 * Math.log(50)) * 1e6) / 1e6);
     const [pp] = await all(`SELECT post_minus_pre, rise FROM farm.irrigation_window_probe wp JOIN farm.irrigation_window w ON w.id = wp.window_id WHERE w.farm_id = $1 AND w.local_day = '2031-07-01'`, [farm]);
     assert.deepEqual([pp.post_minus_pre, pp.rise], [0.1, null]);
+    assert.equal(out.pivot.consent, 'given');
+    assert.deepEqual(await all('SELECT version, revoked_at FROM farm.farm_consent WHERE farm_id = $1', [farm]), [{ version: CONSENT_VERSION, revoked_at: null }]);
+  });
+  test('the agreement is to the current words: an older one is withdrawn and replaced once; the account\'s own farm is not touched', async () => {
+    await loadRf2Demo(harness.db, { tenantId: tenant, sources: { pivot: MADE_UP.pivot }, env: ENV, byTests: true });
+    const farm = await farmOf('pivot');
+    const agreements = (f) => all(`SELECT version, revoked_at IS NOT NULL AS withdrawn FROM farm.farm_consent WHERE farm_id = $1 ORDER BY given_at, version`, [f]);
+    // As if the words had changed since the example was loaded: its agreement is to older words.
+    await all(`UPDATE farm.farm_consent SET version = 'v0', given_at = now() - interval '1 day' WHERE farm_id = $1`, [farm]);
+    const [own] = await all(`SELECT id FROM farm.farm_profile WHERE tenant_id = $1 AND name = 'Demo Corn Farm'`, [tenant]);
+    await all(`INSERT INTO farm.farm_consent (tenant_id, farm_id, version) VALUES ($1, $2, 'v0')`, [tenant, own.id]);
+    try {
+      let r = await viewer.get(`/farm/farms/${farm}/consent`);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.data.state, 'outdated');
+      const again = await loadRf2Demo(harness.db, { tenantId: tenant, sources: { pivot: MADE_UP.pivot }, env: ENV, byTests: true });
+      assert.deepEqual([again.pivot.consent, again.pivot.readings_added], ['replaced', 0]);
+      assert.deepEqual(await agreements(farm), [{ version: 'v0', withdrawn: true }, { version: CONSENT_VERSION, withdrawn: false }]);
+      r = await viewer.get(`/farm/farms/${farm}/consent`);
+      assert.deepEqual([r.data.state, r.data.live.version], ['given', CONSENT_VERSION]);
+      // A third run changes nothing.
+      const once = await snapshot();
+      const third = await loadRf2Demo(harness.db, { tenantId: tenant, sources: { pivot: MADE_UP.pivot }, env: ENV, byTests: true });
+      assert.equal(third.pivot.consent, 'kept');
+      assert.deepEqual(await snapshot(), once);
+      assert.deepEqual(await agreements(farm), [{ version: 'v0', withdrawn: true }, { version: CONSENT_VERSION, withdrawn: false }]);
+      assert.deepEqual(await agreements(own.id), [{ version: 'v0', withdrawn: false }], 'only the example farm\'s agreement is the loader\'s');
+    } finally {
+      await all('DELETE FROM farm.farm_consent WHERE farm_id = $1', [own.id]);
+    }
   });
   test('running it twice changes nothing; a changed file is refused; remove takes only the RF2 demo farms', async () => {
     await loadRf2Demo(harness.db, { tenantId: tenant, sources: MADE_UP, env: ENV, byTests: true });
