@@ -52,7 +52,7 @@ export default {
 | `owner` | account owners |
 | `operator` | Report.Farm staff only |
 
-`reading: true` marks a route that only reads: it keeps working while the capability is paused. A route with no `capability` is allowed only with `owner` or `operator`. A route that copies one the platform already has never runs. Features cannot add routes outside `/farm/` or routes without sign-in; if you need one, say so in your report.
+`reading: true` marks a route that only reads: it keeps working while the capability is paused. A route with no `capability` is allowed only with `owner` or `operator`, or as a `portability: true` route: a person downloading **their own** data, which keeps working whatever is switched on or in the plan (data portability is not sold). The loader refuses `portability` unless the route is a GET with `reading: true`, names no capability, is not `operator`-only, and is at `/farm/<your feature>/mine` or under it with no `:part` (whose data it is comes only from the sign-in); the platform refuses it with 403 `signed_in_person_required` when the sign-in has no person id. Your handler must still read only that person's rows (a row rule and its own `actor` filter). Never use it for something a plan sells. Example: `data-export`'s `/farm/data-export/mine` (docs/features/data-export.md). A route that copies one the platform already has never runs. Features cannot add routes outside `/farm/` or routes without sign-in; if you need one, say so in your report.
 
 **Handlers** get `(req, res, params)`. `req.tenant.id` is the customer and `req.user` the person. Answer with `ok`, `created`, `badReq(res, 'reason_in_snake_case')`, `notFound`, `send(res, status, body)`.
 
@@ -154,7 +154,7 @@ const ui: FeatureUi = {
 export default ui;
 ```
 
-A `FeatureUi` can have `farmPanels` (on a farm's page, in the tab you name: overview, crop, weather, water, land, reports), `homePanels` (the start page), `views` (a page of your own at `/operations.html?view=<view>`, with an optional top-bar link) and `reports` (the layout for a report kind). The types and their comments are in `app/src/crm/features/registry.tsx`.
+A `FeatureUi` can have `farmPanels` (on a farm's page, in the tab you name: overview, crop, weather, water, land, reports), `homePanels` (the start page), `views` (a page of your own at `/operations.html?view=<view>`, with an optional top-bar link; `nav.When` is a wrapper drawn around that link that may hide it, for a link that depends on the person's own data: ask the server at most once per page load) and `reports` (the layout for a report kind). The types and their comments are in `app/src/crm/features/registry.tsx`.
 
 The page draws the card and its title. Your `Panel` is only what goes inside. A panel is shown only to customers who can use its capability; the server still checks every request.
 

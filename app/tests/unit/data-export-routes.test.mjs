@@ -115,12 +115,12 @@ async function ask(file, { req = person(), limits = ROOMY, query = '', routes = 
 }
 
 describe('as the platform loads it', () => {
-  test('two routes for account owners, sold by no plan; two for everyone in the account, the studio\'s, working while it is paused', async () => {
+  test('two routes for account owners, sold by no plan; two for everyone in the account, their own data, needing no capability', async () => {
     const [f, ...rest] = await features.load();
     assert.deepEqual([f?.name, rest.length], ['data-export', 0]);
-    assert.deepEqual(f.routes.map((r) => [r.method, r.path, r.needs, r.capability, r.reading]),
-      [['GET', '/farm/data-export/mine', 'view', 'twin-objects', true], ['GET', '/farm/data-export/mine/scan-jobs.csv', 'view', 'twin-objects', true],
-        ['GET', '/farm/data-export', 'owner', null, false], ['GET', '/farm/data-export/:file(slug)', 'owner', null, false]]);
+    assert.deepEqual(f.routes.map((r) => [r.method, r.path, r.needs, r.capability, r.reading, r.portability]),
+      [['GET', '/farm/data-export/mine', 'view', null, true, true], ['GET', '/farm/data-export/mine/scan-jobs.csv', 'view', null, true, true],
+        ['GET', '/farm/data-export', 'owner', null, false, false], ['GET', '/farm/data-export/:file(slug)', 'owner', null, false, false]]);
     assert.deepEqual([f.workers, f.emails, f.on, f.alertKinds, f.reports], [undefined, undefined, undefined, undefined, undefined]);
   });
   test('the addresses reach it, and no route of the platform\'s own is in the way', async () => {
