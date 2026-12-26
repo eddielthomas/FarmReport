@@ -13,27 +13,55 @@
 // A change the server clearly refused (4xx) is not tried again on its own, but it is not
 // forgotten either: the item stays marked as not saved (`refused`) until it is changed
 // again, Try again is pressed, or the studio is switched.
+//
+// Two people changing one twin (`versioned`): each change names the version of the item
+// this page last had from the server. If someone else changed (or deleted) it since, the
+// server keeps theirs and answers with it. The change stays on this page, marked, and is
+// not sent again on its own: the person chooses to see their version, or to keep their own
+// (`resolve`). A change the server already has (sent twice) is simply taken.
+//
+// Signed out in another tab: changes not yet saved are held on this page, for the same
+// person and customer only. They are sent when that same person is signed in again (the
+// list is read again first); after anyone else signs in, or another customer is opened,
+// they are dropped, never sent.
+//
+// One request per item at a time: the last try on the way out (pagehide) skips an item
+// already on its way, and a flush skips one the way out already sent. Only small changes
+// go on the way out at all: browsers refuse keepalive requests over about 64 KB in all,
+// without a word, so larger ones rely on the question before leaving the page.
 // =============================================================================
 
 import {
   uploadBrowserCopy, uploadNotice, settleAlready, isRefusal, refusalCode, refusalWords,
   type UploadResult, type UploadOutcome,
 } from './studio-upload.ts';
+import { dropLegacy } from './studio-storage.ts';
 import type { KeyValueStore } from './studio-storage';
 
 export type SyncPhase = 'signed-out' | 'loading' | 'ready' | 'failed';
+
+/** An item someone else changed (or deleted) after this page had it, while it was changed here too. */
+export interface SyncConflict<T> {
+  id: string;
+  /** The item as the server has it now; null when someone else deleted it. */
+  theirs: T | null;
+}
 
 export interface SyncView<T> {
   phase: SyncPhase;
   items: T[];
   /** Why the list did not load (phase 'failed'). */
   loadError: string | null;
+  /** The server's reason when it refused the list itself ('feature_not_in_plan'…), or null. */
+  loadRefusal: string | null;
   /** Why the last change was not saved, or was not made. */
   saveError: string | null;
-  /** Changes made on this page that the server does not have (waiting, or refused). */
+  /** Changes made on this page that the server does not have (waiting, refused, in conflict, or held while signed out). */
   unsaved: number;
   /** Ids of items whose last change the server refused: shown as not saved. */
   refused: string[];
+  /** Items changed here and elsewhere at once: the person chooses which to keep. */
+  conflicts: SyncConflict<T>[];
   /** What happened to what the browser kept from before, once. */
   notice: string | null;
 }
@@ -45,10 +73,12 @@ export interface SyncedList<T> {
   apply(next: T[]): boolean;
   /** Send what is waiting now, refused changes again too. Resolves true when the server has everything. */
   flush(): Promise<boolean>;
-  /** Load again after a failure. */
+  /** Load again, only after the list failed to load (changes are never thrown away by it). */
   reload(): void;
   /** Resolves once the list has loaded (true) or failed to (false). */
   ready(): Promise<boolean>;
+  /** A conflict: 'theirs' shows the saved version and drops the change here; 'mine' saves this page's over it. */
+  resolve(id: string, choice: 'theirs' | 'mine'): void;
   dismissNotice(): void;
 }
 
@@ -62,6 +92,10 @@ export interface SyncConfig<T, W> {
   fromWire(row: unknown): T | null;
   /** 'create': new items are POSTed and changes PUT; 'upsert': everything is PUT. */
   writes: 'create' | 'upsert';
+  /** Each change names the version it was made on; one changed elsewhere since is not overwritten (twins). */
+  versioned?: boolean;
+  /** An old browser key whose items record no customer: removed unread, never uploaded (dropLegacy). */
+  legacyKey?: string;
   saveDelayMs: number;
   retryMs?: number;
 }
@@ -90,7 +124,10 @@ export const SAVE_FAILED_TEXT = "Your last change isn't saved: the server couldn
 export const VIEWER_TEXT = 'Only owners and managers can change these. Ask one of them to make the change.';
 export const LOADING_TEXT = 'Still loading from the server. Try again in a moment.';
 export const SIGNED_OUT_TEXT = 'You are signed out in this browser. Sign in again to make changes.';
+export const CHANGED_ELSEWHERE_TEXT = 'Someone else changed this at the same time, so your change is not saved. It is kept on this page: choose below whether to see their version or keep yours.';
 
+/** What may go on the way out with keepalive, in all (browsers allow about 64 KB). */
+export const KEEPALIVE_BUDGET = 60_000;
 const RETRY_MS = 15_000;
 
 /** The words for a change the server refused. */
@@ -101,16 +138,59 @@ export function refusedText(noun: 'twin' | 'build', err: unknown): string {
   return `This change wasn't saved: ${refusalWords(noun, status, code)}`;
 }
 
+/** When the server refused the list because the plan does not have it (or not yet): the words, else null. */
+export function blockedText(noun: 'twin' | 'build', code: string | null): string | null {
+  const things = noun === 'twin' ? 'Twins (buildings, equipment and notes on the farm map)' : 'Satellite builds';
+  if (code === 'feature_not_in_plan') return `${things} aren't part of your plan, so none are kept or shown here.`;
+  if (code === 'feature_not_available') return `${things} aren't available for your account yet, so none are kept or shown here.`;
+  return null;
+}
+
+/** Said once when an old browser key that records no customer was removed. */
+export function legacyNotice(noun: 'twin' | 'build', n: number): string | null {
+  if (!n) return null;
+  const one = n === 1;
+  return `${n} ${noun}${one ? '' : 's'} kept in this browser by an older version of the studio ${one ? 'was' : 'were'} removed, not saved: that version did not record which customer ${one ? 'it was' : 'they were'} made for, so ${one ? 'it' : 'they'} could not be saved to the right one.`;
+}
+
+/** Said while signed out with changes held on this page. */
+export function heldText(n: number): string | null {
+  if (!n) return null;
+  const one = n === 1;
+  return `${n} change${one ? '' : 's'} made on this page ${one ? 'is' : 'are'} not saved yet. Sign in again as the same person in another tab and ${one ? 'it is' : 'they are'} sent from here. If you close this page first, ${one ? 'it is' : 'they are'} lost.`;
+}
+
 type Entry<T> = ({ op: 'save'; item: T } | { op: 'delete' }) & StudioScope;
+interface Conflict<T> { entry: Entry<T>; theirs: T | null; version: string | null }
+/** What was not saved when the person was signed out, for that same person and customer only. */
+interface Held<T> {
+  scope: StudioScope;
+  queue: Map<string, Entry<T>>;
+  refused: Map<string, { entry: Entry<T>; reason: string }>;
+  conflicts: Map<string, Conflict<T>>;
+  /** The version each was made on (absent: not on the server then). */
+  versions: Map<string, string | null>;
+}
 
 /** Thrown in place of a request for a studio that is no longer open. */
 const DROPPED = Object.freeze({ dropped: true });
+/** Thrown when an item this page had from the server is no longer there (deleted elsewhere). */
+const GONE = Object.freeze({ gone: true });
+
+/** The version of a row as the server sent it (updatedAt), or null. */
+const versionOf = (row: unknown): string | null => {
+  const v = (row as { updatedAt?: unknown } | null)?.updatedAt;
+  return typeof v === 'string' ? v : null;
+};
 
 export function createSyncCore<T extends { id: string }, W extends { id: string }>(cfg: SyncConfig<T, W>, deps: SyncDeps): SyncedList<T> {
-  const empty = (phase: SyncPhase): SyncView<T> => ({ phase, items: [], loadError: null, saveError: null, unsaved: 0, refused: [], notice: null });
+  const empty = (phase: SyncPhase): SyncView<T> => ({
+    phase, items: [], loadError: null, loadRefusal: null, saveError: null, unsaved: 0, refused: [], conflicts: [], notice: null,
+  });
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const retryMs = cfg.retryMs ?? RETRY_MS;
+  const versioned = !!cfg.versioned;
 
   let view: SyncView<T> = empty('signed-out');
   let scope: StudioScope | null | undefined;   // undefined: not looked at yet
@@ -120,12 +200,28 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
   const queue = new Map<string, Entry<T>>();
   // id → a change the server refused, and why
   const refused = new Map<string, { entry: Entry<T>; reason: string }>();
-  const onServer = new Set<string>();
+  // id → a change made here while someone else changed it there: waits for the person
+  const conflicts = new Map<string, Conflict<T>>();
+  // id → the version of it this page last had from the server (absent: not on the server)
+  const onServer = new Map<string, string | null>();
+  // id → the change on its way now: never a second request for one item at once
+  const inFlight = new Map<string, Entry<T>>();
+  let held: Held<T> | null = null;
   let timer: unknown = null;
   let flushing: Promise<boolean> | null = null;
   let waiters: ((ok: boolean) => void)[] = [];
 
-  const counts = () => ({ unsaved: queue.size + refused.size, refused: [...refused.keys()] });
+  const heldCount = () => (held ? held.queue.size + held.refused.size + held.conflicts.size : 0);
+  const counts = () => (scope
+    ? {
+      unsaved: queue.size + refused.size + conflicts.size,
+      refused: [...refused.keys()],
+      conflicts: [...conflicts].map(([id, c]) => ({ id, theirs: c.theirs })),
+    }
+    : { unsaved: heldCount(), refused: [], conflicts: [] });
+  const allSaved = () => view.phase === 'ready' && queue.size === 0 && refused.size === 0 && conflicts.size === 0;
+  /** What is still not saved, in words, once nothing new went wrong. */
+  const standing = () => (conflicts.size ? CHANGED_ELSEWHERE_TEXT : [...refused.values()].pop()?.reason ?? null);
 
   const emit = (patch: Partial<SyncView<T>>) => {
     view = { ...view, ...patch };
@@ -146,6 +242,13 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
     if (timer !== null) { clearTimer(timer); timer = null; }
   }
 
+  /** `list` with item `id` replaced by `item` (added when missing), or taken out (null). */
+  function withItem(list: T[], id: string, item: T | null): T[] {
+    if (!item) return list.filter((t) => t.id !== id);
+    return list.some((t) => t.id === id) ? list.map((t) => (t.id === id ? item : t)) : [...list, item];
+  }
+  const withEntry = (list: T[], id: string, e: Entry<T>) => withItem(list, id, e.op === 'save' ? e.item : null);
+
   async function load(g: number, s: StudioScope) {
     const call = <R>(path: string, opts: { method?: string; body?: unknown } = {}) => {
       if (g !== gen || !live(s)) return Promise.reject(DROPPED);
@@ -161,9 +264,12 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
       const r = await call<Record<string, unknown>>(cfg.base);
       if (g !== gen) return;
       const rows = Array.isArray(r?.[cfg.field]) ? (r[cfg.field] as unknown[]) : [];
-      const items = rows.map((x) => cfg.fromWire(x)).filter((x): x is T => x !== null);
       onServer.clear();
-      for (const t of items) onServer.add(t.id);
+      const items: T[] = [];
+      for (const row of rows) {
+        const t = cfg.fromWire(row);
+        if (t) { items.push(t); onServer.set(t.id, versionOf(row)); }
+      }
       let shown = outcome;
       if (store && outcome.kind === 'saved' && outcome.alreadyIds?.length) {
         const saved = new Map<string, unknown>();
@@ -182,11 +288,29 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
           kept = Array.isArray(list) ? (list as T[]).filter((t) => t && typeof t.id === 'string' && !onServer.has(t.id)) : [];
         } catch { kept = []; }
       }
-      emit({ phase: 'ready', items: [...items, ...kept], loadError: null, notice: uploadNotice(cfg.noun, shown) });
+      // An old key that records no customer is removed unread: never uploaded to this one.
+      const dropped = store && cfg.legacyKey ? dropLegacy(store, cfg.legacyKey) : 0;
+      let list = [...items, ...kept];
+      // Signed out in another tab, and back as the same person for the same customer: what
+      // was not saved is put back on the page, each on the version it was made on.
+      if (held && same(held.scope, s)) {
+        const back = held;
+        held = null;
+        for (const [id, e] of back.queue) { queue.set(id, e); list = withEntry(list, id, e); }
+        for (const [id, x] of back.refused) { refused.set(id, x); list = withEntry(list, id, x.entry); }
+        for (const [id, c] of back.conflicts) { conflicts.set(id, c); list = withEntry(list, id, c.entry); }
+        for (const id of [...back.queue.keys(), ...back.refused.keys(), ...back.conflicts.keys()]) {
+          if (back.versions.has(id)) onServer.set(id, back.versions.get(id) ?? null); else onServer.delete(id);
+        }
+      }
+      const notice = [legacyNotice(cfg.noun, dropped), uploadNotice(cfg.noun, shown)].filter(Boolean).join(' ') || null;
+      emit({ phase: 'ready', items: list, loadError: null, loadRefusal: null, notice, ...counts(), saveError: standing() });
+      if (queue.size) schedule(cfg.saveDelayMs);
     } catch (err) {
       if (g !== gen) return;
       if (err === DROPPED) { ensureScope(); return; }   // switched while loading: load the new one instead
-      emit({ phase: 'failed', loadError: LOAD_FAILED_TEXT });
+      const code = isRefusal(err) !== null ? refusalCode(err) : null;
+      emit({ phase: 'failed', loadError: blockedText(cfg.noun, code) ?? LOAD_FAILED_TEXT, loadRefusal: code });
     }
   }
 
@@ -194,13 +318,25 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
   function ensureScope() {
     const s = deps.scope();
     if (scope !== undefined && (s === scope || same(s, scope) || (!s && !scope))) return;
+    if (!s && scope && (queue.size || refused.size || conflicts.size)) {
+      // Signed out: held on this page for this same person and customer, nobody else.
+      const versions = new Map<string, string | null>();
+      for (const id of [...queue.keys(), ...refused.keys(), ...conflicts.keys()]) {
+        if (onServer.has(id)) versions.set(id, onServer.get(id) ?? null);
+      }
+      held = { scope, queue: new Map(queue), refused: new Map(refused), conflicts: new Map(conflicts), versions };
+    } else if (s && held && !same(s, held.scope)) {
+      held = null;   // another person, or another customer: never theirs to send
+    }
     scope = s;
     gen++;
     queue.clear();
     refused.clear();
+    conflicts.clear();
     onServer.clear();
+    inFlight.clear();
     stopTimer();
-    if (!s) { view = empty('signed-out'); emit({}); return; }
+    if (!s) { view = { ...empty('signed-out'), ...counts() }; emit({}); return; }
     view = empty('loading');
     emit({});
     void load(gen, s);
@@ -208,7 +344,7 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
 
   function editRefusal(): string | null {
     if (view.phase === 'loading') return LOADING_TEXT;
-    if (view.phase === 'failed') return LOAD_FAILED_TEXT;
+    if (view.phase === 'failed') return view.loadError ?? LOAD_FAILED_TEXT;
     if (view.phase === 'signed-out') return SIGNED_OUT_TEXT;
     if (!deps.canEdit()) return VIEWER_TEXT;
     return null;
@@ -219,6 +355,11 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
     timer = setTimer(() => { timer = null; void run(); }, ms);
   }
 
+  /** What one change sends: the item, and (versioned) the version it was made on. */
+  function bodyOf(w: W, version: string | null): unknown {
+    return versioned ? { ...w, updatedAt: version } : w;
+  }
+
   async function sendOne(id: string, entry: Entry<T>, keepalive = false) {
     // Every request, the second try included, is for the studio the change was made in.
     const call = (path: string, opts: { method: string; body?: unknown }) => {
@@ -226,70 +367,119 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
       return deps.request(path, keepalive ? { ...opts, keepalive: true } : opts, entry.tenant);
     };
     if (entry.op === 'delete') {
-      try { await call(url(id), { method: 'DELETE' }); } catch (err) { if (isRefusal(err) !== 404) throw err; }
+      const v = onServer.get(id);
+      const seen = versioned && typeof v === 'string' ? `?updatedAt=${encodeURIComponent(v)}` : '';
+      try { await call(url(id) + seen, { method: 'DELETE' }); } catch (err) { if (isRefusal(err) !== 404) throw err; }
       onServer.delete(id);
       return;
     }
     const w = cfg.toWire(entry.item);
     if (!w) throw Object.assign(new Error('cannot_send'), { status: 400 });
-    const body = w as unknown;
+    let r: unknown;
     if (cfg.writes === 'upsert') {
-      await call(url(w.id), { method: 'PUT', body });
+      r = await call(url(w.id), { method: 'PUT', body: w });
     } else if (onServer.has(id)) {
-      try { await call(url(w.id), { method: 'PUT', body }); } catch (err) {
+      try { r = await call(url(w.id), { method: 'PUT', body: bodyOf(w, onServer.get(id) ?? null) }); } catch (err) {
         if (isRefusal(err) !== 404) throw err;
-        await call(cfg.base, { method: 'POST', body });
+        // The twin is gone (deleted elsewhere, or moved where this person cannot see it): the
+        // person chooses. A farm that is gone is a plain refusal.
+        if (versioned) throw refusalCode(err) === 'farm_not_found' ? err : GONE;
+        r = await call(cfg.base, { method: 'POST', body: w });
       }
     } else {
-      try { await call(cfg.base, { method: 'POST', body }); } catch (err) {
+      try { r = await call(cfg.base, { method: 'POST', body: w }); } catch (err) {
         if (isRefusal(err) !== 409) throw err;
-        await call(url(w.id), { method: 'PUT', body });
+        // Already there: sent before, or made elsewhere with this id. Versioned, it is saved
+        // only if it is the same; otherwise the server answers with theirs (a conflict).
+        r = await call(url(w.id), { method: 'PUT', body: bodyOf(w, null) });
       }
     }
-    onServer.add(id);
+    onServer.set(id, versionOf(r));
+  }
+
+  /** A refusal that is a conflict (changed or deleted elsewhere): theirs, else null. */
+  function conflictOf(err: unknown): { theirs: T | null; version: string | null } | null {
+    if (err === GONE) return { theirs: null, version: null };
+    if (!versioned || isRefusal(err) !== 409 || refusalCode(err) !== 'changed_elsewhere') return null;
+    const now = (err as { body?: { current?: unknown } } | null)?.body?.current;
+    const theirs = now ? cfg.fromWire(now) : null;
+    return theirs ? { theirs, version: versionOf(now) } : null;
   }
 
   function run(): Promise<boolean> {
     stopTimer();
     ensureScope();   // a switch with nothing listening still drops the old studio's changes
-    if (flushing) return flushing.then(() => (queue.size ? run() : refused.size === 0));
+    if (flushing) return flushing.then(() => (queue.size ? run() : allSaved()));
     const g = gen;
     flushing = (async () => {
       let unreachable = false;
       let refusal: string | null = null;
+      let waiting = false;
       for (const [id, entry] of [...queue]) {
         if (g !== gen) return false;
+        if (queue.get(id) !== entry) continue;               // changed again, or sent on the way out, meanwhile
+        if (inFlight.has(id)) { waiting = true; continue; }  // already on its way: never two at once
+        inFlight.set(id, entry);
         try {
           await sendOne(id, entry);
           if (g !== gen) return false;
           if (queue.get(id) === entry) queue.delete(id);
         } catch (err) {
           if (err === DROPPED || g !== gen) { ensureScope(); return false; }
-          if (isRefusal(err) !== null) {
+          const cf = conflictOf(err);
+          if (cf) {
+            // Theirs is kept on the server; this page's change waits for the person to choose.
+            // (A newer change made meanwhile goes next, on the same version, and meets the same.)
+            if (queue.get(id) === entry) { queue.delete(id); conflicts.set(id, { entry, ...cf }); refusal = CHANGED_ELSEWHERE_TEXT; }
+          } else if (isRefusal(err) !== null) {
             // A clear "no" will not change by trying again on our own: say so, and keep the
             // item marked as not saved.
             refusal = refusedText(cfg.noun, err);
             if (queue.get(id) === entry) { queue.delete(id); refused.set(id, { entry, reason: refusal }); }
           } else { unreachable = true; break; }
+        } finally {
+          if (inFlight.get(id) === entry) inFlight.delete(id);
         }
       }
-      const still = [...refused.values()].pop()?.reason ?? null;
-      emit({ ...counts(), saveError: unreachable ? SAVE_FAILED_TEXT : refusal ?? still });
+      emit({ ...counts(), saveError: unreachable ? SAVE_FAILED_TEXT : refusal ?? standing() });
       if (unreachable) schedule(retryMs);
-      return queue.size === 0 && refused.size === 0;
+      else if (waiting) schedule(cfg.saveDelayMs);
+      return allSaved();
     })().finally(() => { flushing = null; });
     return flushing;
   }
 
-  // Leaving with changes not yet sent: send them on the way out, and ask first.
+  const encoder = new TextEncoder();
+  /** About how much one change would send on the way out. */
+  function wayOutBytes(id: string, entry: Entry<T>): number {
+    if (entry.op === 'delete') return 200;
+    let w: W | null = null;
+    try { w = cfg.toWire(entry.item); } catch { w = null; }
+    if (!w) return 0;   // nothing would be sent: sendOne refuses it at once
+    return encoder.encode(JSON.stringify(bodyOf(w, onServer.get(id) ?? null))).length + 200;
+  }
+
+  // Leaving with changes not yet sent: send the small ones on the way out, and ask first.
   if (deps.window) {
     deps.window.addEventListener('beforeunload', (e: Event) => {
-      if (!queue.size && !refused.size) return;
+      if (!queue.size && !refused.size && !conflicts.size && !heldCount()) return;
       e.preventDefault();
       (e as BeforeUnloadEvent).returnValue = '';
     });
     deps.window.addEventListener('pagehide', () => {
-      for (const [id, entry] of [...queue]) void sendOne(id, entry, true).catch(() => undefined);
+      let room = KEEPALIVE_BUDGET;
+      for (const [id, entry] of [...queue]) {
+        if (inFlight.has(id)) continue;      // already on its way (a flush is running): not sent twice
+        const size = wayOutBytes(id, entry);
+        if (size > room) continue;           // too large for the way out: the question before leaving covers it
+        room -= size;
+        inFlight.set(id, entry);
+        const g = gen;
+        void sendOne(id, entry, true)
+          .then(() => { if (g === gen && queue.get(id) === entry) { queue.delete(id); emit(counts()); } })
+          .catch(() => undefined)
+          .finally(() => { if (inFlight.get(id) === entry) inFlight.delete(id); });
+      }
     });
   }
 
@@ -309,14 +499,21 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
       const s = scope as StudioScope;
       const prev = new Map(view.items.map((t) => [t.id, t]));
       const ids = new Set<string>();
+      const change = (id: string, e: Entry<T>) => {
+        const cf = conflicts.get(id);
+        // Changed elsewhere too: kept here with the conflict until the person chooses.
+        if (cf) { conflicts.set(id, { ...cf, entry: e }); return; }
+        queue.set(id, e);
+        refused.delete(id);
+      };
       for (const t of next) {
         ids.add(t.id);
-        if (prev.get(t.id) !== t) { queue.set(t.id, { op: 'save', item: t, key: s.key, tenant: s.tenant }); refused.delete(t.id); }
+        if (prev.get(t.id) !== t) change(t.id, { op: 'save', item: t, key: s.key, tenant: s.tenant });
       }
       for (const id of prev.keys()) {
-        if (!ids.has(id)) { queue.set(id, { op: 'delete', key: s.key, tenant: s.tenant }); refused.delete(id); }
+        if (!ids.has(id)) change(id, { op: 'delete', key: s.key, tenant: s.tenant });
       }
-      const keepError = view.saveError === SAVE_FAILED_TEXT || (refused.size > 0 && view.saveError);
+      const keepError = view.saveError === SAVE_FAILED_TEXT || ((refused.size > 0 || conflicts.size > 0) && view.saveError);
       emit({ items: next, ...counts(), saveError: keepError ? view.saveError : null });
       schedule(cfg.saveDelayMs);
       return true;
@@ -328,12 +525,35 @@ export function createSyncCore<T extends { id: string }, W extends { id: string 
       refused.clear();
       return run();
     },
-    reload() { scope = undefined; ensureScope(); },
+    reload() {
+      // Only after a failed load: while the list is loaded, waiting and refused changes stay.
+      if (view.phase !== 'failed') return;
+      scope = undefined;
+      ensureScope();
+    },
     ready() {
       ensureScope();
       if (view.phase === 'ready') return Promise.resolve(true);
       if (view.phase === 'failed' || view.phase === 'signed-out') return Promise.resolve(false);
       return new Promise((r) => waiters.push(r));
+    },
+    resolve(id, choice) {
+      ensureScope();
+      const cf = conflicts.get(id);
+      if (!cf || view.phase !== 'ready') return;
+      conflicts.delete(id);
+      // From now on this page is on their version (or knows it is gone).
+      if (cf.theirs) onServer.set(id, cf.version); else onServer.delete(id);
+      if (choice === 'theirs') {
+        queue.delete(id);
+        refused.delete(id);
+        emit({ items: withItem(view.items, id, cf.theirs), ...counts(), saveError: standing() });
+        return;
+      }
+      // Mine: sent again over the version saved now (theirs is replaced; if deleted, it is added again).
+      queue.set(id, cf.entry);
+      emit({ ...counts(), saveError: standing() });
+      void run();
     },
     dismissNotice() { emit({ notice: null }); },
   };

@@ -28,7 +28,7 @@ import { launchScanJob, scanStartFailureText, scanStartUnknown, SCAN_UNKNOWN_HOL
 /** The line under the build button. failed: said as an alert. hold: the button waits (a build may have started). */
 type ScanMsg = { text: string; failed?: boolean; hold?: boolean };
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
-import { StudioHeader, TwinSaveNote } from './studio-ui';
+import { StudioHeader, TwinSaveNote, useTwinsBlocked } from './studio-ui';
 import { recordDetails, detailsWords } from '@crm/lib/studio-record';
 import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } from './weekly-schedule';
 import { useHasRole } from '@crm/lib/auth-store';
@@ -835,15 +835,17 @@ function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, 
   signals: SignalsState; scanOpts: { id: ScanSignal; label: string }[]; scanPick: Set<ScanSignal>; setScanPick: React.Dispatch<React.SetStateAction<Set<ScanSignal>>>; runScanNow: () => void; scanBusy: boolean; scanMsg: ScanMsg | null; bbox: [number, number, number, number] | null;
 }) {
   const canEdit = useHasRole('farm:onboard');
+  // Twins not in this plan (the Buyer plan has the map without them): the map still works.
+  const blocked = useTwinsBlocked();
   if (!sel) {
     return (
       <div className="p-4">
-        <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3>{canEdit && <button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button>}</div>
+        <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--fg)]">Digital twins</h3>{canEdit && !blocked && <button onClick={onOpenLibrary} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--fg-on-accent)]">+ Add twin</button>}</div>
         <TwinSaveNote className="mb-3" />
         {/* live signals for the property */}
         <SignalsCard signals={signals} bbox={bbox} scanOpts={scanOpts} scanPick={scanPick} setScanPick={setScanPick} runScanNow={runScanNow} scanBusy={scanBusy} scanMsg={scanMsg} />
-        <div className="mt-3 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">On this property · {twins.length}</div>
-        {twins.length === 0 ? <div className="mt-2 rounded-[var(--radius-lg)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--fg-muted)]">No twins yet. Open the object library and draw one.</div>
+        {!blocked && <div className="mt-3 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">On this property · {twins.length}</div>}
+        {blocked ? null : twins.length === 0 ? <div className="mt-2 rounded-[var(--radius-lg)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--fg-muted)]">No twins yet. Open the object library and draw one.</div>
           : <ul className="mt-2 space-y-1.5">{twins.map((t) => <li key={t.id}><button onClick={() => onSelect(t.id)} className="flex w-full items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-2 text-left hover:border-[var(--accent)]"><span className="flex size-8 items-center justify-center rounded-md text-lg" style={{ background: t.color + '22', border: `1px solid ${t.color}55` }}>{t.icon}</span><span className="flex-1"><span className="block text-sm text-[var(--fg)]">{t.name}</span><span className="block text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{CATEGORY_LABEL[t.category]} · {t.kind}</span></span>{t.status.online && <span className="text-[12px] text-[var(--fg-muted)]">In service</span>}</button></li>)}</ul>}
       </div>
     );

@@ -8,8 +8,10 @@
 // timeline, docs, and calendar/routines/yields/treatments.
 //
 // Twins are kept on the server for the whole account (features/twin-store): everyone
-// in it sees them, owners and managers change them. Twins an earlier version kept in
-// this browser are uploaded once and then cleared (studio-upload.ts). Field geometry +
+// in it sees them, owners and managers change them. When two people change one twin at
+// once, the second is not saved over the first: the page shows both and the person
+// chooses (studio-sync-core.ts `versioned`). Twins an earlier version kept in this
+// browser are uploaded once and then cleared (studio-upload.ts). Field geometry +
 // observations come from the farm.* API.
 // =============================================================================
 
@@ -289,10 +291,12 @@ export function twinFromWire(row: unknown): Twin | null {
 
 const store = createSyncedList<Twin, TwinWire>({
   kind: 'twins', base: '/farm/twins', field: 'twins', noun: 'twin',
-  toWire: twinToWire, fromWire: twinFromWire, writes: 'create', saveDelayMs: 600,
+  toWire: twinToWire, fromWire: twinFromWire, writes: 'create', versioned: true, saveDelayMs: 600,
 });
 
-const serverSnapshot = (): SyncView<Twin> => ({ phase: 'loading', items: [], loadError: null, saveError: null, unsaved: 0, refused: [], notice: null });
+const serverSnapshot = (): SyncView<Twin> => ({
+  phase: 'loading', items: [], loadError: null, loadRefusal: null, saveError: null, unsaved: 0, refused: [], conflicts: [], notice: null,
+});
 
 const HISTORY_LIMIT = 50;
 let undoStack: Twin[][] = [];
@@ -302,7 +306,7 @@ let hasHistory = false;
 /** Where the twins stand: loading, loaded, failed, and whether changes are saved. */
 export function useTwinSync() {
   const view = useSyncExternalStore(store.subscribe, store.snapshot, serverSnapshot);
-  return { ...view, retry: store.flush, reload: store.reload, dismissNotice: store.dismissNotice };
+  return { ...view, retry: store.flush, reload: store.reload, resolve: store.resolve, dismissNotice: store.dismissNotice };
 }
 
 export function useTwins() {

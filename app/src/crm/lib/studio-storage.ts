@@ -8,8 +8,10 @@
 // looking at another customer, never uploads another's twins. Everything under the
 // prefix is removed on sign-out.
 //
-// Keys used before 2026-12-20 had neither ('rf.studio.twins.v1'). They are moved
-// once, to the first person who opens the studio afterwards, and then deleted.
+// Keys used before 2026-12-20 had neither ('rf.studio.twins.v1'). What they hold does
+// not say which customer it was made for, so it cannot be saved to the right one: it is
+// removed, unread and never uploaded, the first time the studio loads (dropLegacy), and
+// the page says how many were removed.
 //
 // Pure: no imports, so the unit tests can load it directly.
 // =============================================================================
@@ -44,20 +46,16 @@ export function studioKey(kind: StudioKind, tenantId: unknown, userId: unknown):
 }
 
 /**
- * Moves the old unscoped data to this person's key, once. Their own data is never
- * overwritten; the old key is deleted either way, so nobody else can pick it up.
- * Returns true when something was moved.
+ * Removes what an old unscoped key (LEGACY_KEYS) still holds, without moving it anywhere:
+ * nothing in it says which customer it was made for. → how many items it held (0 when
+ * missing, empty or damaged). Never throws.
  */
-export function migrateLegacy(store: KeyValueStore, kind: StudioKind, tenantId: unknown, userId: unknown): boolean {
-  const key = studioKey(kind, tenantId, userId);
-  if (!key) return false;
-  const legacy = LEGACY_KEYS[kind];
-  const old = store.getItem(legacy);
-  if (old === null) return false;
-  let moved = false;
-  if (store.getItem(key) === null) { store.setItem(key, old); moved = true; }
-  store.removeItem(legacy);
-  return moved;
+export function dropLegacy(store: KeyValueStore, legacyKey: string): number {
+  let raw: string | null;
+  try { raw = store.getItem(legacyKey); } catch { return 0; }
+  if (raw === null) return 0;
+  try { store.removeItem(legacyKey); } catch { /* blocked: it is never read again either way */ }
+  return readList(raw).length;
 }
 
 /** On sign-out: removes every studio key (any customer, any person) and the others listed. */

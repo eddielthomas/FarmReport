@@ -19,8 +19,10 @@ interface RequestOpts extends RequestInit {
 export class ApiError extends Error {
   status: number;
   detail?: string;
-  constructor(message: string, status: number, detail?: string) {
-    super(message); this.status = status; this.detail = detail;
+  /** The server's whole answer, e.g. the twin as it is now with a 409 changed_elsewhere. */
+  body?: unknown;
+  constructor(message: string, status: number, detail?: string, body?: unknown) {
+    super(message); this.status = status; this.detail = detail; this.body = body;
   }
 }
 
@@ -66,6 +68,7 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
       payload?.error ?? `http_${res.status}`,
       res.status,
       payload?.detail,
+      payload ?? undefined,
     );
   }
   return (payload?.data ?? payload) as T;

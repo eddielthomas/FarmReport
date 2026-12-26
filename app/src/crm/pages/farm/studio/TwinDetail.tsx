@@ -37,8 +37,9 @@ export function TwinDetail({ twinId }: { twinId: string }) {
   const canEdit = useHasRole('farm:onboard');
   const [deleting, setDeleting] = React.useState(false);
   const twin = React.useMemo(() => twins.find((t) => t.id === twinId), [twins, twinId]);
-  // The server refused this twin's last change: it stays marked until changed again or retried.
-  const notSaved = !!twin && sync.refused.includes(twin.id);
+  // The server refused this twin's last change, or someone else changed it at the same time:
+  // it stays marked until changed again, retried, or the person chooses which version to keep.
+  const notSaved = !!twin && (sync.refused.includes(twin.id) || sync.conflicts.some((c) => c.id === twin.id));
   const [tab, setTab] = React.useState<Tab>('overview');
   const [saving, setSaving] = React.useState<null | 'saving' | 'saved'>(null);
   // Deleting asks first, in the page (docs/14): there is no undo once the page is left.
@@ -81,6 +82,8 @@ export function TwinDetail({ twinId }: { twinId: string }) {
           <Layers3 className="mx-auto size-8 text-[var(--fg-subtle)]" />
           <div className="mt-3 text-lg font-medium">Twin not found</div>
           <p className="mt-1 text-sm text-[var(--fg-muted)]">It may have been deleted, or it is on a farm you don't have access to. Head back to the explorer to see your team's twins.</p>
+          {/* Deleted here while someone else changed it: the choice is still offered. */}
+          <TwinSaveNote className="mt-3 text-left" />
           <a href="/studio.html" className="mt-4 inline-block rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--accent)] hover:border-[var(--accent)]">Back to Studio</a>
         </div>
       </div>

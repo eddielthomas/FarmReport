@@ -1,10 +1,10 @@
 // Twin Studio browser storage: one customer and one person per key, the old unscoped keys
-// moved once and deleted, everything gone on sign-out.
+// removed unread (they record no customer), everything gone on sign-out.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  studioKey, migrateLegacy, clearStudioStorage, readList, LEGACY_KEYS, STUDIO_PREFIX, persistedUserId,
+  studioKey, dropLegacy, clearStudioStorage, readList, LEGACY_KEYS, STUDIO_PREFIX, persistedUserId,
 } from '../../src/crm/lib/studio-storage.ts';
 
 // A stand-in for window.localStorage.
@@ -49,44 +49,45 @@ describe('the key', () => {
   });
 });
 
-describe('moving the old data', () => {
-  test('goes to the person signed in, once, and the old key is deleted', () => {
-    const s = memoryStore({ [LEGACY_KEYS.twins]: '[{"id":"t1"}]', [LEGACY_KEYS.scanjobs]: '[{"id":"j1"}]' });
-    assert.equal(migrateLegacy(s, 'twins', T1, U1), true);
-    assert.equal(migrateLegacy(s, 'scanjobs', T1, U1), true);
-    assert.equal(s.getItem(studioKey('twins', T1, U1)), '[{"id":"t1"}]');
-    assert.equal(s.getItem(studioKey('scanjobs', T1, U1)), '[{"id":"j1"}]');
-    assert.equal(s.getItem(LEGACY_KEYS.twins), null);
-    assert.equal(s.getItem(LEGACY_KEYS.scanjobs), null);
-    // The next person finds nothing to take.
-    assert.equal(migrateLegacy(s, 'twins', T1, U2), false);
-    assert.equal(s.getItem(studioKey('twins', T1, U2)), null);
+describe('the old unscoped data', () => {
+  // It records no customer: moving it to whoever opens the studio first could file one
+  // customer's twins under another. So it is removed, never moved or uploaded.
+  test('is removed and never moved to anyone, and how many it held is said', () => {
+    const s = memoryStore({ [LEGACY_KEYS.twins]: '[{"id":"t1"},{"id":"t2"}]', [LEGACY_KEYS.scanjobs]: '[{"id":"j1"}]' });
+    assert.equal(dropLegacy(s, LEGACY_KEYS.twins), 2);
+    assert.equal(dropLegacy(s, LEGACY_KEYS.scanjobs), 1);
+    assert.deepEqual(s.dump(), {}, 'nothing is left, and no person key was made');
   });
-  test('running it twice changes nothing', () => {
-    const s = memoryStore({ [LEGACY_KEYS.twins]: '[1]' });
-    migrateLegacy(s, 'twins', T1, U1);
-    const after = s.dump();
-    assert.equal(migrateLegacy(s, 'twins', T1, U1), false);
-    assert.deepEqual(s.dump(), after);
+  test('running it twice changes nothing, and finds nothing', () => {
+    const s = memoryStore({ [LEGACY_KEYS.twins]: '[1]', other: 'x' });
+    dropLegacy(s, LEGACY_KEYS.twins);
+    assert.equal(dropLegacy(s, LEGACY_KEYS.twins), 0);
+    assert.deepEqual(s.dump(), { other: 'x' });
   });
-  test('never overwrites what the person already has, and still deletes the old key', () => {
+  test("never touches a person's own key", () => {
     const mine = studioKey('twins', T1, U1);
     const s = memoryStore({ [LEGACY_KEYS.twins]: '["old"]', [mine]: '["mine"]' });
-    assert.equal(migrateLegacy(s, 'twins', T1, U1), false);
-    assert.equal(s.getItem(mine), '["mine"]');
-    assert.equal(s.getItem(LEGACY_KEYS.twins), null);
+    dropLegacy(s, LEGACY_KEYS.twins);
+    assert.deepEqual(s.dump(), { [mine]: '["mine"]' });
   });
-  test('does nothing while nobody is known: the old data waits for a real person', () => {
-    const s = memoryStore({ [LEGACY_KEYS.twins]: '[1]' });
-    assert.equal(migrateLegacy(s, 'twins', null, U1), false);
-    assert.equal(migrateLegacy(s, 'twins', T1, undefined), false);
-    assert.deepEqual(s.dump(), { [LEGACY_KEYS.twins]: '[1]' });
+  test('damaged or empty: removed, and counted as nothing', () => {
+    const s = memoryStore({ [LEGACY_KEYS.twins]: 'not json', [LEGACY_KEYS.scanjobs]: '[]' });
+    assert.equal(dropLegacy(s, LEGACY_KEYS.twins), 0);
+    assert.equal(dropLegacy(s, LEGACY_KEYS.scanjobs), 0);
+    assert.deepEqual(s.dump(), {});
   });
-  test('only moves its own kind', () => {
+  test('only its own kind', () => {
     const s = memoryStore({ [LEGACY_KEYS.twins]: '[1]', [LEGACY_KEYS.scanjobs]: '[2]' });
-    migrateLegacy(s, 'twins', T1, U1);
-    assert.equal(s.getItem(LEGACY_KEYS.scanjobs), '[2]');
-    assert.equal(s.getItem(studioKey('scanjobs', T1, U1)), null);
+    dropLegacy(s, LEGACY_KEYS.twins);
+    assert.deepEqual(s.dump(), { [LEGACY_KEYS.scanjobs]: '[2]' });
+  });
+  test('blocked storage is nothing, never an error', () => {
+    const blocked = { get length() { return 0; }, key: () => null, getItem: () => { throw new Error('blocked'); }, setItem() {}, removeItem() {} };
+    assert.equal(dropLegacy(blocked, LEGACY_KEYS.twins), 0);
+  });
+  test('the studio no longer moves it when a key is looked up', () => {
+    const src = readFileSync(new URL('../../src/crm/lib/studio-scope.ts', import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /migrateLegacy|LEGACY_KEYS/);
   });
 });
 

@@ -13,7 +13,7 @@ import {
   useTwins, CATALOG, CATEGORY_LABEL, makeTwinFromCatalog,
   type TwinCategory, type CatalogItem,
 } from '@crm/lib/twins-store';
-import { StudioHeader, PrimaryBtn, EmptyState, TwinSaveNote } from './studio-ui';
+import { StudioHeader, PrimaryBtn, EmptyState, TwinSaveNote, useTwinsBlocked } from './studio-ui';
 import { useHasRole } from '@crm/lib/auth-store';
 
 const CATS: (TwinCategory | 'all')[] = ['all', 'structure', 'equipment', 'crop', 'livestock', 'water'];
@@ -21,6 +21,7 @@ const CATS: (TwinCategory | 'all')[] = ['all', 'structure', 'equipment', 'crop',
 export function TwinStudio() {
   const { twins, addTwin, removeTwin, flush, phase } = useTwins();
   const canEdit = useHasRole('farm:onboard');
+  const blocked = useTwinsBlocked();
   const [filter, setFilter] = React.useState<TwinCategory | 'all'>('all');
   const [q, setQ] = React.useState('');
   const [creating, setCreating] = React.useState(false);
@@ -62,7 +63,7 @@ export function TwinStudio() {
         right={
           <>
             <a href="/operations.html" className="text-xs text-[var(--fg-muted)] hover:text-[var(--accent)]">← Portfolio</a>
-            {canEdit && <PrimaryBtn onClick={() => setCreating(true)}><Plus className="size-3.5" /> New twin</PrimaryBtn>}
+            {canEdit && !blocked && <PrimaryBtn onClick={() => setCreating(true)}><Plus className="size-3.5" /> New twin</PrimaryBtn>}
           </>
         }
       />

@@ -5,11 +5,9 @@
 
 import { useAuthStore } from './auth-store';
 import { useTenantStore } from './tenant-store';
-import { studioKey, migrateLegacy, persistedUserId, AUTH_KEY, type StudioKind } from './studio-storage';
+import { studioKey, persistedUserId, AUTH_KEY, type StudioKind } from './studio-storage';
 
-const migrated = new Set<string>();
-
-/** The key for this customer and person, or null when nobody is known. Moves old data once. */
+/** The key for this customer and person, or null when nobody is known. */
 export function currentStudioKey(kind: StudioKind): string | null {
   return currentStudioScope(kind)?.key ?? null;
 }
@@ -24,11 +22,8 @@ export function currentStudioScope(kind: StudioKind): { key: string; tenant: str
   try { saved = persistedUserId(window.localStorage.getItem(AUTH_KEY)); } catch { /* storage blocked */ }
   if (!user || saved !== user.id) return null;
   const tenantId = useTenantStore.getState().currentTenantId ?? user?.tenant_id;
+  // The old unscoped keys are never moved here: studio-sync-core.ts removes them (dropLegacy).
   const key = studioKey(kind, tenantId, user.id);
-  if (key && !migrated.has(key)) {
-    migrated.add(key);
-    try { migrateLegacy(window.localStorage, kind, tenantId, user.id); } catch { /* storage blocked */ }
-  }
   return key && tenantId ? { key, tenant: tenantId } : null;
 }
 

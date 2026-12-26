@@ -16,14 +16,17 @@ What follows is how the browser copy was kept before, and still applies to what 
 
 - **One customer, one person.** The browser key carries both:
   `rf.studio.twins.v2:<customer>:<person>` and `rf.studio.scanjobs.v2:<customer>:<person>`.
-- **Old data is moved once.** Keys from before 2026-12-20 (`rf.studio.twins.v1`,
-  `rf.studio.scanjobs.v1`) go to the first person who opens the studio, then are deleted. On a
-  shared computer it could be the wrong person. There was no way to know.
+- **Old data is removed, not moved.** Keys from before 2026-12-20 (`rf.studio.twins.v1`,
+  `rf.studio.scanjobs.v1`) record no customer, so they cannot be saved to the right one. Since
+  2026-12-26 they are removed unread the first time the studio loads, never uploaded, and the page
+  says how many (`docs/features/twin-store.md`). Until then they were moved to the first person who
+  opened the studio; what was moved that way cannot be told apart any more.
 - **Sign-out clears it.** `useAuthStore.clear()` removes every `rf.studio.*` key and
   `rwr.customer.active-project`, also when the session runs out.
 - **Signed out in another tab.** The studio compares the person this tab remembers with the
   sign-in the browser has saved (`rwr.auth`); when they differ it shows "You are signed out in
-  this browser" and makes no changes.
+  this browser" and makes no changes. Changes not yet saved are held on the page for that same
+  person and customer, and sent if they sign in again (`docs/features/twin-store.md`).
 - Undo history is dropped when the list is reloaded, so it can never restore someone else's list.
 
 Rules: `app/src/crm/lib/studio-storage.ts`, `studio-upload.ts` (pure, unit-tested). Wiring:
@@ -99,9 +102,9 @@ people who cannot make reports.
 ## Not done
 
 - **Who can open the studio.** It is not behind `twin-layers` / `twin-objects`; everyone who
-  can open the operations page can open it. Twins are now saved on the server; whether to show the
-  studio to customers without `twin-objects` is still the owner's call (S1.7). Hiding it means wrapping `Studio` in `main-studio.tsx`
-  with `FeatureGate` and hiding the link in `PortfolioDashboard.tsx` (not a studio file).
+  can open the operations page can open it. A plan without `twin-objects` (Buyer has the map, not
+  twins) sees a plain note where twins would be, with a link to what each plan includes; the map
+  keeps working (2026-12-26). Hiding the whole studio is still the owner's call (S1.7).
 - ~~Twins on the server (T.1)~~: done 2026-12-24, `docs/features/twin-store.md`.
 - `rwr.customer.active-project` (customer portal, `customer-scenes.ts`) is cleared on sign-out
   but is still one key for everyone in the browser between sign-ins.

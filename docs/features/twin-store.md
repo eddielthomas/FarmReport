@@ -1,8 +1,8 @@
 # Twin store: studio twins and builds on the server
 
-Added 2026-12-24 (branch `wave7/twin-store`). Before this, the Digital Twin Studio kept twins
-and satellite builds (scan jobs) only in the browser (`docs/core/studio.md`, open decision T.1).
-Now they are kept on the server.
+Added 2026-12-24 (branch `wave7/twin-store`), follow-ups 2026-12-26 (branch `wave8/twin-followups`).
+Before this, the Digital Twin Studio kept twins and satellite builds (scan jobs) only in the
+browser (`docs/core/studio.md`, open decision T.1). Now they are kept on the server.
 
 ## What it does
 
@@ -10,7 +10,8 @@ Now they are kept on the server.
   (the same people who can change farms: the `setup` role, `farm:onboard`). Viewers see them
   and are told they cannot change them; the add, duplicate and delete buttons are hidden for them.
 - **Builds belong to the person who started them**, as the build itself does on the scanning
-  service, so only they follow its progress. Nobody else sees them.
+  service, so only they follow its progress. Nobody else sees them. The handler asks only for the
+  person's own (`user_id = …`), and since migration 670 the database refuses the rest too.
 - **A person limited to one supplier** sees and changes only twins on that supplier's farms. They
   cannot keep twins that are on no farm: those read as the whole account's. Both tables have
   `farm_id`, so the supplier rule in `380_supplier_scope.sql` covers them by itself.
@@ -21,26 +22,75 @@ Now they are kept on the server.
   is removed only where it is the same as the saved one; a different copy stays in the browser and
   the page says some were already saved and some differ. What it refused stays there, is shown in
   the list, and the page says how many. Each uploaded item goes in a savepoint of its own, so one
-  the database will not take is refused alone (`could_not_save`) and the rest still go in. If the server cannot be reached, or refuses the whole upload (a viewer;
-  not in the plan), everything stays in the browser and the page says so. Nothing already on the
-  server is overwritten, so sending twice adds nothing. A twin on a farm that is not (or no
-  longer) this customer's is kept on no farm.
+  the database will not take is refused alone (`could_not_save`) and the rest still go in. If the
+  server cannot be reached, or refuses the whole upload (a viewer; not in the plan), everything
+  stays in the browser and the page says so. Nothing already on the server is overwritten, so
+  sending twice adds nothing. A twin on a farm that is not (or no longer) this customer's is kept
+  on no farm.
+- **The oldest browser keys are removed, not uploaded.** Keys from before 2026-12-20
+  (`rf.studio.twins.v1`, `rf.studio.scanjobs.v1`) record no customer and no person. Uploading them
+  would send them to whichever customer the studio happened to open first, which may not be the
+  one they were made in. So the first time the studio loads they are removed unread and never sent,
+  and the page says how many were removed and why (`dropLegacy` in `studio-storage.ts`,
+  `legacyNotice` in `studio-sync-core.ts`). Before this change they were moved to the first
+  person's key instead; anything moved that way already looks like that customer's own and is
+  uploaded as such. That only matters if a real browser held them, which, as far as we know, none
+  did before 2026-12-20.
 - **Saving.** A change shows at once and is sent about half a second later (several quick edits
   to one twin go as one). If it does not reach the server, the page says so in words ("Your last
   change isn't saved…"), keeps it on the page, offers Try again, and retries every 15 seconds.
-  Leaving the page with changes not yet sent asks first, and sends them on the way out. Creating
-  a twin and deleting one wait for the server before moving to another page. While the list is
-  loading, failed to load, or for viewers, changes are refused with a reason instead of being
-  made and then lost. Nothing is written back to the browser.
+  Leaving the page with changes not yet sent asks first. Creating a twin and deleting one wait for
+  the server before moving to another page. While the list is loading, failed to load, or for
+  viewers, changes are refused with a reason instead of being made and then lost. Nothing is
+  written back to the browser.
+- **The last try on the way out.** When the page is closed anyway, changes still waiting are sent
+  with `keepalive`. Browsers refuse such sends over about 64 KB in all, without a word, so only
+  changes that fit in 60,000 bytes together go that way (`KEEPALIVE_BUDGET`); a larger twin (one
+  may hold up to 200 KB) is left to the question before leaving. An item already on its way is
+  not sent again, and one sent on the way out is not sent again by a later flush (a page put away
+  and shown again fires the way out twice).
 - **A change goes only to the customer it was made for.** Each waiting change remembers the
-  customer and person it was made for; every request names that customer itself (`X-Tenant-Id`),
-  and before each request, the second try included (PUT then POST, or POST then PUT), the studio
-  open now is compared with it. After a switch the change is dropped, even when a timer fires with
-  nothing on the page listening (`studio-sync-core.ts`; tests in `tests/unit/studio-sync.test.mjs`).
+  customer and person it was made for; every request names that customer itself (`X-Tenant-Id`,
+  `studioRequest` in `studio-sync.ts`, which always passes it to `api()`), and before each
+  request, the second try included (PUT then POST, or POST then PUT), the studio open now is
+  compared with it. After a switch the change is dropped, even when a timer fires with nothing on
+  the page listening (`studio-sync-core.ts`; tests in `tests/unit/studio-sync.test.mjs`, and
+  `tests/unit/studio-request.test.mjs` for the header itself).
 - **A change the server refused** (4xx) is not retried on its own, but it does not vanish: the item
   stays marked "Not saved", counts as unsaved (leaving the page asks first), and Try again sends it
   once more. The words say which "no" it was: a viewer, saving switched off for now, not in the
-  plan, a person limited to one supplier's farms, or the most an account may keep.
+  plan, a person limited to one supplier's farms, or the most an account may keep. Loading the list
+  again (Try again under "Couldn't load these") is offered only after the list failed to load, so
+  it never throws away changes waiting or refused.
+- **Two people changing one twin.** Every twin the server sends carries its version (`updatedAt`,
+  to the microsecond). A change or a delete names the version it was made on. If the twin was
+  changed since, nothing is written: the answer is `409 changed_elsewhere` with the twin as it is
+  now. The studio keeps the person's change on the page, marked "Not saved", says "Someone else
+  changed … after this page loaded it", and offers **Use their version** (their copy replaces this
+  page's; nothing is sent) or **Keep mine** (sent again on their version, so it replaces theirs).
+  Further edits to that twin stay with the question until they choose. A twin that is gone
+  (deleted elsewhere, or moved where this person cannot see it) is not added back on its own: the
+  choice is **Remove it here** or **Keep mine** (added again). A change the server already has
+  (the same content, sent twice) is simply taken, whatever version it names. A new twin whose id
+  the server already has is taken only if it is the same; otherwise it is the same question.
+  Builds are one person's own, so they are not versioned.
+- **Signed out in another tab.** Changes not yet saved (waiting, refused, or waiting for the
+  choice above) are held on the page, for that same person and that same customer only. The page
+  says how many and asks before it is closed. When that same person is signed in again in another
+  tab, the list is read again and the held changes are put back and sent, each on the version it
+  was made on, so one made elsewhere meanwhile is not overwritten. If anyone else signs in, or
+  another customer is opened, they are dropped and never sent. A session that ended by itself (the
+  page goes to the sign-in page and this tab forgets the person) cannot be picked up again this
+  way; the page asks before leaving, and the changes are lost if it is left.
+- **A plan without twins.** Twins (`twin-objects`) and the farm map (`twin-layers`) are separate
+  in the plans: the Buyer plan has the map and not twins. There the studio shows a plain note
+  where twins would be, "Twins … aren't part of your plan … The farm map, its fields and crop
+  health still work", with a link to `/operations.html?view=features`, instead of "Couldn't load
+  these from the server". The add buttons are hidden, and a change is refused with the same words.
+  The map, farms, crop health and reports keep working. The note comes from the server's refusal
+  of the list (`402 feature_not_in_plan`, or `403 feature_not_available` for "not available yet"),
+  or, before that answer, from the catalogue; once the list has loaded, twins are shown whatever
+  the catalogue said (`useTwinsBlocked` in `studio-ui.tsx`).
 
 ## Routes (capability `twin-objects`)
 
@@ -51,19 +101,33 @@ Now they are kept on the server.
 | `GET /farm/twin-scans` | everyone, their own builds only; keeps working while paused |
 | `PUT /farm/twin-scans/:id`, `DELETE /farm/twin-scans/:id`, `POST /farm/twin-scans/import` | owners and managers, their own builds only |
 
-Off or not in the plan: 403 / 402, as for every feature route. Another customer's twin, or one on
-another supplier's farm for a limited person (moving it onto their own farm included): 404. The most
-twins an account, or builds a person, may keep: 422 (`at_most_2000_twins`, `at_most_200_builds`), so
-the studio does not take it for an id clash (409). Text holding `\u0000` or half a surrogate pair,
-which Postgres cannot keep: 400 `bad_character`.
+`PUT /farm/twins/:id` takes `updatedAt` in the body and `DELETE /farm/twins/:id` takes
+`?updatedAt=`: the version last seen, exactly as the server sent it (`null` in a PUT: never seen a
+saved copy). Changed since and not the same: `409 changed_elsewhere` with `current`, the twin as it
+is now. Not a version: `400 bad_version` (it is only ever compared as text). Left out, the change
+is saved whatever is there, as before; the studio always sends it.
 
-## Tables (`668_feat_twin-store.sql`)
+Off or not in the plan: 403 / 402, as for every feature route. Another customer's twin, or one on
+another supplier's farm for a limited person (moving it onto their own farm included): 404
+`not_found`. A farm that is not there for the caller: 404 `farm_not_found`, so the studio does not
+take it for a twin deleted elsewhere. The most twins an account, or builds a person, may keep: 422
+(`at_most_2000_twins`, `at_most_200_builds`), so the studio does not take it for an id clash (409).
+Text holding `\u0000` or half a surrogate pair, which Postgres cannot keep: 400 `bad_character`.
+
+## Tables (`668_feat_twin-store.sql`, `669…`, `670…`)
 
 `farm.twin` (tenant_id, id, farm_id NULL, kind, name, geometry jsonb, data jsonb, created_by/at,
 updated_by/at), key (tenant_id, id). `farm.twin_scan_job` (tenant_id, user_id, id, farm_id NULL,
 data jsonb, created/updated at), key (tenant_id, user_id, id). Both have the `tenant_iso` policy
 and are used only through `withTenantConn` (role `farm_app`). Deleting a farm keeps its twins
 and builds in the account on no farm (migration 669, owner decision 2026-12-24).
+
+Migration 670 adds a restrictive policy `scan_job_owner` on `farm.twin_scan_job`: a row is seen
+and written only when its `user_id` is the person in `app.actor_id`, which `withTenantConn` sets
+for every request (`db/pool.mjs`; '' for a staff token with no person, who sees none). Deleting
+a farm or a customer still reaches every person's builds: those are foreign-key actions, which row
+security does not stop (tested through the farm delete route). 670 also changes the catalogue's
+limits text, which said the last change saved wins, while it still says that.
 
 `data` holds everything else the studio keeps about a twin (readings people typed, maintenance
 log, documents, calendar, routines, yields, treatments). The server checks its size (200 KB a
@@ -72,6 +136,10 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 ## Limits and numbers chosen here (starting points, not measured)
 
 - 2,000 twins per account, 500 per upload, 200 builds per person, 200 KB per twin, 64 KB per build.
+- Counting and adding are done one request at a time per account (`pg_advisory_xact_lock` on the
+  table and the customer, held to the end of the transaction), for a single add, a build, and an
+  upload alike, so requests at the same moment cannot pass the most allowed.
+- 60,000 bytes in all for the last try on the way out (`KEEPALIVE_BUDGET`).
 - Ids: the router lowercases ids in the address, so the server keeps only `[a-z0-9][a-z0-9._-]{0,63}`.
   Ids the studio makes already fit. Older or odd ids get a new fitting id, the same every time
   (`wireId` in `studio-upload.ts`), so links between twins and from builds to twins still match.
@@ -81,30 +149,29 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 
 ## Left out, and why
 
-- **Two people editing the same twin at once:** the last change saved is kept. There is no
-  merge or warning. Said in the catalogue's limits text.
+- **No merge.** Two people changing one twin are told and choose a whole version; the two are not
+  merged field by field. Builds are not versioned (one person's own).
 - **Changes that never reached the server** are kept on the page only. If the page is closed
-  anyway (after the browser's question), the change is sent on the way out but may not arrive.
+  anyway (after the browser's question), small ones are sent on the way out but may not arrive.
 - **Sign-out still clears the browser keys.** If the one-time upload could not reach the server
   and the sign-in then ends, those browser twins are gone, as they were before this change.
-- **The studio is still not hidden from customers without `twin-objects`** (`docs/core/studio.md`
-  "Not done"): without it, they now see "Couldn't load these from the server". Wrapping `Studio`
-  in `FeatureGate` is a change to `main-studio.tsx`, outside this feature.
-- **Not tried in a browser.** The screens were type-checked, the routes and upload logic tested.
+- **The whole studio is not hidden** from plans without `twin-objects`: the map is theirs
+  (`twin-layers`). Only the twin parts say they are not in the plan.
+- **Not tried in a browser.** The screens were type-checked, the routes and the saving logic tested.
 
 ## Tests
 
 - `node scripts/dev/test.mjs --features twin-store tests/integration/twin-store.test.mjs`
+  (routes, versions and conflicts, requests at the same moment, the per-person policy under the
+  app's role, a plan without twins)
 - `node --test tests/unit/twin-store.test.mjs` (the upload, ids, the server's input rules)
-- `node --test tests/unit/studio-sync.test.mjs` (saving: delay, retry, refusals, switching customer)
+- `node --test tests/unit/studio-sync.test.mjs` (saving: delay, retry, refusals, switching
+  customer, conflicts, the way out, reloading, signing out, a plan without twins, the oldest keys)
+- `node --test tests/unit/studio-request.test.mjs` (the customer on the request: `api()` and the
+  studio's wrapper, with fetch stubbed)
+- `node --test tests/unit/studio-storage.test.mjs` (keys, the oldest keys removed, sign-out)
 
-## Left for the owner (found in review, 2026-12-24)
+## Decided by the owner
 
-- **Deleting a farm** (decided 2026-12-24): its twins and builds are kept on no farm
+- **Deleting a farm** (2026-12-24): its twins and builds are kept on no farm
   (`ON DELETE SET NULL`, migration 669), so nothing is lost by accident.
-- **The last try on the way out** (`keepalive`) is limited by browsers to about 64 KB in all; a
-  large twin may not arrive that way. The page still asks before leaving.
-- **Builds are kept per person by the handler** (`user_id` in every query), not by a database
-  policy by person; the tenant policy and the supplier rule still apply.
-- **The limits are counted, then written**, so two uploads at the same moment can pass the most
-  allowed by a little.

@@ -89,7 +89,9 @@ const store = createSyncedList<ScanJob, JobWire>({
   toWire: jobToWire, fromWire: jobFromWire, writes: 'upsert', saveDelayMs: 1500,
 });
 
-const serverSnapshot = (): SyncView<ScanJob> => ({ phase: 'loading', items: [], loadError: null, saveError: null, unsaved: 0, refused: [], notice: null });
+const serverSnapshot = (): SyncView<ScanJob> => ({
+  phase: 'loading', items: [], loadError: null, loadRefusal: null, saveError: null, unsaved: 0, refused: [], conflicts: [], notice: null,
+});
 const loadJobs = (): ScanJob[] => store.snapshot().items;
 const persist = (jobs: ScanJob[]) => store.apply(jobs);
 
