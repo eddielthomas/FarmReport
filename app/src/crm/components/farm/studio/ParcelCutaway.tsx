@@ -18,6 +18,7 @@ import * as React from 'react';
 import * as THREE from 'three';
 import { Layers3 } from 'lucide-react';
 import { geomCenter, geomAreaAcres, type Twin } from '@crm/lib/twins-store';
+import { ESRI_CREDIT } from '../credit-words';
 
 function lngLatToTile(lng: number, lat: number, z: number) {
   const n = Math.pow(2, z);
@@ -258,6 +259,7 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
       )}
       <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
         An illustration, not a survey of this land.
+        <span data-credit="" className="ml-1.5 text-[11px] text-white/75">{ESRI_CREDIT}.</span>
       </div>
     </div>
   );

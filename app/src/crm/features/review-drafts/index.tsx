@@ -9,6 +9,8 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import type { FeatureUi } from '../registry';
 
 type Status = 'draft' | 'accepted' | 'dismissed';
@@ -85,6 +87,7 @@ function ReviewDraftsPanel({ farmId }: { farmId: string }) {
         </Button>
       )}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{rehearsal.note}</p>
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(drafts.map((d) => d.origin))} />
     </div>
   );
 }

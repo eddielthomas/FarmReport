@@ -52,6 +52,8 @@ describe('what is in it', () => {
     assert.ok(b.missing.some((m) => /no slope.*does not cover/.test(m)), b.missing.join()); assert.ok(b.missing.some((m) => /^Weather/.test(m)));
     assert.ok(b.highlights.some((h) => /1 crop alert, all closed/.test(h)), b.highlights.join());
     assert.ok(b.sources.some((s) => /Sentinel-2/.test(s)) && !b.sources.some((s) => /elevation/.test(s)), 'only sources that were used');
+    const years = [...new Set(f.crop.series.map((r) => r.date.slice(0, 4)))].sort().join(', ');
+    assert.ok(b.sources.some((s) => /^Crop health/.test(s) && s.endsWith(`Contains modified Copernicus Sentinel data ${years}.`)), b.sources.join());
   });
   test('no ids, people or notes inside, since outsiders may read it', async () => {
     await db.query(`INSERT INTO farm.alert (tenant_id, farm_id, zone_id, severity, category, title, status, close_reason, close_note, closed_at) VALUES ($1,$2,$3,'high','greenness-drop','x','resolved','other','SECRET NOTE', now())`, [ops.tenant, farm, zone]);

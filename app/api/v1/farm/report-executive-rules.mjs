@@ -11,6 +11,7 @@
 // =============================================================================
 
 import { checkSeries } from './crop-series.mjs';
+import { withNotice } from './copernicus-notice.mjs';
 
 // Fewer other farms with readings than this and the farm is not placed among them.
 // A starting point chosen by us, not measured: with four others, "2nd largest fall"
@@ -138,7 +139,8 @@ export function compose(g) {
   for (const p of portfolio ?? []) if (p.standing) highlights.push(p.words);
 
   const sources = [
-    zones.some((z) => z.trend?.passes) && 'Crop health: Copernicus Sentinel-2 satellite images. Greenness is the NDVI index, averaged over each field; higher means more green cover. A drop on the newest pass is not counted until a second clear pass agrees. It shows change, not its cause, and has not been checked against measurements on this farm.',
+    zones.some((z) => z.trend?.passes) && withNotice('Crop health: Copernicus Sentinel-2 satellite images. Greenness is the NDVI index, averaged over each field; higher means more green cover. A drop on the newest pass is not counted until a second clear pass agrees. It shows change, not its cause, and has not been checked against measurements on this farm.',
+      zones.flatMap((z) => (z.trend?.series ?? []).map((r) => r.date))),
     (alerts.length || g.has['change-alerts']) && 'Crop alerts: raised by Report.Farm when a field\'s greenness drops or falls below the level set for it.',
     (warnings.length || (g.has['weather-alerts'] && g.forecast)) && 'Weather warnings: from National Weather Service forecasts. A forecast, not a record of what happened.',
     portfolio?.length && `Your other farms: the farms in this account and the crops recorded for them. A farm's change is the change between the first and last clear pass in the period, averaged over its fields by acres, and checked the same way as this farm's. Farms are placed only when at least ${MIN_PEERS} others have readings. This is not a score: it says nothing about yield, quality or risk.`,

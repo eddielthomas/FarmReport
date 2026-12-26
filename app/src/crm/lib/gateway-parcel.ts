@@ -46,6 +46,9 @@ export interface Parcel {
   approximate?: boolean;
   /** Where the boundary came from: the AlphaGeo gateway, or the OSM fallback. */
   source?: 'gateway' | 'osm';
+  /** True when the gateway's outline is its OpenStreetMap land-use suggestion, so the
+   *  screen credits OpenStreetMap (source 'osm' always is). */
+  osm?: boolean;
 }
 
 /** The gateway's gis_parcel envelope (GATEWAY_TO_REPORTFARM_RESPONSE.md §B1).
@@ -91,7 +94,7 @@ function normalizeParcel(raw: RawParcel | null | undefined): Parcel | null {
   const address = str(raw.addressAtPoint?.address) ?? str(raw.twinSeed?.config?.address) ?? str(raw.address);
   const areaHa = num(raw.area_ha ?? raw.parcel?.properties?.area_ha ?? raw.twinSeed?.config?.area_ha ?? raw.areaHa);
   const approximate = gwSource !== 'cadastral'; // cadastral T2 = exact; else T3 suggestion
-  return { boundary, address, areaHa, approximate, source: 'gateway' };
+  return { boundary, address, areaHa, approximate, source: 'gateway', osm: gwSource === 'osm_landuse' };
 }
 
 // ---------------------------------------------------------------------------

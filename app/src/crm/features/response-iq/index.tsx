@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Waves } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import type { FeatureUi } from '../registry';
 
 interface Judged { state: 'shown' | 'unavailable'; detail?: string; observation?: string; inference?: string | null; nextCheck?: string | null; responds?: boolean; hits?: number; mean?: number; below?: boolean }
@@ -88,6 +90,7 @@ function ResponsePanel({ farmId }: { farmId: string }) {
       ))}</ul>
       {p.more && <p className="text-[12px] text-[var(--fg-muted)]">These are the 200 newest. Older ones are kept but not shown.</p>}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">A depth counts as rising when two of its three probes go up by at least 0.3 percentage points of soil water. These are provisional settings. A depth that did not rise does not show that water was lost: the probes may sit outside the wetted patch, or the water may arrive later.</p>
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(shown.map((w) => w.origin))} />
     </div>
   );
 }

@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Receipt } from 'lucide-react';
 import { apiGet } from '@crm/lib/api';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import type { FeatureUi } from '../registry';
 
 interface Part { state: 'shown' | 'unavailable'; reason?: string; detail?: string | null; observation?: string }
@@ -73,6 +75,7 @@ function ReceiptPanel({ farmId }: { farmId: string }) {
       ))}</ul>
       {p.more && <p className="text-[12px] text-[var(--fg-muted)]">These are the 100 newest waterings. Older ones are kept but not shown.</p>}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">{p.water_loss.note} The probe rules are provisional settings.</p>
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(p.receipts.map((r) => r.origin))} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { Season, type Reading } from '@crm/components/farm/CropHealthPanel';
+import { CopernicusCredit } from '@crm/components/farm/Credits';
 
 interface Trend { value: number | null; direction: 'up' | 'down' | 'steady' | null; unconfirmed: boolean; text: string }
 interface Zone { zone_id: string; name: string; acres: number | null; pasture: boolean; trend: Trend | null; readings: Reading[] }
@@ -121,6 +122,7 @@ export function PasturePanel({ farmId }: { farmId: string }) {
         It shows whether cover is building or fading, not how much feed there is and not why it changed.
         We don't estimate forage or grazing days: that takes measurements on your own pasture, and we don't have them.
       </p>
+      {picked === null && <CopernicusCredit dates={pastures.flatMap((z) => z.readings.map((r) => r.date))} />}
     </div>
   );
 }

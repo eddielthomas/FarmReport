@@ -8,6 +8,7 @@ import { ApiError, apiGet, apiPost } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { ShowAllZones, byNeed, useZoneLimit } from './ZoneListLimit';
+import { CopernicusCredit } from './Credits';
 
 export interface Reading {
   date: string; value: number; low: number | null; high: number | null;
@@ -135,6 +136,7 @@ export function CropHealthPanel({ farmId }: { farmId: string }) {
           It has not been checked against field measurements here.
         </p>
       )}
+      {measured && <CopernicusCredit dates={zones.flatMap((z) => z.readings.map((r) => r.date))} />}
     </div>
   );
 }

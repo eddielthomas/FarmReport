@@ -9,6 +9,8 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ResearchDataCredit } from '@crm/components/farm/Credits';
+import { showsResearchData } from '@crm/components/farm/credit-words';
 import { ShowAllZones, useZoneLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 
@@ -64,6 +66,7 @@ function WaterPanel({ farmId }: { farmId: string }) {
         </div>
       )}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">A meter shows what passed it, not where the water went. A failed reading leaves a total unknown; it is never counted as zero. This does not say whether water was lost, wasted or enough for the crop.</p>
+      <ResearchDataCredit farmId={farmId} shown={showsResearchData(p.zones.flatMap((z) => z.origins ?? []))} />
     </div>
   );
 }

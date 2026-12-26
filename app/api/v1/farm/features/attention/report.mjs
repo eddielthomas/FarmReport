@@ -9,6 +9,7 @@
 // =============================================================================
 
 import { METHOD, byUrgency, tally, gaps } from './rules.mjs';
+import { withNotice } from '../../copernicus-notice.mjs';
 
 export const FIELDS_LISTED = 500;
 const NAMED = 10;
@@ -30,7 +31,8 @@ export function compose(g) {
   if (fields.length > FIELDS_LISTED) missing.push(`Only the ${FIELDS_LISTED} most pressing fields are listed. The other ${fields.length - FIELDS_LISTED} are counted but not shown.`);
 
   const sources = [
-    fields.some((f) => f.read_on) && 'Crop health: Copernicus Sentinel-2 satellite images. Greenness is the NDVI index, averaged over each field; higher means more green cover. It has not been checked against measurements on these farms.',
+    fields.some((f) => f.read_on) && withNotice('Crop health: Copernicus Sentinel-2 satellite images. Greenness is the NDVI index, averaged over each field; higher means more green cover. It has not been checked against measurements on these farms.',
+      fields.map((f) => f.read_on)),
     fields.some((f) => f.alerts) && 'Crop alerts: raised by Report.Farm when two clear satellite passes in a row are both lower than the field was in the five weeks before, by more than the rule set for that field, or both fell below the minimum set for that field.',
     g.farms.some((f) => f.warnings) && 'Weather warnings: National Weather Service forecasts. A forecast, not a record of what happened. Days are given in the farm\'s own time zone, or in UTC where it is marked.',
     'Levels: worked out by Report.Farm from the facts above, by the rule printed in this report. A level is not a risk score, a yield forecast or a sum of money. It does not say why greenness fell: a crop ripening, harvest, mowing, dry soil, pests and disease can all look the same from above.',
