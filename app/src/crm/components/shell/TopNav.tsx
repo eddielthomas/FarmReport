@@ -23,7 +23,7 @@ import { SurfaceModeToggle } from '@crm/components/ui/surface-mode-toggle';
 import { fitNav, type FitPlan } from './nav-fit';
 import {
   ChevronDown, Globe2, Users2, ClipboardCheck, BarChart3, Building,
-  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard, FileText, Boxes,
+  UserCog, LayoutDashboard, Headset, LogOut, Truck, ListChecks, ToggleRight, UsersRound, CreditCard, FileText, Boxes, MoreHorizontal,
 } from 'lucide-react';
 
 interface NavLink {
@@ -124,11 +124,27 @@ function Pill({ l, isActive, measure }: { l: NavLink; isActive: boolean; measure
 const wrapWhen = (l: NavLink, node: React.ReactElement) => (l.When ? <l.When key={l.key}>{node}</l.When> : <React.Fragment key={l.key}>{node}</React.Fragment>);
 
 const moreButtonClass = cn(
-  'inline-flex items-center gap-1 h-8 pl-3 pr-2 rounded-[var(--radius-full)] shrink-0',
+  'inline-flex items-center gap-1 h-8 px-2.5 sm:pl-3 sm:pr-2 rounded-[var(--radius-full)] shrink-0',
   'text-[12px] font-medium whitespace-nowrap border border-[var(--border)]',
   'transition-colors duration-[var(--duration-fast)]',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
 );
+
+/**
+ * What the More button shows: the word from sm up, and only "..." on a phone. Staff carry
+ * two switchers on the right (account, demo plan), and with the word the button did not fit:
+ * at 390 px it covered the theme switch and pushed the page's own link out of sight.
+ * The measured copy draws the same, so the widths agree.
+ */
+function MoreFace({ open = false }: { open?: boolean }) {
+  return (
+    <>
+      <MoreHorizontal className="size-4 sm:hidden" aria-hidden="true" />
+      <span className="hidden sm:inline">More</span>
+      <ChevronDown className={cn('hidden sm:block size-3.5 transition-transform duration-[var(--duration-fast)]', open && 'rotate-180')} aria-hidden="true" />
+    </>
+  );
+}
 
 /**
  * The links, as many as fit; the rest go into a "More" menu. What fits is measured, not
@@ -172,7 +188,7 @@ function FittedLinks({ links, active }: { links: NavLink[]; active: string | nul
       <div aria-hidden="true" className="absolute inset-0 overflow-hidden invisible pointer-events-none">
         <div ref={measureRef} className="flex items-center gap-1 w-max">
           {links.map((l) => wrapWhen(l, <Pill l={l} isActive={l.key === active} measure />))}
-          <span data-nav-more className={moreButtonClass}>More<ChevronDown className="size-3.5" /></span>
+          <span data-nav-more className={moreButtonClass}><MoreFace /></span>
         </div>
       </div>
       <div role="tablist" aria-label="Surfaces" className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
@@ -250,14 +266,15 @@ function MoreMenu({ links }: { links: NavLink[] }) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
+        aria-label="More pages"
+        title="More pages"
         onClick={() => { focusFirst.current = 'first'; setOpen((o) => !o); }}
         onKeyDown={onButtonKey}
         className={cn(moreButtonClass, open
           ? 'bg-[var(--surface-sunken)] text-[var(--fg)]'
           : 'bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-sunken)]')}
       >
-        More
-        <ChevronDown className={cn('size-3.5 transition-transform duration-[var(--duration-fast)]', open && 'rotate-180')} aria-hidden="true" />
+        <MoreFace open={open} />
       </button>
       <div
         ref={menuRef}
@@ -352,12 +369,13 @@ export function TopNav({ active }: { active: string }) {
               </span>
               <span className="text-[11px] text-[var(--fg-muted)]">{accountName}</span>
             </div>
+            {/* Only a letter, and not read out; on a phone the room goes to the links. */}
             <div
               aria-hidden="true"
               className={cn(
-                'size-9 rounded-[var(--radius-full)]',
+                'hidden sm:flex size-9 rounded-[var(--radius-full)]',
                 'bg-[var(--accent)] text-[var(--fg-on-accent)]',
-                'flex items-center justify-center text-[13px] font-semibold',
+                'items-center justify-center text-[13px] font-semibold',
                 'border border-[var(--border)] shadow-[var(--shadow-soft)]',
               )}
             >

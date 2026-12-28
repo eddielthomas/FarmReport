@@ -62,3 +62,22 @@ test('TopNav measures each link inside its nav.When, so a hidden link leaves no 
   assert.match(nav, /aria-expanded=\{open\}/);
   assert.match(nav, /aria-controls=\{menuId\}/);
 });
+
+// Found 2026-12-28 at 390 px signed in as staff: with the account switcher and the words "More",
+// the More button covered the theme switch and the page's own link was pushed out of sight.
+test('on a phone the top bar leaves room for the links: More, the switchers and the letter shrink', () => {
+  const read = (f) => readFileSync(new URL(`../../src/crm/components/shell/${f}`, import.meta.url), 'utf8');
+  const nav = read('TopNav.tsx');
+  // The measured copy and the real button draw the same face, so the measured width is the real one.
+  assert.match(nav, /<span data-nav-more className=\{moreButtonClass\}><MoreFace \/><\/span>/);
+  assert.match(nav, /<MoreFace open=\{open\} \/>/);
+  assert.match(nav, /<span className="hidden sm:inline">More<\/span>/);
+  assert.match(nav, /aria-label="More pages"/);
+  assert.match(nav, /'hidden sm:flex size-9 rounded-\[var\(--radius-full\)\]'/);
+  // The switchers keep their name for screen readers when only the icon shows.
+  for (const [f, label, words] of [['TenantSwitcher.tsx', /aria-label=\{`Account: /, /<span className="hidden lg:inline max-w-\[12ch\] truncate">/], ['DemoPlanMenu.tsx', /aria-label="Switch demo plan"/, /<span className="hidden lg:inline">Switch demo plan<\/span>/]]) {
+    const src = read(f);
+    assert.match(src, label, f);
+    assert.match(src, words, f);
+  }
+});

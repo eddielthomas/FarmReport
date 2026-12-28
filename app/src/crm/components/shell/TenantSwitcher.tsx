@@ -67,8 +67,11 @@ export function TenantSwitcher() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        // Below lg the name is hidden and below sm the arrow too (the top bar has no room), so the name is said here.
+        aria-label={`Account: ${currentTenantName ?? currentTenantSlug ?? 'choose an account'}`}
+        title={currentTenantName ?? currentTenantSlug ?? 'Choose an account'}
         className={cn(
-          'inline-flex items-center gap-2 h-9 px-3 rounded-[var(--radius-full)]',
+          'inline-flex items-center gap-1.5 lg:gap-2 h-9 px-2.5 lg:px-3 rounded-[var(--radius-full)]',
           'border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)]',
           'hover:bg-[var(--surface-sunken)]',
           'transition-colors duration-[var(--duration-fast)]',
@@ -77,10 +80,10 @@ export function TenantSwitcher() {
         )}
       >
         <Building2 className="size-3.5 text-[var(--fg-muted)]" />
-        <span className="max-w-[12ch] truncate">
+        <span className="hidden lg:inline max-w-[12ch] truncate">
           {currentTenantName ?? currentTenantSlug ?? 'Choose an account'}
         </span>
-        <ChevronDown className="size-3 text-[var(--fg-muted)]" />
+        <ChevronDown className="hidden sm:block size-3 text-[var(--fg-muted)]" />
       </button>
       {open && (
         <>

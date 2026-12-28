@@ -55,12 +55,14 @@ export function DemoPlanMenu() {
 
   return (
     <div className="relative">
+      {/* Below lg the words are hidden and below sm the arrow too: the top bar has no room beside the links. */}
       <button ref={triggerRef} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
-        className={cn('inline-flex h-9 items-center gap-2 rounded-[var(--radius-full)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] hover:bg-[var(--surface-sunken)]',
+        aria-label="Switch demo plan" title="Switch demo plan"
+        className={cn('inline-flex h-9 items-center gap-1.5 lg:gap-2 rounded-[var(--radius-full)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 lg:px-3 text-[12px] font-medium text-[var(--fg)] hover:bg-[var(--surface-sunken)]',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]')}>
         <Presentation className="size-3.5 text-[var(--fg-muted)]" aria-hidden />
-        <span>Switch demo plan</span>
-        <ChevronDown className="size-3 text-[var(--fg-muted)]" aria-hidden />
+        <span className="hidden lg:inline">Switch demo plan</span>
+        <ChevronDown className="hidden sm:block size-3 text-[var(--fg-muted)]" aria-hidden />
       </button>
       {open && (
         <>
