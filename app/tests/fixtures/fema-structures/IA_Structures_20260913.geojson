@@ -1,0 +1,240 @@
+{
+ "type": "FeatureCollection",
+ "name": "IA_Structures",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "BUILD_ID": 1,
+    "PROP_ADDR": "1 Made Up Road",
+    "PROP_CITY": "Nowhere",
+    "HEIGHT": 4.2,
+    "OCC_CLS": "Agriculture",
+    "PRIM_OCC": "Agriculture",
+    "SQFEET": 5200.4,
+    "IMAGE_DATE": "2025-07-14T00:00:00",
+    "LATITUDE": 42,
+    "LONGITUDE": -93.68
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.68005000000001,
+       41.99995
+      ],
+      [
+       -93.67995,
+       41.99995
+      ],
+      [
+       -93.67995,
+       42.00005
+      ],
+      [
+       -93.68005000000001,
+       42.00005
+      ],
+      [
+       -93.68005000000001,
+       41.99995
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "BUILD_ID": 2,
+    "PROP_ADDR": "1 Made Up Road",
+    "PROP_CITY": "Nowhere",
+    "HEIGHT": 4.2,
+    "OCC_CLS": "Residential",
+    "PRIM_OCC": "Single Family Dwelling",
+    "SQFEET": 2397.6,
+    "IMAGE_DATE": "2025/07/14",
+    "LATITUDE": 42.005,
+    "LONGITUDE": -93.675
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -93.67505,
+        42.00495
+       ],
+       [
+        -93.67495,
+        42.00495
+       ],
+       [
+        -93.67495,
+        42.005050000000004
+       ],
+       [
+        -93.67505,
+        42.005050000000004
+       ],
+       [
+        -93.67505,
+        42.00495
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "BUILD_ID": 3,
+    "PROP_ADDR": "1 Made Up Road",
+    "PROP_CITY": "Nowhere",
+    "HEIGHT": 4.2,
+    "OCC_CLS": "Unclassified",
+    "PRIM_OCC": "Unclassified",
+    "SQFEET": null,
+    "IMAGE_DATE": null,
+    "LATITUDE": 42.01,
+    "LONGITUDE": -93.67
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.67005,
+       42.009949999999996
+      ],
+      [
+       -93.66995,
+       42.009949999999996
+      ],
+      [
+       -93.66995,
+       42.01005
+      ],
+      [
+       -93.67005,
+       42.01005
+      ],
+      [
+       -93.67005,
+       42.009949999999996
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "BUILD_ID": 4,
+    "PROP_ADDR": "1 Made Up Road",
+    "PROP_CITY": "Nowhere",
+    "HEIGHT": 4.2,
+    "OCC_CLS": "Residential",
+    "PRIM_OCC": "Single Family Dwelling",
+    "SQFEET": 1800,
+    "IMAGE_DATE": "2025-07-14T00:00:00",
+    "LATITUDE": 42,
+    "LONGITUDE": -93.7005
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.70053,
+       41.99997
+      ],
+      [
+       -93.70047000000001,
+       41.99997
+      ],
+      [
+       -93.70047000000001,
+       42.00003
+      ],
+      [
+       -93.70053,
+       42.00003
+      ],
+      [
+       -93.70053,
+       41.99997
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "BUILD_ID": 5,
+    "PROP_ADDR": "1 Made Up Road",
+    "PROP_CITY": "Nowhere",
+    "HEIGHT": 4.2,
+    "OCC_CLS": "Commercial",
+    "PRIM_OCC": "Retail",
+    "SQFEET": 90000,
+    "IMAGE_DATE": "2025-07-14T00:00:00",
+    "LATITUDE": 42.03,
+    "LONGITUDE": -93.62
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.6205,
+       42.0295
+      ],
+      [
+       -93.6195,
+       42.0295
+      ],
+      [
+       -93.6195,
+       42.0305
+      ],
+      [
+       -93.6205,
+       42.0305
+      ],
+      [
+       -93.6205,
+       42.0295
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "BUILD_ID": 6,
+    "PROP_ADDR": "1 Made Up Road",
+    "PROP_CITY": "Nowhere",
+    "HEIGHT": 4.2,
+    "OCC_CLS": "Agriculture",
+    "PRIM_OCC": "Agriculture",
+    "SQFEET": 900,
+    "IMAGE_DATE": "2025-07-14T00:00:00",
+    "LATITUDE": 42.001,
+    "LONGITUDE": -93.681
+   },
+   "geometry": null
+  }
+ ]
+}

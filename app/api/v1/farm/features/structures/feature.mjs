@@ -4,6 +4,9 @@
 //   GET /farm/farms/:farmId/structures   the buildings FEMA maps and the ponds USGS maps
 //                                        inside the farm's outline, with sizes and sources
 //
+// Buildings are read from our own copy of FEMA's state files (sources.buildings); ponds and
+// the county check still ask USGS and NOAA.
+//
 // The outline is the farm's boundary, or its zones together while it has none. Looked up
 // once per outline and kept: the first look starts it, and the page asks again until it is
 // done. Looked up again when the outline changes and every 180 days (both maps are updated
@@ -38,7 +41,7 @@ const OUTLINE = `
   )
   SELECT md5(ST_AsBinary(t.g)) AS shape, (ST_Area(t.g::geography) / 4046.8564)::float8 AS acres, ST_AsGeoJSON(t.g, 6) AS geojson,
          ST_XMin(t.g)::float8 AS west, ST_YMin(t.g)::float8 AS south, ST_XMax(t.g)::float8 AS east, ST_YMax(t.g)::float8 AS north,
-         s.shape AS had_shape, s.buildings, s.ponds, s.us_share, s.error, s.next_try_at, s.working_since
+         s.shape AS had_shape, s.buildings, s.ponds, s.us_share, s.states, s.error, s.next_try_at, s.working_since
     FROM t LEFT JOIN farm.farm_structures s ON s.farm_id = $1 AND s.tenant_id = $2
    WHERE NOT ST_IsEmpty(t.g)`;
 const outlineOf = async (c, farmId, tenantId) => (await c.query(OUTLINE, [farmId, tenantId])).rows[0] ?? null;
@@ -60,30 +63,37 @@ const PONDS_SQL = `
   SELECT p.i, (ST_Area(p.g::geography) / 4046.8564)::float8 AS acres,
          (ST_Area(ST_Intersection(o.g, p.g)::geography) / 4046.8564)::float8 AS acres_inside
     FROM o JOIN p ON ST_Intersects(o.g, p.g)`;
-// How much of the outline lies in US counties, 0 to 1. No county at all is 0.
+// How much of the outline lies in US counties, 0 to 1 (no county at all is 0), and the states
+// of the counties whose land it shares (a county it only touches along an edge does not count).
 const SHARE_SQL = `
   WITH o AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS g),
-  c AS (SELECT ST_Union(ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(x.g::text), 4326)), 3)) AS g
-          FROM jsonb_array_elements($2::jsonb) x(g))
-  SELECT COALESCE(ST_Area(ST_Intersection(o.g, c.g)::geography) / NULLIF(ST_Area(o.g::geography), 0), 0)::float8 AS share FROM o, c`;
+  x AS (SELECT ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(x.g::text), 4326)), 3) AS g, x.s
+          FROM jsonb_to_recordset($2::jsonb) x(g jsonb, s text)),
+  c AS (SELECT ST_Union(g) AS g FROM x)
+  SELECT COALESCE(ST_Area(ST_Intersection(o.g, c.g)::geography) / NULLIF(ST_Area(o.g::geography), 0), 0)::float8 AS share,
+         (SELECT COALESCE(array_agg(DISTINCT COALESCE(x.s, '?')), '{}') FROM x, o WHERE ST_Intersects(o.g, x.g) AND NOT ST_Touches(o.g, x.g)) AS states
+    FROM o, c`;
 
+// → { share, states } where states is null when a county touching the outline had no state.
 async function lookPlace(c, outline, box) {
-  const counties = rules.cleanPlaces(await sources.places(box));
+  const features = await sources.places(box);
+  const counties = rules.cleanPlaces(features);
   if (!counties) throw new Error('the NOAA county map could not be read');
-  if (!counties.length) return 0;
-  const { rows: [r] } = await c.query(SHARE_SQL, [outline.geojson, JSON.stringify(counties)]);
+  if (!counties.length) return { share: 0, states: [] };
+  const { rows: [r] } = await c.query(SHARE_SQL, [outline.geojson, JSON.stringify(counties.map((g, i) => ({ g, s: rules.placeState(features[i]) })))]);
   const share = rules.usShare(r?.share);
   if (share === null) throw new Error('the share of US land could not be measured');
-  return share;
+  return { share, states: rules.outlineStates(r?.states) };
 }
 
-async function lookBuildings(c, outline, box) {
-  const got = rules.cleanBuildings(await sources.buildings(box));
-  if (!got) throw new Error('the FEMA building map could not be read');
+async function lookBuildings(c, outline, box, states) {
+  const { rows, editions } = await sources.buildings(c, box, states);
+  const got = rules.cleanBuildings(rows);
+  if (!got) throw new Error('the FEMA buildings could not be read');
   const inside = got.placed.length
     ? (await c.query(INSIDE_SQL, [outline.geojson, JSON.stringify(got.placed.map((b) => [b.lon, b.lat]))])).rows.map((r) => got.placed[r.i])
     : [];
-  return rules.summarizeBuildings(inside, got.unplaced);
+  return { ...rules.summarizeBuildings(inside, got.unplaced), editions };
 }
 
 async function lookPonds(c, outline, box) {
@@ -119,43 +129,46 @@ export async function refreshFarm(tenantId, farmId) {
     const { rows: [claim] } = await c.query(
       `INSERT INTO farm.farm_structures AS s (farm_id, tenant_id, shape, working_since, started_at) VALUES ($1, $2, $3, now(), now())
        ON CONFLICT (farm_id) DO UPDATE SET working_since = now(), started_at = now(), shape = EXCLUDED.shape,
-         buildings = ${same} s.buildings END, ponds = ${same} s.ponds END, us_share = ${same} s.us_share END, error = ${same} s.error END
+         buildings = ${same} s.buildings END, ponds = ${same} s.ponds END, us_share = ${same} s.us_share END,
+         states = ${same} s.states END, error = ${same} s.error END
        WHERE s.tenant_id = EXCLUDED.tenant_id AND (s.working_since IS NULL OR s.working_since < now() - interval '10 minutes')
          AND (s.started_at IS NULL OR s.started_at <= now() - interval '${FLOOR}')
          AND (s.shape <> EXCLUDED.shape OR s.next_try_at <= now() OR (s.us_share IS NULL AND s.error IS NULL))
-       RETURNING buildings, ponds, us_share`, [farmId, tenantId, o.shape]);
+       RETURNING buildings, ponds, us_share, states`, [farmId, tenantId, o.shape]);
     return claim ? { o, box, claim } : 'fresh';
   });
   if (typeof plan === 'string') return plan;
 
   const { o, box, claim } = plan;
   // `AND shape`: an outline that changed while we were asking gets none of these answers.
-  const save = (buildings, ponds, share, error) => withTenantConn(req, (c) => c.query(
-    `UPDATE farm.farm_structures SET buildings = $4::jsonb, ponds = $5::jsonb, us_share = $6, error = $7, working_since = NULL,
+  const save = (buildings, ponds, share, states, error) => withTenantConn(req, (c) => c.query(
+    `UPDATE farm.farm_structures SET buildings = $4::jsonb, ponds = $5::jsonb, us_share = $6, states = $8::text[], error = $7, working_since = NULL,
             next_try_at = now() + CASE WHEN $7::text IS NULL THEN interval '180 days' ELSE interval '1 hour' END
       WHERE farm_id = $1 AND tenant_id = $2 AND shape = $3`,
-    [farmId, tenantId, o.shape, buildings ? JSON.stringify(buildings) : null, ponds ? JSON.stringify(ponds) : null, share, error]));
+    [farmId, tenantId, o.shape, buildings ? JSON.stringify(buildings) : null, ponds ? JSON.stringify(ponds) : null, share, error, states]));
 
-  // 1. Is it US land? Asked once per outline; neither map is asked until we know.
+  // 1. Is it US land, and in which states? Asked once per outline; neither part is looked up
+  // until we know. A row kept before the states were (or a county without a state) asks again.
   let share = rules.usShare(claim.us_share);
-  if (share === null) {
+  let states = claim.states ?? null;
+  if (share === null || (share >= rules.US_SHARE_MIN && !states)) {
     try {
-      share = await withTenantConn(req, (c) => lookPlace(c, o, box));
+      ({ share, states } = await withTenantConn(req, (c) => lookPlace(c, o, box)));
     } catch (e) {
       const why = `place: ${String(e?.message ?? e).slice(0, 200)}`;
-      await save(claim.buildings, claim.ponds, null, why);
+      await save(claim.buildings, claim.ponds, rules.usShare(claim.us_share), claim.states ?? null, why);
       console.warn('[structures] farm', farmId, why);
       return 'failed';
     }
-    if (share < rules.US_SHARE_MIN) { await save(null, null, share, null); return 'outside_us'; }
+    if (share < rules.US_SHARE_MIN) { await save(null, null, share, states, null); return 'outside_us'; }
   }
 
-  // 2. The two maps.
-  const look = { buildings: lookBuildings, ponds: lookPonds };
+  // 2. The buildings (our copy of FEMA's files) and the ponds (USGS's map).
+  const look = { buildings: (c) => lookBuildings(c, o, box, states), ponds: (c) => lookPonds(c, o, box) };
   const got = {}; const failed = [];
   await Promise.all(PARTS.map(async (part) => {
     try {
-      const data = await withTenantConn(req, (c) => look[part](c, o, box));
+      const data = await withTenantConn(req, (c) => look[part](c));
       got[part] = { data, at: new Date().toISOString() };
     } catch (e) {
       if (e instanceof sources.TooMany) { got[part] = { none: 'too_many', at: new Date().toISOString() }; return; }
@@ -164,7 +177,7 @@ export async function refreshFarm(tenantId, farmId) {
       got[part] = claim[part]?.data || claim[part]?.none ? claim[part] : { failed: true };
     }
   }));
-  await save(got.buildings, got.ponds, share, failed.length ? failed.join('; ') : null);
+  await save(got.buildings, got.ponds, share, states, failed.length ? failed.join('; ') : null);
   if (failed.length) console.warn('[structures] farm', farmId, failed.join('; '));
   return failed.length ? 'failed' : 'ok';
 }

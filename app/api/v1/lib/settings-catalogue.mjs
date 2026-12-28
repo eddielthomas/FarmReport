@@ -143,7 +143,6 @@ export const SETTINGS = Object.freeze({
   SOIL_DATA_URL: S('optional', 'USDA soil data address'),
   FEMA_NFHL_URL: S('optional', 'FEMA flood map address'),
   USGS_HYDRO_URL: S('optional', 'USGS hydrography address'),
-  STRUCTURES_BUILDINGS_URL: S('optional', 'buildings source address'),
   STRUCTURES_PLACES_URL: S('optional', 'places source address'),
   STRUCTURES_WATER_URL: S('optional', 'water features source address'),
 

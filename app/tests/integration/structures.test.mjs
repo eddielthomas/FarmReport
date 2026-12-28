@@ -1,10 +1,11 @@
-// Structures: buildings and ponds from public maps, fetched once, kept, and never invented.
+// Structures: buildings from our copy of FEMA's files and ponds from a public map, looked up
+// once, kept, and never invented.
 import test, { before, after, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { startFakeSources, BUILDINGS, WATER } from '../fixtures/structures-sources.mjs';
+import { setBuildings, loaded } from '../fixtures/fema-structures/seed.mjs';
 
 const PORT = Number(process.env.TEST_PORT_BASE ?? 5600) + 1;
-process.env.STRUCTURES_BUILDINGS_URL = `http://127.0.0.1:${PORT}/fema`;
 process.env.STRUCTURES_WATER_URL = `http://127.0.0.1:${PORT}/usgs`;
 process.env.STRUCTURES_PLACES_URL = `http://127.0.0.1:${PORT}/noaa`;
 const harness = await import('./harness.mjs');
@@ -25,7 +26,8 @@ const kept = async (id = farm) => (await all('SELECT * FROM farm.farm_structures
 const due = () => db.query('UPDATE farm.farm_structures SET next_try_at = now(), started_at = NULL');
 const unfloor = () => db.query(`UPDATE farm.farm_structures SET started_at = now() - interval '6 minutes'`);
 const asked = (k) => src.sent(k).length;
-const maps = () => asked('buildings') + asked('ponds');
+// Lookups that went outside: the ponds map. Buildings are read from our own table.
+const maps = () => asked('ponds');
 
 before(async () => {
   src = await startFakeSources(PORT);
@@ -41,6 +43,7 @@ beforeEach(async () => {
   src.reset(); src.calls.length = 0; src.agents.clear();
   await state('on');
   await db.query('DELETE FROM farm.farm_structures');
+  await setBuildings(db, BUILDINGS);
   await outline(-93.70, 41.99, -93.66, 42.02);   // about 2,700 acres, around the demo zone
 });
 
@@ -68,19 +71,20 @@ describe('the first look', () => {
     assert.ok(r.missing.some((m) => m.what === 'field_edges') && r.missing.some((m) => m.what === 'tunnels'));
     assert.deepEqual(r.sources.map((x) => x.part), ['buildings', 'ponds', 'place']);
     assert.equal(r.sources[0].licence_url, 'https://creativecommons.org/licenses/by/4.0/');
-    assert.deepEqual([asked('places'), asked('buildings'), asked('ponds')], [1, 1, 1], 'one question to each map');
+    assert.deepEqual(b.editions, [{ state: 'IA', edition: '2026-09-13' }]);
+    assert.deepEqual([asked('places'), asked('buildings'), asked('ponds')], [1, 0, 1], 'one question to each map, none for buildings');
+    assert.deepEqual((await kept()).states, ['IA']);
     const n = src.calls.length;
     assert.deepEqual(await look(owner), r); assert.deepEqual(await look(manager), r);
     assert.equal(src.calls.length, n);
   });
-  test('only a rounded box leaves us, and we do not ask for addresses', async () => {
+  test('only a rounded box leaves us, and nothing at all for buildings', async () => {
     await look();
-    for (const k of ['buildings', 'ponds', 'places']) {
+    for (const k of ['ponds', 'places']) {
       assert.equal(src.sent(k)[0].geometry, '-93.701,41.989,-93.659,42.021', k);
       assert.equal(src.sent(k)[0].inSR, '4326');
     }
-    assert.equal(src.sent('buildings')[0].outFields, 'OCC_CLS,PRIM_OCC,SQFEET,IMAGE_DATE,LATITUDE,LONGITUDE');
-    assert.equal(src.sent('buildings')[0].returnGeometry, 'false');
+    assert.equal(asked('buildings'), 0);
     assert.equal(src.sent('places')[0].outFields, 'state');
     assert.deepEqual([...src.agents], ['ReportFarm']);
     const everything = JSON.stringify(src.calls).toLowerCase();
@@ -90,17 +94,19 @@ describe('the first look', () => {
     await db.query('UPDATE farm.farm_profile SET boundaries = NULL WHERE id = $1', [farm]);
     const r = await look();
     assert.equal(r.status, 'ok');
-    assert.equal(src.sent('buildings')[0].geometry, '-93.701,41.989,-93.659,42.021', 'the demo zone is -93.70,41.99 to -93.66,42.02');
+    assert.equal(src.sent('ponds')[0].geometry, '-93.701,41.989,-93.659,42.021', 'the demo zone is -93.70,41.99 to -93.66,42.02');
+    assert.equal(r.buildings.count, 3);
   });
   test('a map that comes in pages is read to the end', async () => {
     src.pageSize = 1;
     const r = await look();
     assert.deepEqual([r.buildings.count, r.ponds.count], [3, 2]);
-    assert.deepEqual(src.sent('buildings').map((q) => q.resultOffset), ['0', '1', '2', '3']);
+    assert.deepEqual(src.sent('ponds').map((q) => q.resultOffset), ['0', '1', '2']);
   });
   test('more buildings than we read for one farm: said, not cut short', async () => {
-    src.pageSize = 1;
-    src.buildings = Array.from({ length: 6 }, (_, i) => ({ ...BUILDINGS[0], LONGITUDE: -93.68 + i * 0.001 }));
+    await db.query(`INSERT INTO platform.fema_structure (state, edition, occ_cls, sqfeet, latitude, longitude, geom)
+      SELECT 'IA', '2026-09-13', 'Agriculture', 600, 42.0, -93.69 + i * 0.000001, ST_Multi(ST_MakeEnvelope(-93.69 + i * 0.000001, 42.0, -93.69 + i * 0.000001 + 0.0000005, 42.0000005, 4326))
+        FROM generate_series(1, 10000) i`);
     const r = await look();
     assert.deepEqual(r.buildings, { status: 'none', why: 'too_many' });
     assert.equal(r.ponds.status, 'ok');
@@ -115,11 +121,11 @@ describe('what is missing stays missing', () => {
     assert.equal(r.buildings.total_sqft, 7598);
   });
   test('a building the map sends without a position is counted as unplaced, not guessed', async () => {
-    src.buildings = [...BUILDINGS, { ...BUILDINGS[0], LATITUDE: null }];
+    await setBuildings(db, [...BUILDINGS, { ...BUILDINGS[0], LATITUDE: null }]);
     assert.equal((await look()).buildings.unplaced, 1);
   });
   test('a size or date no building has is not believed', async () => {
-    src.buildings = [{ ...BUILDINGS[0], SQFEET: 1e308, IMAGE_DATE: 1 }, { ...BUILDINGS[1], SQFEET: 1e308 }];
+    await setBuildings(db, [{ ...BUILDINGS[0], SQFEET: 1e308, IMAGE_DATE: 1 }, { ...BUILDINGS[1], SQFEET: 1e308 }]);
     const b = (await look()).buildings;
     assert.deepEqual([b.count, b.total_sqft, b.unsized, b.imaged_from], [2, null, 2, '2025-07-14']);
     assert.ok(b.by_kind.every((k) => k.sqft === null));
@@ -130,27 +136,47 @@ describe('what is missing stays missing', () => {
     assert.deepEqual([r.ponds.status, r.ponds.count, r.ponds.unreadable], ['ok', 2, 1]);
     assert.equal((await kept()).error, null);
   });
-  test('one map down: the other still shows, and the failed part says so', async () => {
-    src.down.buildings = true;
+  test('a state whose FEMA file is not loaded: buildings not read, never "none", and the ponds still show', async () => {
+    await loaded(db, 'IA', null);
     const r = await look();
     assert.deepEqual([r.status, r.buildings.status, r.ponds.status, r.ponds.count], ['ok', 'failed', 'ok', 2]);
-    assert.match((await kept()).error, /^buildings: the FEMA building map answered 503/);
+    assert.match((await kept()).error, /^buildings: no FEMA buildings file is loaded for IA/);
+    assert.equal(asked('buildings'), 0, 'nobody else is asked instead');
     const [{ minutes }] = await all('SELECT extract(epoch FROM next_try_at - now()) / 60 AS minutes FROM farm.farm_structures WHERE farm_id = $1', [farm]);
     assert.ok(minutes > 55 && minutes <= 60, 'tried again in an hour');
   });
   test('an error inside a 200 is a failure, not an empty farm', async () => {
-    src.mapError = ['buildings', 'ponds'];
+    src.mapError = ['ponds'];
     const r = await look();
-    assert.deepEqual([r.buildings.status, r.ponds.status], ['failed', 'failed']);
+    assert.deepEqual([r.buildings.status, r.ponds.status], ['ok', 'failed']);
+  });
+  test('the ponds map down: the buildings still show, and the failed part says so', async () => {
+    src.down.ponds = true;
+    const r = await look();
+    assert.deepEqual([r.buildings.status, r.buildings.count, r.ponds.status], ['ok', 3, 'failed']);
+    assert.match((await kept()).error, /^ponds: the USGS water body map answered 503/);
+  });
+  test('a farm across a state line needs both states\' files', async () => {
+    src.counties = [{ state: 'IA', box: [-94.2, 41.8, -93.68, 42.3] }, { state: 'NE', box: [-93.68, 41.8, -93.4, 42.3] }];
+    const r = await look();
+    assert.equal(r.buildings.status, 'failed');
+    assert.match((await kept()).error, /no FEMA buildings file is loaded for NE/);
+    assert.deepEqual((await kept()).states, ['IA', 'NE']);
+    await setBuildings(db, [], { state: 'NE' });
+    await due();
+    const again = await look();
+    assert.deepEqual([again.buildings.status, again.buildings.count], ['ok', 3]);
+    assert.deepEqual(again.buildings.editions.map((e) => e.state), ['IA', 'NE']);
+    assert.equal(asked('places'), 1, 'the states were kept');
   });
   test('a failed look again keeps what we had, with its date', async () => {
     const first = await look();
-    await due(); src.down.ponds = true; src.down.buildings = true;
+    await due(); src.down.ponds = true; await loaded(db, 'IA', null);
     const r = await look();
     assert.deepEqual([r.buildings.status, r.buildings.count, r.buildings.at, r.buildings.retrying], ['ok', 3, first.buildings.at, true]);
     assert.deepEqual([r.ponds.status, r.ponds.count, r.ponds.retrying], ['ok', 2, true]);
     assert.equal(asked('places'), 1, 'where the farm is was known already');
-    src.reset(); await due();
+    src.reset(); await loaded(db, 'IA'); await due();
     const back = await look();
     assert.deepEqual([back.buildings.retrying, back.ponds.retrying], [false, false]);
   });
@@ -165,21 +191,21 @@ describe('what is missing stays missing', () => {
     await unfloor();
     const r = await look();
     assert.deepEqual([r.buildings.count, r.ponds.count], [1, 1]);
-    assert.deepEqual([asked('places'), maps()], [2, 4]);
+    assert.deepEqual([asked('places'), maps()], [2, 2]);
   });
   test('changing the outline again and again asks the maps at most once every five minutes', async () => {
     await look();
-    assert.equal(maps(), 2);
+    assert.equal(maps(), 1);
     for (const [i, w] of [-93.695, -93.694, -93.693].entries()) {
       await outline(w, 41.995, -93.679, 42.003);
       const r = await look(manager);
       assert.deepEqual([r.status, r.buildings.status], ['pending', 'pending'], `change ${i + 1}: the old outline's facts are not shown`);
     }
-    assert.equal(maps(), 2, 'nobody was asked inside five minutes');
+    assert.equal(maps(), 1, 'nobody was asked inside five minutes');
     await unfloor();
     const r = await look(manager);
     assert.equal(r.status, 'ok');
-    assert.equal(maps(), 4);
+    assert.equal(maps(), 2);
   });
 });
 
@@ -219,7 +245,7 @@ describe('where it does not apply', () => {
     const r = await look();
     assert.equal(r.status, 'ok');
     assert.ok(Math.abs(r.us_share - 0.75) <= 0.02, String(r.us_share));
-    assert.equal(maps(), 2);
+    assert.equal(maps(), 1);
   });
   test('the county map down: nothing is listed, neither map is asked, and it is tried again in an hour', async () => {
     src.down.places = true;
@@ -315,7 +341,7 @@ describe('who may see it', () => {
     const before = await all('SELECT id, boundaries::text AS b FROM farm.farm_profile WHERE id = $1', [farm]);
     await look(viewer); await look(viewer);
     assert.deepEqual(await all('SELECT id, boundaries::text AS b FROM farm.farm_profile WHERE id = $1', [farm]), before);
-    assert.equal(maps(), 2, 'the second visit asked nobody');
+    assert.equal(maps(), 1, 'the second visit asked nobody');
   });
   test('signed out: refused', async () => {
     assert.equal((await raw('GET', path())).status, 401);
@@ -335,17 +361,17 @@ describe('switches', () => {
     await state('paused'); await due();
     const r = await look();
     assert.deepEqual(r, first);
-    assert.equal(src.calls.length, 3);
+    assert.equal(src.calls.length, 2);
     await db.query('DELETE FROM farm.farm_structures');
     assert.equal((await look()).status, 'paused');
-    assert.equal(src.calls.length, 3);
+    assert.equal(src.calls.length, 2);
   });
   test('running twice changes nothing', async () => {
     assert.equal(await refreshFarm(owner.tenant, farm), 'ok');
     const once = await kept();
     assert.equal(await refreshFarm(owner.tenant, farm), 'fresh');
     assert.deepEqual(await kept(), once);
-    assert.equal(src.calls.length, 3);
+    assert.equal(src.calls.length, 2);
   });
 });
 
@@ -365,7 +391,7 @@ describe('the worker', () => {
     assert.equal(src.calls.length, calls);
   });
   test('a slow map does not hold the page; the look finishes behind it', async () => {
-    src.slow = 10_000; src.slowOnly = ['buildings', 'ponds'];
+    src.slow = 10_000; src.slowOnly = ['ponds'];
     const t = Date.now();
     const r = await look();
     assert.ok(Date.now() - t < 9_500, 'the page answered in time');

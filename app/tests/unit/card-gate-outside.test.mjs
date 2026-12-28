@@ -22,7 +22,7 @@ const GUARDED = {
   'features/assistant/claude.mjs': ['assistant'],                         // Anthropic
   'features/regional-outlook/sources.mjs': ['scan.regional'],             // Drought Monitor, NOAA
   'features/season-weather/power.mjs': ['weather-alerts'],                // NASA POWER
-  'features/structures/sources.mjs': ['scan.structures'],                 // USA Structures, USGS, NOAA
+  'features/structures/sources.mjs': ['scan.structures'],                 // USGS, NOAA (buildings are our own copy)
   'features/water-map/sources.mjs': ['water-map'],                        // FEMA, USGS, USDA
   'features/webhooks/send.mjs': ['webhooks'],                             // the customer's own addresses
   'gateway.mjs': ['auto-trace', 'gateway-scan'],                          // the AlphaGeo gateway relay
