@@ -47,6 +47,7 @@ import { purgeSessions } from './v1/middleware/session.mjs';
 import { configured as signInConfigured } from './v1/iam/keycloak.mjs';
 import { startupProblems, corsOrigin, securityHeaders, publicBody, isDevelopment, isProduction } from './v1/lib/hardening.mjs';
 import { readRaw } from './v1/http.mjs';
+import { requiredProblems } from './v1/lib/settings-catalogue.mjs';
 import {
   DEADLINES, NOT_ANSWERING_MESSAGE, STREAM_FRAME_MAX, failureAnswer, isStreamRefusal, notAnswering, plainSentence, unreachableAnswer,
 } from './v1/farm/gateway/rules.mjs';
@@ -74,7 +75,9 @@ const cfg = dbConfig();
 // production) no CORS * and the farm product. See api/v1/lib/hardening.mjs.
 const boot = startupProblems(process.env, { signInConfigured: signInConfigured() });
 for (const w of boot.warnings) console.warn('[api] warning:', w);
-if (boot.errors.length) throw new Error(`refusing to start: ${boot.errors.join('; ')}`);
+// NODE_ENV=production also needs every required setting (lib/settings-catalogue.mjs).
+const bootErrors = [...boot.errors, ...requiredProblems(process.env)];
+if (bootErrors.length) throw new Error(`refusing to start: ${bootErrors.join('; ')}`);
 
 const PORT = Number(process.env.PORT ?? 5180);
 const ORIGIN = corsOrigin(process.env);
