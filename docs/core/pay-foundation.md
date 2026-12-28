@@ -185,3 +185,9 @@ invoices overwritten by older events; http to any host unless `NODE_ENV` was exa
 message passed to the browser; `configured: true` shown when `STRIPE_API_BASE` was refused;
 new billing tables writable by customer connections by default; webhook calls able to take
 60 s or more with retries.
+
+## Trying it on a Stripe test account
+
+`docs/core/stripe-test-mode.md`: the owner's checklist for a Stripe sandbox, and
+`app/scripts/billing/stripe-test-check.mjs`, which checks on real Stripe (test keys only) what
+the stand-in cannot.

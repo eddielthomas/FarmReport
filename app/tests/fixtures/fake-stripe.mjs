@@ -38,8 +38,18 @@
 //                       invoice is made for the full new amount (plus any pending lines)
 //   fake.balances       customer → credit left on their balance (negative: owed to them)
 //   fake.taxRate        tax added to a positive invoice (0 by default)
+// For the test-mode check (scripts/billing/stripe-test-check.mjs, docs/core/stripe-test-mode.md):
+// customers (update, delete, on a test clock), subscriptions made directly, Stripe's test
+// payment methods attached by name (pm_card_visa …; the same card name gives the same
+// fingerprint; pm_card_chargeCustomerFail refuses charges, pm_card_authenticationRequired
+// needs a check: both leave the invoice open), test clocks (create, read, advance: periods
+// that end renew, or end the subscription when it cancels at the period end; delete: its
+// customers go too), coupons, promotion codes, checkout discounts (amount_total), archiving
+// products and prices, cancel_at_period_end, and
+//   fake.refuseCancelWithSchedule   true: cancel_at_period_end on a subscription with a
+//                                   schedule attached is refused, as Stripe might
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { stripeTotal } from '../../api/v1/billing/pricing.mjs';
 
@@ -52,6 +62,7 @@ export async function startFakeStripe(port) {
     setupIntents: new Map(), paymentMethods: new Map(),
     prices: new Map(), products: new Map(), portalConfigs: new Map(), schedules: new Map(),
     pendingItems: [], balances: new Map(), taxRate: 0, declineNext: 0,
+    clocks: new Map(), coupons: new Map(), promotionCodes: new Map(), cardKinds: new Map(), refuseCancelWithSchedule: false,
     failNext: {}, failAfter: {}, delayMs: {},
     // The period ends: the schedule's next phase (if any) starts, and the renewal invoice
     // charges the full amount of what the subscription now holds. → { sub, invoice }
@@ -138,6 +149,14 @@ export async function startFakeStripe(port) {
     close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }),
   };
   const idem = new Map();
+  // The time for a customer: its test clock's, else now.
+  const clockNow = (customerId) => {
+    const clock = fake.clocks.get(fake.customers.get(customerId)?.test_clock);
+    return clock ? clock.frozen_time : now();
+  };
+  // How the customer's default card behaves when charged: 'ok', 'decline' or 'auth'.
+  const cardKindOf = (customerId) =>
+    fake.cardKinds.get(fake.customers.get(customerId)?.invoice_settings?.default_payment_method) ?? 'ok';
   // ---- prorations and invoices, as Stripe documents them ----
   const periodSeconds = (price) => (price?.recurring?.interval === 'month' ? 30 : 365) * 86_400;
   const costOf = (priceId, qty) => stripeTotal(fake.prices.get(priceId), qty) ?? 0;
@@ -217,7 +236,9 @@ export async function startFakeStripe(port) {
     };
 
     if (req.method === 'POST' && url.pathname === '/v1/customers') {
-      const c = { id: id('cus'), object: 'customer', email: form.email ?? null, name: form.name ?? null };
+      const c = { id: id('cus'), object: 'customer', livemode: false, email: form.email ?? null, name: form.name ?? null,
+        test_clock: body.test_clock ?? null, address: body.address ?? null, metadata: body.metadata ?? {},
+        invoice_settings: { default_payment_method: body.invoice_settings?.default_payment_method ?? null } };
       fake.customers.set(c.id, c);
       return created(c);
     }
@@ -227,6 +248,17 @@ export async function startFakeStripe(port) {
         url: `https://checkout.stripe.test/${randomUUID()}`, allow_promotion_codes: form.allow_promotion_codes === 'true',
         payment_status: 'unpaid', subscription: null, created: now(),
         line_items: { object: 'list', data: (body.line_items ?? []).map((l) => ({ object: 'item', price: fake.prices.get(l.price) ?? { id: l.price, object: 'price' }, quantity: Number(l.quantity) })) } };
+      if (body.discounts && s.allow_promotion_codes) {
+        return error(res, 400, 'parameter_invalid', 'You may only specify one of these parameters: allow_promotion_codes, discounts.');
+      }
+      // What the page charges before tax: the lines, less a percentage coupon (or promotion code).
+      const off = (body.discounts ?? []).map((d) => fake.coupons.get(d.coupon ?? fake.promotionCodes.get(d.promotion_code)?.promotion.coupon))
+        .filter(Boolean).reduce((a, c) => a + (c.percent_off ?? 0), 0);
+      s.amount_subtotal = s.line_items.data.reduce((a, l) => a + costOf(l.price.id, l.quantity), 0);
+      s.amount_total = Math.max(0, Math.round(s.amount_subtotal * (1 - Math.min(100, off) / 100)));
+      s.discounts = body.discounts ?? [];
+      s.payment_method_types = body.payment_method_types ?? ['card'];
+      s.wallet_options = body.wallet_options ?? null;
       // Stripe fills in {CHECKOUT_SESSION_ID} in success_url.
       if (form.success_url) s.success_url = form.success_url.replaceAll('{CHECKOUT_SESSION_ID}', s.id);
       fake.sessions.set(s.id, s);
@@ -246,7 +278,7 @@ export async function startFakeStripe(port) {
     }
     if (req.method === 'POST' && url.pathname === '/v1/products') {
       if (body.id && fake.products.has(body.id)) return error(res, 400, 'resource_already_exists', 'Product already exists');
-      const p = { id: body.id ?? id('prod'), object: 'product', active: true, name: body.name ?? '', metadata: body.metadata ?? {} };
+      const p = { id: body.id ?? id('prod'), object: 'product', livemode: false, active: true, name: body.name ?? '', metadata: body.metadata ?? {} };
       fake.products.set(p.id, p);
       return created(p);
     }
@@ -299,10 +331,17 @@ export async function startFakeStripe(port) {
       if (!reset && movesSchedule(x, changes)) {
         return error(res, 400, 'parameter_missing', 'The stand-in changes the renewal schedule only with billing_cycle_anchor=now');
       }
-      const lines = how === 'none' ? [] : prorationLines(x, changes, body.proration_date ? Number(body.proration_date) : now(), { reset });
+      if (body.cancel_at_period_end !== undefined) {
+        if (x.schedule && fake.refuseCancelWithSchedule) {
+          return error(res, 400, 'subscription_schedule_attached',
+            `The subscription is managed by the subscription schedule \`${x.schedule}\`, and updating any cancelation behavior directly is not allowed. Please update the schedule instead.`);
+        }
+        x.cancel_at_period_end = body.cancel_at_period_end === 'true';
+      }
+      const lines = how === 'none' ? [] : prorationLines(x, changes, body.proration_date ? Number(body.proration_date) : clockNow(x.customer), { reset });
       if (how === 'always_invoice' && lines.length) {
-        const declined = fake.declineNext > 0;
-        if (declined) fake.declineNext -= 1;
+        const declined = fake.declineNext > 0 || cardKindOf(x.customer) !== 'ok';
+        if (fake.declineNext > 0) fake.declineNext -= 1;
         const inv = makeInvoice({ customer: x.customer, subscription: x.id, lines, reason: 'subscription_update', paid: !declined });
         x.latest_invoice = inv.id;
         if (declined && body.payment_behavior === 'pending_if_incomplete') {
@@ -318,7 +357,7 @@ export async function startFakeStripe(port) {
       }
       if (reset) {
         for (const item of x.items.data) {
-          item.current_period_start = now();
+          item.current_period_start = clockNow(x.customer);
           item.current_period_end = item.current_period_start + periodSeconds(fake.prices.get(item.price.id));
         }
       }
@@ -389,7 +428,7 @@ export async function startFakeStripe(port) {
       const s = fake.subscriptions.get(body.subscription);
       if (!s) return error(res, 404, 'resource_missing', `No such subscription: '${body.subscription}'`);
       const d = body.subscription_details ?? {};
-      const at = d.proration_date ? Number(d.proration_date) : now();
+      const at = d.proration_date ? Number(d.proration_date) : clockNow(s.customer);
       const reset = d.billing_cycle_anchor === 'now';
       if (!reset && movesSchedule(s, d.items ?? [])) {
         return error(res, 400, 'parameter_missing', 'The stand-in previews a change of renewal schedule only with billing_cycle_anchor=now');
@@ -460,6 +499,135 @@ export async function startFakeStripe(port) {
       const s = fake.subscriptions.get(x.subscription);
       if (s) s.schedule = null;
       return created(x);
+    }
+    // ---- for the test-mode check (scripts/billing/stripe-test-check.mjs) ----
+    const cusOne = url.pathname.match(/^\/v1\/customers\/([^/]+)$/);
+    if (cusOne && (req.method === 'POST' || req.method === 'DELETE')) {
+      const c = fake.customers.get(cusOne[1]);
+      if (!c) return error(res, 404, 'resource_missing', `No such customer: '${cusOne[1]}'`);
+      if (req.method === 'DELETE') {
+        // Stripe cancels the customer's subscriptions with it.
+        for (const x of fake.subscriptions.values()) if (x.customer === c.id && x.status !== 'canceled') Object.assign(x, { status: 'canceled', canceled_at: now() });
+        fake.customers.delete(c.id);
+        return send(res, 200, { id: c.id, object: 'customer', deleted: true });
+      }
+      if (body.invoice_settings?.default_payment_method !== undefined) c.invoice_settings.default_payment_method = body.invoice_settings.default_payment_method;
+      if (body.address) c.address = body.address;
+      if (body.metadata) Object.assign(c.metadata, body.metadata);
+      return send(res, 200, c);
+    }
+    // Stripe's test payment methods by name (docs.stripe.com/testing): each attach makes a new
+    // payment method; the same card name always has the same fingerprint.
+    const attach = req.method === 'POST' && url.pathname.match(/^\/v1\/payment_methods\/([^/]+)\/attach$/);
+    if (attach) {
+      if (!fake.customers.has(body.customer)) return error(res, 404, 'resource_missing', `No such customer: '${body.customer}'`);
+      const known = fake.paymentMethods.get(attach[1]);
+      if (known) { known.customer = body.customer; return send(res, 200, known); }
+      const name = attach[1].match(/^pm_card_([A-Za-z0-9_]+)$/)?.[1];
+      if (!name) return error(res, 404, 'resource_missing', `No such PaymentMethod: '${attach[1]}'`);
+      const brand = /^mastercard/.test(name) ? 'mastercard' : /^amex/.test(name) ? 'amex' : 'visa';
+      const pm = { id: id('pm'), object: 'payment_method', type: 'card', customer: body.customer, livemode: false,
+        card: { brand, last4: { visa: '4242', mastercard: '4444', chargeCustomerFail: '0341', authenticationRequired: '3184' }[name] ?? '0000',
+          fingerprint: `fp${createHash('sha256').update(name).digest('hex').slice(0, 14)}`, wallet: null } };
+      fake.paymentMethods.set(pm.id, pm);
+      fake.cardKinds.set(pm.id, name === 'chargeCustomerFail' ? 'decline' : /^authenticationRequired/.test(name) ? 'auth' : 'ok');
+      return send(res, 200, pm);
+    }
+    // A subscription made directly (not through a checkout page): the first invoice is
+    // charged to the customer's default card at once.
+    if (req.method === 'POST' && url.pathname === '/v1/subscriptions') {
+      if (!fake.customers.has(body.customer)) return error(res, 404, 'resource_missing', `No such customer: '${body.customer}'`);
+      const it = body.items?.[0];
+      if (!it || !fake.prices.has(it.price)) return error(res, 400, 'resource_missing', `No such price: '${it?.price}'`);
+      const start = clockNow(body.customer);
+      const x = fake.subscription({ customer: body.customer, price: it.price, start, end: start + periodSeconds(fake.prices.get(it.price)), metadata: body.metadata ?? {} });
+      x.items.data[0].price = fake.prices.get(it.price);
+      x.items.data[0].quantity = Number(it.quantity ?? 1);
+      x.livemode = false;
+      const declined = cardKindOf(body.customer) !== 'ok';
+      if (declined && body.payment_behavior === 'error_if_incomplete') return error(res, 402, 'card_declined', 'Your card was declined.');
+      const inv = makeInvoice({ customer: x.customer, subscription: x.id, reason: 'subscription_create', paid: !declined,
+        lines: [line(costOf(it.price, x.items.data[0].quantity), false, `${x.items.data[0].quantity} × ${it.price}`, x.id)] });
+      x.latest_invoice = inv.id;
+      if (declined) x.status = 'incomplete';
+      fake.subscriptions.set(x.id, x);
+      return created(withExpand(x, body));
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/test_helpers/test_clocks') {
+      const c = { id: id('clock'), object: 'test_helpers.test_clock', livemode: false, name: body.name ?? null,
+        frozen_time: Number(body.frozen_time), status: 'ready', created: now() };
+      fake.clocks.set(c.id, c);
+      return created(c);
+    }
+    const clockOne = url.pathname.match(/^\/v1\/test_helpers\/test_clocks\/([^/]+)$/);
+    if (clockOne && (req.method === 'GET' || req.method === 'DELETE')) {
+      const c = fake.clocks.get(clockOne[1]);
+      if (!c) return error(res, 404, 'resource_missing', `No such test clock: '${clockOne[1]}'`);
+      if (req.method === 'GET') return send(res, 200, c);
+      // Deleting a clock deletes its customers, and so their subscriptions.
+      for (const cus of [...fake.customers.values()].filter((x) => x.test_clock === c.id)) {
+        for (const x of fake.subscriptions.values()) if (x.customer === cus.id && x.status !== 'canceled') Object.assign(x, { status: 'canceled', canceled_at: now() });
+        fake.customers.delete(cus.id);
+      }
+      fake.clocks.delete(c.id);
+      return send(res, 200, { id: c.id, object: 'test_helpers.test_clock', deleted: true });
+    }
+    const advance = req.method === 'POST' && url.pathname.match(/^\/v1\/test_helpers\/test_clocks\/([^/]+)\/advance$/);
+    if (advance) {
+      const c = fake.clocks.get(advance[1]);
+      if (!c) return error(res, 404, 'resource_missing', `No such test clock: '${advance[1]}'`);
+      const to = Number(body.frozen_time);
+      if (!(to > c.frozen_time)) return error(res, 400, 'parameter_invalid_integer', 'frozen_time must be after the current frozen time');
+      const mine = new Set([...fake.customers.values()].filter((x) => x.test_clock === c.id).map((x) => x.id));
+      for (const x of fake.subscriptions.values()) {
+        if (!mine.has(x.customer) || !['active', 'trialing', 'past_due'].includes(x.status)) continue;
+        while (x.status !== 'canceled' && x.items.data[0].current_period_end <= to) {
+          const end = x.items.data[0].current_period_end;
+          if (x.cancel_at_period_end) {
+            Object.assign(x, { status: 'canceled', canceled_at: end, ended_at: end });
+            const sch = fake.schedules.get(x.schedule);
+            if (sch && ['active', 'not_started'].includes(sch.status)) sch.status = 'canceled';
+          } else fake.renew(x.id);
+        }
+      }
+      c.frozen_time = to;
+      return send(res, 200, c);
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/coupons') {
+      const c = { id: id('coupon'), object: 'coupon', livemode: false, valid: true, name: body.name ?? null, duration: body.duration ?? 'once',
+        percent_off: body.percent_off != null ? Number(body.percent_off) : null, amount_off: body.amount_off != null ? Number(body.amount_off) : null,
+        metadata: body.metadata ?? {} };
+      fake.coupons.set(c.id, c);
+      return created(c);
+    }
+    const couponDel = req.method === 'DELETE' && url.pathname.match(/^\/v1\/coupons\/([^/]+)$/);
+    if (couponDel) {
+      if (!fake.coupons.delete(couponDel[1])) return error(res, 404, 'resource_missing', `No such coupon: '${couponDel[1]}'`);
+      return send(res, 200, { id: couponDel[1], object: 'coupon', deleted: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/promotion_codes') {
+      // The pinned API version names the coupon under promotion (promotion[type]=coupon).
+      if (body.promotion?.type !== 'coupon' || !fake.coupons.has(body.promotion?.coupon)) return error(res, 400, 'parameter_missing', 'promotion[coupon] is required');
+      const pc = { id: id('promo'), object: 'promotion_code', livemode: false, active: true, code: body.code ?? id('CODE'),
+        promotion: { type: 'coupon', coupon: body.promotion.coupon }, max_redemptions: body.max_redemptions ? Number(body.max_redemptions) : null,
+        times_redeemed: 0, metadata: body.metadata ?? {} };
+      fake.promotionCodes.set(pc.id, pc);
+      return created(pc);
+    }
+    const pcUpd = req.method === 'POST' && url.pathname.match(/^\/v1\/promotion_codes\/([^/]+)$/);
+    if (pcUpd) {
+      const pc = fake.promotionCodes.get(pcUpd[1]);
+      if (!pc) return error(res, 404, 'resource_missing', `No such promotion code: '${pcUpd[1]}'`);
+      if (body.active !== undefined) pc.active = body.active === 'true';
+      return send(res, 200, pc);
+    }
+    // Archiving (active=false): Stripe never deletes a price, nor a product that has prices.
+    const archive = req.method === 'POST' && url.pathname.match(/^\/v1\/(products|prices)\/([^/]+)$/);
+    if (archive) {
+      const x = (archive[1] === 'products' ? fake.products : fake.prices).get(archive[2]);
+      if (!x) return error(res, 404, 'resource_missing', `No such ${archive[1].slice(0, -1)}: '${archive[2]}'`);
+      if (body.active !== undefined) x.active = body.active === 'true';
+      return send(res, 200, x);
     }
     return error(res, 404, 'unknown_route', `The stand-in has no ${req.method} ${url.pathname}`);
   });
