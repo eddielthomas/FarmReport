@@ -26,6 +26,7 @@ import { cn } from '@crm/lib/utils';
 import { Button } from '@crm/components/ui/button';
 import { Textarea } from '@crm/components/ui/input';
 import { sizeText } from './farm-words';
+import { ESRI_ATTRIBUTION } from './credit-words';
 
 // True satellite imagery (keyless) so the boundary reads over real ground —
 // the "satellite-native" substrate the design system asks for.
@@ -36,7 +37,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
       type: 'raster',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
-      attribution: 'Esri, Maxar, Earthstar Geographics',
+      attribution: ESRI_ATTRIBUTION,
     },
   },
   layers: [
@@ -153,7 +154,7 @@ export function GeometryPreview({ geometry, height = 260, className }: {
     try {
       map = new maplibregl.Map({
         container: el, style: SATELLITE_STYLE, center: [0, 20], zoom: 1.4,
-        attributionControl: { compact: true }, maxPitch: 0,
+        attributionControl: {}, maxPitch: 0,
       });
     } catch (e) {
       console.warn('[GeometryPreview] map init failed; showing static fallback', e);

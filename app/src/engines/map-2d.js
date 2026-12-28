@@ -23,7 +23,7 @@ import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 
 // ---- basemap definitions ----------------------------------------------------
 
-const ATTR_ESRI = 'Imagery © Esri, Maxar, Earthstar Geographics';
+const ATTR_ESRI = 'Powered by <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
 const ATTR_OSM  = '© OpenStreetMap contributors';
 
 const SAT_SOURCE = {

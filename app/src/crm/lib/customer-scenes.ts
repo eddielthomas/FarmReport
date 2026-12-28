@@ -25,6 +25,7 @@ import { apiGet } from './api';
 import { GENERATED_CLIENT_PACK } from './solution-pack.generated';
 import { useAuthStore, type SolutionPackSeedScene } from './auth-store';
 import { useTenantStore } from './tenant-store';
+import { ESRI_ATTRIBUTION } from '@crm/components/farm/credit-words';
 
 // ---- API shapes -----------------------------------------------------------
 
@@ -177,7 +178,7 @@ function baseStyleFor(tile: BrandBasemapDef['tile']): maplibregl.StyleSpecificat
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
         maxzoom: 19,
-        attribution: 'Imagery © Esri',
+        attribution: ESRI_ATTRIBUTION,
       },
     },
     layers: [{ id: 'base', type: 'raster', source: 'base' }],

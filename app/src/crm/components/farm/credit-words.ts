@@ -20,10 +20,19 @@ export function copernicusNotice(dates: ReadonlyArray<string | Date | null | und
   return years.length ? `Contains modified Copernicus Sentinel data ${years.join(', ')}.` : null;
 }
 
-// Esri World Imagery: the same words the farm map's credit uses (FarmMap.tsx). Terms to confirm.
-export const ESRI_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
+// Esri World Imagery (docs/core/data-credits.md). Esri asks for "Powered by Esri" plus the
+// layer's own source line, copied word for word from the service's copyrightText
+// (services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer?f=json, read 2026-12-28;
+// Maxar's imagery business is now Vantor). Check it again when Esri changes it.
+export const ESRI_SOURCE = 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
+export const ESRI_URL = 'https://www.esri.com';
+/** Plain text, for places that are not a map's attribution control (the twin illustration). */
+export const ESRI_CREDIT = `Powered by Esri. ${ESRI_SOURCE}`;
+/** For a MapLibre source's `attribution` (HTML): the word Esri linked to esri.com, as Esri recommends. */
+export const ESRI_ATTRIBUTION = `Powered by <a href="${ESRI_URL}" target="_blank" rel="noreferrer">Esri</a> | ${ESRI_SOURCE}`;
 
-// OpenStreetMap: the usual short form, linked to its copyright page. Terms to confirm.
+// OpenStreetMap (docs/core/data-credits.md): the OSMF's accepted short form, linked to the
+// copyright page, which names the ODbL.
 export const OSM_CREDIT = '© OpenStreetMap contributors';
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 

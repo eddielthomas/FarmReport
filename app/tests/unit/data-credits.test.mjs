@@ -1,0 +1,80 @@
+// Provider terms checked against their own pages (docs/core/data-credits.md).
+import test, { describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as words from '../../src/crm/components/farm/credit-words.ts';
+import { politeFetcher } from '../../src/crm/lib/nominatim-polite.ts';
+
+const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+
+describe('Esri World Imagery: "Powered by Esri" and the layer\'s own source line', () => {
+  test('the source line is the service copyrightText, word for word', () => {
+    assert.equal(words.ESRI_SOURCE, 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community');
+  });
+  test('plain text credit names Powered by Esri and the sources', () => {
+    assert.equal(words.ESRI_CREDIT, 'Powered by Esri. Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community');
+  });
+  test('map attribution links the word Esri to esri.com', () => {
+    assert.match(words.ESRI_ATTRIBUTION, /^Powered by <a href="https:\/\/www\.esri\.com" target="_blank" rel="noreferrer">Esri<\/a> \| Source: Esri, Vantor/);
+  });
+  const maps = ['src/crm/components/farm/FarmMap.tsx', 'src/crm/components/farm/BoundaryEditorMap.tsx', 'src/crm/components/farm/BoundaryImport.tsx',
+    'src/crm/components/farm/FindMyFarm.tsx', 'src/crm/pages/farm/studio/StudioMap.tsx'];
+  for (const f of maps) {
+    test(`${f.split('/').at(-1)}: Esri credit, not collapsed on wide maps, no old Maxar line`, () => {
+      const s = read(f);
+      assert.match(s, /attribution: ESRI_ATTRIBUTION/);
+      assert.doesNotMatch(s, /compact: true/);
+      assert.doesNotMatch(s, /Maxar/);
+    });
+  }
+});
+
+describe('OpenStreetMap: credit wording', () => {
+  test('the accepted short form, linked to the copyright page (which names the ODbL)', () => {
+    assert.equal(words.OSM_CREDIT, '© OpenStreetMap contributors');
+    assert.equal(words.OSM_COPYRIGHT_URL, 'https://www.openstreetmap.org/copyright');
+  });
+});
+
+describe('Nominatim usage policy: one request a second, answers cached', () => {
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async (ms) => { t += ms; }, waits: [] };
+  };
+  test('requests are spaced at least one second apart', async () => {
+    const c = clock(); const at = [];
+    const get = politeFetcher(async (u) => { at.push([u, c.now()]); return u; }, { now: c.now, sleep: c.sleep });
+    await Promise.all([get('a'), get('b'), get('c')]);
+    assert.deepEqual(at.map(([, t]) => t), [0, 1000, 2000]);
+  });
+  test('the same lookup is answered from the cache, not sent again', async () => {
+    const c = clock(); let sent = 0;
+    const get = politeFetcher(async (u) => { sent++; return { u }; }, { now: c.now, sleep: c.sleep });
+    const a = await get('x'); const b = await get('x');
+    assert.equal(sent, 1); assert.equal(a, b);
+  });
+  test('a failed answer is not kept, so a retry is sent', async () => {
+    const c = clock(); let sent = 0;
+    const get = politeFetcher(async () => { sent++; return { ok: sent > 1 }; }, { now: c.now, sleep: c.sleep, keep: (r) => r.ok });
+    assert.equal((await get('x')).ok, false);
+    assert.equal((await get('x')).ok, true);
+    assert.equal(sent, 2);
+  });
+  test('a thrown error is not kept and does not block the next request', async () => {
+    const c = clock(); let sent = 0;
+    const get = politeFetcher(async () => { sent++; if (sent === 1) throw new Error('offline'); return 'ok'; }, { now: c.now, sleep: c.sleep });
+    await assert.rejects(get('x'));
+    assert.equal(await get('x'), 'ok');
+  });
+  test('the cache is bounded, oldest out first', async () => {
+    const c = clock(); let sent = 0;
+    const get = politeFetcher(async (u) => { sent++; return u; }, { now: c.now, sleep: c.sleep, max: 2 });
+    await get('a'); await get('b'); await get('c'); await get('a');
+    assert.equal(sent, 4);
+  });
+  test('Find my farm sends its Nominatim lookups through the polite fetcher', () => {
+    const s = read('src/crm/lib/gateway-parcel.ts');
+    assert.match(s, /politeFetcher\(/);
+    assert.doesNotMatch(s, /fetch\(`\$\{NOMINATIM\}/);
+  });
+});

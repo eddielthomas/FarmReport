@@ -37,6 +37,7 @@ import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } f
 import { useHasRole } from '@crm/lib/auth-store';
 import type { ApiError } from '@crm/lib/api';
 import strataPhotoUrl from '@crm/assets/strata-photoreal.jpg';
+import { ESRI_ATTRIBUTION } from '@crm/components/farm/credit-words';
 
 interface FarmProperty {
   id: string; name: string;
@@ -54,7 +55,7 @@ type Tab = 'twin' | 'reports' | 'health';
 const BASE_PAINT = { 'raster-saturation': -0.05, 'raster-contrast': 0.1 };
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8, glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
-  sources: { esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, attribution: 'Esri, Maxar, Earthstar Geographics' } },
+  sources: { esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, attribution: ESRI_ATTRIBUTION } },
   layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0a08' } }, { id: 'esri', type: 'raster', source: 'esri', paint: { ...BASE_PAINT, 'raster-opacity': 1 } }],
 };
 const CATS: TwinCategory[] = ['structure', 'equipment', 'crop', 'field', 'livestock', 'water', 'infra'];
@@ -384,7 +385,7 @@ export function StudioMap() {
   React.useEffect(() => {
     const el = containerRef.current; if (!el || mapRef.current) return;
     let map: maplibregl.Map;
-    try { map = new maplibregl.Map({ container: el, style: SATELLITE_STYLE, center: [-93.63, 42.03], zoom: 13, attributionControl: { compact: true }, maxPitch: 68, doubleClickZoom: false }); }
+    try { map = new maplibregl.Map({ container: el, style: SATELLITE_STYLE, center: [-93.63, 42.03], zoom: 13, attributionControl: {}, maxPitch: 68, doubleClickZoom: false }); }
     catch (e) { console.warn('[StudioMap] WebGL unavailable', e); setFailed(true); return; }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     map.on('error', (ev) => console.warn('[StudioMap] map error', ev?.error ?? ev));

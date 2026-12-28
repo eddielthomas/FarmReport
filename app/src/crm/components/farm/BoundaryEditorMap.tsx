@@ -26,6 +26,7 @@ import {
 import { cn } from '@crm/lib/utils';
 import { geometryBbox, geometryAreaHa, geometryVertexCount } from '@crm/components/farm/BoundaryImport';
 import { sizeText } from '@crm/components/farm/farm-words';
+import { ESRI_ATTRIBUTION } from './credit-words';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 type Ring = [number, number][];
@@ -39,7 +40,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
       type: 'raster',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
-      attribution: 'Esri, Maxar, Earthstar Geographics',
+      attribution: ESRI_ATTRIBUTION,
     },
   },
   layers: [
@@ -153,7 +154,7 @@ export function BoundaryEditorMap({ value, onChange, height = 460, className }: 
   React.useEffect(() => {
     const el = containerRef.current; if (!el || mapRef.current) return;
     let map: maplibregl.Map;
-    try { map = new maplibregl.Map({ container: el, style: SATELLITE_STYLE, center: [-30, 12], zoom: 1.4, attributionControl: { compact: true }, maxPitch: 0 }); }
+    try { map = new maplibregl.Map({ container: el, style: SATELLITE_STYLE, center: [-30, 12], zoom: 1.4, attributionControl: {}, maxPitch: 0 }); }
     catch (e) { console.warn('[BoundaryEditorMap] WebGL unavailable', e); setFailed(true); return; }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('error', (ev) => console.warn('[BoundaryEditorMap] map error', ev?.error ?? ev));

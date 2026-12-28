@@ -19,6 +19,7 @@ import { extractPolygonal } from '@crm/components/farm/BoundaryImport';
 // Reuse the exact graceful-503 semantics + result union from gateway-signals so
 // both gateway clients behave identically.
 import { isUnconfigured, type GatewayResult } from './gateway-signals';
+import { politeFetcher } from './nominatim-polite';
 
 export type { GatewayResult } from './gateway-signals';
 
@@ -140,19 +141,26 @@ function osmToParcel(r: {
   return null;
 }
 
+// Nominatim usage policy: one request a second at most, answers cached (nominatim-polite.ts).
+// The browser identifies the app by its Referer (the site's referrer-policy sends the origin).
+const nominatimGet = politeFetcher(async (url: string): Promise<{ ok: boolean; body: unknown }> => {
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  return res.ok ? { ok: true, body: await res.json() } : { ok: false, body: null };
+}, { keep: (r) => r.ok });
+
 async function osmSearch(q: string): Promise<Parcel | null> {
   const qs = new URLSearchParams({ q, format: 'jsonv2', polygon_geojson: '1', limit: '1', addressdetails: '0' });
-  const res = await fetch(`${NOMINATIM}/search?${qs.toString()}`, { headers: { Accept: 'application/json' } });
+  const res = await nominatimGet(`${NOMINATIM}/search?${qs.toString()}`);
   if (!res.ok) return null;
-  const rows = (await res.json()) as unknown[];
+  const rows = res.body as unknown[];
   return osmToParcel((Array.isArray(rows) ? rows[0] : null) as Parameters<typeof osmToParcel>[0]);
 }
 
 async function osmReverse(lat: number, lon: number): Promise<Parcel | null> {
   const qs = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', polygon_geojson: '1' });
-  const res = await fetch(`${NOMINATIM}/reverse?${qs.toString()}`, { headers: { Accept: 'application/json' } });
+  const res = await nominatimGet(`${NOMINATIM}/reverse?${qs.toString()}`);
   if (!res.ok) return null;
-  const row = (await res.json()) as Parameters<typeof osmToParcel>[0];
+  const row = res.body as Parameters<typeof osmToParcel>[0];
   // Reverse geocode returns the enclosing feature's polygon; if it's oversized,
   // osmToParcel falls back to a field square centered on the requested pin.
   return osmToParcel(row ?? { lat: String(lat), lon: String(lon) });
