@@ -45,9 +45,14 @@ export const US_IMAGERY_SOURCE = 'USDA, USGS The National Map: Orthoimagery';
 export const US_IMAGERY_ACK = 'Map services and data available from U.S. Geological Survey, National Geospatial Program';
 /** Plain text, for places that are not a map's attribution control (the twin illustration). */
 export const US_IMAGERY_CREDIT = `${US_IMAGERY_SOURCE}. ${US_IMAGERY_ACK}`;
-/** For a MapLibre source's `attribution` (HTML): the same words, The National Map linked. */
+/** The short form, for the map's credit control: the full lines wrap to four on a phone and cover
+ *  Studio's notes (owner decision 2026-12-28). USGS only requests the acknowledgement, with no
+ *  restriction, so the control names the source and the full words stay in US_IMAGERY_CREDIT
+ *  (the twin illustration caption) and docs/core/data-credits.md. */
+export const US_IMAGERY_SHORT = 'USDA, USGS The National Map';
+/** For a MapLibre source's `attribution` (HTML): the short form, The National Map linked. */
 export const US_IMAGERY_ATTRIBUTION =
-  `USDA, <a href="${US_IMAGERY_URL}" target="_blank" rel="noreferrer">USGS The National Map</a>: Orthoimagery. ${US_IMAGERY_ACK}`;
+  `USDA, <a href="${US_IMAGERY_URL}" target="_blank" rel="noreferrer">USGS The National Map</a>`;
 
 // OpenStreetMap (docs/core/data-credits.md): the OSMF's accepted short form, linked to the
 // copyright page, which names the ODbL.

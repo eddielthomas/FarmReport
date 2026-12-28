@@ -815,8 +815,10 @@ export function StudioMap() {
             <div className="pointer-events-none absolute inset-0 z-[3]" style={{ background: 'radial-gradient(ellipse at 50% 44%, transparent 52%, rgba(4,5,10,0.5) 100%)' }} aria-hidden />
           )}
 
+          {/* The note and the deleted-object chip sit above the map credit, which wraps to three
+              lines on a phone when both imagery credits show (docs/core/data-credits.md). */}
           {!failed && isolate && property?.boundaries && (
-            <p className={`pointer-events-none absolute z-10 text-[12px] text-white/80 ${isPhone ? 'bottom-10 left-2 right-16 text-left text-[11px]' : 'inset-x-0 top-4 text-center'}`}>The soil layers are an illustration, not a survey of this farm.</p>
+            <p className={`pointer-events-none absolute z-10 text-[12px] text-white/80 ${isPhone ? 'bottom-24 left-2 right-16 text-left text-[11px]' : 'inset-x-0 top-4 text-center'}`}>The soil layers are an illustration, not a survey of this farm.</p>
           )}
 
           {!failed && property && unplaced(property) && (
@@ -827,7 +829,7 @@ export function StudioMap() {
           )}
 
           {deletedName && (
-            <div role="status" className={`absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)] ${isPhone ? 'bottom-10' : 'bottom-4'}`}>
+            <div role="status" className={`absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)] ${isPhone ? 'bottom-24' : 'bottom-8'}`}>
               <span className="truncate">"{deletedName}" was deleted.</span>
               <button onClick={() => { undo(); setDeletedName(null); }} className="font-semibold text-[var(--accent)] hover:underline">Undo</button>
               <button onClick={() => setDeletedName(null)} aria-label="Close" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">×</button>

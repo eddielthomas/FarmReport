@@ -95,6 +95,7 @@ describe('basemap.ts: USGS aerial imagery for US farms', () => {
     assert.equal(basemap.imageryCredit({ us: false, eox: true }), words.IMAGERY_CREDIT);
     assert.equal(basemap.imageryCredit({ us: true, eox: true }), `${words.US_IMAGERY_CREDIT}. ${words.IMAGERY_CREDIT}`);
     assert.equal(basemap.imageryCredit({ us: false, eox: false }), words.IMAGERY_CREDIT);
+    assert.ok(basemap.imageryCredit({ us: true, eox: true }).includes(words.US_IMAGERY_ACK), 'the caption keeps the full USGS acknowledgement');
   });
 });
 

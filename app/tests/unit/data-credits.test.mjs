@@ -15,9 +15,19 @@ describe('USGS The National Map imagery (US farms): the service\'s credit and US
     assert.equal(words.US_IMAGERY_ACK, 'Map services and data available from U.S. Geological Survey, National Geospatial Program');
     assert.equal(words.US_IMAGERY_CREDIT, 'USDA, USGS The National Map: Orthoimagery. Map services and data available from U.S. Geological Survey, National Geospatial Program');
   });
-  test('map attribution: the same words, The National Map linked', () => {
-    assert.equal(words.US_IMAGERY_ATTRIBUTION.replace(/<[^>]+>/g, ''), words.US_IMAGERY_CREDIT);
+  test('map attribution: the short form, The National Map linked (owner decision 2026-12-28)', () => {
+    assert.equal(words.US_IMAGERY_SHORT, 'USDA, USGS The National Map');
+    assert.equal(words.US_IMAGERY_ATTRIBUTION.replace(/<[^>]+>/g, ''), words.US_IMAGERY_SHORT);
+    assert.ok(words.US_IMAGERY_CREDIT.startsWith(words.US_IMAGERY_SHORT));
+    assert.ok(!words.US_IMAGERY_ATTRIBUTION.includes('Geospatial Program'), 'the full acknowledgement stays out of the map control');
     assert.match(words.US_IMAGERY_ATTRIBUTION, /<a href="https:\/\/www\.usgs\.gov\/programs\/national-geospatial-program\/national-map" target="_blank" rel="noreferrer">USGS The National Map<\/a>/);
+  });
+  test('the full acknowledgement stays in the twin caption and in the credits doc', () => {
+    assert.ok(words.US_IMAGERY_CREDIT.includes(words.US_IMAGERY_ACK));
+    const doc = readFileSync(new URL('../../../docs/core/data-credits.md', import.meta.url), 'utf8');
+    assert.ok(doc.includes(`"${words.US_IMAGERY_SHORT}"`), 'doc names the short form');
+    assert.ok(doc.includes(`${words.US_IMAGERY_ACK}.`), 'doc keeps the full acknowledgement');
+    assert.match(doc, /only requests the acknowledgement/);
   });
   test('the two imagery credits never contain each other (MapLibre drops a credit that is part of another)', () => {
     assert.ok(!words.IMAGERY_ATTRIBUTION.includes(words.US_IMAGERY_ATTRIBUTION));
