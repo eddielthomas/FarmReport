@@ -27,13 +27,15 @@ export const OPTIONAL = [
   'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'SELF_SIGNUP', 'NWS_CONTACT', 'WEBHOOKS_SECRET_KEY', 'ANTHROPIC_API_KEY',
   'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
   'ALPHAGEO_GATEWAY_ORIGIN', 'ALPHAGEO_HARVEST_TOKEN',
+  'TRIAL_CARD_SECRET', 'HEALTH_TOKEN',
+  'MINIO_ENDPOINT', 'MINIO_PORT', 'MINIO_SSL', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'MINIO_FIELD_BUCKET',
 ];
 
 // The secrets that must each be different and hard to guess.
 const PASSWORDS = ['POSTGRES_SUPERUSER_PASSWORD', 'FARM_OWNER_PASSWORD', 'FARM_API_PASSWORD',
   'KEYCLOAK_DB_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD', 'OIDC_CLIENT_SECRET', 'JWT_SECRET'];
 // Also compared with the ones above: no secret may be reused for another.
-const KEYS = ['WEBHOOKS_SECRET_KEY', 'RWR_LOCAL_KEK'];
+const KEYS = ['WEBHOOKS_SECRET_KEY', 'RWR_LOCAL_KEK', 'TRIAL_CARD_SECRET', 'HEALTH_TOKEN', 'MINIO_SECRET_KEY'];
 // A secret made by a generator has many different characters; 'aaaa…' or 'abab…' does not.
 const MIN_DISTINCT = 8;
 // Values that are written in this repository for development. Never in production.
@@ -111,7 +113,6 @@ export function checkSettings(env) {
 
   if (given(env, 'TURNSTILE_SITE_KEY') !== given(env, 'TURNSTILE_SECRET_KEY')) bad('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY go together: set both or neither.');
   if (!given(env, 'TURNSTILE_SECRET_KEY')) warn('No Turnstile keys: the contact form refuses every message in production, and self sign-up stays off.');
-  else warn('Turnstile keys are set, but the contact page still has a placeholder site key written into app/contact.html: its form cannot send until the app reads the real key (docs/15_DEPLOYMENT.md, "Needs from the app").');
   if (given(env, 'SELF_SIGNUP') && !/^[01]$/.test(env.SELF_SIGNUP)) bad('SELF_SIGNUP must be 0 (off) or 1 (on).');
   if (env.SELF_SIGNUP === '1' && !given(env, 'TURNSTILE_SECRET_KEY')) warn('SELF_SIGNUP is 1 but there are no Turnstile keys: the app keeps self sign-up off in production without them.');
   if (env.SELF_SIGNUP === '1' && given(env, 'TURNSTILE_SECRET_KEY')) warn('SELF_SIGNUP is 1: anyone can open an account (owner decision 6 in docs/15_DEPLOYMENT.md).');
@@ -124,6 +125,18 @@ export function checkSettings(env) {
   if (!given(env, 'ALPHAGEO_GATEWAY_ORIGIN')) warn('No AlphaGeo gateway: features that relay to it answer "not available".');
   if (given(env, 'STRIPE_SECRET_KEY') !== given(env, 'STRIPE_WEBHOOK_SECRET')) bad('STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET go together: set both or neither.');
   if (given(env, 'STRIPE_SECRET_KEY') && /^sk_test_/.test(env.STRIPE_SECRET_KEY)) warn('STRIPE_SECRET_KEY is a test key: no real payments.');
+  if (given(env, 'TRIAL_CARD_SECRET')) {
+    if (env.TRIAL_CARD_SECRET.length < 32) bad('TRIAL_CARD_SECRET must be at least 32 characters.');
+  } else warn('TRIAL_CARD_SECRET is not set: trials cannot check a card, so self sign-up stays off.');
+  if (given(env, 'HEALTH_TOKEN') && env.HEALTH_TOKEN.length < 16) bad('HEALTH_TOKEN must be at least 16 characters (it is compared as a secret).');
+  // The file store (field uploads) is outside the stack: all of its connection or none.
+  const store = ['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY'];
+  if (store.some((k) => given(env, k)) && !store.every((k) => given(env, k))) bad('MINIO_ENDPOINT, MINIO_ACCESS_KEY and MINIO_SECRET_KEY go together: set all three or none.');
+  if (given(env, 'MINIO_ENDPOINT') && !HOST.test(env.MINIO_ENDPOINT.trim())) bad('MINIO_ENDPOINT must be a plain host name (no https://, no path, no port: the port is MINIO_PORT).');
+  if (given(env, 'MINIO_PORT') && !(/^\d{2,5}$/.test(env.MINIO_PORT) && Number(env.MINIO_PORT) <= 65535)) bad('MINIO_PORT must be a port number.');
+  if (given(env, 'MINIO_SSL') && !/^(true|false)$/.test(env.MINIO_SSL)) bad('MINIO_SSL must be true or false.');
+  if (given(env, 'MINIO_ENDPOINT') && env.MINIO_SSL !== 'true') warn('MINIO_SSL is not true: field uploads would cross the network unencrypted.');
+  if (!given(env, 'MINIO_ENDPOINT')) warn('No file store (MINIO_ENDPOINT): field uploads are not available; nothing a farm customer uses needs it.');
   if (given(env, 'ACME_EMAIL') && !EMAIL.test(env.ACME_EMAIL.trim())) bad('ACME_EMAIL must be an email address (the certificate authority writes there about certificate problems).');
 
   return { problems, warnings };
