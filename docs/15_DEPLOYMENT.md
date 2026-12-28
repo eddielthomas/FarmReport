@@ -5,7 +5,7 @@ Everything needed to run Report.Farm on one server is in the repository. **Nothi
 | File | What it is |
 |---|---|
 | `app/Dockerfile`, `app/.dockerignore` | One image with the API, the built screens and the Python crop and land readers. Used for both the web and the worker process. A second, small target (`site`) is Caddy with the built screens. |
-| `deploy/compose.yml` | The whole stack on one host: proxy (Caddy, TLS), web, worker, a one-shot migrate step, a one-shot database set-up step, PostGIS and Keycloak. |
+| `deploy/compose.yml` | The whole stack on one host: proxy (Caddy, TLS), web, worker, a one-shot migrate step, a one-shot database set-up step, PostGIS and Keycloak; and, only with `--profile geocoder`, our own Nominatim for Find my farm's address lookup. |
 | `deploy/Caddyfile` | The proxy: HTTPS certificates, the screens, `/api/` and `/socket.io/` to the web process, the sign-in pages to Keycloak. |
 | `deploy/production.env.example` | Every setting the stack reads, with a line on each. Copy to `deploy/.env`. |
 | `deploy/check-settings.mjs` | Checks `deploy/.env` before a deploy, without printing any value. |
@@ -28,9 +28,12 @@ worker  the same image with SCAN_WORKER=1: scans, history, weather, land, featur
         workers, scheduled reports, events, the email outbox, closing accounts.
 postgres  PostGIS 16. Not reachable from outside the host.
 keycloak  production mode, its own database, admin console on 127.0.0.1:8290 only.
+nominatim optional (--profile geocoder): Find my farm's address lookup, asked by web only
+          at http://nominatim:8080. Publishes no port.
 
 networks  "edge": proxy, web, worker, keycloak (internet access). "data": postgres and
           everything that logs in to it (internal, no internet). The proxy is not on "data".
+          "geo": nominatim and web (internet access, for the map extract and its changes).
 ```
 
 **The screens are served by Caddy, not by Node.** The image's build stage runs `vite build` (every page in `app/*.html` is an entry in `app/vite.config.js`; a unit test checks none is left out) and the `site` target copies `dist/` into Caddy. Hashed files under `/assets/` are cached for a year, pages are always fetched fresh, so a deploy shows at once. Source maps are built and then deleted. `api/server.mjs` still serves the source pages from `app/` for development and the pilot access gate; that path is not used in this stack, and `ACCESS_GATE` stays `0`.
@@ -76,8 +79,9 @@ Nothing below has been bought, created or asked for. Each is needed before the f
    - a Resend API key and a verified sender for the app's own emails (alerts, reports, notices), plus a reply-to and an internal address for staff notices.
 4. **Stripe keys** (optional for a demo): a secret key and a webhook signing secret. Use test-mode keys until payments are switched on for real; the webhook endpoint is `https://APP_DOMAIN/api/v1/billing/webhook`.
 5. **The AlphaGeo gateway** (optional): its `https://` origin and the token it issued for Report.Farm, and this server's outbound IP added to the gateway's allow-list.
-6. **Optional extras**: Cloudflare Turnstile keys (contact form and self sign-up), an Anthropic API key (the farm assistant), a contact for the US weather service, an S3-compatible file store for field uploads, and an off-server place for backups.
-7. **A password manager entry** to keep the generated secrets in (at least `RWR_LOCAL_KEK`, the database passwords and the Keycloak admin password), separate from the server.
+6. **Address lookup for Find my farm** (owner decision 2026-12-28: our own Nominatim, not the public server): which region to import, and a server big enough for it (see "Address lookup" below). Without it address search says it is not set up; a dropped pin and drawing still work.
+7. **Optional extras**: Cloudflare Turnstile keys (contact form and self sign-up), an Anthropic API key (the farm assistant), a contact for the US weather service, an S3-compatible file store for field uploads, and an off-server place for backups.
+8. **A password manager entry** to keep the generated secrets in (at least `RWR_LOCAL_KEK`, the database passwords and the Keycloak admin password), separate from the server.
 
 ### `deploy/.env`
 
@@ -112,6 +116,11 @@ Make every secret new and different: `openssl rand -base64 33`. Never reuse a va
 | `HEALTH_TOKEN` | no | At least 16 characters. A monitor sending it as `X-Health-Token` sees why `/readyz` says 503. |
 | `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | no | An S3-compatible file store for field uploads (host name only), all three or none. With an endpoint the API refuses to start without the keys (otherwise the client would fall back to the development login), and `/readyz` needs the store to answer. |
 | `MINIO_PORT`, `MINIO_SSL`, `MINIO_FIELD_BUCKET` | no | Its port (default 443), `true`/`false` for https (default `true`), and the bucket (default `report-farm-field-uploads`, made on first use). |
+| `NOMINATIM_URL` | no | Find my farm's address lookup: `http://nominatim:8080` once the geocoder is imported (see "Address lookup"). Unset, address search says it is not set up. The check refuses OpenStreetMap's public server here. |
+| `NOMINATIM_PBF_URL`, `NOMINATIM_REPLICATION_URL` | with the geocoder | The Geofabrik extract to import (`https://…-latest.osm.pbf`) and its daily changes (`…/updates`). The PBF is required when `NOMINATIM_URL` is `http://nominatim:8080`. |
+| `NOMINATIM_DB_PASSWORD` | with the geocoder | The geocoder's own database password (16+ characters, no quotes or backslashes). The image's default is published, so the check refuses it. |
+| `NOMINATIM_US_EXTRAS` | no | `true` also imports US address points (TIGER) and postcodes: better rural US addresses, a bigger and longer import. Default `false`. |
+| `NOMINATIM_SHM_SIZE`, `NOMINATIM_MEMORY_LIMIT` | no | The geocoder's shared memory (default `1g`) and the most memory it may use (default `6g`, so an import cannot starve web and Postgres). Raise both for the whole US. |
 
 Set by `compose.yml` itself, not in `.env`: `NODE_ENV=production`, `APP_ORIGIN`, `CORS_ORIGIN` and `PUBLIC_BASE_URL` (all `https://APP_DOMAIN`), `OIDC_ISSUER_URL` (`https://AUTH_DOMAIN/realms/report-farm`), `OIDC_CLIENT_ID=report-farm`, `TRUST_PROXY=1` (Caddy replaces any `X-Forwarded-For` a client sends), `RWR_VERTICAL=farm`, `MIGRATE_ON_BOOT=0`, the database logins, and the switches that keep background jobs on the worker. RWR's leak-detection feeds, demo sign-in and the pilot access gate are switched off.
 
@@ -124,7 +133,7 @@ The API refuses to start, naming the settings and never their values, when:
 - `NODE_ENV=production` and any required setting is missing or blank: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `APP_ORIGIN`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `JWT_SECRET`, `RWR_LOCAL_KEK`; or `MINIO_ENDPOINT` is set without both keys (`requiredProblems`, in the catalogue file);
 - outside development (anything but `NODE_ENV=development` or `test`): sign-in is not configured, an origin is not https, a development-only setting is set (`ALLOW_DEV_LOGIN`, `DEMO_PORTFOLIO`, `FARM_FEATURES_ONLY`, …), `CORS_ORIGIN` is `*` or a list, or the product is not `farm` (`api/v1/lib/hardening.mjs`, `docs/core/boot-hardening.md`).
 
-Wanted-but-missing settings (`RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `TRIAL_CARD_SECRET`, Turnstile, `NWS_CONTACT`, `WEBHOOKS_SECRET_KEY`) are logged as warnings saying what does not work.
+Wanted-but-missing settings (`RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `TRIAL_CARD_SECRET`, Turnstile, `NWS_CONTACT`, `WEBHOOKS_SECRET_KEY`, `NOMINATIM_URL`) are logged as warnings saying what does not work. The API also refuses to start when `NOMINATIM_URL` is not an http(s) address, or (outside development) is OpenStreetMap's public server, and `NOMINATIM_PUBLIC_FALLBACK` is a development-only setting (`api/v1/farm/geocoder.mjs`).
 
 ## First deploy: from an empty Ubuntu server to a running demo
 
@@ -157,6 +166,40 @@ Run as a user with `sudo`. Commands below are for the server unless they say oth
 12. **Demo data.** Either add a demo customer with `grant-access` and draw its farms, or load the public reference demo (next section, owner decision first).
 13. **Backups.** Run `sudo deploy/backup.sh` once by hand and check the files (see "Backups and restore"), then decide on scheduling.
 14. **Monitoring.** Point an outside uptime check at `https://APP_DOMAIN/api/v1/readyz` (with `X-Health-Token` if the monitor can send headers) and at `https://AUTH_DOMAIN/realms/report-farm/.well-known/openid-configuration`.
+
+## Address lookup (our own Nominatim)
+
+Find my farm turns a typed address, or a dropped pin, into a starting outline. **Owner decision (2026-12-28): we run our own [Nominatim](https://nominatim.org) instead of OpenStreetMap's public server**, whose policy allows one request a second for the whole app and can withdraw access. The browser never calls a geocoder: it asks `GET /api/v1/farm/geo/search?q=` and `GET /api/v1/farm/geo/reverse?lat=&lon=` (`api/v1/farm/geocoder.mjs`), signed in and behind the `auto-trace` switch like the rest of Find my farm. The API checks the input, allows each account `NOMINATIM_PER_MINUTE` lookups a minute (30), keeps answers 10 minutes per account, and passes on only the query: no visitor address, cookie or sign-in reaches the geocoder.
+
+| Where | Lookups go to |
+|---|---|
+| `NOMINATIM_URL` set | that server (in the stack: `http://nominatim:8080`) |
+| production, `NOMINATIM_URL` unset | nowhere: `503 geocoder_unconfigured`, and the screen says "Address search isn't set up on this server yet"; a dropped pin gives a square to trace from, and drawing or importing still works |
+| development only, `NOMINATIM_PUBLIC_FALLBACK=1` | the public server, one request a second for the whole app, with `NOMINATIM_CONTACT` in the User-Agent (empty in the repository; the API warns at start until it is set) |
+
+**The service.** `nominatim` in `deploy/compose.yml` uses `mediagis/nominatim:5.3.3-2026-10-26T11-48` (Nominatim 5.3.3, an exact dated build from [Docker Hub](https://hub.docker.com/r/mediagis/nominatim/tags); settings from the image's [howto](https://github.com/mediagis/nominatim-docker/blob/master/howto.md)). It runs only with `--profile geocoder`, on the "geo" network with web, publishes no port, keeps its database in the `nominatim_data` volume (`/var/lib/postgresql/16/main`), and its health check asks `/status`. Its Postgres memory is set for one state (shared buffers 1 GB, maintenance memory 2 GB, cache 4 GB) under `NOMINATIM_MEMORY_LIMIT` (6 GB).
+
+**Sizes.** The extract sizes are Geofabrik's on 2026-12-28. The planet figures are Nominatim's own [installation guide](https://nominatim.org/release-docs/latest/admin/Installation/). The rest are **estimates, not measured**: the database is scaled at about 12 times the extract (the planet ratio), and the times are guesses for NVMe disks. Measure the first import.
+
+| Region | Extract (`.osm.pbf`) | Database on disk | Memory for the import | Import time | Server for the whole stack |
+|---|---|---|---|---|---|
+| One farm state (Iowa 129 MB, Kansas 113 MB, Nebraska 97 MB, North Dakota 123 MB, Illinois 351 MB) | 0.1 to 0.4 GB | about 2 to 5 GB (estimate) | 4 to 6 GB (the default limit) | about 15 minutes to 2 hours (estimate) | 4 CPU, **16 GB**, 120 GB disk |
+| Whole US (`us-latest.osm.pbf`) | 11.5 GB | about 150 to 250 GB (estimate), more with `NOMINATIM_US_EXTRAS` | 32 GB or more; mount a flatnode volume (below) | about 12 to 24 hours (estimate) | 8+ CPU, **64 GB**, 500 GB NVMe |
+| Planet | not checked | at least 1 TB, growing (Nominatim) | 64 GB minimum, 128 GB strongly recommended (Nominatim) | about 2.5 days on NVMe, 4 to 5 days on ordinary SSDs (Nominatim) | not on this server: a machine of its own |
+
+The base stack alone needs 8 GB (see "What the owner must provide"); a state geocoder adds about 6 GB of memory while importing and less after. For the whole US, raise `NOMINATIM_MEMORY_LIMIT` (e.g. `40g`) and `NOMINATIM_SHM_SIZE` (the image advises about half the memory for big imports), raise the four `POSTGRES_*` values in `compose.yml`, and add `- nominatim_flatnode:/nominatim/flatnode` under its volumes (and `nominatim_flatnode:` under `volumes:`): the image then uses a flatnode file, which it advises for imports this size. If the import stops with exit code 137, it ran out of memory: raise the limit (not tried here: the import tool sizes its cache from the memory it sees, which may be the host's rather than the limit).
+
+**Import** (after "First deploy"; the app keeps working meanwhile):
+
+1. In `deploy/.env`: `NOMINATIM_PBF_URL` (e.g. `https://download.geofabrik.de/north-america/us/iowa/iowa-latest.osm.pbf`), `NOMINATIM_REPLICATION_URL` (e.g. `https://download.geofabrik.de/north-america/us/iowa/updates`), `NOMINATIM_DB_PASSWORD` (`openssl rand -base64 33`), and leave `NOMINATIM_URL` empty for now. `node deploy/check-settings.mjs deploy/.env`.
+2. `docker compose -f deploy/compose.yml --profile geocoder up -d nominatim`, then `docker compose -f deploy/compose.yml logs -f nominatim` until the import finishes and the server starts.
+3. `docker compose -f deploy/compose.yml exec nominatim curl -fsS 'http://127.0.0.1:8080/search?q=Ames&format=jsonv2&limit=1'` should answer a place.
+4. Set `NOMINATIM_URL=http://nominatim:8080`, check the settings again, and `docker compose -f deploy/compose.yml --profile geocoder up -d`. From then on pass `--profile geocoder` on every `up`.
+5. Sign in, open Find my farm, type an address in the imported region.
+
+**Updates.** With `NOMINATIM_REPLICATION_URL` set the service applies Geofabrik's daily changes by itself (`UPDATE_MODE=continuous`). Another region, or a new major Nominatim version, means a fresh import: `docker compose -f deploy/compose.yml --profile geocoder rm -sf nominatim`, `docker volume rm report-farm_nominatim_data`, change the settings or the pinned tag, and start it again; address search answers "not answering" until it is back. The geocoder's database is not backed up: it is rebuilt from OpenStreetMap.
+
+**Credit and privacy.** Answers are OpenStreetMap data, so Find my farm still shows "© OpenStreetMap contributors" with an outline from it (`docs/core/data-credits.md`). What people type now stays on our server (`docs/core/privacy-draft.md`).
 
 ## The hosted demo (owner decision needed first)
 
@@ -233,7 +276,7 @@ For the bucket, with `mc` set up as in the script: `mc mirror --overwrite $B/fil
 
 ## Outbound access the server needs
 
-The server must reach, over HTTPS: the satellite catalogue and its image store (`earth-search.aws.element84.com` and the Amazon S3 buckets it points to), `api.weather.gov`, USDA (`sdmdataaccess.sc.egov.usda.gov`, `pdi.scinet.usda.gov`), USGS (`prd-tnm.s3.amazonaws.com`, `hydro.nationalmap.gov`), `power.larc.nasa.gov`, `mapservices.weather.noaa.gov`, `hazards.fema.gov`, `services2.arcgis.com`, `usdmdataservices.unl.edu`, Resend, the SMTP server, Let's Encrypt, and when set up Anthropic, Stripe, Cloudflare Turnstile, the file store and the AlphaGeo gateway. Customers' webhook addresses can be anywhere, so no outbound allow-list is set. This list was taken from the code and may be incomplete: each feature's notes in `docs/features/` name its sources.
+The server must reach, over HTTPS: the satellite catalogue and its image store (`earth-search.aws.element84.com` and the Amazon S3 buckets it points to), `api.weather.gov`, USDA (`sdmdataaccess.sc.egov.usda.gov`, `pdi.scinet.usda.gov`), USGS (`prd-tnm.s3.amazonaws.com`, `hydro.nationalmap.gov`), `power.larc.nasa.gov`, `mapservices.weather.noaa.gov`, `hazards.fema.gov`, `services2.arcgis.com`, `usdmdataservices.unl.edu`, Resend, the SMTP server, Let's Encrypt, and when set up Anthropic, Stripe, Cloudflare Turnstile, the file store and the AlphaGeo gateway. The geocoder downloads its extract and changes from `download.geofabrik.de`, and with `NOMINATIM_US_EXTRAS=true` the TIGER and postcode files (their host was not checked; the image's `init.sh` names it). The app itself never calls OpenStreetMap's public Nominatim server. Customers' webhook addresses can be anywhere, so no outbound allow-list is set. This list was taken from the code and may be incomplete: each feature's notes in `docs/features/` name its sources.
 
 ## Decisions for the owner
 
@@ -246,6 +289,7 @@ Each has a cautious default already written into the files.
 5. **The hosted demo**: A or B in "The hosted demo".
 6. **Backups off the server**: where, and who pays.
 7. **Source maps** are deleted from the build, so browser error reports point into minified code.
+8. **Address lookup region**: which extract the geocoder imports (one or a few states, or the whole US), which sets the server size (see "Address lookup"), and whether to add the US address points (`NOMINATIM_US_EXTRAS`). Default: none imported, address search off.
 
 ## What has and has not been checked
 
@@ -254,4 +298,4 @@ Checked on the development machine (2026-12-28):
 - `vite build` of every page into a temporary folder: it builds, with only the usual large-chunk warnings. `privacy.html` was missing from the build entries and has been added.
 - `node scripts/dev/test.mjs "tests/unit/*.test.mjs"`, including `hosting-files.test.mjs` (the settings rules; the Dockerfile's copies and production imports; compose's networks, ports, start order and settings; the Caddyfile routes; the backup script) and `settings-catalogue.test.mjs` (every setting the code reads is catalogued and in `app/.env.example`; the production start-up check).
 
-Not checked, because no image may be built or container started here: that the image builds (`npm ci`, the Python wheels on Debian bookworm), that Caddy accepts the Caddyfile, Keycloak in production mode with this configuration and its admin console through the tunnel, the healthchecks, certificates, networks and fixed addresses, `deploy/backup.sh` and the restore commands, the demo restore, `grant-access` inside the container, and sign-in end to end.
+Not checked, because no image may be built or container started here: the Nominatim image, its import, sizes and times, its health check and its updates; that the image builds (`npm ci`, the Python wheels on Debian bookworm), that Caddy accepts the Caddyfile, Keycloak in production mode with this configuration and its admin console through the tunnel, the healthchecks, certificates, networks and fixed addresses, `deploy/backup.sh` and the restore commands, the demo restore, `grant-access` inside the container, and sign-in end to end.

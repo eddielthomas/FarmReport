@@ -37,6 +37,9 @@ export const DEV_ONLY = Object.freeze({
   // The sales demonstration portfolio (docs/core/demo-portfolio.md): demo accounts, the
   // loader and the staff "Switch demo plan" menu. This machine only.
   DEMO_PORTFOLIO: 'demonstration accounts of public reference farms',
+  // Find my farm may ask OpenStreetMap's public server when no NOMINATIM_URL is set
+  // (farm/geocoder.mjs). Production uses our own geocoder only (owner, 2026-12-28).
+  NOMINATIM_PUBLIC_FALLBACK: "address lookups on OpenStreetMap's public server",
 });
 
 // Missing on a public server: the server starts, but this part does not work.
@@ -59,7 +62,7 @@ const TRIAL_CARD_SECRET_WARNING = `TRIAL_CARD_SECRET is not set or shorter than 
 // A key and a secret, but a Stripe address the client refuses (cardCheckConfigured false).
 const STRIPE_API_BASE_WARNING = `STRIPE_API_BASE is not an address Stripe can be reached at here: ${CARD_OFF}`;
 
-const DEV_SWITCHES = new Set(['ALLOW_DEV_LOGIN', 'SKIP_ACCESS_GATE', 'EMAIL_RESEND_DISABLED', 'DEMO_PORTFOLIO']);
+const DEV_SWITCHES = new Set(['ALLOW_DEV_LOGIN', 'SKIP_ACCESS_GATE', 'EMAIL_RESEND_DISABLED', 'DEMO_PORTFOLIO', 'NOMINATIM_PUBLIC_FALLBACK']);
 
 const isSet = (v) => v != null && String(v).trim() !== '' && String(v).trim() !== '0';
 const devOnlyIsSet = (k, v) => (DEV_SWITCHES.has(k) ? isSet(v) : v !== undefined);
@@ -129,7 +132,7 @@ export const CSP_REPORT_ONLY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com https://fonts.openmaptiles.org",
   "img-src 'self' data: blob: https://cartodb-basemaps-a.global.ssl.fastly.net https://server.arcgisonline.com https://services.arcgisonline.com https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://tiles.openfreemap.org https://s3.amazonaws.com https://unpkg.com",
-  "connect-src 'self' https://server.arcgisonline.com https://services.arcgisonline.com https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.openfreemap.org https://fonts.openmaptiles.org https://demotiles.maplibre.org https://s3.amazonaws.com https://challenges.cloudflare.com https://cartodb-basemaps-a.global.ssl.fastly.net https://graph.mapillary.com https://overpass-api.de https://nominatim.openstreetmap.org https://router.project-osrm.org",
+  "connect-src 'self' https://server.arcgisonline.com https://services.arcgisonline.com https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.openfreemap.org https://fonts.openmaptiles.org https://demotiles.maplibre.org https://s3.amazonaws.com https://challenges.cloudflare.com https://cartodb-basemaps-a.global.ssl.fastly.net https://graph.mapillary.com https://overpass-api.de https://router.project-osrm.org",
   "worker-src 'self' blob:",
   "frame-src https://challenges.cloudflare.com https://www.mapillary.com",
   "object-src 'none'",

@@ -1519,6 +1519,10 @@ export async function handleV1(req, res) {
         await cat.setInterest(req, res, mInt[1], method === 'POST'); return true;
       }
 
+      // --- /farm/geo/* — Find my farm's address lookup, through our own Nominatim ---
+      if (path === '/farm/geo/search' && method === 'GET') { await (await import('./farm/geocoder.mjs')).search(req, res, url); return true; }
+      if (path === '/farm/geo/reverse' && method === 'GET') { await (await import('./farm/geocoder.mjs')).reverse(req, res, url); return true; }
+
       // --- /farm/gw/* — AlphaGeo gateway relay (twins, signals, scan, jobs, SSE) ---
       if (path.startsWith('/farm/gw/')) {
         const gw = await tryLoad('farm-gateway');

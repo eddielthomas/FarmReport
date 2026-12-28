@@ -4,9 +4,10 @@
 // have to hand-import GeoJSON.
 // -----------------------------------------------------------------------------
 // Two ways in:
-//   • Type an address   → GET /farm/gw/parcel-by-address?q
-//   • Drop a pin on the  → GET /farm/gw/parcel?lat&lon
-//     satellite map
+//   • Type an address   → GET /farm/gw/parcel-by-address?q, then our own
+//                          address lookup GET /farm/geo/search?q
+//   • Drop a pin on the  → GET /farm/gw/parcel?lat&lon, then GET /farm/geo/reverse
+//     satellite map        (or a square around the pin when lookup is not set up)
 // A resolved parcel boundary is handed up via onParcel(boundary) — the SAME sink
 // the manual BoundaryImport feeds, so review/create are untouched.
 //
@@ -77,7 +78,7 @@ function boundaryCenter(b: Polygonal): [number, number] {
   return n ? [x / n, y / n] : [0, 0];
 }
 
-type Status = 'idle' | 'searching' | 'found' | 'notfound' | 'error';
+type Status = 'idle' | 'searching' | 'found' | 'notfound' | 'lookupoff' | 'error';
 
 export interface FindMyFarmProps {
   /** Called with the resolved parcel boundary — feeds the same state manual import sets. */
@@ -101,11 +102,16 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
 
   // Handle a GatewayResult uniformly for both entry points.
   const consume = React.useCallback((
-    res: { configured: true; parcel: Parcel | null } | { configured: false },
+    res: { configured: true; parcel: Parcel | null; addressLookupOff?: boolean } | { configured: false },
   ) => {
     if (!res.configured) {
       setConfigured(false);
       setStatus('idle');
+      return;
+    }
+    if (res.addressLookupOff) {
+      setStatus('lookupoff');
+      setFound(null);
       return;
     }
     if (!res.parcel) {
@@ -218,6 +224,12 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
         <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)]/60 px-3 py-2 text-[12px] text-[var(--fg-muted)]">
           <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />
           <span>No parcel found there. Try a more specific address, drop the pin on the field, or import the boundary below.</span>
+        </div>
+      )}
+      {status === 'lookupoff' && (
+        <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)]/60 px-3 py-2 text-[12px] text-[var(--fg-muted)]">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />
+          <span>Address search isn't set up on this server yet. Drop a pin on your field in the map, or draw or import your boundary below.</span>
         </div>
       )}
       {status === 'error' && (

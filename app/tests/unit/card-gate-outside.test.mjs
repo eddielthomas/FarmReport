@@ -26,6 +26,7 @@ const GUARDED = {
   'features/water-map/sources.mjs': ['water-map'],                        // FEMA, USGS, USDA
   'features/webhooks/send.mjs': ['webhooks'],                             // the customer's own addresses
   'gateway.mjs': ['auto-trace', 'gateway-scan'],                          // the AlphaGeo gateway relay
+  'geocoder.mjs': ['auto-trace'],                                         // our own Nominatim (Find my farm)
   'land/sources.mjs': ['land-profile', 'report.land'],                    // USDA SDA and CDL, USGS elevation
   'scans/adapters.mjs': ['scan.optical', 'land-profile', 'report.land'],  // the Python readers
   'weather/nws.mjs': ['weather-alerts'],                                  // National Weather Service

@@ -36,8 +36,9 @@ export const ESRI_ATTRIBUTION = `Powered by <a href="${ESRI_URL}" target="_blank
 export const OSM_CREDIT = '© OpenStreetMap contributors';
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 
-/** Whether a Find my farm outline came from OpenStreetMap: the browser's Nominatim fallback,
- *  or the gateway's OpenStreetMap land-use suggestion. */
+/** Whether a Find my farm outline came from OpenStreetMap: our own Nominatim lookup (OSM data,
+ *  so still credited), or the gateway's OpenStreetMap land-use suggestion. A plain square
+ *  around a dropped pin (source 'pin') holds no OpenStreetMap data. */
 export const fromOpenStreetMap = (p: { source?: string; osm?: boolean } | null | undefined): boolean =>
   !!p && (p.source === 'osm' || p.osm === true);
 
