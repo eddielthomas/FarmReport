@@ -398,6 +398,23 @@ describe('two people changing one twin', () => {
     assert.equal((await stored(tenant)).find((x) => x.id === t.id).name, 'Mine');
   });
 
+  test('keeping mine on a version that has moved on again is refused again with the newest copy', async () => {
+    const t = twin();
+    const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;
+    await put(manager, { ...t, name: 'Theirs' }, v0);
+    const first = await put(owner, { ...t, name: 'Mine' }, v0);
+    assert.equal(first.status, 409, first.text);
+    const v2 = (await put(manager, { ...t, name: 'Theirs again' }, first.json.current.updatedAt)).data.updatedAt;
+    const keep = await put(owner, { ...t, name: 'Mine' }, first.json.current.updatedAt);
+    assert.equal(keep.status, 409, keep.text);
+    assert.equal(keep.json.current.name, 'Theirs again');
+    assert.equal(keep.json.current.updatedAt, v2);
+    assert.equal((await stored(tenant)).find((x) => x.id === t.id).name, 'Theirs again');
+    const last = await put(owner, { ...t, name: 'Mine' }, v2);
+    assert.equal(last.status, 200, last.text);
+    assert.notEqual(last.data.updatedAt, v2, 'a new version');
+  });
+
   test('a change sent twice is saved once: one already so is not a conflict', async () => {
     const t = twin();
     const v0 = (await owner.post('/farm/twins', t)).data.updatedAt;

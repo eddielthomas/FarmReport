@@ -67,9 +67,13 @@ browser (`docs/core/studio.md`, open decision T.1). Now they are kept on the ser
   to the microsecond). A change or a delete names the version it was made on. If the twin was
   changed since, nothing is written: the answer is `409 changed_elsewhere` with the twin as it is
   now. The studio keeps the person's change on the page, marked "Not saved", says "Someone else
-  changed … after this page loaded it", and offers **Use their version** (their copy replaces this
-  page's; nothing is sent) or **Keep mine** (sent again on their version, so it replaces theirs).
-  Further edits to that twin stay with the question until they choose. A twin that is gone
+  changed "…" since you opened it, so your change is not saved yet", and offers **Load their
+  version** (their copy replaces this page's; nothing is sent) or **Keep mine** (sent again on
+  their version, so it replaces theirs). Further edits to that twin stay with the question until
+  they choose, and Keep mine sends the latest of them. If a third change lands before Keep mine
+  does, nothing is overwritten: the question comes back with the newest copy. The words are in
+  one place (`conflictText` and `CHANGED_ELSEWHERE_TEXT` in `studio-sync-core.ts`, wording of
+  2026-12-28). A twin that is gone
   (deleted elsewhere, or moved where this person cannot see it) is not added back on its own: the
   choice is **Remove it here** or **Keep mine** (added again). A change the server already has
   (the same content, sent twice) is simply taken, whatever version it names. A new twin whose id
@@ -178,11 +182,11 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 ## Tests
 
 - `node scripts/dev/test.mjs --features twin-store tests/integration/twin-store.test.mjs`
-  (routes, versions and conflicts, requests at the same moment, the per-person policy under the
+  (routes, versions and conflicts, keeping mine on a version that moved on again, requests at the same moment, the per-person policy under the
   app's role, a plan without twins)
 - `node --test tests/unit/twin-store.test.mjs` (the upload, ids, the server's input rules)
 - `node --test tests/unit/studio-sync.test.mjs` (saving: delay, retry, refusals, switching
-  customer, conflicts, the way out, reloading, signing out, a plan without twins, the oldest keys)
+  customer, conflicts and their words, the way out, reloading, signing out, a plan without twins, the oldest keys)
 - `node --test tests/unit/studio-request.test.mjs` (the customer on the request: `api()` and the
   studio's wrapper, with fetch stubbed)
 - `node --test tests/unit/studio-storage.test.mjs` (keys, the oldest keys removed, sign-out)

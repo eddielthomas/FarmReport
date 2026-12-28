@@ -125,7 +125,21 @@ export const SAVE_FAILED_TEXT = "Your last change isn't saved: the server couldn
 export const VIEWER_TEXT = 'Only owners and managers can change these. Ask one of them to make the change.';
 export const LOADING_TEXT = 'Still loading from the server. Try again in a moment.';
 export const SIGNED_OUT_TEXT = 'You are signed out in this browser. Sign in again to make changes.';
-export const CHANGED_ELSEWHERE_TEXT = 'Someone else changed this at the same time, so your change is not saved. It is kept on this page: choose below whether to see their version or keep yours.';
+export const CHANGED_ELSEWHERE_TEXT = 'Someone else changed a twin since you opened it, so your change is not saved yet. It is kept on this page: choose below whether to load their version or keep yours.';
+
+/** The question shown for one twin changed (or removed) elsewhere, and its two buttons. */
+export function conflictText(name: string | null | undefined, theirsThere: boolean): { text: string; theirs: string; mine: string } {
+  const n = name?.trim() ? `"${name.trim()}"` : 'This twin';
+  return theirsThere
+    ? {
+        text: `Someone else changed ${n} since you opened it, so your change is not saved yet. Load their version to drop yours, or keep yours to save it over theirs.`,
+        theirs: 'Load their version', mine: 'Keep mine',
+      }
+    : {
+        text: `${n} is no longer there: someone else deleted it, or moved it where you can't see it, since you opened it. Your change is not saved yet. Remove it here too, or keep yours to add it again.`,
+        theirs: 'Remove it here', mine: 'Keep mine',
+      };
+}
 
 /** What may go on the way out with keepalive, in all (browsers allow about 64 KB). */
 export const KEEPALIVE_BUDGET = 60_000;

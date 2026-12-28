@@ -25,7 +25,7 @@ import { rolesCanEditStudio } from './studio-roles';
 
 export {
   LOAD_FAILED_TEXT, SAVE_FAILED_TEXT, VIEWER_TEXT, LOADING_TEXT, SIGNED_OUT_TEXT, CHANGED_ELSEWHERE_TEXT,
-  blockedText, heldText,
+  blockedText, heldText, conflictText,
   type SyncPhase, type SyncView, type SyncedList, type SyncConflict,
 } from './studio-sync-core';
 

@@ -6,7 +6,7 @@
 
 import * as React from 'react';
 import { useTwinSync, type Twin } from '@crm/lib/twins-store';
-import { blockedText, heldText, useCanEditStudio, type SyncConflict } from '@crm/lib/studio-sync';
+import { blockedText, conflictText, heldText, useCanEditStudio, type SyncConflict } from '@crm/lib/studio-sync';
 import { useCapability } from '@crm/lib/catalogue';
 import { PHONE_QUERY, studioLayout, type StudioLayout } from './studio-layout';
 
@@ -224,18 +224,15 @@ export function TwinSaveNote({ className = '' }: { className?: string }) {
 function ConflictChoice({ conflict, mine, onResolve }: {
   conflict: SyncConflict<Twin>; mine: Twin | null; onResolve: (id: string, choice: 'theirs' | 'mine') => void;
 }) {
-  const name = mine?.name ?? conflict.theirs?.name ?? 'A twin';
+  const name = mine?.name ?? conflict.theirs?.name ?? null;
+  const words = conflictText(name, !!conflict.theirs);
   const btn = 'inline-flex h-7 items-center rounded-[var(--radius-md)] border border-[var(--border-strong)] px-2.5 text-[12px] text-[var(--fg)] hover:border-[var(--accent)]';
   return (
-    <li role="group" aria-label={`Changed by someone else: ${name}`} className="rounded-[var(--radius-md)] border border-[var(--risk-high)] bg-[var(--surface)] p-2.5 text-[var(--fg)]">
-      <p>
-        {conflict.theirs
-          ? `Someone else changed "${name}" after this page loaded it, so your change is not saved yet. Use their version to drop yours, or keep yours to save it over theirs.`
-          : `"${name}" is no longer there: someone else deleted it, or moved it where you can't see it. Your change is not saved. Remove it here too, or keep yours to add it again.`}
-      </p>
+    <li role="group" aria-label={`Changed by someone else: ${name ?? 'a twin'}`} className="rounded-[var(--radius-md)] border border-[var(--risk-high)] bg-[var(--surface)] p-2.5 text-[var(--fg)]">
+      <p>{words.text}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" onClick={() => onResolve(conflict.id, 'theirs')} className={btn}>{conflict.theirs ? 'Use their version' : 'Remove it here'}</button>
-        <button type="button" onClick={() => onResolve(conflict.id, 'mine')} className={btn}>Keep mine</button>
+        <button type="button" onClick={() => onResolve(conflict.id, 'theirs')} className={btn}>{words.theirs}</button>
+        <button type="button" onClick={() => onResolve(conflict.id, 'mine')} className={btn}>{words.mine}</button>
       </div>
     </li>
   );
