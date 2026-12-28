@@ -6,7 +6,7 @@
 // illustration, and it shows no id that could pass for a survey label.
 // Ported from the concept prototype's React-Three-Fiber scene, rewritten in raw
 // three.js (already a dependency) so it needs no new packages:
-//   • Top face   — Esri satellite composite over the twin's AOI center.
+//   • Top face   — open satellite imagery (basemap.ts) over the twin's AOI center.
 //   • Side faces — procedurally-drawn soil strata (topsoil→subsoil→clay→bedrock).
 //   • Bottom     — dark.
 // Map construction is guarded (WebGL can be unavailable in VMs / headless / with
@@ -18,7 +18,8 @@ import * as React from 'react';
 import * as THREE from 'three';
 import { Layers3 } from 'lucide-react';
 import { geomCenter, geomAreaAcres, type Twin } from '@crm/lib/twins-store';
-import { ESRI_CREDIT } from '../credit-words';
+import { IMAGERY_CREDIT } from '../credit-words';
+import { IMAGERY_MAXZOOM, imageryTileUrl } from '../basemap';
 
 function lngLatToTile(lng: number, lat: number, z: number) {
   const n = Math.pow(2, z);
@@ -28,7 +29,7 @@ function lngLatToTile(lng: number, lat: number, z: number) {
   return { x, y, z };
 }
 
-// Compose a 4×4 grid of Esri World Imagery tiles into a single canvas texture.
+// Compose a 4×4 grid of satellite tiles into a single canvas texture.
 function buildSatelliteTexture(center: [number, number], zoom: number, onReady: (t: THREE.Texture) => void) {
   const [lng, lat] = center;
   const t = lngLatToTile(lng, lat, zoom);
@@ -55,7 +56,7 @@ function buildSatelliteTexture(center: [number, number], zoom: number, onReady: 
       const tx = originX + gx, ty = originY + gy;
       img.onload = () => { if (!cancelled) ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); if (++loaded === total) finish(); };
       img.onerror = () => { if (++loaded === total) finish(); };
-      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+      img.src = imageryTileUrl(zoom, tx, ty);
     }
   }
   return () => { cancelled = true; };
@@ -203,7 +204,7 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
     group.add(rim);
     scene.add(group);
 
-    const cancelSat = buildSatelliteTexture(center, 18, (tex) => {
+    const cancelSat = buildSatelliteTexture(center, IMAGERY_MAXZOOM, (tex) => {
       topMat.map = tex; topMat.color.set(0xffffff); topMat.needsUpdate = true;
     });
 
@@ -259,7 +260,7 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
       )}
       <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
         An illustration, not a survey of this land.
-        <span data-credit="" className="ml-1.5 text-[11px] text-white/75">{ESRI_CREDIT}.</span>
+        <span data-credit="" className="ml-1.5 text-[11px] text-white/75">{IMAGERY_CREDIT}.</span>
       </div>
     </div>
   );

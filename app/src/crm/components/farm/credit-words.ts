@@ -20,16 +20,20 @@ export function copernicusNotice(dates: ReadonlyArray<string | Date | null | und
   return years.length ? `Contains modified Copernicus Sentinel data ${years.join(', ')}.` : null;
 }
 
-// Esri World Imagery (docs/core/data-credits.md). Esri asks for "Powered by Esri" plus the
-// layer's own source line, copied word for word from the service's copyrightText
-// (services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer?f=json, read 2026-12-28;
-// Maxar's imagery business is now Vantor). Check it again when Esri changes it.
-export const ESRI_SOURCE = 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
-export const ESRI_URL = 'https://www.esri.com';
-/** Plain text, for places that are not a map's attribution control (the twin illustration). */
-export const ESRI_CREDIT = `Powered by Esri. ${ESRI_SOURCE}`;
-/** For a MapLibre source's `attribution` (HTML): the word Esri linked to esri.com, as Esri recommends. */
-export const ESRI_ATTRIBUTION = `Powered by <a href="${ESRI_URL}" target="_blank" rel="noreferrer">Esri</a> | ${ESRI_SOURCE}`;
+// Satellite map imagery (docs/core/data-credits.md): EOxCloudless 2016, CC BY 4.0. The words are
+// the layer's own attribution, copied word for word from EOX's tile service capabilities
+// (tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml, layer s2cloudless_3857, read 2026-12-28).
+// Only the 2016 (and 2017) layers are CC BY; 2018 onward are non-commercial. The tile URL is in basemap.ts.
+export const IMAGERY_URL = 'https://cloudless.eox.at';
+export const IMAGERY_LICENCE = 'CC BY 4.0';
+export const IMAGERY_LICENCE_URL = 'https://creativecommons.org/licenses/by/4.0/';
+export const IMAGERY_SOURCE = 'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)';
+/** Plain text, for places that are not a map's attribution control (the twin illustration, the 3D globe). */
+export const IMAGERY_CREDIT = `${IMAGERY_SOURCE}, ${IMAGERY_LICENCE}`;
+/** For a MapLibre source's `attribution` (HTML): the same words, with the site and the licence linked. */
+export const IMAGERY_ATTRIBUTION =
+  `EOxCloudless <a href="${IMAGERY_URL}" target="_blank" rel="noreferrer">https://cloudless.eox.at</a> by EOX IT Services GmbH ` +
+  `(Contains modified Copernicus Sentinel data 2016), <a href="${IMAGERY_LICENCE_URL}" target="_blank" rel="noreferrer">${IMAGERY_LICENCE}</a>`;
 
 // OpenStreetMap (docs/core/data-credits.md): the OSMF's accepted short form, linked to the
 // copyright page, which names the ODbL.

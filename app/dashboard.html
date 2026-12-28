@@ -239,6 +239,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 /* CENTER */
 .viewport{grid-row:2;grid-column:2;position:relative;overflow:hidden;background:#000}
 #gc{width:100%;height:100%}
+.gc-credit{position:absolute;right:4px;bottom:4px;z-index:2;max-width:calc(100% - 8px);padding:1px 6px;border-radius:3px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);font:11px/1.35 system-ui,sans-serif;pointer-events:none}
 .scanline{position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,200,255,0.12),transparent);z-index:5;animation:scanmove 8s linear infinite;opacity:.3;pointer-events:none}
 @keyframes scanmove{0%{top:0}100%{top:100%}}
 .vp-bar{position:absolute;top:6px;left:6px;right:6px;display:flex;justify-content:flex-end;align-items:flex-start;pointer-events:none;z-index:20}
@@ -1252,6 +1253,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
   <div id="sunBarMount" style="position:absolute;bottom:8px;left:0;right:0;z-index:35;pointer-events:none"></div>
   <!-- Inline Three.js globe — kept as fallback only; MapLibre globe-projection is canonical. -->
   <canvas id="gc" style="display:none"></canvas>
+  <div id="gcCredit" data-credit="" class="gc-credit" style="display:none"></div>
   <!-- Engine overlay: canonical surface for all viewport modes (MapLibre globe / 2-D / Cesium HD). -->
   <div id="engineMount" style="position:absolute;inset:0;z-index:1"></div>
   <!-- S13 — Procedurally-synthesised SAR backscatter overlay.  Sits between
@@ -1471,6 +1473,9 @@ import{OrbitControls}from'three/addons/controls/OrbitControls.js';
 
 // ===== DATA SOURCE (satellite detection harvest, sub-project 676251 / Demoville A) =====
 import { DS } from "./src/data/detections.js";
+// Satellite tiles and their credit: one place for every map (docs/core/data-credits.md).
+import { imageryTileUrl } from "./src/crm/components/farm/basemap.ts";
+import { IMAGERY_CREDIT } from "./src/crm/components/farm/credit-words.ts";
 
 // ===== ENGINE HOST + UI FEATURE MODULES (Task #90 wiring) =====
 // Runtime config — engines + features look this up before falling back to
@@ -2417,12 +2422,17 @@ function tileToLatLon(x,y,z){
 }
 
 function getTileUrl(x,y,z){
-  if(z>=8)return`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
-  if(z>=5)return`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  if(z>=5)return imageryTileUrl(z,x,y);
   return null;
 }
+// The inline globe is a hidden fallback; when it shows, so does its always-visible credit line
+// (the globe texture is NASA's Blue Marble, the close-up tiles are the open satellite imagery).
+const gcCredit=document.getElementById('gcCredit');
+gcCredit.textContent=`Globe: NASA Earth Observatory. Close up: ${IMAGERY_CREDIT}`;
+function syncGcCredit(){gcCredit.style.display=canvas.style.display==='none'?'none':''}
 
 function loadTilesForView(){
+  syncGcCredit();
   const d=camera.position.length();
   if(d>2.5)return clearTiles();// Too far, just show globe texture
   const la=lookAtLatLon();

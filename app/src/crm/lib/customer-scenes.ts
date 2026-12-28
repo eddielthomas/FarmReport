@@ -25,7 +25,7 @@ import { apiGet } from './api';
 import { GENERATED_CLIENT_PACK } from './solution-pack.generated';
 import { useAuthStore, type SolutionPackSeedScene } from './auth-store';
 import { useTenantStore } from './tenant-store';
-import { ESRI_ATTRIBUTION } from '@crm/components/farm/credit-words';
+import { imageryRasterSource } from '@crm/components/farm/basemap';
 
 // ---- API shapes -----------------------------------------------------------
 
@@ -126,8 +126,8 @@ export const BRAND_GRADIENTS: Record<BrandBasemapId, string> = {
 };
 
 // ---- Tile-source style URLs ----------------------------------------------
-// `satellite` → ESRI World Imagery (matches the existing CustomerDashboard
-// ProjectMap baseline). `dark` and `streets` → CARTO tile sources because
+// `satellite` → the open satellite imagery in basemap.ts (matches the
+// CustomerDashboard ProjectMap baseline). `dark` and `streets` → CARTO tile sources because
 // they ship a free no-key endpoint and read clean under our CSS filters.
 
 function baseStyleFor(tile: BrandBasemapDef['tile']): maplibregl.StyleSpecification {
@@ -173,13 +173,7 @@ function baseStyleFor(tile: BrandBasemapDef['tile']): maplibregl.StyleSpecificat
   return {
     version: 8,
     sources: {
-      base: {
-        type: 'raster',
-        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: ESRI_ATTRIBUTION,
-      },
+      base: imageryRasterSource(),
     },
     layers: [{ id: 'base', type: 'raster', source: 'base' }],
   };

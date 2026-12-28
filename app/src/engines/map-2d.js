@@ -1,8 +1,8 @@
 ﻿// =============================================================================
 // engines/map-2d.js — premium MapLibre + Deck.gl 2D engine
 // -----------------------------------------------------------------------------
-// Defaults to ESRI World Imagery (free, no API key) with a transparent ESRI
-// reference labels overlay. Can be runtime-swapped to OSM streets, dark, or
+// Defaults to open satellite imagery (basemap.ts: free, no API key, credit
+// shown). Can be runtime-swapped to OSM streets, dark, or
 // the OpenFreeMap "liberty" style via setBasemap().
 //
 // Exposes the standard engine contract plus:
@@ -20,31 +20,16 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer, PathLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
+import { imageryRasterSource } from '../crm/components/farm/basemap';
 
 // ---- basemap definitions ----------------------------------------------------
 
-const ATTR_ESRI = 'Powered by <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
 const ATTR_OSM  = '© OpenStreetMap contributors';
 
-const SAT_SOURCE = {
-  type: 'raster',
-  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  // ESRI World Imagery's real tile coverage tops out at z19 in most areas
-  // (some metro areas serve z20). Setting maxzoom=19 lets MapLibre "overzoom"
-  // the z19 tile (blurry but visible) instead of fetching blank z20+ tiles
-  // that return empty responses and leave the dark `bg` layer showing.
-  // The map's overall `maxZoom` is also capped (see Map options) so users
-  // can't zoom past the regime where overzoom still looks acceptable.
-  maxzoom: 19,
-  attribution: ATTR_ESRI,
-};
-const REF_SOURCE = {
-  type: 'raster',
-  tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  maxzoom: 19,
-};
+// The source's maxzoom (basemap.ts) lets MapLibre "overzoom" its last tile
+// (softer but visible) instead of fetching tiles past it. The old
+// reference-labels overlay came from the same provider and went with it.
+const SAT_SOURCE = imageryRasterSource();
 const OSM_SOURCE = {
   type: 'raster',
   tiles: [
@@ -97,14 +82,13 @@ const RISK_HEAT_LAYER = {
   },
 };
 
-/** Build the default style (satellite + reference labels overlay). */
+/** Build the default style (satellite imagery, OSM streets hidden). */
 function buildSatelliteStyle() {
   return {
     version: 8,
     glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: {
       satellite: SAT_SOURCE,
-      reflabels: REF_SOURCE,
       osm: OSM_SOURCE,
       [RISK_HEAT_SOURCE_ID]: RISK_HEAT_SOURCE,
     },
@@ -116,7 +100,6 @@ function buildSatelliteStyle() {
       // of the choppy pop-in that exposes the dark bg layer.
       { id: 'satellite',  type: 'raster',     source: 'satellite',  paint: { 'raster-resampling': 'linear', 'raster-fade-duration': 600 } },
       { id: 'osm',        type: 'raster',     source: 'osm',        layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 600 } },
-      { id: 'reflabels',  type: 'raster',     source: 'reflabels',  paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 600 } },
       RISK_HEAT_LAYER,
     ],
   };
@@ -262,7 +245,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     pitch:     initPitch,
     pitchWithRotate: true,
     dragRotate:      true,
-    attributionControl: false,
+    attributionControl: false, // added below, bottom-right
     // 300ms fade gives label/symbol/raster transitions enough time to
     // breathe during cinematic zoom — 180 was perceptibly choppy.
     fadeDuration:    300,
@@ -271,10 +254,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     // momentary blank-bg flash during in/out toggles).
     maxTileCacheSize: 512,
     maxPitch:        85,
-    // Cap zoom at 20 — ESRI World Imagery's real tile coverage tops out at
-    // z19 (some metro areas have z20). Anything past that and MapLibre
-    // either fetches blank tiles or runs out of overzoom headroom, leaving
-    // the dark `bg` layer visible (the "screen turns blue" symptom).
+    // Cap zoom at 20: past that the overzoomed imagery is too soft to read.
     maxZoom:         20,
   });
   // MapLibre 5's setProjection must run AFTER style.load — calling it
@@ -298,7 +278,9 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   // are now consolidated into the right-rail toolbar (rwr-mt-bar) so we
   // don't duplicate buttons in the corner.
   const scale = new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' });
-  const attr  = new maplibregl.AttributionControl({ compact: true });
+  // Not compact: the imagery credit stays readable on wide screens (folds to an
+  // (i) button only on narrow ones, MapLibre's default).
+  const attr  = new maplibregl.AttributionControl();
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
 
@@ -450,7 +432,6 @@ export async function create({ mount, ds, camera, projection, basemap }) {
         try {
           map.setLayoutProperty('satellite', 'visibility', 'none');
           map.setLayoutProperty('osm',       'visibility', 'visible');
-          map.setLayoutProperty('reflabels', 'visibility', 'none');
         } catch (e) { console.warn('[map-2d] initial streets basemap failed', e); }
       } else if (initBasemap === 'dark') {
         try { map.setStyle(STYLE_DARK); } catch (_) {}
@@ -488,7 +469,6 @@ export async function create({ mount, ds, camera, projection, basemap }) {
         try {
           map.setLayoutProperty('satellite', 'visibility', id === 'satellite' ? 'visible' : 'none');
           map.setLayoutProperty('osm',       'visibility', id === 'streets'   ? 'visible' : 'none');
-          map.setLayoutProperty('reflabels', 'visibility', id === 'satellite' ? 'visible' : 'none');
         } catch (_) {}
       };
       if (!hasInlineSources) {
@@ -1944,7 +1924,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
       }
     }
     // The "Satellite Imagery" layer-stack toggle picks the basemap:
-    //   ON  → ESRI World Imagery + reference labels (osm hidden so it doesn't
+    //   ON  → satellite imagery (osm hidden so it doesn't
     //         cover the imagery from any prior STR/setBasemap interaction).
     //   OFF → OSM streets fallback (so the user always sees a usable basemap;
     //         turning sat off is "give me the street view", not "go blank").
@@ -1957,7 +1937,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
       // satellite/osm raster layers — making setLayoutProperty a silent
       // no-op). setBasemap rebuilds the style when the inline sources are
       // missing, so this works from any starting basemap.
-      //   on  → satellite + reference labels
+      //   on  → satellite
       //   off → OSM streets fallback (so the map never goes blank)
       // If the current basemap already matches, fall back to the inline
       // visibility toggle so the user can turn sat ON/OFF on top of an
@@ -1972,11 +1952,9 @@ export async function create({ mount, ds, camera, projection, basemap }) {
         };
         if (on) {
           setVis('satellite', 'visible');
-          setVis('reflabels', 'visible');
           setVis('osm',       'none');
         } else {
           setVis('satellite', 'none');
-          setVis('reflabels', 'none');
           setVis('osm',       'visible');
         }
       }

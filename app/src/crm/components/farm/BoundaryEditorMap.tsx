@@ -26,7 +26,7 @@ import {
 import { cn } from '@crm/lib/utils';
 import { geometryBbox, geometryAreaHa, geometryVertexCount } from '@crm/components/farm/BoundaryImport';
 import { sizeText } from '@crm/components/farm/farm-words';
-import { ESRI_ATTRIBUTION } from './credit-words';
+import { imageryRasterSource } from './basemap';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 type Ring = [number, number][];
@@ -36,16 +36,11 @@ type Tool = 'edit' | 'move' | 'draw' | 'freehand';
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: ESRI_ATTRIBUTION,
-    },
+    imagery: imageryRasterSource(),
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#0B0A08' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };

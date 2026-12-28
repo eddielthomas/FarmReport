@@ -92,7 +92,7 @@ checked in a browser. What it allows and why:
 | `script-src` | `'self' 'unsafe-inline' 'wasm-unsafe-eval'`, `challenges.cloudflare.com`, `unpkg.com` | inline scripts in the HTML pages, Turnstile, the three-globe textures page; wasm for map/globe code |
 | `style-src` | `'self' 'unsafe-inline'`, `fonts.googleapis.com` | inline styles, Google Fonts CSS |
 | `font-src` | `'self' data:`, `fonts.gstatic.com`, `fonts.openmaptiles.org` | Google Fonts files, map label glyphs |
-| `img-src` | `'self' data: blob:`, ArcGIS (`server.`/`services.arcgisonline.com`), CARTO basemaps (also `cartodb-basemaps-a.global.ssl.fastly.net`, `src/engines/hd-3d.js`), OpenStreetMap tiles, OpenFreeMap, `s3.amazonaws.com` (terrain tiles), `unpkg.com` | map tiles and textures |
+| `img-src` | `'self' data: blob:`, EOX satellite tiles (`tiles.maps.eox.at`), CARTO basemaps (also `cartodb-basemaps-a.global.ssl.fastly.net`, `src/engines/hd-3d.js`), OpenStreetMap tiles, OpenFreeMap, `s3.amazonaws.com` (terrain tiles), `unpkg.com` | map tiles and textures |
 | `connect-src` | `'self'` (also covers same-host websockets) and the same tile/glyph hosts, `demotiles.maplibre.org`, Turnstile, and for older screens `graph.mapillary.com` and `overpass-api.de` (`src/engines/map-2d.js`), `nominatim.openstreetmap.org` (`src/crm/lib/gateway-parcel.ts`), `router.project-osrm.org` (`src/crm/pages/field/DirectionsMap.tsx`) | MapLibre fetches tiles and styles; street view, place search, directions |
 | `worker-src` | `'self' blob:` | MapLibre and Cesium workers |
 | `frame-src` | `challenges.cloudflare.com`, `www.mapillary.com` | the Turnstile widget; the dashboard's street-view frame (`dashboard.html`) |
