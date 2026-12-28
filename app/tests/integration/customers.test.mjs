@@ -468,6 +468,25 @@ describe('suspending and reactivating', () => {
     await one(`UPDATE iam.tenant SET slug = 'erased-' || replace(id::text, '-', ''), status = 'suspended', deleted_at = now() WHERE id = $1 RETURNING id`, [a.id]);
     assert.equal((await listing()).accounts.some((x) => x.id === a.id), false, 'an erased account is not listed');
   });
+  test('a closed account says why it closed: by its owner, or because its paid plan lapsed', async () => {
+    const why = async (id) => { const r = (await listing()).accounts.find((x) => x.id === id); return [r?.closed?.reason, r?.suspended?.reason]; };
+    const owner = await opened();
+    await one(`UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), erase_grace_days = 30 WHERE id = $1 RETURNING id`, [owner.id]);
+    await one(`INSERT INTO iam.audit_event (tenant_id, action, resource, resource_id, payload) VALUES ($1::uuid, 'account.close', 'iam.tenant', $1::text, '{}'::jsonb) RETURNING id`, [owner.id]);
+    assert.deepEqual(await why(owner.id), ['owner', 'Closed by its owner']);
+    const lapsed = await opened();
+    await one(`UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), erase_grace_days = 0 WHERE id = $1 RETURNING id`, [lapsed.id]);
+    assert.deepEqual(await why(lapsed.id), ['lapsed', 'Closed: its paid plan lapsed']);
+    // Closed before 672 recorded erase_grace_days: the close's audit event says why.
+    const older = await opened();
+    await one(`UPDATE iam.tenant SET status = 'suspended', deleted_at = now() - interval '3 days' WHERE id = $1 RETURNING id`, [older.id]);
+    await one(`INSERT INTO iam.audit_event (tenant_id, action, resource, resource_id, payload, created_at)
+               VALUES ($1::uuid, 'account.close', 'iam.tenant', $1::text, '{"reason":"lapsed"}'::jsonb, now() - interval '3 days') RETURNING id`, [older.id]);
+    assert.deepEqual(await why(older.id), ['lapsed', 'Closed: its paid plan lapsed']);
+    // An old lapse, then a later close by its owner: the old record does not count.
+    await db.query(`UPDATE iam.tenant SET deleted_at = now() WHERE id = $1`, [older.id]);
+    assert.deepEqual(await why(older.id), ['owner', 'Closed by its owner']);
+  });
   test('a reason is needed, and the account must exist and be in a state that fits', async () => {
     const a = await opened();
     for (const [body, error] of [[{}, 'reason_required'], [{ reason: '' }, 'reason_required'], [{ reason: 'no' }, 'reason_required'], [{ reason: 'x'.repeat(301) }, 'reason_too_long'],

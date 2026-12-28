@@ -59,7 +59,12 @@ const ACCOUNTS = `
            WHERE u.tenant_id = t.id AND u.status = 'active' AND 'platform:admin' = ANY(u.roles)) AS staff,
          x.started_at AS suspended_at, x.reason AS suspended_reason,
          s.email_state, s.email_at, o.email AS owner_email, o.display_name AS owner_name, o.last_login_at AS owner_signed_in,
-         t.deleted_at AS closed_at, t.erase_grace_days
+         t.deleted_at AS closed_at, t.erase_grace_days,
+         -- Why it closed, as its account.close audit event says (rules.mjs closeReason).
+         (SELECT e.payload->>'reason' FROM iam.audit_event e
+           WHERE t.deleted_at IS NOT NULL AND e.tenant_id = t.id AND e.resource = 'iam.tenant' AND e.action = 'account.close'
+             AND e.created_at >= t.deleted_at - interval '1 minute'
+           ORDER BY e.created_at DESC LIMIT 1) AS close_reason
     FROM iam.tenant t
     LEFT JOIN platform.plan_version p ON p.id = platform.plan_for(t.id)
     LEFT JOIN LATERAL (SELECT z.started_at, z.reason FROM iam.tenant_suspension z
