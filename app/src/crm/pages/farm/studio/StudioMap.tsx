@@ -37,7 +37,7 @@ import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } f
 import { useHasRole } from '@crm/lib/auth-store';
 import type { ApiError } from '@crm/lib/api';
 import strataPhotoUrl from '@crm/assets/strata-photoreal.jpg';
-import { imageryRasterSource } from '@crm/components/farm/basemap';
+import { followUsImagery, imageryRasterSource, setImageryPaint } from '@crm/components/farm/basemap';
 
 interface FarmProperty {
   id: string; name: string;
@@ -390,6 +390,7 @@ export function StudioMap() {
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     map.on('error', (ev) => console.warn('[StudioMap] map error', ev?.error ?? ev));
     mapRef.current = map;
+    followUsImagery(map);
 
     // Photoreal cutaway: redraw the soil-strata slab whenever the camera moves,
     // but only while isolating a property that has a boundary ring.
@@ -675,7 +676,7 @@ export function StudioMap() {
     mSrc?.setData({ type: 'FeatureCollection', features: mids });
   }, [tool, sel, twins, ready]);
 
-  React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setPaintProperty('imagery', 'raster-opacity', opacity); }, [opacity, ready]);
+  React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; setImageryPaint(map, 'imagery', 'raster-opacity', opacity); }, [opacity, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setLayoutProperty('twin-label', 'visibility', showLabels ? 'visible' : 'none'); }, [showLabels, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready) return; map.getCanvas().style.cursor = tool === 'select' ? '' : 'crosshair'; setVerts([]); if (tool !== 'measure') setMeasurePts([]); }, [tool, ready]);
 

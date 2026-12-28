@@ -31,7 +31,7 @@ import maplibregl       from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers';
-import { imageryRasterSource } from '../crm/components/farm/basemap';
+import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
 
 // ── basemap ─────────────────────────────────────────────────────────────────
 // Satellite imagery for the globe view — uses the same imagery (basemap.ts)
@@ -151,6 +151,8 @@ export async function create({ mount, ds, camera }) {
   map.addControl(nav,   'top-right');
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
+  // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
+  followUsImagery(map);
 
   // ---- deck.gl overlay (AOI polys + leak/POI markers) ---------------------
   let popup = null;

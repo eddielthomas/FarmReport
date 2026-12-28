@@ -37,7 +37,7 @@ import { useCapability, useCatalogue } from '@crm/lib/catalogue';
 import { acresText } from './farm-words';
 import { OpenStreetMapCredit } from './Credits';
 import { fromOpenStreetMap } from './credit-words';
-import { imageryRasterSource } from './basemap';
+import { followUsImagery, imageryRasterSource } from './basemap';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
@@ -343,6 +343,7 @@ function PinMap({ onPick, busy, focus }: { onPick: (lat: number, lon: number) =>
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
     map.on('error', (ev) => { console.warn('[FindMyFarm] map error', ev?.error ?? ev); });
     // Belt-and-suspenders: ensure globe even if the style projection is dropped.
     map.on('style.load', () => { try { map.setProjection({ type: 'globe' }); } catch { /* pre-v5 core has no globe */ } });

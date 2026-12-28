@@ -70,9 +70,10 @@ describe('OpenStreetMap and the satellite imagery', () => {
     assert.equal(screen.OSM_COPYRIGHT_URL, 'https://www.openstreetmap.org/copyright');
     assert.match(read('src/crm/components/farm/FindMyFarm.tsx'), /fromOpenStreetMap\(found\) && <OpenStreetMapCredit/);
   });
-  test('the twin illustration carries the same imagery credit as the farm map', () => {
+  test('the twin illustration carries the imagery credit, chosen by place like the farm map', () => {
     assert.match(read('src/crm/components/farm/FarmMap.tsx'), /imageryRasterSource\(\)/);
-    assert.match(read('src/crm/components/farm/studio/ParcelCutaway.tsx'), /\{IMAGERY_CREDIT\}/);
+    assert.match(read('src/crm/components/farm/FarmMap.tsx'), /followUsImagery\(map\)/);
+    assert.match(read('src/crm/components/farm/studio/ParcelCutaway.tsx'), /imageryCredit\(drawn\) : imageryAt\(center\[0\], center\[1\]\)\.credit\}/);
   });
   for (const f of ['src/crm/components/farm/CropHealthPanel.tsx', 'src/crm/features/field-watch/index.tsx', 'src/crm/features/livestock/PasturePanel.tsx', 'src/crm/features/stewardship/GreenCoverPanel.tsx']) {
     test(`${f.split('/').at(-2)}/${f.split('/').at(-1)} prints the Copernicus notice`, () => assert.match(read(f), /<CopernicusCredit dates=\{/));

@@ -20,7 +20,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer, PathLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
-import { imageryRasterSource } from '../crm/components/farm/basemap';
+import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
 
 // ---- basemap definitions ----------------------------------------------------
 
@@ -283,6 +283,8 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   const attr  = new maplibregl.AttributionControl();
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
+  // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
+  followUsImagery(map);
 
   // 3D terrain — added on first style load + re-added after any setStyle()
   // swap. The wrapped TerrainControl gives users a one-click toggle in the

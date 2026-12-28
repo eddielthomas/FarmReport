@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
-import { imageryRasterSource } from '@crm/components/farm/basemap';
+import { followUsImagery, imageryRasterSource } from '@crm/components/farm/basemap';
 import { useDashboardStore } from '../store';
 
 interface GisLayer {
@@ -56,6 +56,7 @@ export function MapViewport() {
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('load', () => { loadedRef.current = true; });
     mapRef.current = map;
+    followUsImagery(map);
     return () => { map.remove(); mapRef.current = null; loadedRef.current = false; };
   }, []);
 

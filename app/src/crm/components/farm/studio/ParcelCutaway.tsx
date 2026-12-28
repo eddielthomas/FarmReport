@@ -18,8 +18,7 @@ import * as React from 'react';
 import * as THREE from 'three';
 import { Layers3 } from 'lucide-react';
 import { geomCenter, geomAreaAcres, type Twin } from '@crm/lib/twins-store';
-import { IMAGERY_CREDIT } from '../credit-words';
-import { IMAGERY_MAXZOOM, imageryTileUrl } from '../basemap';
+import { imageryAt, imageryCredit } from '../basemap';
 
 function lngLatToTile(lng: number, lat: number, z: number) {
   const n = Math.pow(2, z);
@@ -29,9 +28,14 @@ function lngLatToTile(lng: number, lat: number, z: number) {
   return { x, y, z };
 }
 
-// Compose a 4×4 grid of satellite tiles into a single canvas texture.
-function buildSatelliteTexture(center: [number, number], zoom: number, onReady: (t: THREE.Texture) => void) {
+// Compose a 4×4 grid of satellite tiles into a single canvas texture: USGS aerial tiles (z16) for a
+// US farm, EOX (z15) elsewhere (basemap.ts imageryAt). A USGS tile that fails is filled with the
+// EOX tile that covers it, so the top never shows a hole.
+function buildSatelliteTexture(center: [number, number], onReady: (t: THREE.Texture, drawn: { us: boolean; eox: boolean }) => void) {
   const [lng, lat] = center;
+  const src = imageryAt(lng, lat);
+  const zoom = src.maxzoom;
+  const eox = imageryAt(NaN, NaN);
   const t = lngLatToTile(lng, lat, zoom);
   const GRID = 4, TILE = 256, SIZE = GRID * TILE;
   const canvas = document.createElement('canvas');
@@ -42,21 +46,31 @@ function buildSatelliteTexture(center: [number, number], zoom: number, onReady: 
   const originX = Math.floor(t.x) - GRID / 2 + 1;
   const originY = Math.floor(t.y) - GRID / 2 + 1;
   let loaded = 0, cancelled = false;
+  const drawn = { us: false, eox: false };
   const total = GRID * GRID;
   const finish = () => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    if (!cancelled) onReady(tex);
+    if (!cancelled) onReady(tex, drawn);
   };
   for (let gy = 0; gy < GRID; gy++) {
     for (let gx = 0; gx < GRID; gx++) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       const tx = originX + gx, ty = originY + gy;
-      img.onload = () => { if (!cancelled) ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); if (++loaded === total) finish(); };
-      img.onerror = () => { if (++loaded === total) finish(); };
-      img.src = imageryTileUrl(zoom, tx, ty);
+      img.onload = () => { if (!cancelled) { ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); drawn[src.us ? 'us' : 'eox'] = true; } if (++loaded === total) finish(); };
+      img.onerror = () => {
+        if (!src.us || cancelled) { if (++loaded === total) finish(); return; }
+        // The EOX tile one level up holds this tile in one quarter of it.
+        const up = new Image();
+        up.crossOrigin = 'anonymous';
+        const dz = zoom - eox.maxzoom, k = 2 ** dz;
+        up.onload = () => { if (!cancelled) { ctx.drawImage(up, (tx % k) * (TILE / k), (ty % k) * (TILE / k), TILE / k, TILE / k, gx * TILE, gy * TILE, TILE, TILE); drawn.eox = true; } if (++loaded === total) finish(); };
+        up.onerror = () => { if (++loaded === total) finish(); };
+        up.src = eox.tileUrl(eox.maxzoom, Math.floor(tx / k), Math.floor(ty / k));
+      };
+      img.src = src.tileUrl(zoom, tx, ty);
     }
   }
   return () => { cancelled = true; };
@@ -120,6 +134,8 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [failed, setFailed] = React.useState(false);
   const center = React.useMemo(() => geomCenter(twin.geom), [twin.geom]);
+  // Which imagery the top shows: what the place gets until the tiles are in, then what was drawn.
+  const [drawn, setDrawn] = React.useState<{ us: boolean; eox: boolean } | null>(null);
   const acres = geomAreaAcres(twin.geom);
 
   React.useEffect(() => {
@@ -204,7 +220,9 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
     group.add(rim);
     scene.add(group);
 
-    const cancelSat = buildSatelliteTexture(center, IMAGERY_MAXZOOM, (tex) => {
+    setDrawn(null);
+    const cancelSat = buildSatelliteTexture(center, (tex, d) => {
+      setDrawn(d);
       topMat.map = tex; topMat.color.set(0xffffff); topMat.needsUpdate = true;
     });
 
@@ -260,7 +278,7 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
       )}
       <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
         An illustration, not a survey of this land.
-        <span data-credit="" className="ml-1.5 text-[11px] text-white/75">{IMAGERY_CREDIT}.</span>
+        <span data-credit="" className="ml-1.5 text-[11px] text-white/75">{drawn && (drawn.us || drawn.eox) ? imageryCredit(drawn) : imageryAt(center[0], center[1]).credit}.</span>
       </div>
     </div>
   );

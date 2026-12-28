@@ -26,7 +26,7 @@ import { cn } from '@crm/lib/utils';
 import { Button } from '@crm/components/ui/button';
 import { Textarea } from '@crm/components/ui/input';
 import { sizeText } from './farm-words';
-import { imageryRasterSource } from './basemap';
+import { followUsImagery, imageryRasterSource } from './basemap';
 
 // True satellite imagery (keyless) so the boundary reads over real ground —
 // the "satellite-native" substrate the design system asks for.
@@ -158,6 +158,7 @@ export function GeometryPreview({ geometry, height = 260, className }: {
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
     // Swallow non-fatal runtime map errors (tile fetch, WebGL context lost)
     // so they never bubble into React's render error path.
     map.on('error', (ev) => { console.warn('[GeometryPreview] map error', ev?.error ?? ev); });

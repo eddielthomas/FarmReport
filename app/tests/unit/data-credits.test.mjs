@@ -7,6 +7,24 @@ import { politeFetcher } from '../../src/crm/lib/nominatim-polite.ts';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
+describe('USGS The National Map imagery (US farms): the service\'s credit and USGS\'s acknowledgement', () => {
+  test('the source is the service\'s own credit text, without the refresh date', () => {
+    assert.equal(words.US_IMAGERY_SOURCE, 'USDA, USGS The National Map: Orthoimagery');
+  });
+  test('the acknowledgement is the one USGS\'s terms FAQ requests, word for word', () => {
+    assert.equal(words.US_IMAGERY_ACK, 'Map services and data available from U.S. Geological Survey, National Geospatial Program');
+    assert.equal(words.US_IMAGERY_CREDIT, 'USDA, USGS The National Map: Orthoimagery. Map services and data available from U.S. Geological Survey, National Geospatial Program');
+  });
+  test('map attribution: the same words, The National Map linked', () => {
+    assert.equal(words.US_IMAGERY_ATTRIBUTION.replace(/<[^>]+>/g, ''), words.US_IMAGERY_CREDIT);
+    assert.match(words.US_IMAGERY_ATTRIBUTION, /<a href="https:\/\/www\.usgs\.gov\/programs\/national-geospatial-program\/national-map" target="_blank" rel="noreferrer">USGS The National Map<\/a>/);
+  });
+  test('the two imagery credits never contain each other (MapLibre drops a credit that is part of another)', () => {
+    assert.ok(!words.IMAGERY_ATTRIBUTION.includes(words.US_IMAGERY_ATTRIBUTION));
+    assert.ok(!words.US_IMAGERY_ATTRIBUTION.includes(words.IMAGERY_ATTRIBUTION));
+  });
+});
+
 describe('EOxCloudless 2016 imagery: the layer\'s own credit and its CC BY 4.0 licence', () => {
   test('the source line is the layer\'s attribution in EOX\'s capabilities, word for word', () => {
     assert.equal(words.IMAGERY_SOURCE, 'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)');

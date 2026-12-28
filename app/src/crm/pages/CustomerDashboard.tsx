@@ -35,7 +35,7 @@ import {
 import { CoachmarkTour } from '@crm/components/ui/coachmark';
 import { TOURS } from '@crm/lib/tours';
 import { GisLayersCard, type GisLayer } from '@crm/components/gis/GisLayersCard';
-import { imageryRasterSource } from '@crm/components/farm/basemap';
+import { followUsImagery, imageryRasterSource } from '@crm/components/farm/basemap';
 import {
   applyBrandStyle, applySarOverlay, sarOverlayStyle,
   fetchMyProjects, fetchProjectScenes,
@@ -517,6 +517,7 @@ function ProjectMap({ lead, tenantSlug, gisLayers = [] }:
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
 
     map.on('load', () => {
       loadedRef.current = true;
@@ -795,6 +796,7 @@ function HeroSceneMap({ scene }: { scene: CustomerScene }) {
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
     return () => { map.remove(); mapRef.current = null; };
     // We intentionally do NOT include `scene` here — the dep effect below
     // handles every subsequent scene change.

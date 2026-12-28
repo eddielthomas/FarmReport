@@ -17,7 +17,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { popupLines } from '@crm/lib/map-popup';
 import { MapPinned, Droplets, Waves, Home, Sprout, Hexagon } from 'lucide-react';
-import { imageryRasterSource } from './basemap';
+import { followUsImagery, imageryRasterSource } from './basemap';
 
 // Keyless open satellite imagery (basemap.ts) — a true satellite canvas that
 // paints without an API key or an external style JSON (the Carto vector style
@@ -158,6 +158,7 @@ export function FarmMap({ boundary, parcels, zones, className = '' }: FarmMapPro
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     mapRef.current = map;
+    followUsImagery(map);
     map.on('error', (ev) => { console.warn('[FarmMap] map error', ev?.error ?? ev); });
     map.on('load', () => {
       setReady(true);

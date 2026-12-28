@@ -35,6 +35,20 @@ export const IMAGERY_ATTRIBUTION =
   `EOxCloudless <a href="${IMAGERY_URL}" target="_blank" rel="noreferrer">https://cloudless.eox.at</a> by EOX IT Services GmbH ` +
   `(Contains modified Copernicus Sentinel data 2016), <a href="${IMAGERY_LICENCE_URL}" target="_blank" rel="noreferrer">${IMAGERY_LICENCE}</a>`;
 
+// Sharper aerial imagery for US farms (docs/core/data-credits.md): USGS The National Map,
+// USGSImageryOnly (mostly 1 m USDA NAIP). Public domain, no restrictions; USGS asks for an
+// acknowledgement. The first part is the service's own credit text (its copyrightText, read
+// 2026-12-28, minus the refresh date); the second is the acknowledgement USGS's terms FAQ requests
+// (usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map). The tile URL is in basemap.ts.
+export const US_IMAGERY_URL = 'https://www.usgs.gov/programs/national-geospatial-program/national-map';
+export const US_IMAGERY_SOURCE = 'USDA, USGS The National Map: Orthoimagery';
+export const US_IMAGERY_ACK = 'Map services and data available from U.S. Geological Survey, National Geospatial Program';
+/** Plain text, for places that are not a map's attribution control (the twin illustration). */
+export const US_IMAGERY_CREDIT = `${US_IMAGERY_SOURCE}. ${US_IMAGERY_ACK}`;
+/** For a MapLibre source's `attribution` (HTML): the same words, The National Map linked. */
+export const US_IMAGERY_ATTRIBUTION =
+  `USDA, <a href="${US_IMAGERY_URL}" target="_blank" rel="noreferrer">USGS The National Map</a>: Orthoimagery. ${US_IMAGERY_ACK}`;
+
 // OpenStreetMap (docs/core/data-credits.md): the OSMF's accepted short form, linked to the
 // copyright page, which names the ODbL.
 export const OSM_CREDIT = '© OpenStreetMap contributors';
