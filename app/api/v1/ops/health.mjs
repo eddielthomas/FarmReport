@@ -6,8 +6,11 @@
 // that arrive while a check is under way share it, so a flood of probes is one query. A database that does not answer within three seconds is
 // down. The database's own error text is never sent; the code is logged.
 //
+// With MINIO_ENDPOINT set the file store must answer too (same three-second limit);
+// without it the store is not used and not checked.
+//
 // HEALTH_TOKEN (16 characters or more), sent as the X-Health-Token header, adds the
-// detail: database, migrations, features left out, request counts, uptime.
+// detail: database, migrations, file store, features left out, request counts, uptime.
 // =============================================================================
 
 import { q } from '../db/pool.mjs';
@@ -20,7 +23,7 @@ const CACHE_MS = 2_000;
 const DB_WAIT_MS = 3_000;
 
 let shipped = null;
-let last = null;   // { at, db, migrations }
+let last = null;   // { at, db, migrations, s3 }
 let inflight = null;
 
 function probe() {
@@ -41,8 +44,23 @@ async function check() {
     if (e?.code === '42P01') { db = 'up'; migrations = migrationGap(shipped, []); }   // no ledger yet: nothing applied
     else console.warn('[readyz] database check failed:', e?.code ?? 'error');
   } finally { clearTimeout(timer); }
-  last = { at: Date.now(), db, migrations };
+  const s3 = await checkStore();
+  last = { at: Date.now(), db, migrations, s3 };
   return last;
+}
+
+async function checkStore() {
+  if (!String(process.env.MINIO_ENDPOINT ?? '').trim()) return 'not_used';
+  let timer;
+  try {
+    const wait = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), DB_WAIT_MS); });
+    const { storeAnswers } = await import('../lib/minio.mjs');
+    await Promise.race([storeAnswers(), wait]);
+    return 'up';
+  } catch (e) {
+    console.warn('[readyz] file store check failed:', e?.code ?? 'error');
+    return 'down';
+  } finally { clearTimeout(timer); }
 }
 
 // → { status, body } for either readyz path.

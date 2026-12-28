@@ -4,7 +4,8 @@
 // Pure: no database, no clock. ops/health.mjs gathers the facts and calls these.
 //
 // Ready means: the database answers, every migration this build ships is in the
-// ledger (public._migrations), and the process is not shutting down. Anyone may ask;
+// ledger (public._migrations), the file store answers when one is set up
+// (MINIO_ENDPOINT; s3 'up' | 'down' | 'not_used'), and the process is not shutting down. Anyone may ask;
 // only a caller with the health token sees why (docs/core/lifecycle.md).
 // =============================================================================
 
@@ -20,9 +21,9 @@ export function migrationGap(expected, applied) {
   return { expected: expected.length, applied: expected.length - missing.length, missing };
 }
 
-// state: { db: 'up'|'down', migrations: migrationGap()|null, stopping: boolean }
+// state: { db: 'up'|'down', migrations: migrationGap()|null, stopping: boolean, s3?: 'up'|'down'|'not_used' }
 export const isReady = (state) =>
-  !state.stopping && state.db === 'up' && !!state.migrations && state.migrations.missing.length === 0;
+  !state.stopping && state.db === 'up' && !!state.migrations && state.migrations.missing.length === 0 && state.s3 !== 'down';
 
 // → { status, body }. The body without detail is only { ok }: no database error text,
 // no names, nothing a stranger could use. Detail is for the operator's monitor.
@@ -35,6 +36,7 @@ export function readyReply(state, { detail = false, extra = {} } = {}) {
       db: state.db,
       migrations: m ? { expected: m.expected, applied: m.applied, missing: m.missing.slice(0, SHOWN_MISSING) } : null,
       stopping: !!state.stopping,
+      ...(state.s3 === undefined ? {} : { s3: state.s3 }),
       ...extra,
     };
   }

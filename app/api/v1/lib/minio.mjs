@@ -16,7 +16,8 @@
 let _mc = null;
 let _bucketReady = false;
 
-const FIELD_BUCKET = process.env.MINIO_FIELD_BUCKET ?? 'rwr-field-uploads';
+// || not ??: the stack passes an unset setting as an empty value.
+const FIELD_BUCKET = process.env.MINIO_FIELD_BUCKET || 'rwr-field-uploads';
 
 async function getClient() {
   if (_mc) return _mc;
@@ -26,8 +27,8 @@ async function getClient() {
     endPoint:  process.env.MINIO_ENDPOINT  ?? 'localhost',
     // Default 9000 matches infra/docker-compose.yml; the orchestrator brief
     // mentions 39000 — both honoured via MINIO_PORT env override.
-    port:      Number(process.env.MINIO_PORT ?? 9000),
-    useSSL:    (process.env.MINIO_SSL ?? 'false') === 'true',
+    port:      Number(process.env.MINIO_PORT || 9000),
+    useSSL:    (process.env.MINIO_SSL || 'false') === 'true',
     accessKey: process.env.MINIO_ACCESS_KEY ?? 'rwr-admin',
     secretKey: process.env.MINIO_SECRET_KEY ?? 'rwr-admin-secret',
   });
@@ -60,6 +61,14 @@ export async function signedGetUrl(bucket, key, ttlSeconds = 3600) {
 }
 
 export function getFieldBucketName() { return FIELD_BUCKET; }
+
+// For /readyz: does the store answer? A missing bucket is fine (made on first use);
+// a store that cannot be reached, or refuses the keys, throws.
+export async function storeAnswers() {
+  const mc = await getClient();
+  await mc.bucketExists(FIELD_BUCKET);
+  return true;
+}
 
 // Removes every object under a prefix (an erased account's uploads).
 export async function removePrefix(bucket, prefix) {
