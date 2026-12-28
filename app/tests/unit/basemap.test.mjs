@@ -31,6 +31,182 @@ describe('basemap.ts: the open imagery, in one place', () => {
   });
 });
 
+describe('basemap.ts: USGS aerial imagery for US farms', () => {
+  test('the USGS tile address: The National Map, row is y, column is x', () => {
+    assert.equal(basemap.US_IMAGERY_HOST, 'https://basemap.nationalmap.gov');
+    assert.equal(basemap.US_IMAGERY_TILES, 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}');
+    assert.equal(basemap.usImageryTileUrl(16, 15723, 24320), 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/16/24320/15723');
+    assert.equal(basemap.US_IMAGERY_MAXZOOM, 16, 'the cache stops at level 16; 17 answers 404');
+    assert.equal(basemap.US_IMAGERY_MINZOOM, 11);
+  });
+  test('the USGS host is not an Esri host', () => {
+    assert.doesNotMatch(basemap.US_IMAGERY_TILES, /arcgisonline|arcgis\.com/);
+  });
+  const IN = {
+    'Ames, Iowa': [-93.63, 42.03], 'Central Valley, California': [-120.5, 36.8], 'Salinas Valley': [-121.6, 36.6],
+    'Yakima, Washington': [-120.5, 46.6], 'Red River Valley, North Dakota': [-96.9, 47.9], 'Kansas wheat': [-98.0, 38.5],
+    'Mississippi Delta': [-90.7, 33.4], 'Florida, Lake Okeechobee': [-80.9, 26.9], 'Imperial Valley (El Centro)': [-115.56, 32.79],
+    'Lancaster County, Pennsylvania': [-76.3, 40.0], 'Aroostook, Maine': [-68.0, 46.7], 'Door County, Wisconsin': [-87.2, 45.0],
+    'The Thumb, Michigan': [-83.1, 43.6], 'Maui': [-156.45, 20.85], 'Puerto Rico': [-66.5, 18.2], 'St Croix': [-64.75, 17.73],
+    'Guam': [144.78, 13.45], 'Saipan': [145.74, 15.18], 'American Samoa': [-170.71, -14.3], 'Lubbock, Texas': [-101.85, 33.58],
+  };
+  const OUT = {
+    'Leamington, Ontario': [-82.6, 42.05], 'Windsor, Ontario': [-83.03, 42.31], 'Toronto': [-79.4, 43.7], 'Niagara-on-the-Lake': [-79.07, 43.25],
+    'Victoria, BC': [-123.37, 48.43], 'Saskatoon': [-106.6, 52.1], 'Cornwall, Ontario': [-74.73, 45.02], 'St Stephen, New Brunswick': [-67.27, 45.19],
+    'Campobello Island': [-66.95, 44.87], 'Mexicali': [-115.45, 32.62], 'Tijuana': [-117.03, 32.52], 'Ciudad Juarez': [-106.45, 31.7],
+    'Monterrey': [-100.3, 25.6], 'Reynosa': [-98.28, 26.08], 'Nogales, Sonora': [-110.94, 31.3], 'Grand Bahama': [-78.7, 26.6],
+    'Tortola, BVI': [-64.62, 18.43], 'Havana': [-82.38, 23.13], 'Bermuda': [-64.78, 32.3], 'Anchorage, Alaska (10 m, licensed)': [-149.9, 61.2],
+    "Chateau d'Yquem": [-0.33, 44.55], 'Gallipoli, Italy': [17.99, 40.06], 'Sydney': [151.2, -33.87], 'null island': [0, 0],
+  };
+  for (const [name, [lng, lat]] of Object.entries(IN)) test(`USGS for ${name}`, () => assert.ok(basemap.usImageryBoxAt(lng, lat), name));
+  for (const [name, [lng, lat]] of Object.entries(OUT)) test(`EOX for ${name}`, () => assert.equal(basemap.usImageryBoxAt(lng, lat), null, name));
+  test('every box is a real box with a name', () => {
+    for (const b of basemap.US_IMAGERY_BOXES) {
+      assert.equal(b.length, 5);
+      assert.ok(b[0] < b[2] && b[1] < b[3], b[4]);
+      assert.ok(b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90, b[4]);
+      assert.ok(typeof b[4] === 'string' && b[4].length > 2);
+    }
+  });
+  test('usesUsImagery takes a point, a {lng, lat} or a bbox (judged by its centre); nonsense is no', () => {
+    assert.equal(basemap.usesUsImagery([-93.63, 42.03]), true);
+    assert.equal(basemap.usesUsImagery({ lng: -93.63, lat: 42.03 }), true);
+    assert.equal(basemap.usesUsImagery([-93.7, 42.0, -93.6, 42.1]), true);
+    assert.equal(basemap.usesUsImagery([-0.34, 44.54, -0.32, 44.56]), false);
+    assert.equal(basemap.usesUsImagery(null), false);
+    assert.equal(basemap.usesUsImagery([]), false);
+    assert.equal(basemap.usImageryBoxAt(NaN, 42), null);
+  });
+  test('the USGS MapLibre source: field zoom only, bounded to its box, USGS credit', () => {
+    const box = basemap.usImageryBoxAt(-93.63, 42.03);
+    assert.deepEqual(basemap.usImageryRasterSource(box), { type: 'raster', tiles: [basemap.US_IMAGERY_TILES], tileSize: 256, minzoom: 11, maxzoom: 16, attribution: words.US_IMAGERY_ATTRIBUTION, bounds: [...box] });
+    assert.equal('bounds' in basemap.usImageryRasterSource(), false);
+  });
+  test('imageryAt: USGS z16 and its credit in the US, EOX z15 elsewhere', () => {
+    const us = basemap.imageryAt(-93.63, 42.03);
+    assert.equal(us.us, true); assert.equal(us.maxzoom, 16); assert.equal(us.credit, words.US_IMAGERY_CREDIT);
+    assert.equal(us.tileUrl(16, 1, 2), basemap.usImageryTileUrl(16, 1, 2));
+    const fr = basemap.imageryAt(-0.33, 44.55);
+    assert.equal(fr.us, false); assert.equal(fr.maxzoom, 15); assert.equal(fr.credit, words.IMAGERY_CREDIT);
+    assert.equal(fr.tileUrl(15, 1, 2), basemap.imageryTileUrl(15, 1, 2));
+  });
+  test('imageryCredit names what was drawn: USGS, EOX, or both', () => {
+    assert.equal(basemap.imageryCredit({ us: true, eox: false }), words.US_IMAGERY_CREDIT);
+    assert.equal(basemap.imageryCredit({ us: false, eox: true }), words.IMAGERY_CREDIT);
+    assert.equal(basemap.imageryCredit({ us: true, eox: true }), `${words.US_IMAGERY_CREDIT}. ${words.IMAGERY_CREDIT}`);
+    assert.equal(basemap.imageryCredit({ us: false, eox: false }), words.IMAGERY_CREDIT);
+  });
+});
+
+// A stand-in for a MapLibre map: just the calls followUsImagery makes.
+function fakeMap({ center = { lng: -93.63, lat: 42.03 }, baseId = 'imagery', baseSource = basemap.imageryRasterSource(), basePaint = {}, extraLayers = [] } = {}) {
+  const sources = { [baseId]: baseSource };
+  const layers = [{ id: 'bg', type: 'background' }, { id: baseId, type: 'raster', source: baseId, paint: { ...basePaint } }, ...extraLayers];
+  const handlers = {};
+  const calls = [];
+  const map = {
+    center, sources, layers, calls,
+    getCenter: () => map.center,
+    getStyle: () => ({ layers: layers.map((l) => ({ ...l })), sources: JSON.parse(JSON.stringify(sources)) }),
+    getSource: (id) => sources[id],
+    getLayer: (id) => layers.find((l) => l.id === id),
+    addSource: (id, s) => { calls.push(['addSource', id]); sources[id] = s; },
+    removeSource: (id) => { calls.push(['removeSource', id]); delete sources[id]; },
+    addLayer: (l, before) => { calls.push(['addLayer', l.id, before]); const i = before ? layers.findIndex((x) => x.id === before) : -1; if (i < 0) layers.push({ ...l, paint: {} }); else layers.splice(i, 0, { ...l, paint: {} }); },
+    removeLayer: (id) => { calls.push(['removeLayer', id]); layers.splice(layers.findIndex((l) => l.id === id), 1); },
+    getPaintProperty: (id, p) => layers.find((l) => l.id === id)?.paint?.[p],
+    setPaintProperty: (id, p, v) => { calls.push(['setPaint', id, p, v]); layers.find((l) => l.id === id).paint[p] = v; },
+    on: (t, fn) => { (handlers[t] ??= []).push(fn); },
+    off: (t, fn) => { handlers[t] = (handlers[t] ?? []).filter((f) => f !== fn); },
+    fire: (t, e) => { for (const fn of handlers[t] ?? []) fn(e); },
+    handlers,
+  };
+  return map;
+}
+
+describe('followUsImagery: the USGS layer follows the view', () => {
+  test('a US farm: the USGS layer goes directly above the EOX layer, from z11, bounded to the box', () => {
+    const m = fakeMap({ extraLayers: [{ id: 'zones', type: 'fill', source: 'zones' }] });
+    basemap.followUsImagery(m);
+    assert.deepEqual(m.layers.map((l) => l.id), ['bg', 'imagery', 'imagery-us', 'zones']);
+    const l = m.layers[2];
+    assert.equal(l.source, 'imagery-us'); assert.equal(l.minzoom, 11); assert.equal(l.type, 'raster');
+    assert.deepEqual(m.sources['imagery-us'].bounds, [...basemap.usImageryBoxAt(-93.63, 42.03)]);
+    assert.equal(m.sources['imagery-us'].attribution, words.US_IMAGERY_ATTRIBUTION);
+    assert.ok(m.layers.find((x) => x.id === 'imagery'), 'EOX stays underneath: a failed USGS tile shows EOX');
+  });
+  test('a farm outside the US: nothing added, and no style read', () => {
+    const m = fakeMap({ center: { lng: -0.33, lat: 44.55 } });
+    let reads = 0; const g = m.getStyle; m.getStyle = () => { reads++; return g(); };
+    basemap.followUsImagery(m);
+    assert.equal(m.getLayer('imagery-us'), undefined);
+    assert.equal(m.getSource('imagery-us'), undefined);
+    assert.equal(reads, 0);
+  });
+  test('moving out of the US takes it off; moving into another box re-bounds it', () => {
+    const m = fakeMap();
+    basemap.followUsImagery(m);
+    m.center = { lng: -156.45, lat: 20.85 }; m.fire('moveend');
+    assert.deepEqual(m.sources['imagery-us'].bounds, [...basemap.usImageryBoxAt(-156.45, 20.85)], 'Hawaii box');
+    m.center = { lng: -82.6, lat: 42.05 }; m.fire('moveend');
+    assert.equal(m.getLayer('imagery-us'), undefined); assert.equal(m.getSource('imagery-us'), undefined);
+  });
+  test('idempotent: repeated events change nothing', () => {
+    const m = fakeMap();
+    basemap.followUsImagery(m);
+    const n = m.calls.length;
+    m.fire('moveend'); m.fire('styledata'); m.fire('sourcedata', { sourceDataType: 'metadata' }); m.fire('load');
+    assert.equal(m.calls.length, n);
+  });
+  test('tile-by-tile sourcedata events are ignored', () => {
+    const m = fakeMap();
+    basemap.followUsImagery(m);
+    let reads = 0; const g = m.getStyle; m.getStyle = () => { reads++; return g(); };
+    m.fire('sourcedata', { sourceDataType: undefined }); m.fire('sourcedata', {});
+    assert.equal(reads, 0);
+  });
+  test('streets or dark basemap, or the imagery hidden: no USGS layer', () => {
+    const carto = { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'], tileSize: 256 };
+    const m = fakeMap({ baseId: 'base', baseSource: carto });
+    basemap.followUsImagery(m);
+    assert.equal(m.getLayer('imagery-us'), undefined);
+    const h = fakeMap();
+    basemap.followUsImagery(h);
+    h.layers[1].layout = { visibility: 'none' }; h.fire('styledata');
+    assert.equal(h.getLayer('imagery-us'), undefined, 'map-2d hides "satellite" for streets');
+  });
+  test('works whatever the screen called its EOX layer, and after a setStyle wiped it', () => {
+    const m = fakeMap({ baseId: 'satellite' });
+    basemap.followUsImagery(m);
+    assert.ok(m.getLayer('imagery-us'));
+    m.layers.splice(m.layers.findIndex((l) => l.id === 'imagery-us'), 1); delete m.sources['imagery-us'];
+    m.fire('styledata');
+    assert.ok(m.getLayer('imagery-us'));
+  });
+  test('copies the EOX layer paint (Studio dims and tints it); setImageryPaint sets both', () => {
+    const m = fakeMap({ basePaint: { 'raster-saturation': -0.2, 'raster-opacity': 1 } });
+    basemap.followUsImagery(m);
+    assert.equal(m.getPaintProperty('imagery-us', 'raster-saturation'), -0.2);
+    basemap.setImageryPaint(m, 'imagery', 'raster-opacity', 0.4);
+    assert.equal(m.getPaintProperty('imagery', 'raster-opacity'), 0.4);
+    assert.equal(m.getPaintProperty('imagery-us', 'raster-opacity'), 0.4);
+  });
+  test('the returned function stops following', () => {
+    const m = fakeMap({ center: { lng: -0.33, lat: 44.55 } });
+    const stop = basemap.followUsImagery(m);
+    stop();
+    m.center = { lng: -93.63, lat: 42.03 }; m.fire('moveend');
+    assert.equal(m.getLayer('imagery-us'), undefined);
+  });
+  test('a map that throws is warned about, not crashed', () => {
+    const m = fakeMap();
+    m.addSource = () => { throw new Error('Style is not done loading'); };
+    const warn = console.warn; let warned = 0; console.warn = () => { warned++; };
+    try { basemap.followUsImagery(m); } finally { console.warn = warn; }
+    assert.equal(warned, 1);
+  });
+});
+
 describe('no Esri tiles left, and every imagery screen shows the credit', () => {
   const SKIP = new Set(['node_modules', 'dist', '_rwr_legacy', '.vite']);
   const files = [];
@@ -48,10 +224,31 @@ describe('no Esri tiles left, and every imagery screen shows the credit', () => 
     const hits = files.filter((p) => read(relative(APP, p)).includes('arcgisonline'));
     assert.deepEqual(hits.map((p) => relative(APP, p)), []);
   });
-  test('the CSP allows the EOX tiles, not the Esri hosts', () => {
+  test('the CSP allows the EOX and USGS tiles, not the Esri hosts', () => {
     const s = read('api/v1/lib/hardening.mjs');
     assert.match(s, /img-src[^"]*https:\/\/tiles\.maps\.eox\.at/);
     assert.match(s, /connect-src[^"]*https:\/\/tiles\.maps\.eox\.at/);
+    assert.match(s, /img-src[^"]*https:\/\/basemap\.nationalmap\.gov/);
+    assert.match(s, /connect-src[^"]*https:\/\/basemap\.nationalmap\.gov/);
+    assert.doesNotMatch(s, /arcgisonline/);
+  });
+  for (const f of ['src/crm/components/farm/FarmMap.tsx', 'src/crm/components/farm/BoundaryEditorMap.tsx', 'src/crm/components/farm/BoundaryImport.tsx',
+    'src/crm/components/farm/FindMyFarm.tsx', 'src/crm/pages/farm/studio/StudioMap.tsx', 'src/crm/pages/CustomerDashboard.tsx',
+    'src/dashboard/panels/MapViewport.tsx', 'src/engines/map-2d.js', 'src/engines/globe-maplibre.js']) {
+    test(`${f.split('/').at(-1)}: follows the US imagery`, () => {
+      const s = read(f);
+      const maps = (s.match(/new maplibregl\.Map\(\{/g) ?? []).length;
+      assert.ok(maps >= 1);
+      assert.equal((s.match(/followUsImagery\(map\)/g) ?? []).length, maps, 'one call per map');
+    });
+  }
+  test('StudioMap: the imagery opacity slider sets the US layer too', () => {
+    assert.match(read('src/crm/pages/farm/studio/StudioMap.tsx'), /setImageryPaint\(map, 'imagery', 'raster-opacity', opacity\)/);
+  });
+  test('ParcelCutaway: imagery and credit by place', () => {
+    const s = read('src/crm/components/farm/studio/ParcelCutaway.tsx');
+    assert.match(s, /imageryAt\(lng, lat\)/);
+    assert.match(s, /imageryCredit\(drawn\)/);
   });
   for (const f of ['src/crm/pages/CustomerDashboard.tsx', 'src/dashboard/panels/MapViewport.tsx', 'src/crm/lib/customer-scenes.ts']) {
     test(`${f.split('/').at(-1)}: imagery from basemap.ts, credit on`, () => {

@@ -26,7 +26,7 @@ import {
 import { cn } from '@crm/lib/utils';
 import { geometryBbox, geometryAreaHa, geometryVertexCount } from '@crm/components/farm/BoundaryImport';
 import { sizeText } from '@crm/components/farm/farm-words';
-import { imageryRasterSource } from './basemap';
+import { followUsImagery, imageryRasterSource } from './basemap';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 type Ring = [number, number][];
@@ -154,6 +154,7 @@ export function BoundaryEditorMap({ value, onChange, height = 460, className }: 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('error', (ev) => console.warn('[BoundaryEditorMap] map error', ev?.error ?? ev));
     mapRef.current = map;
+    followUsImagery(map);
 
     map.on('load', () => {
       for (const s of ['bnd', 'verts', 'mids', 'draft']) map.addSource(s, { type: 'geojson', data: EMPTY_FC });
