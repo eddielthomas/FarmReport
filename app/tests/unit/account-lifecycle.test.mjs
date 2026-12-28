@@ -107,4 +107,24 @@ describe('emails say only what is true', () => {
     assert.match(out, /January 4, 2027/);
     assert.doesNotMatch(out, /\d+ days left/);
   });
+  // Owner decision of 2026-12-28: a lapsed account is closed and erased on day 30.
+  test('a lapsed account is told it is closed and erased the same day, not 30 days later', async () => {
+    const T = await import('../../api/v1/email/templates.mjs');
+    for (const mail of [T.accountLapsed({ account: 'Acme', close_on: '2027-01-31T12:00:00Z' }),
+      T.accountClosingSoon({ account: 'Acme', close_on: '2027-01-31T12:00:00Z' })]) {
+      const out = JSON.stringify(mail);
+      assert.match(out, /January 31, 2027/);
+      assert.match(out, /erased that same day/);
+      assert.doesNotMatch(out, /30 days later/);
+    }
+    const failed = JSON.stringify(T.accountPaymentFailed({ account: 'Acme', next_try: null }));
+    assert.match(failed, /30 days after that it is closed and everything in it is erased/);
+    const closed = JSON.stringify(T.accountClosed({ account: 'Acme', erase_on: '2027-01-31', reason: 'lapsed', cancelled: false }));
+    assert.match(closed, /erased for good today, January 31, 2027/);
+    assert.match(closed, /backups are deleted within a further 35 days/);
+    assert.doesNotMatch(closed, /kept until|reply to this email before then/);
+    const own = JSON.stringify(T.accountClosed({ account: 'Acme', erase_on: '2027-03-02', by: 'pat@x.example', reason: 'owner' }));
+    assert.match(own, /kept until March 2, 2027/, "an owner's close keeps its 30 days");
+    assert.match(readOnlyDetail({ state: 'lapsed', closes_at: '2027-01-31T12:00:00Z' }), /closed and its data erased/);
+  });
 });

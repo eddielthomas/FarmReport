@@ -141,8 +141,10 @@ export function shape(r, mine = []) {
     plan: r.plan_key ? { key: r.plan_key, name: r.plan_name, draft: r.plan_status === 'draft' } : null,
     people: r.people ?? null, farms: r.farms ?? null, last_sign_in: r.last_sign_in ?? null,
     suspended: r.status === 'suspended' ? { at: r.suspended_at ?? r.closed_at ?? null, reason: r.suspended_reason ?? (r.closed_at ? 'Closed by its owner' : null) } : null,
-    // Closed by its owner: erased 30 days later unless reactivated (iam/close-account.mjs).
-    closed: r.closed_at ? { at: r.closed_at, erase_on: new Date(new Date(r.closed_at).getTime() + 30 * 86400_000).toISOString() } : null,
+    // Closed: erased erase_grace_days later unless reactivated (iam/close-account.mjs): 30
+    // for an owner's close, 0 for one closed after its plan lapsed; 30 when not recorded.
+    closed: r.closed_at ? { at: r.closed_at,
+      erase_on: new Date(new Date(r.closed_at).getTime() + (Number.isInteger(r.erase_grace_days) ? r.erase_grace_days : 30) * 86400_000).toISOString() } : null,
     setup: waiting ? { state: r.email_state, name: r.owner_name, email: r.owner_email, at: r.email_at ?? null } : null,
     yours, staff: r.staff ?? 0,
     // Offered when it may be done; the page asks the extra question when staff are in it.

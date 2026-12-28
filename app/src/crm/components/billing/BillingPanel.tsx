@@ -58,7 +58,7 @@ interface SubStatus {
 // A plan switch as the server works it out, before it is confirmed.
 interface Offer {
   plan_key: string; interval?: 'month' | 'year'; quantity: number; quote: string;
-  kind: 'now' | 'at_renewal' | 'keep'; charge?: Charge; takesEffect?: string | null;
+  kind: 'now' | 'at_renewal' | 'keep'; charge?: Charge; takesEffect?: string | null; periodRestarts?: boolean;
 }
 interface Switched {
   done: 'switched' | 'payment_needed' | 'scheduled' | 'kept'; invoiceUrl?: string | null; takesEffect?: string | null; charge?: Charge;
@@ -144,8 +144,14 @@ function offerLine(o: Offer, current: string, renews: string | null): string {
   if (o.kind === 'keep') return `You stay on ${current} and the switch set for your renewal is cancelled. Nothing is charged.`;
   if (o.kind === 'now' && o.charge) {
     const c = o.charge;
+    const tax = c.taxCents ? ` (${money(c.subtotalCents, c.currency)} plus ${money(c.taxCents, c.currency)} tax)` : '';
+    // Another renewal schedule (monthly to yearly): the new plan's period starts today.
+    if (o.periodRestarts) {
+      return `${money(c.totalCents, c.currency)} is charged today${tax}: the new plan's first ${o.interval === 'month' ? 'month' : 'year'}, `
+        + `starting today, less what is left of ${current}. It then renews ${o.interval === 'month' ? 'monthly' : 'yearly'} from today. Nothing is refunded.`;
+    }
     return `${money(c.totalCents, c.currency)} is charged today for the rest of this period`
-      + (c.taxCents ? ` (${money(c.subtotalCents, c.currency)} plus ${money(c.taxCents, c.currency)} tax)` : '')
+      + tax
       + `: the new plan's price less what is left of ${current}. From your renewal you pay the new plan's full price. Nothing is refunded.`;
   }
   const when = o.takesEffect ?? renews;
@@ -347,8 +353,9 @@ export function BillingPanel() {
           {active && canManage && (
             <p className="mt-1 text-[12px] text-[var(--fg-muted)]">
               Switching plans: you see what it costs before you confirm. A plan that costs you more starts straight away, and the
-              difference for the rest of this period is charged now. A plan that costs less, or one paid on a different schedule
-              (monthly or yearly), starts at your next renewal; nothing is charged or refunded until then.
+              difference for the rest of this period is charged now. Moving to a dearer plan paid on a different schedule (monthly
+              to yearly) also starts straight away: its new period starts today, and what is left of your current period is taken
+              off the first charge. A plan that costs less starts at your next renewal; nothing is charged or refunded until then.
             </p>
           )}
           {plansQ.isError && <p role="alert" className="mt-2 text-[13px] text-[var(--risk-high)]">Couldn't load the plans. Reload the page to try again.</p>}

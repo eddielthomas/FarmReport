@@ -12,7 +12,10 @@
 // are kept, with the account row they point to renamed "Erased account".
 //
 // An account that lapsed (unpaid or cancelled) is closed the same way 30 days later, by the
-// lifecycle worker (platform/account-state.mjs, closeLapsed below).
+// lifecycle worker (platform/account-state.mjs, closeLapsed below), and erased that same
+// day (owner decision of 2026-12-28): its erase date is the close itself. The eraser runs
+// hourly and waits only until the closing email has left the outbox (the outbox is erased
+// with the account). Backup copies are deleted within a further 35 days either way.
 //
 // Land a trial measured stays claimed (platform.trial_land has no link to the account):
 // closing and signing up again must not make the same land free a second time.
@@ -26,6 +29,10 @@ import { invalidateTenantCache } from '../middleware/tenant.mjs';
 import { repeat } from '../ops/lifecycle.mjs';
 
 export const GRACE_DAYS = 30;
+// A lapsed account is erased when it is closed: it has already had its 30 days read-only.
+export const LAPSED_GRACE_DAYS = 0;
+// How long the eraser waits for the account's queued emails (the closing email) to be sent.
+export const EMAIL_WAIT_HOURS = 24;
 
 // Spaces and letter case are forgiven; anything else must match.
 export const sameName = (typed, name) =>
@@ -64,12 +71,13 @@ export async function close(req, res) {
   } finally { c.release(); }
 }
 
-// Inside the closing transaction: the account is suspended and marked for erasure,
-// everyone is signed out, and its owners are told. → the day it will be erased.
-async function closeIn(c, t, { by = '', reason = 'owner', cancelled = false }) {
+// Inside the closing transaction: the account is suspended and marked for erasure
+// `graceDays` on (iam.tenant.erase_grace_days, 672), everyone is signed out, and its owners are
+// told. → the day it will be erased.
+async function closeIn(c, t, { by = '', reason = 'owner', cancelled = false, graceDays = GRACE_DAYS }) {
   const { rows: [when] } = await c.query(
-    `UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), updated_at = now() WHERE id = $1
-     RETURNING (deleted_at + make_interval(days => $2))::date AS erase_on`, [t.id, GRACE_DAYS]);
+    `UPDATE iam.tenant SET status = 'suspended', deleted_at = now(), erase_grace_days = $2, updated_at = now()
+      WHERE id = $1 RETURNING (deleted_at + make_interval(days => $2))::date AS erase_on`, [t.id, graceDays]);
   await c.query(`UPDATE iam.session SET revoked_at = now(), revoked_reason = 'account_closed' WHERE tenant_id = $1 AND revoked_at IS NULL`, [t.id]);
   await c.query(
     `INSERT INTO email.outbox (tenant_id, kind, recipient_email, recipient_user_id, payload)
@@ -99,8 +107,9 @@ export async function cancelSubscriptions(tenantId, { keepIfLive = false } = {})
 }
 
 // The lifecycle worker's close (platform/account-state.mjs): an account 30 days after it
-// lapsed, through the same steps as an owner's close, erased GRACE_DAYS later. An account
-// that started paying again meanwhile is left open. → { closed: boolean }
+// lapsed, through the same steps as an owner's close, and set to be erased at once
+// (LAPSED_GRACE_DAYS: the eraser's next hourly run, once the closing email is sent). An
+// account that started paying again meanwhile is left open. → { closed: boolean }
 export async function closeLapsed(tenantId) {
   const { cancelled, live } = await cancelSubscriptions(tenantId, { keepIfLive: true });
   if (live) return { closed: false };
@@ -111,7 +120,7 @@ export async function closeLapsed(tenantId) {
       `SELECT id, display_name FROM iam.tenant WHERE id = $1 AND deleted_at IS NULL AND status <> 'suspended' FOR UPDATE`, [tenantId]);
     const { rows: [s] } = t ? await c.query('SELECT state FROM platform.account_status($1)', [tenantId]) : { rows: [] };
     if (!t || s?.state !== 'lapsed') { await c.query('ROLLBACK'); return { closed: false }; }
-    const erase_on = await closeIn(c, t, { reason: 'lapsed', cancelled: cancelled > 0 });
+    const erase_on = await closeIn(c, t, { reason: 'lapsed', cancelled: cancelled > 0, graceDays: LAPSED_GRACE_DAYS });
     await c.query('COMMIT');
     invalidateTenantCache();
     recordAudit({ req: { tenant: { id: tenantId }, user: { email: 'system', sub: null }, headers: {} },
@@ -176,13 +185,21 @@ export async function eraseAccountData(c, tenantId) {
   return { erased: true, kept: stillHeld };
 }
 
-// Erases accounts closed more than GRACE_DAYS ago. One at a time; a failure leaves that
-// account for the next run and moves on.
+// Closed accounts whose erase date has passed: erase_grace_days (672) after the close, or
+// GRACE_DAYS for accounts closed before it was recorded. One closed less than
+// EMAIL_WAIT_HOURS ago that is still sending emails (the closing email, queued in the same
+// transaction as the close) waits for them: the outbox is erased with the account.
+const DUE = `t.status = 'suspended' AND t.deleted_at IS NOT NULL
+   AND t.deleted_at + make_interval(days => COALESCE(t.erase_grace_days, $1)) <= now()
+   AND NOT (t.deleted_at > now() - make_interval(hours => $2)
+            AND EXISTS (SELECT 1 FROM email.outbox o WHERE o.tenant_id = t.id AND o.status IN ('queued', 'sending')))`;
+
+// Erases the accounts that are due. One at a time; a failure leaves that account for the
+// next run and moves on.
 export async function eraseClosed({ log = console } = {}) {
   const { rows } = await q(
-    `SELECT id FROM iam.tenant WHERE status = 'suspended' AND deleted_at < now() - make_interval(days => $1)
-        AND slug NOT LIKE 'erased-%' ORDER BY deleted_at LIMIT 20`,
-    [GRACE_DAYS]);
+    `SELECT t.id FROM iam.tenant t WHERE ${DUE} AND t.slug NOT LIKE 'erased-%' ORDER BY t.deleted_at LIMIT 20`,
+    [GRACE_DAYS, EMAIL_WAIT_HOURS]);
   let erased = 0;
   for (const { id } of rows) {
     try {
@@ -197,8 +214,7 @@ export async function eraseClosed({ log = console } = {}) {
       try {
         await c.query('BEGIN');
         // Reopened meanwhile? Then leave it.
-        const still = await c.query(
-          `SELECT 1 FROM iam.tenant WHERE id = $1 AND status = 'suspended' AND deleted_at < now() - make_interval(days => $2) FOR UPDATE`, [id, GRACE_DAYS]);
+        const still = await c.query(`SELECT 1 FROM iam.tenant t WHERE ${DUE} AND t.id = $3 FOR UPDATE OF t`, [GRACE_DAYS, EMAIL_WAIT_HOURS, id]);
         if (!still.rowCount) { await c.query('ROLLBACK'); continue; }
         await c.query('DELETE FROM platform.signup WHERE tenant_id = $1', [id]);
         ({ kept } = await eraseAccountData(c, id));
@@ -229,5 +245,6 @@ export function startEraser() {
   import('../platform/account-state.mjs').then((m) => m.startAccountLifecycle())
     .catch((e) => console.warn('[account-lifecycle] start failed:', e?.message ?? e));
   const run = () => eraseClosed().catch((e) => console.error('[close-account]', e?.message ?? e));
-  return repeat('account-eraser', run, 6 * 3600_000, { firstInMs: 60_000 });   // → { run, stop }
+  // Hourly, like the lifecycle worker: a lapsed account is erased the day it is closed.
+  return repeat('account-eraser', run, 3600_000, { firstInMs: 60_000 });   // → { run, stop }
 }

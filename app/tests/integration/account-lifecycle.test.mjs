@@ -210,7 +210,7 @@ describe('paying', () => {
     assert.equal(counts.closed, 1);
     const row = await one('SELECT status, deleted_at FROM iam.tenant WHERE id = $1', [t.tenant]);
     assert.equal(row.status, 'suspended');
-    assert.ok(row.deleted_at, 'erased 30 days from now by the existing eraser');
+    assert.ok(row.deleted_at, 'handed to the eraser, which erases it that same day');
     assert.equal(fake.subscriptions.get('sub_life_pay').status, 'canceled', 'the unpaid subscription is cancelled');
     assert.ok(fake.requests.some((r) => r.method === 'DELETE' && r.path === '/v1/subscriptions/sub_life_pay'));
     assert.equal((await one(`SELECT count(*)::int AS n FROM iam.session WHERE tenant_id = $1 AND revoked_at IS NULL`, [t.tenant])).n, 0);

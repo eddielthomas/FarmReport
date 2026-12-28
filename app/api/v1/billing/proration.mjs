@@ -4,6 +4,8 @@
 //
 //   More (a dearer plan, more acres, more supplier farms, a higher Pro band): charged now,
 //   pro-rata for the rest of the period, on an invoice Stripe makes and collects at once.
+//   A dearer plan on another renewal schedule starts a new period today, the unused part of
+//   the current one credited against it (owner decision of 2026-12-28).
 //   Less (a cheaper plan, land or farms removed): from the next renewal, never credited
 //   and never refunded (decision 4: no refunds).
 //
@@ -26,19 +28,28 @@ export const QUOTE_VALID_SECONDS = 30 * 60;
 // The yearly equivalent of an amount, so a monthly and a yearly plan can be compared.
 export const yearlyCents = (cents, interval) => (interval === 'month' ? cents * 12 : cents);
 
-// A plan switch: 'now' when the new plan costs this account more on the same renewal
-// schedule; otherwise 'at_renewal'. A change of schedule (monthly to yearly or back) always
-// waits for the renewal: done at once, Stripe would start a new period and credit the
-// unused part of the old one, which the no-refund rule forbids.
+// A plan switch: 'now' when the new plan costs this account more a year (yearly
+// equivalents, so a monthly and a yearly plan compare); otherwise 'at_renewal'.
+// A dearer plan on another renewal schedule (Basic monthly to Pro yearly) is charged now
+// too (owner decision of 2026-12-28): the new plan's period starts today, the unused part
+// of the current period is credited against it, and the rest is charged at once
+// (restartsPeriod below). A cheaper plan, on either schedule, waits for the renewal and
+// nothing is credited. Stripe is asked for the actual amount first; a change it would not
+// charge more for (a credit bigger than the new period) also waits (plan-change.mjs).
 // belowPeak: the subscription was lowered for the renewal below what was paid this period
 // (refreshQuantity, just before the renewal). Stripe would then credit only the lowered
 // amount and charge the difference again for the days left, so the switch waits for the
 // renewal, a few days away at most.
 export function classifyChange(from, to, { belowPeak = false } = {}) {
   if (!from || !to || belowPeak) return 'at_renewal';
-  if (from.interval === to.interval && to.cents > from.cents) return 'now';
+  if (to.cents > from.cents) return 'now';
   return 'at_renewal';
 }
+
+// Whether a change made now starts a new period today: the renewal schedule changes
+// (monthly to yearly or back). Stripe is then told billing_cycle_anchor 'now' (in flexible
+// billing mode, the default for the pinned API version, the period is not reset by itself).
+export const restartsPeriod = (from, to) => !!from?.interval && !!to?.interval && from.interval !== to.interval;
 
 // What to do when the account's acres, supplier farms or Pro band differ from what the
 // subscription bills:

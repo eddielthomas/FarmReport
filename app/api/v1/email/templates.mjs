@@ -311,16 +311,22 @@ export function accountClosed({ account, erase_on, by, reason, cancelled }) {
   const base = (process.env.APP_ORIGIN ?? BASE).replace(/\/+$/, '');
   return renderEmail({
     subject:   `Your Report.Farm account ${account} is closed`,
-    preheader: `Everything in it will be erased on ${day}.`,
+    preheader: reason === 'lapsed' ? 'Everything in it is being erased now.' : `Everything in it will be erased on ${day}.`,
     eyebrow:   'Account closed',
     title:     `${account} is closed`, accent: BRAND.green,
     blocks: [
       { kind: 'paragraph', text: reason === 'lapsed'
-        ? 'This account was closed because its plan ended more than 30 days ago and was not renewed. Nobody can sign in to it any more.'
+        ? 'This account was closed because its plan ended 30 days ago and was not renewed. Nobody can sign in to it any more.'
         : `${by || 'An owner'} closed this account. Nobody can sign in to it any more.` },
       ...(cancelled ? [{ kind: 'paragraph', text: 'Its subscription is cancelled, so you will not be charged again. Time already paid for is not refunded.' }] : []),
-      { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good. Copies in our backups are deleted within a further 35 days.` },
-      { kind: 'paragraph', text: 'If you did not mean to close it, reply to this email before then and we will open it again.' },
+      // A lapsed account is erased the day it closes (owner decision of 2026-12-28): it was
+      // read-only for 30 days, with two emails saying so. An owner's close keeps 30 days.
+      ...(reason === 'lapsed' ? [
+        { kind: 'paragraph', text: `As our earlier emails said, its farms, readings, alerts and reports are erased for good today, ${day}. Copies in our backups are deleted within a further 35 days.` },
+      ] : [
+        { kind: 'paragraph', text: `Its farms, readings, alerts and reports are kept until ${day}, in case this was a mistake, and then erased for good. Copies in our backups are deleted within a further 35 days.` },
+        { kind: 'paragraph', text: 'If you did not mean to close it, reply to this email before then and we will open it again.' },
+      ]),
     ],
     cta: { label: 'Contact us', href: `${base}/contact.html` },
     footerNote: 'You get this because you are an owner of this account.',
@@ -376,7 +382,7 @@ export function accountPaymentFailed({ account, next_try }) {
       { kind: 'paragraph', text: next_try
         ? `We could not take your last payment. We will try again on ${longDay(next_try)}.`
         : 'We could not take your last payment.' },
-      { kind: 'paragraph', text: 'Everything keeps working while we try. If the payment still fails, your account becomes read-only, and it is closed 30 days after that.' },
+      { kind: 'paragraph', text: 'Everything keeps working while we try. If the payment still fails, your account becomes read-only, and 30 days after that it is closed and everything in it is erased.' },
       { kind: 'paragraph', text: 'To fix it, open Billing and choose Manage billing to update your card.' },
     ],
     cta: { label: 'Open billing', href: `${appBase()}/operations.html?view=billing` }, footerNote: OWNER_NOTE,
@@ -386,13 +392,13 @@ export function accountPaymentFailed({ account, next_try }) {
 export function accountLapsed({ account, close_on }) {
   const day = longDay(close_on);
   return renderEmail({
-    subject:   `Your Report.Farm plan has ended; the account closes on ${day}`,
+    subject:   `Your Report.Farm plan has ended; the account closes and is erased on ${day}`,
     preheader: 'Your account is read-only. Choose a plan to keep it.',
     eyebrow:   'Plan ended',
     title:     `${account}: your plan has ended`, accent: BRAND.amber,
     blocks: [
       { kind: 'paragraph', text: `Your plan has ended, so your account is read-only. ${KEEPS}` },
-      { kind: 'paragraph', text: `If you do not choose a plan, the account is closed on ${day}. Its farms, readings, alerts and reports are then erased 30 days later. Download anything you want to keep before then.` },
+      { kind: 'paragraph', text: `If you do not choose a plan, the account is closed on ${day}, and its farms, readings, alerts and reports are erased that same day. Download anything you want to keep before then.` },
     ],
     cta: billingLink(), footerNote: OWNER_NOTE,
   });
@@ -401,12 +407,12 @@ export function accountLapsed({ account, close_on }) {
 export function accountClosingSoon({ account, close_on }) {
   const day = longDay(close_on);
   return renderEmail({
-    subject:   `Your Report.Farm account closes on ${day}`,
+    subject:   `Your Report.Farm account closes and is erased on ${day}`,
     preheader: 'Choose a plan to keep it, or download what you want to keep.',
     eyebrow:   'Closing soon',
     title:     `${account} closes on ${day}`, accent: BRAND.amber,
     blocks: [
-      { kind: 'paragraph', text: `Your plan ended and the account has been read-only since. It will be closed on ${day}: nobody will be able to sign in, and everything in it is erased 30 days later.` },
+      { kind: 'paragraph', text: `Your plan ended and the account has been read-only since. It will be closed on ${day}: nobody will be able to sign in, and everything in it is erased that same day.` },
       { kind: 'paragraph', text: 'Choose a plan before then to keep it. To keep your data without a plan, export it now.' },
     ],
     cta: billingLink(), footerNote: OWNER_NOTE,

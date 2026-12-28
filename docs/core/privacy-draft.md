@@ -90,10 +90,10 @@ owner or a lawyer; they are listed in "Decisions" below.
 
 | Page says | Evidence |
 |---|---|
-| Closed: 30 days, then erased (farms, readings, alerts, reports, uploads, unused sign-ins) | `api/v1/iam/close-account.mjs:1-12`, `:28` (`GRACE_DAYS = 30`), `:126-176` (`eraseAccountData`: every table with `tenant_id`), `:180-217` (`eraseClosed`, Keycloak users), `:220-224` (uploads) |
+| Closed by an owner: 30 days, then erased (farms, readings, alerts, reports, uploads, unused sign-ins) | `api/v1/iam/close-account.mjs:1-12`, `:28` (`GRACE_DAYS = 30`), `:126-176` (`eraseAccountData`: every table with `tenant_id`), `:180-217` (`eraseClosed`, Keycloak users), `:220-224` (uploads) |
 | Not erased: outlines and names at AlphaGeo, the Stripe customer record | `close-account.mjs:126-224` has no gateway/AOI delete and no `stripe.customers.del`; `:94-97` only cancels subscriptions; `farm/gateway.mjs:255` (gateway stores polygons in `app_meta.aoi`) |
 | Backups deleted within a further 35 days (default only); last copy kept if backups stop | `scripts/ops/backup-rules.mjs:10-12` (`DEFAULT_KEEP_DAYS = 35`, "not an owner decision"), `:72-80` (`BACKUP_KEEP_DAYS` accepts 1..3650); `docs/core/backups.md:119`, `:190-229`; same words in `src/crm/components/farm/CloseAccount.tsx:28-29`, `src/crm/pages/Login.tsx:35`, `api/v1/email/templates.mjs:313` |
-| Lapsed plans closed 30 days after they end | `api/v1/iam/close-account.mjs:14-15`, `:101-123`; `api/v1/db/sql/620_account_lifecycle.sql:141` |
+| Lapsed (unpaid or cancelled) plans: read-only 30 days, then closed and erased that same day (owner decision 2026-12-28; backups within a further 35 days as above) | `api/v1/iam/close-account.mjs` (`LAPSED_GRACE_DAYS = 0`, `closeLapsed`, `eraseClosed` waits for the closing email, hourly); `api/v1/db/sql/672_lapsed_erase_at_close.sql` (`iam.tenant.erase_grace_days`); `api/v1/db/sql/620_account_lifecycle.sql:141` (`closes_at`, day 30) |
 | Record of actions never deleted; account name becomes "Erased account" | `api/v1/db/sql/112_audit_immutable.sql:2-5`, `:25-34`; `api/v1/iam/close-account.mjs:9-12`, `:167-173` |
 | Trial land: used 12 months; not deleted | `350_trial_land_and_signup.sql:3-5`, `:20-21`, the claim check reads only the last 12 months (around `:56-60`); no `DELETE FROM platform.trial_land` anywhere; excluded from erasure `iam/close-account.mjs:127-136` |
 | Card fingerprint: 12 months then deleted daily | `610_trial_card.sql:22-34`; `api/v1/index.mjs:69` (daily job) |

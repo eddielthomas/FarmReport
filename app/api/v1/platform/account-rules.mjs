@@ -9,14 +9,15 @@
 //   past_due     Stripe is retrying: full access, an email on each failed attempt.
 //   lapsed       cancelled (after the paid period) or unpaid after Stripe's retries:
 //                read-only for 30 days, an email when it lapses and 7 days before closing,
-//                then closed through the owner's own close path and erased 30 days later.
+//                then closed through the owner's own close path and erased the same day
+//                (owner decision of 2026-12-28; backups within a further 35 days).
 
 export const STATES = Object.freeze(['trial', 'trial_ended', 'active', 'past_due', 'lapsed', 'closed']);
 export const READ_ONLY_STATES = Object.freeze(['trial_ended', 'lapsed']);
 export const isReadOnly = (state) => READ_ONLY_STATES.includes(state);
 
 export const TRIAL_WARN_DAYS = 3;   // "your trial ends in 3 days"
-export const LAPSE_DAYS = 30;       // read-only this long after lapsing, then closed (same as 620)
+export const LAPSE_DAYS = 30;       // read-only this long after lapsing, then closed and erased (same as 620)
 export const CLOSE_WARN_DAYS = 7;   // "your account closes in 7 days"
 
 const DAY = 86_400_000;
@@ -77,7 +78,7 @@ export function readOnlyDetail(status) {
     return `Your free trial has ended, so your account is read-only. ${keep} Choose a plan to add farms and zones, run checks and make new reports.`;
   }
   if (status?.state === 'lapsed') {
-    const when = status.closes_at ? ` until ${dayLabel(status.closes_at)}, when it will be closed` : '';
+    const when = status.closes_at ? ` until ${dayLabel(status.closes_at)}, when it will be closed and its data erased` : '';
     return `Your plan has ended, so your account is read-only${when}. ${keep} Choose a plan to start again.`;
   }
   return `Your account is read-only. ${keep}`;

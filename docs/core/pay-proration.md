@@ -29,12 +29,28 @@ charged (the same check as checkout).
 
 | Answer | When | Shown on the billing screen |
 |---|---|---|
-| `{kind: 'now', charge, quote}` | the new plan costs this account more a year, **on the same renewal schedule** | "$X is charged today for the rest of this period (… plus … tax)" |
-| `{kind: 'at_renewal', takesEffect, quote}` | cheaper, the same price, or a different schedule (monthly to yearly or back) | "You keep … until <date>, then the new plan starts. Nothing is charged or refunded now." |
+| `{kind: 'now', charge, quote, periodRestarts: false}` | the new plan costs this account more a year, on the same renewal schedule | "$X is charged today for the rest of this period (… plus … tax)" |
+| `{kind: 'now', charge, quote, periodRestarts: true}` | the new plan costs this account more a year, on **another** renewal schedule (Basic monthly to Pro yearly; owner decision of 2026-12-28) | "$X is charged today: the new plan's first year, starting today, less what is left of …. It then renews yearly from today." |
+| `{kind: 'at_renewal', takesEffect, quote}` | cheaper or the same price, on either schedule (yearly to a cheaper monthly plan included); or a dearer plan Stripe would charge nothing for now | "You keep … until <date>, then the new plan starts. Nothing is charged or refunded now." |
 | `{kind: 'keep', quote}` | back to the current plan while a switch is waiting | "Keep my current plan" (drops the waiting switch) |
 
 `charge` is Stripe's own invoice preview (`invoices.createPreview` with
-`proration_behavior: always_invoice` and a fixed `proration_date`): before tax, tax, total.
+`proration_behavior: always_invoice` and a fixed `proration_date`, plus
+`billing_cycle_anchor: 'now'` for a change of schedule): before tax, tax, total.
+
+**A dearer plan on another schedule** (owner decision of 2026-12-28) is charged now like any
+upgrade. The switch is made with `billing_cycle_anchor: 'now'` (Stripe's documented way to
+start a new period at once; in flexible billing mode, the default for the pinned API version
+`2026-06-24.dahlia`, an interval change does not reset the period by itself), with
+`proration_behavior: always_invoice` and the preview's `proration_date`. The invoice is the new
+plan's whole first period less the unused part of the current one; the new period starts at
+the switch. Example (the journey test): Basic monthly, $19, half the month gone, to Pro yearly,
+$420: $420 − $9.50 = **$410.50** charged today, renewing yearly from today. "Dearer" is the
+same rule as before: the yearly equivalent of the new plan is above the current one's
+(12 × $19 = $228 < $420). A move to a cheaper plan, on either schedule, still waits for the
+renewal with no credit. A dearer monthly plan from a yearly one usually waits too: the unused
+yearly months are worth more than the new plan's first month, so Stripe's preview is not
+positive and nothing is credited (no negative invoice, nothing left on the balance).
 
 `POST /billing/change-plan {plan_key, interval?, confirm: <quote>}` makes exactly that change.
 The server works it all out again first; if anything differs (land, plan, price, or the amount
@@ -160,10 +176,11 @@ quote key is derived from `STRIPE_SECRET_KEY`: rotating that key makes open quot
 
 ## Decisions taken here (cautious, easy to change)
 
-- **A change of renewal schedule always waits for the renewal**, even when it costs more
-  (Basic monthly to a yearly plan): done at once, Stripe would start a new period and credit
-  the unused part of the old one. Basic monthly to Pro therefore starts at the next monthly
-  renewal. Change: `classifyChange` in `proration.mjs`.
+- **A dearer plan on another renewal schedule is charged now** (owner decision of
+  2026-12-28, replacing "a change of schedule always waits for the renewal"): the new period
+  starts today and the unused part of the current one is taken off the first charge (a
+  proration line inside one positive invoice, never a refund). Change: `classifyChange` and
+  `restartsPeriod` in `proration.mjs`.
 - **"Dearer" is compared per year** for this account (quantity and band included).
 - **Increases are charged within a day** (the daily pass), or at once on any subscription
   event. There is no smallest charge: one added acre on Business mid-year is about $0.50, and

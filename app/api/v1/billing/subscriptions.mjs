@@ -263,9 +263,10 @@ export async function portal(req, res) {
 // Switching plans is done here, not in the portal (its plan list is off), because only the
 // app knows the right quantity (acres, supplier farms) and Pro band for the new plan.
 // The owner's rule of 2026-12-21 (billing/plan-change.mjs, docs/core/pay-proration.md):
-//   without `confirm`: a preview, nothing changed. { kind: 'now', charge, quote } (a dearer
-//     plan: what Stripe will charge now, pro-rata, with tax), { kind: 'at_renewal',
-//     takesEffect, quote } (cheaper, or another renewal schedule: from the renewal, nothing
+//   without `confirm`: a preview, nothing changed. { kind: 'now', charge, quote,
+//     periodRestarts } (a dearer plan: what Stripe will charge now, pro-rata, with tax; on
+//     another renewal schedule a new period starts today, periodRestarts true),
+//     { kind: 'at_renewal', takesEffect, quote } (cheaper: from the renewal, nothing
 //     charged or credited), or { kind: 'keep', quote } (back to the current plan: the
 //     switch waiting for the renewal is dropped).
 //   with `confirm: <quote>`: makes exactly that change, or 409 change_differs when anything
