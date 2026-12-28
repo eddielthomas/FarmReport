@@ -130,20 +130,28 @@ export const setupOutcome = ({ hasPassword, emailed }) => (hasPassword ? 'not_ne
 export const sentRecently = (state, minutesAgo) =>
   state === 'sent' && typeof minutesAgo === 'number' && minutesAgo >= 0 && minutesAgo < RESEND_GAP_MINUTES;
 
+// Why a closed account was closed: 'lapsed' (the lifecycle worker closed it after its paid
+// plan lapsed) or 'owner'. The close records it twice (iam/close-account.mjs closeIn):
+// erase_grace_days 0 is only ever set for a lapse (since 672), and the account.close audit
+// event carries reason 'lapsed' (`close_reason`; older closes too). Neither: its owner.
+export const closeReason = (r) => (r.erase_grace_days === 0 || r.close_reason === 'lapsed' ? 'lapsed' : 'owner');
+export const CLOSED_WORDS = { owner: 'Closed by its owner', lapsed: 'Closed: its paid plan lapsed' };
+
 // One row of the list, as the page gets it. `mine` is the staff member's own accounts.
 // Anything we do not know is null, never a made-up value.
 export function shape(r, mine = []) {
   const yours = mine.includes(r.id);
   // The set-up email matters only until the first owner has signed in.
   const waiting = r.owner_email && !r.owner_signed_in && (r.email_state === 'sent' || r.email_state === 'not_sent');
+  const why = r.closed_at ? closeReason(r) : null;
   return {
     id: r.id, name: r.name, slug: r.slug, status: r.status, created_at: r.created_at ?? null,
     plan: r.plan_key ? { key: r.plan_key, name: r.plan_name, draft: r.plan_status === 'draft' } : null,
     people: r.people ?? null, farms: r.farms ?? null, last_sign_in: r.last_sign_in ?? null,
-    suspended: r.status === 'suspended' ? { at: r.suspended_at ?? r.closed_at ?? null, reason: r.suspended_reason ?? (r.closed_at ? 'Closed by its owner' : null) } : null,
+    suspended: r.status === 'suspended' ? { at: r.suspended_at ?? r.closed_at ?? null, reason: r.suspended_reason ?? (why ? CLOSED_WORDS[why] : null) } : null,
     // Closed: erased erase_grace_days later unless reactivated (iam/close-account.mjs): 30
     // for an owner's close, 0 for one closed after its plan lapsed; 30 when not recorded.
-    closed: r.closed_at ? { at: r.closed_at,
+    closed: r.closed_at ? { at: r.closed_at, reason: why,
       erase_on: new Date(new Date(r.closed_at).getTime() + (Number.isInteger(r.erase_grace_days) ? r.erase_grace_days : 30) * 86400_000).toISOString() } : null,
     setup: waiting ? { state: r.email_state, name: r.owner_name, email: r.owner_email, at: r.email_at ?? null } : null,
     yours, staff: r.staff ?? 0,

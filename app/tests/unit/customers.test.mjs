@@ -2,7 +2,7 @@
 // be used, when an account may be suspended or reactivated, and what the list says.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIVE, NAME_MAX, REASON_MAX, RESEND_GAP_MINUTES, RESERVED, SLUG_MAX, checkNewAccount, checkReason, checkSlug, checkSuspend, refusal, sentRecently, setupOutcome, shape }
+import { LIVE, NAME_MAX, REASON_MAX, RESEND_GAP_MINUTES, RESERVED, SLUG_MAX, checkNewAccount, checkReason, checkSlug, checkSuspend, closeReason, refusal, sentRecently, setupOutcome, shape }
   from '../../api/v1/farm/features/customers/rules.mjs';
 
 const GOOD = { name: 'Acme Produce', slug: 'acme-produce', plan: 'starter', owner_name: 'Dana Lee', owner_email: 'dana@acme.example' };
@@ -178,9 +178,20 @@ describe('a row of the list', () => {
   test('a closed one says when it is erased: 30 days after an owner\'s close, the same day after a lapse', () => {
     const at = '2026-12-18T08:00:00.000Z';
     const closed = (g) => shape({ ...ROW, status: 'suspended', closed_at: at, erase_grace_days: g }).closed;
-    assert.deepEqual(closed(30), { at, erase_on: '2027-01-17T08:00:00.000Z' });
-    assert.deepEqual(closed(0), { at, erase_on: at }, 'closed after its plan lapsed: erased that day (2026-12-28)');
+    assert.deepEqual(closed(30), { at, reason: 'owner', erase_on: '2027-01-17T08:00:00.000Z' });
+    assert.deepEqual(closed(0), { at, reason: 'lapsed', erase_on: at }, 'closed after its plan lapsed: erased that day (2026-12-28)');
     assert.equal(closed(null).erase_on, '2027-01-17T08:00:00.000Z', 'closed before 672: the old 30 days');
+  });
+  test('a closed one says why it closed: by its owner, or because its paid plan lapsed', () => {
+    const at = '2026-12-18T08:00:00.000Z';
+    const row = (extra) => shape({ ...ROW, status: 'suspended', closed_at: at, ...extra });
+    assert.deepEqual([row({ erase_grace_days: 30 }).closed.reason, row({ erase_grace_days: 30 }).suspended.reason], ['owner', 'Closed by its owner']);
+    assert.deepEqual([row({ erase_grace_days: 0 }).closed.reason, row({ erase_grace_days: 0 }).suspended.reason], ['lapsed', 'Closed: its paid plan lapsed']);
+    assert.equal(row({ erase_grace_days: null, close_reason: 'lapsed' }).suspended.reason, 'Closed: its paid plan lapsed', 'closed before 672: its audit record says');
+    assert.equal(row({ erase_grace_days: null, close_reason: null }).suspended.reason, 'Closed by its owner');
+    assert.equal(row({ erase_grace_days: 0, suspended_reason: 'Invoice unpaid' }).suspended.reason, 'Invoice unpaid', 'a staff suspension says its own reason');
+    assert.equal(closeReason({ erase_grace_days: 30, close_reason: 'owner' }), 'owner');
+    assert.equal(shape({ ...ROW, status: 'suspended' }).suspended.reason, null, 'not closed: no close reason');
   });
   test('the staff member\'s own account is marked and cannot be suspended', () => {
     const r = shape(ROW, ['zz', 'a1']);

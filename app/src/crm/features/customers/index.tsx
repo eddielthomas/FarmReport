@@ -210,7 +210,7 @@ function Accounts({ list, onNotice, onResend, busy }: { list: Account[]; onNotic
                   </span>
                 )}
                 {a.closed && (
-                  <span className="block max-w-[28ch] text-[12px] text-[var(--risk-high)]">Erased on {day(a.closed.erase_on)} unless reactivated.</span>
+                  <span className="block max-w-[28ch] text-[12px] text-[var(--risk-high)]">{a.closed.reason === 'lapsed' ? `Erased on ${day(a.closed.erase_on)}, the day it closed, unless reactivated first.` : `Erased on ${day(a.closed.erase_on)} unless reactivated.`}</span>
                 )}
               </td>
               <td className="px-3 py-2 tabular-nums">{count(a.people)}</td>

@@ -6,7 +6,7 @@ export interface Account {
   plan: { key: string; name: string; draft: boolean } | null;
   people: number | null; farms: number | null; last_sign_in: string | null;
   suspended: { at: string | null; reason: string | null } | null;
-  closed?: { at: string; erase_on: string } | null;
+  closed?: { at: string; reason?: 'owner' | 'lapsed' | null; erase_on: string } | null;
   setup: { state: 'sent' | 'not_sent'; name: string | null; email: string; at: string | null } | null;
   yours: boolean; staff: number; can_suspend: boolean; can_reactivate: boolean;
 }
