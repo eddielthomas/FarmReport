@@ -31,7 +31,9 @@ const key = (part: 'crop-health' | 'weather' | 'land', farmId: string) => [...be
 function useFollow(part: 'crop-health' | 'weather' | 'land', farmId: string) {
   const qc = useQueryClient();
   const subscribe = React.useCallback((tell: () => void) => qc.getQueryCache().subscribe(tell), [qc]);
-  const landed = React.useSyncExternalStore(subscribe, () => qc.getQueryState(beside(part, farmId))?.dataUpdatedAt ?? 0);
+  const theirs = () => qc.getQueryState(beside(part, farmId))?.dataUpdatedAt ?? 0;
+  // The same reading on a server render (tests/unit/long-lists-render.test.mjs draws this panel there).
+  const landed = React.useSyncExternalStore(subscribe, theirs, theirs);
   React.useEffect(() => {
     const mine = key(part, farmId);
     // Only when theirs is newer than ours, and never cutting short a fetch of ours already under way.
