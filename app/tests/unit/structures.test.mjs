@@ -196,6 +196,11 @@ describe('the page', () => {
     assert.ok(v.missing.some((m) => m.what === 'field_edges') && v.missing.some((m) => m.what === 'tunnels'));
     assert.deepEqual(v.sources.map((x) => x.part), ['buildings', 'ponds', 'place']);
   });
+  test('the buildings credit is the item\'s own Credits field, with its CC BY 4.0 licence linked', () => {
+    const b = view(farm, stored, NOW).sources.find((x) => x.part === 'buildings');
+    assert.ok(b.name.includes('Oak Ridge National Laboratory (ORNL); Federal Emergency Management Agency (FEMA) Geospatial Response Office'));
+    assert.deepEqual([b.licence, b.licence_url, b.url], ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/', 'https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24']);
+  });
   test('nothing kept yet: pending', () => {
     assert.equal(view(farm, null, NOW).status, 'pending');
   });

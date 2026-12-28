@@ -193,7 +193,9 @@ export const MISSING = [
 ];
 
 export const SOURCES = [
-  { part: 'buildings', name: 'USA Structures, by FEMA and Oak Ridge National Laboratory (ORNL)', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', url: 'https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24' },
+  // The name holds the item's Credits field word for word, which its CC BY 4.0 licence points to
+  // ("See Credits ... for Attribution"). Read 2026-12-28; docs/core/data-credits.md.
+  { part: 'buildings', name: 'USA Structures, by Oak Ridge National Laboratory (ORNL); Federal Emergency Management Agency (FEMA) Geospatial Response Office', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', url: 'https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24' },
   { part: 'ponds', name: 'USGS 3D Hydrography Program (3DHP), water bodies', licence: 'Public domain (U.S. Government)', licence_url: null, url: 'https://www.usgs.gov/3d-hydrography-program' },
   { part: 'place', name: 'NOAA National Weather Service county borders', licence: 'Public domain (U.S. Government)', licence_url: null, url: 'https://www.weather.gov/disclaimer' },
 ];
