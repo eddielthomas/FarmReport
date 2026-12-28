@@ -26,6 +26,12 @@
 //                        in sub.pending_update and is not applied)
 //   create_prorations  → lines left in fake.pendingItems for the next invoice
 //   none               → nothing
+// A price on another renewal schedule (monthly to yearly or back) needs
+// billing_cycle_anchor 'now' (flexible billing mode, the default for the pinned API version,
+// does not reset the period by itself; the stand-in refuses the change without it). With
+// 'now', on updates and previews alike: the unused part of the old amount is credited
+// (from proration_date), the new price's whole first period is charged, and the item's
+// period starts at the time of the call (not applied while a declined change is pending).
 // Invoice previews (POST /v1/invoices/create_preview), subscription schedules (create
 // from a subscription, read, update phases, release) and:
 //   fake.renew(subId)   the period ends: the schedule's next phase starts, a renewal
@@ -138,8 +144,14 @@ export async function startFakeStripe(port) {
   const line = (amount, proration, description, subscription) => ({ id: id('il'), object: 'line_item', amount, currency: 'usd', description,
     parent: { type: 'subscription_item_details', subscription_item_details: { proration, subscription } } });
   // The unused part of what each changed item bills, credited, and the rest of the period
-  // at the new amount, charged (two proration lines per changed item).
-  function prorationLines(sub, changes, at) {
+  // at the new amount, charged (two proration lines per changed item). `reset`: the period
+  // starts again now, so the new amount's whole first period is charged instead.
+  const intervalOf = (priceId) => fake.prices.get(priceId)?.recurring?.interval ?? null;
+  const movesSchedule = (sub, changes) => changes.some((it) => {
+    const item = sub.items.data.find((i) => i.id === it.id);
+    return item && it.price && intervalOf(it.price) && intervalOf(item.price.id) && intervalOf(it.price) !== intervalOf(item.price.id);
+  });
+  function prorationLines(sub, changes, at, { reset = false } = {}) {
     const out = [];
     for (const it of changes) {
       const item = sub.items.data.find((i) => i.id === it.id);
@@ -149,7 +161,8 @@ export async function startFakeStripe(port) {
       const { current_period_start: start, current_period_end: end } = item;
       const frac = Math.max(0, Math.min(1, (end - at) / (end - start)));
       out.push(line(-Math.round(costOf(item.price.id, item.quantity) * frac), true, `Unused time on ${item.quantity} × ${item.price.id}`, sub.id),
-        line(Math.round(costOf(newPrice, newQty) * frac), true, `Remaining time on ${newQty} × ${newPrice}`, sub.id));
+        reset ? line(costOf(newPrice, newQty), false, `${newQty} × ${newPrice}`, sub.id)
+          : line(Math.round(costOf(newPrice, newQty) * frac), true, `Remaining time on ${newQty} × ${newPrice}`, sub.id));
     }
     return out;
   }
@@ -279,7 +292,14 @@ export async function startFakeStripe(port) {
       const changes = body.items ?? [];
       for (const it of changes) if (!x.items.data.some((i) => i.id === it.id)) return error(res, 400, 'resource_missing', `No such item: '${it.id}'`);
       const how = body.proration_behavior ?? 'create_prorations';
-      const lines = how === 'none' ? [] : prorationLines(x, changes, body.proration_date ? Number(body.proration_date) : now());
+      const reset = body.billing_cycle_anchor === 'now';
+      if (body.billing_cycle_anchor !== undefined && !['now', 'unchanged'].includes(body.billing_cycle_anchor)) {
+        return error(res, 400, 'parameter_invalid_string', 'billing_cycle_anchor must be now or unchanged on an existing subscription');
+      }
+      if (!reset && movesSchedule(x, changes)) {
+        return error(res, 400, 'parameter_missing', 'The stand-in changes the renewal schedule only with billing_cycle_anchor=now');
+      }
+      const lines = how === 'none' ? [] : prorationLines(x, changes, body.proration_date ? Number(body.proration_date) : now(), { reset });
       if (how === 'always_invoice' && lines.length) {
         const declined = fake.declineNext > 0;
         if (declined) fake.declineNext -= 1;
@@ -295,6 +315,12 @@ export async function startFakeStripe(port) {
         const item = x.items.data.find((i) => i.id === it.id);
         if (it.price) item.price = fake.prices.get(it.price) ?? { id: it.price, object: 'price' };
         if (it.quantity != null) item.quantity = Number(it.quantity);
+      }
+      if (reset) {
+        for (const item of x.items.data) {
+          item.current_period_start = now();
+          item.current_period_end = item.current_period_start + periodSeconds(fake.prices.get(item.price.id));
+        }
       }
       return created(withExpand(x, body));
     }
@@ -364,7 +390,11 @@ export async function startFakeStripe(port) {
       if (!s) return error(res, 404, 'resource_missing', `No such subscription: '${body.subscription}'`);
       const d = body.subscription_details ?? {};
       const at = d.proration_date ? Number(d.proration_date) : now();
-      const lines = d.proration_behavior === 'none' ? [] : prorationLines(s, d.items ?? [], at);
+      const reset = d.billing_cycle_anchor === 'now';
+      if (!reset && movesSchedule(s, d.items ?? [])) {
+        return error(res, 400, 'parameter_missing', 'The stand-in previews a change of renewal schedule only with billing_cycle_anchor=now');
+      }
+      const lines = d.proration_behavior === 'none' ? [] : prorationLines(s, d.items ?? [], at, { reset });
       if (d.proration_behavior !== 'always_invoice') {
         for (const i of s.items.data) {
           const ch = (d.items ?? []).find((x) => x.id === i.id);

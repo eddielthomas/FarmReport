@@ -5,7 +5,8 @@
 //   → webhook → active → more land: charged now, pro-rata → upgrade: charged now, pro-rata
 //   → downgrade and less land: from the renewal, nothing credited → credit pack (12-month
 //   expiry shown before buying) → cancel (no refund, access to the period end) → period end
-//   → lapsed: read and export only, reminder emails → closed 30 days later.
+//   → lapsed: read and export only, reminder emails → closed and erased 30 days later.
+// And Basic monthly → Pro yearly: charged now, the new year starting today (2026-12-28).
 // Every key and signing secret is made here at run time; nothing leaves this computer.
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -409,7 +410,7 @@ describe('the journey of one farm account', () => {
     assert.deepEqual([buy.status, buy.json.error], [409, 'packs_need_a_paid_plan']);
   });
 
-  test('30 days on: a reminder a week before, then closed and set for erasing', async () => {
+  test('30 days on: a reminder a week before, then closed and erased the same day', async () => {
     const at = (d) => new Date(lapsedAt.getTime() + d * DAY);
     await life.advanceAccounts({ now: at(23), tenantId: a.tenant });
     assert.equal(await mails(a.tenant, 'accountClosingSoon'), 1);
@@ -424,6 +425,24 @@ describe('the journey of one farm account', () => {
     assert.equal(fake.requests.filter((r) => r.method === 'DELETE').length, deletes, 'an ended subscription is not cancelled again');
     assert.equal((await mailVars(a.tenant, 'accountClosed')).reason, 'lapsed');
     assert.notEqual((await a.get('/farm/farms')).status, 200, 'signed out');
+    // Erased on day 30, not 30 days later (owner decision of 2026-12-28): the erase date is
+    // the close itself. The eraser waits only for the closing email to leave the outbox.
+    const closed = await one('SELECT erase_grace_days, deleted_at FROM iam.tenant WHERE id = $1', [a.tenant]);
+    assert.equal(closed.erase_grace_days, 0);
+    assert.equal(new Date((await mailVars(a.tenant, 'accountClosed')).erase_on).toISOString().slice(0, 10),
+      closed.deleted_at.toISOString().slice(0, 10), 'the email names the close day as the erase day');
+    const { eraseClosed } = await import('../../api/v1/iam/close-account.mjs');
+    const silent = { warn() {}, error() {} };
+    assert.equal(await eraseClosed({ log: silent }), 0, 'not while the closing email is still to be sent');
+    // The email drain sends it.
+    await db.query(`UPDATE email.outbox SET status = 'sent', sent_at = now() WHERE tenant_id = $1`, [a.tenant]);
+    assert.equal(await eraseClosed({ log: silent }), 1);
+    assert.equal((await db.query('SELECT 1 FROM farm.farm_profile WHERE tenant_id = $1', [a.tenant])).rowCount, 0, 'the farms are gone');
+    assert.equal((await db.query('SELECT 1 FROM farm.zone WHERE tenant_id = $1', [a.tenant])).rowCount, 0, 'the zones are gone');
+    assert.equal((await db.query('SELECT 1 FROM iam.user_profile WHERE tenant_id = $1', [a.tenant])).rowCount, 0, 'the people are gone');
+    const left = await one('SELECT display_name FROM iam.tenant WHERE id = $1', [a.tenant]);
+    assert.ok(!left || left.display_name === 'Erased account', 'nothing named is left');
+    assert.equal(await eraseClosed({ log: silent }), 0, 'erased once only');
   });
 });
 
@@ -459,5 +478,74 @@ describe('a buyer account: per-supplier quantity', () => {
     const s = (await buyer.get('/account/status')).data;
     assert.deepEqual([s.state, s.read_only], ['active', false]);
     assert.equal((await one('SELECT lapsed_at FROM platform.account_lifecycle WHERE tenant_id = $1', [buyer.tenant]))?.lapsed_at ?? null, null);
+  });
+});
+
+describe('Basic monthly to Pro yearly: charged now, a new yearly period from today', () => {
+  let m;
+  test('sign up, check a card, and buy Basic monthly', async () => {
+    m = await signUp('Monthly Farm', 'lee@monthly-farm.example');
+    assert.equal(await checkCard(m, fingerprint()), 'trial_card_checked');
+    const r = await m.post('/billing/checkout', { plan_key: 'starter', interval: 'month' });
+    assert.equal(r.status, 200, r.text);
+    const { session, sub, invoice } = pay(r.data.id);
+    // A monthly period, half of it gone (the stand-in's month is 30 days).
+    const item = sub.items.data[0];
+    item.current_period_start = nowS() - 15 * 86_400;
+    item.current_period_end = item.current_period_start + 30 * 86_400;
+    assert.equal(fake.prices.get(item.price.id).recurring.interval, 'month');
+    assert.equal(fake.prices.get(item.price.id).unit_amount, 1900, 'Basic is $19 a month');
+    assert.equal((await event('checkout.session.completed', session)).status, 200);
+    assert.equal((await event('invoice.paid', invoice)).status, 200);
+    const row = await subRow(m.tenant);
+    assert.deepEqual([row.plan_key, row.status], ['starter', 'active']);
+    m.subId = row.id;
+  });
+
+  test('the preview: Pro yearly is dearer, so it is charged now: $420 less the half month left', async () => {
+    const before = fake.invoices.size;
+    const p = await m.post('/billing/change-plan', { plan_key: 'growth' });
+    assert.equal(p.status, 200, p.text);
+    assert.deepEqual([p.data.kind, p.data.periodRestarts], ['now', true]);
+    // $420.00 for the first year of Pro, less $9.50 unused of the $19 month: $410.50.
+    assert.ok(Math.abs(p.data.charge.totalCents - 41050) <= 2, `preview ${p.data.charge.totalCents}`);
+    const ask = fake.requests.filter((r) => r.path === '/v1/invoices/create_preview').at(-1).form;
+    assert.deepEqual([ask['subscription_details[billing_cycle_anchor]'], ask['subscription_details[proration_behavior]']], ['now', 'always_invoice']);
+    assert.equal(fake.invoices.size, before, 'a preview charges nothing');
+    m.offer = p.data;
+  });
+
+  test('confirmed: exactly that is charged at once, the yearly period starts today, nothing credited', async () => {
+    const before = fake.invoices.size;
+    const r = await m.post('/billing/change-plan', { plan_key: 'growth', confirm: m.offer.quote });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([r.data.done, r.data.periodRestarts], ['switched', true]);
+    assert.equal(fake.invoices.size, before + 1);
+    const inv = [...fake.invoices.values()].at(-1);
+    assert.deepEqual([inv.total, inv.status, inv.billing_reason], [m.offer.charge.totalCents, 'paid', 'subscription_update'], 'Stripe charged what was shown');
+    const amounts = inv.lines.data.map((l) => l.amount).sort((x, y) => x - y);
+    assert.equal(amounts.length, 2);
+    assert.ok(Math.abs(amounts[0] + 950) <= 2, `the unused half month credited inside the invoice: ${amounts[0]}`);
+    assert.equal(amounts[1], 42000, 'the whole first year of Pro');
+    const call = fake.requests.filter((x) => x.method === 'POST' && x.path === `/v1/subscriptions/${m.subId}`).at(-1).form;
+    assert.deepEqual([call.billing_cycle_anchor, call.proration_behavior, call.payment_behavior, call.proration_date],
+      ['now', 'always_invoice', 'pending_if_incomplete', m.offer.quote.split('.')[1]]);
+    const item = fake.subscriptions.get(m.subId).items.data[0];
+    assert.equal(item.price.id, await priceOf('growth', 'band:160'));
+    assert.ok(Math.abs(item.current_period_start - nowS()) <= 60, 'the new period starts now');
+    assert.equal(item.current_period_end - item.current_period_start, YEAR_S, 'a yearly period');
+    assert.equal(fake.subscriptions.get(m.subId).schedule, null, 'no schedule: nothing waits for the renewal');
+    assert.equal(credits(), 0, 'no negative invoice, nothing left on the balance');
+    assert.equal(fake.balances.size, 0);
+    await event('customer.subscription.updated', fake.subscriptions.get(m.subId));
+    const row = await subRow(m.tenant);
+    assert.deepEqual([row.plan_key, row.status], ['growth', 'active']);
+  });
+
+  test('and back to Basic monthly: cheaper, so it waits for the yearly renewal, nothing credited', async () => {
+    const p = await m.post('/billing/change-plan', { plan_key: 'starter', interval: 'month' });
+    assert.equal(p.status, 200, p.text);
+    assert.equal(p.data.kind, 'at_renewal');
+    assert.equal(Date.parse(p.data.takesEffect) / 1000, fake.subscriptions.get(m.subId).items.data[0].current_period_end);
   });
 });

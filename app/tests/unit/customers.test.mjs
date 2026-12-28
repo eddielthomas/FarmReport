@@ -175,6 +175,13 @@ describe('a row of the list', () => {
     assert.deepEqual(shape({ ...ROW, status: 'suspended' }).suspended, { at: null, reason: null }, 'suspended some other way: no record of why');
     assert.equal(shape({ ...ROW, suspended_at: '2026-12-01T08:00:00Z', suspended_reason: 'old' }).suspended, null, 'an active account is not shown as suspended');
   });
+  test('a closed one says when it is erased: 30 days after an owner\'s close, the same day after a lapse', () => {
+    const at = '2026-12-18T08:00:00.000Z';
+    const closed = (g) => shape({ ...ROW, status: 'suspended', closed_at: at, erase_grace_days: g }).closed;
+    assert.deepEqual(closed(30), { at, erase_on: '2027-01-17T08:00:00.000Z' });
+    assert.deepEqual(closed(0), { at, erase_on: at }, 'closed after its plan lapsed: erased that day (2026-12-28)');
+    assert.equal(closed(null).erase_on, '2027-01-17T08:00:00.000Z', 'closed before 672: the old 30 days');
+  });
   test('the staff member\'s own account is marked and cannot be suspended', () => {
     const r = shape(ROW, ['zz', 'a1']);
     assert.deepEqual([r.yours, r.can_suspend], [true, false]);

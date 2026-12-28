@@ -2,20 +2,38 @@
 // renewal and is never credited; a zone deleted and drawn again does not charge twice.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyChange, quantityStep, inRenewalWindow, yearlyCents, costOf, chargeOf, encodeQuote, decodeQuote, quoteSigned,
+import { classifyChange, restartsPeriod, quantityStep, inRenewalWindow, yearlyCents, costOf, chargeOf, encodeQuote, decodeQuote, quoteSigned,
   renewalPhases, QUOTE_VALID_SECONDS } from '../../api/v1/billing/proration.mjs';
 import { planSlots } from '../../api/v1/billing/pricing.mjs';
 
-test('a dearer plan on the same schedule is charged now; anything else waits for the renewal', () => {
+test('a dearer plan is charged now, on either schedule; anything else waits for the renewal', () => {
   assert.equal(classifyChange({ interval: 'year', cents: 42000 }, { interval: 'year', cents: 240000 }), 'now');
   assert.equal(classifyChange({ interval: 'year', cents: 240000 }, { interval: 'year', cents: 42000 }), 'at_renewal');
   assert.equal(classifyChange({ interval: 'year', cents: 42000 }, { interval: 'year', cents: 42000 }), 'at_renewal', 'the same cost: nothing to charge');
-  // A change of schedule would start a new period and credit the old one: never now.
-  assert.equal(classifyChange({ interval: 'month', cents: yearlyCents(1900, 'month') }, { interval: 'year', cents: 240000 }), 'at_renewal');
-  assert.equal(classifyChange({ interval: 'year', cents: 19000 }, { interval: 'month', cents: yearlyCents(1900, 'month') }), 'at_renewal');
+  // Owner decision of 2026-12-28: a dearer plan on another schedule is charged now too
+  // (Basic monthly, $228 a year, to Pro yearly, $420), the period starting again today.
+  assert.equal(classifyChange({ interval: 'month', cents: yearlyCents(1900, 'month') }, { interval: 'year', cents: 42000 }), 'now');
+  assert.equal(classifyChange({ interval: 'month', cents: yearlyCents(1900, 'month') }, { interval: 'year', cents: 240000 }), 'now');
+  // Cheaper a year on another schedule: waits, whichever way (Basic monthly to Basic yearly,
+  // Pro yearly to Basic monthly).
+  assert.equal(classifyChange({ interval: 'month', cents: yearlyCents(1900, 'month') }, { interval: 'year', cents: 18000 }), 'at_renewal');
+  assert.equal(classifyChange({ interval: 'year', cents: 42000 }, { interval: 'month', cents: yearlyCents(1900, 'month') }), 'at_renewal');
+  // Dearer a year from yearly to monthly: 'now' here; Stripe's preview then decides (the
+  // unused yearly months usually outweigh one month, so it waits: plan-change.mjs).
+  assert.equal(classifyChange({ interval: 'year', cents: 18000 }, { interval: 'month', cents: yearlyCents(1900, 'month') }), 'now');
+  assert.equal(classifyChange({ interval: 'month', cents: yearlyCents(1900, 'month') }, { interval: 'year', cents: 42000 }, { belowPeak: true }), 'at_renewal');
   assert.equal(classifyChange(null, { interval: 'year', cents: 1 }), 'at_renewal');
   assert.equal(yearlyCents(1900, 'month'), 22800);
   assert.equal(yearlyCents(19000, 'year'), 19000);
+});
+
+test('a new period starts at once only when the renewal schedule changes', () => {
+  assert.equal(restartsPeriod({ interval: 'month' }, { interval: 'year' }), true);
+  assert.equal(restartsPeriod({ interval: 'year' }, { interval: 'month' }), true);
+  assert.equal(restartsPeriod({ interval: 'year' }, { interval: 'year' }), false);
+  assert.equal(restartsPeriod({ interval: 'month' }, { interval: 'month' }), false);
+  assert.equal(restartsPeriod(null, { interval: 'year' }), false);
+  assert.equal(restartsPeriod({ interval: 'month' }, {}), false);
 });
 
 test('a dearer plan waits when the subscription was lowered for the renewal below what was paid', () => {

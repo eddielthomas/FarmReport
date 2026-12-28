@@ -2,12 +2,15 @@
 // says about a change of land or supplier farms, under the owner's rule of 2026-12-21
 // (billing/proration.mjs, docs/core/pay-proration.md).
 //
-//   A dearer plan on the same renewal schedule: applied now. Stripe prorates the rest of
-//   the period and invoices the difference at once (proration_behavior always_invoice).
+//   A dearer plan: applied now. Stripe prorates the rest of the period and invoices the
+//   difference at once (proration_behavior always_invoice). A dearer plan on another
+//   renewal schedule (Basic monthly to Pro yearly, owner decision of 2026-12-28) also starts
+//   a new period today (billing_cycle_anchor now): the unused part of the current period is
+//   credited against the new plan's first period, and the rest is charged at once.
 //   The change only takes hold once that invoice is paid (payment_behavior
 //   pending_if_incomplete): a card that fails or needs a check leaves the old plan in place
 //   and the screen sends the customer to Stripe's invoice page.
-//   Anything else (cheaper, or a change of schedule): waits for the renewal in a Stripe
+//   Anything else (cheaper, on either schedule): waits for the renewal in a Stripe
 //   subscription schedule whose next phase starts at the period end, with proration none,
 //   so nothing is ever credited (decision 4). The schedule is recorded in
 //   billing.plan_switch; only schedules recorded there are changed by the app.
@@ -21,7 +24,7 @@ import { createHmac } from 'node:crypto';
 import { q } from '../db/pool.mjs';
 import { linkOfPrice } from './plans.mjs';
 import { planSlots, slotTotal } from './pricing.mjs';
-import { classifyChange, yearlyCents, chargeOf, encodeQuote, quoteSigned, renewalPhases } from './proration.mjs';
+import { classifyChange, restartsPeriod, yearlyCents, chargeOf, encodeQuote, quoteSigned, renewalPhases } from './proration.mjs';
 import { subscriptionFields } from './rules.mjs';
 import { quantityState, switchTarget } from './stripe.mjs';
 
@@ -64,15 +67,18 @@ async function paidThisPeriod(sub) {
 const switchRow = async (scheduleId) => (scheduleId
   ? (await q('SELECT * FROM billing.plan_switch WHERE stripe_schedule_id = $1', [scheduleId])).rows[0] ?? null : null);
 
-// Stripe's preview of the invoice a change made now would raise at once.
-const previewNow = (stripe, sub, items, at, opts = STRIPE_CALL) => stripe.invoices.createPreview({
+// Stripe's preview of the invoice a change made now would raise at once. `restart`: the
+// change moves to another renewal schedule, so the new period starts now (the same
+// billing_cycle_anchor the switch itself is made with).
+const previewNow = (stripe, sub, items, at, opts = STRIPE_CALL, { restart = false } = {}) => stripe.invoices.createPreview({
   customer: idOf(sub.customer), subscription: sub.id,
-  subscription_details: { items, proration_behavior: 'always_invoice', proration_date: at },
+  subscription_details: { items, proration_behavior: 'always_invoice', proration_date: at, ...(restart ? { billing_cycle_anchor: 'now' } : {}) },
 }, opts);
 
 // What switching `sub` to `target` ({ priceId, quantity, interval, totalCents }) would do,
 // for the account `tenantId` (the quote is signed for it):
-//   { kind: 'now', quote, charge }            charged now (charge in cents, with tax)
+//   { kind: 'now', quote, charge, periodRestarts }  charged now (charge in cents, with tax);
+//                                             periodRestarts: a new period starts today
 //   { kind: 'at_renewal', quote, takesEffect } from the renewal, nothing charged now
 //   { kind: 'keep', quote }                   back to the current plan: the waiting switch is dropped
 //   { error }                                 refused (words on the screen)
@@ -97,12 +103,14 @@ export async function planChange(stripe, sub, target, { at = nowSec(), tenantId,
   // Lowered for the renewal below what was paid this period: charging now would start from
   // the lowered amount and charge part of this period twice (billing/proration.mjs).
   const peak = await paidThisPeriod(sub);
-  const kind = classifyChange(from, { interval: target.interval, cents: yearlyCents(target.totalCents, target.interval) },
-    { belowPeak: peak != null && peak > from.periodCents });
+  const to = { interval: target.interval, cents: yearlyCents(target.totalCents, target.interval) };
+  const kind = classifyChange(from, to, { belowPeak: peak != null && peak > from.periodCents });
   if (kind === 'now') {
-    const charge = chargeOf(await previewNow(stripe, sub, [{ id: item.id, price: target.priceId, quantity: target.quantity }], at, opts));
-    // Never a credit: a "dearer" plan Stripe would not charge more for waits instead.
-    if (charge.subtotalCents > 0) return { kind, quote: quote('now', charge.totalCents), charge };
+    const restart = restartsPeriod(from, to);
+    const charge = chargeOf(await previewNow(stripe, sub, [{ id: item.id, price: target.priceId, quantity: target.quantity }], at, opts, { restart }));
+    // Never a credit: a "dearer" plan Stripe would not charge more for waits instead (a
+    // yearly plan's unused months can be worth more than a dearer monthly plan's first month).
+    if (charge.subtotalCents > 0) return { kind, quote: quote('now', charge.totalCents), charge, periodRestarts: restart };
   }
   return { kind: 'at_renewal', quote: quote('at_renewal'), takesEffect: subscriptionFields(sub).periodEnd };
 }
@@ -159,6 +167,9 @@ export async function applyChange(stripe, sub, target, quote, { tenantId, planKe
     const updated = await stripe.subscriptions.update(sub.id, {
       items: [{ id: item.id, price: target.priceId, quantity: target.quantity }],
       proration_behavior: 'always_invoice', proration_date: quote.at,
+      // Another renewal schedule: the new period starts now, as previewed. Stripe keeps it in
+      // the pending update too, so a refused card leaves the old period as it was.
+      ...(p.periodRestarts ? { billing_cycle_anchor: 'now' } : {}),
       payment_behavior: 'pending_if_incomplete', expand: ['latest_invoice'],
     // The key: a retry of this confirmation is the same charge. The latest invoice is in
     // it so that a new attempt after a refused card is a new request, not a replay.
@@ -167,7 +178,7 @@ export async function applyChange(stripe, sub, target, quote, { tenantId, planKe
       const inv = updated.latest_invoice;
       return { done: 'payment_needed', invoiceUrl: typeof inv === 'object' ? inv?.hosted_invoice_url ?? null : null, switchDropped: !!sched };
     }
-    return { done: 'switched', charge: p.charge };
+    return { done: 'switched', charge: p.charge, periodRestarts: p.periodRestarts };
   }
   // At the renewal: a schedule made from the subscription (its current phase is the
   // period as it is), then the new plan as the next phase, proration none throughout.

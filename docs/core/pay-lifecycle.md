@@ -12,8 +12,28 @@ was switched on. It builds on the wave 3 groundwork (`docs/core/pay-foundation.m
 | `trial_ended` | The 14 days are over and no plan was bought | **Read-only** (below). |
 | `active` | A live subscription (Stripe `active` or `trialing`); an account marked `billing_by_agreement` by staff; or an account that never had a Stripe subscription and is not on the trial | Everything in the plan. |
 | `past_due` | Stripe is retrying a failed payment | Everything in the plan, with a banner and an email per failed attempt. |
-| `lapsed` | Cancelled (after the paid period) or unpaid after Stripe's retries | **Read-only for 30 days**, then closed automatically. |
-| `closed` | Closed by an owner, or 30 days after lapsing (or suspended by staff) | Nobody can sign in; erased 30 days later (existing rule). If staff reopen it, the old lapse is forgotten (below). |
+| `lapsed` | Cancelled (after the paid period) or unpaid after Stripe's retries | **Read-only for 30 days**, then closed **and erased** automatically on day 30. |
+| `closed` | Closed by an owner, or on day 30 after lapsing (or suspended by staff) | Nobody can sign in. An owner's close: erased 30 days later. A lapsed account: erased the day it closes (owner decision of 2026-12-28). Backup copies are deleted within a further 35 days either way. If staff reopen it, the old lapse is forgotten (below). |
+
+**The timeline of a lapsed paid account** (owner decision of 2026-12-28, which replaced
+"closed at day 30, erased at day 60"):
+
+| Day | What happens |
+|---|---|
+| 0 | The plan ends (cancelled at the period end, or unpaid after Stripe's retries): read-only; "plan ended" email naming the day it closes and is erased |
+| 23 | "Closes and is erased on …" email (7 days before; if it goes out late, the close waits 7 days after it) |
+| 30 | Closed through the owner's close path (subscriptions cancelled, everyone signed out, the "closed" email), and erased on the eraser's next hourly run once that email has left the outbox (it waits at most 24 hours for it: the outbox is erased with the account) |
+| 30 + 35 | Backup copies gone (the backup keep time, `BACKUP_KEEP_DAYS`, default 35) |
+
+Where it is set: `closeIn(…, { graceDays })` in `iam/close-account.mjs` writes
+`iam.tenant.erase_grace_days` (migration `672_lapsed_erase_at_close.sql`): 30 for an owner's
+close (`GRACE_DAYS`), 0 for a lapsed one (`LAPSED_GRACE_DAYS`). `eraseClosed()` erases an
+account once `deleted_at + erase_grace_days` has passed (30 when the column is empty: accounts
+closed before 672 keep the date their owners were sent), and no email of the account is still
+queued or sending (`EMAIL_WAIT_HOURS`, 24). The eraser now runs hourly (it ran every 6 hours).
+Reopening a closed account clears `erase_grace_days`. Trial accounts are not affected: a trial
+that ends without a plan stays `trial_ended` (read-only) and is never closed by the worker, so it
+does not use this path.
 
 **Read-only** means: sign in, see everything (under the last plan's history limit), open and
 share existing reports, close share links, delete schedules, close alerts, export data. Refused
@@ -79,9 +99,9 @@ the screens treat it like `paused` (readable, not usable) with its own words.
 | Trial ends in 3 days | from 3 days before `trial_ends_at` | the end date |
 | Trial ended | first run after the end | the end date |
 | Payment failed | each `invoice.payment_failed` whose invoice is not paid or void when the event is handled | invoice id + attempt number |
-| Account lapsed (with the closing date) | when the lapse is first seen (webhook, worker, or the banner's `GET /account/status`) | the lapse time as recorded |
-| Closing soon (with the real closing day) | from 7 days before closing | the lapse time as recorded |
-| Account closed | when closed | (the close itself happens once) |
+| Account lapsed (with the day it closes and is erased) | when the lapse is first seen (webhook, worker, or the banner's `GET /account/status`) | the lapse time as recorded |
+| Closing soon (with the real day it closes and is erased) | from 7 days before closing | the lapse time as recorded |
+| Account closed | when closed (a lapsed account: "erased today"; an owner's close: "kept until …") | (the close itself happens once) |
 
 The worker handles each account under its own lock (`pg_advisory_xact_lock` on
 `account-lifecycle:<tenant>`) and, once it holds it, reads the state, the recorded lapse and the
@@ -129,7 +149,8 @@ waits until 7 days after it.
    (status leaves `suspended`, or `deleted_at` is cleared), a trigger deletes its
    `platform.account_lifecycle` row. If it still has no live subscription, it lapses again
    from the moment the worker sees it: a new 30 days, a new "lapsed" email and a new 7-day
-   warning. To keep it open for good, staff set `billing_by_agreement` or it subscribes.
+   warning. Reopening also clears `erase_grace_days` (672), so a lapsed account reopened
+   before the eraser's run is not erased. To keep it open for good, staff set `billing_by_agreement` or it subscribes.
 11. **The banner** shows for the whole trial (days left), and for `trial_ended`, `past_due` and
    `lapsed`. Nothing for `active`. Owners get "Choose a plan" / "Update your card" (to
    `/operations.html?view=billing`); others read "An account owner can change this."
@@ -196,7 +217,7 @@ which now stops both). Stripe settings are the wave 3 ones.
   development data.
 - **Before release, check real data for accounts that will lapse when this ships**: every
   account with an ended Stripe subscription and no live one becomes `lapsed` at once, and is
-  closed and later erased unless it pays or staff set `billing_by_agreement`. Run
+  closed and erased 30 days later unless it pays or staff set `billing_by_agreement`. Run
   `SELECT t.slug, t.plan, s.* FROM iam.tenant t, platform.account_status(t.id) s WHERE s.state = 'lapsed'`
   on a copy of production and have the owner confirm each one. (They already had no plan
   before this work: `plan_for` gives none.) Not done: no access to real data here.
@@ -236,7 +257,8 @@ words; workers and the scheduler refused; the catalogue says `read_only`); the f
 making a trial active; past due keeping full access and one email per failed attempt (repeated
 and duplicate events send nothing more); unpaid → lapsed with the closing date; the 7-day
 warning; the automatic close on day 30 through the close path (Stripe subscription cancelled,
-sessions revoked, owners told); cancel-at-period-end keeping access, then lapse; a late
+sessions revoked, owners told) and the erase the same day once the closing email is sent
+(`pay-journey.test.mjs`, "30 days on"); cancel-at-period-end keeping access, then lapse; a late
 resubscription stopping the automatic close and clearing the lapse; an owner's close cancelling
 the subscription, refused when Stripe fails; a close with no Stripe customer asking nothing;
 and a "restarted" worker sending nothing twice.

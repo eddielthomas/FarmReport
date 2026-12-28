@@ -27,7 +27,7 @@ export function bannerWords(s: AccountStatus): [string, string, string] | null {
     return ['Payment failed', "Your last payment didn't go through. Everything keeps working while we try again.", 'Update your card'];
   }
   if (s.state === 'lapsed' && s.closes_at) {
-    return ['Read-only', `Your plan has ended. You can still see, share and export everything. The account will be closed on ${day(s.closes_at)} unless you choose a plan.`, 'Choose a plan'];
+    return ['Read-only', `Your plan has ended. You can still see, share and export everything. The account will be closed and its data erased on ${day(s.closes_at)} unless you choose a plan.`, 'Choose a plan'];
   }
   return null;
 }

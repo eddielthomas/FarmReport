@@ -59,7 +59,7 @@ const ACCOUNTS = `
            WHERE u.tenant_id = t.id AND u.status = 'active' AND 'platform:admin' = ANY(u.roles)) AS staff,
          x.started_at AS suspended_at, x.reason AS suspended_reason,
          s.email_state, s.email_at, o.email AS owner_email, o.display_name AS owner_name, o.last_login_at AS owner_signed_in,
-         t.deleted_at AS closed_at
+         t.deleted_at AS closed_at, t.erase_grace_days
     FROM iam.tenant t
     LEFT JOIN platform.plan_version p ON p.id = platform.plan_for(t.id)
     LEFT JOIN LATERAL (SELECT z.started_at, z.reason FROM iam.tenant_suspension z
