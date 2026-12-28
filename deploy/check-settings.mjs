@@ -29,18 +29,22 @@ export const OPTIONAL = [
   'ALPHAGEO_GATEWAY_ORIGIN', 'ALPHAGEO_HARVEST_TOKEN',
   'TRIAL_CARD_SECRET', 'HEALTH_TOKEN',
   'MINIO_ENDPOINT', 'MINIO_PORT', 'MINIO_SSL', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'MINIO_FIELD_BUCKET',
+  'NOMINATIM_URL', 'NOMINATIM_PBF_URL', 'NOMINATIM_REPLICATION_URL', 'NOMINATIM_DB_PASSWORD', 'NOMINATIM_US_EXTRAS',
+  'NOMINATIM_SHM_SIZE', 'NOMINATIM_MEMORY_LIMIT',
 ];
 
 // The secrets that must each be different and hard to guess.
 const PASSWORDS = ['POSTGRES_SUPERUSER_PASSWORD', 'FARM_OWNER_PASSWORD', 'FARM_API_PASSWORD',
-  'KEYCLOAK_DB_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD', 'OIDC_CLIENT_SECRET', 'JWT_SECRET'];
+  'KEYCLOAK_DB_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD', 'OIDC_CLIENT_SECRET', 'JWT_SECRET', 'NOMINATIM_DB_PASSWORD'];
 // Also compared with the ones above: no secret may be reused for another.
 const KEYS = ['WEBHOOKS_SECRET_KEY', 'RWR_LOCAL_KEK', 'TRIAL_CARD_SECRET', 'HEALTH_TOKEN', 'MINIO_SECRET_KEY'];
 // A secret made by a generator has many different characters; 'aaaa…' or 'abab…' does not.
 const MIN_DISTINCT = 8;
 // Values that are written in this repository for development. Never in production.
 const KNOWN = new Set(['farm', 'farm-dev-secret', 'farm-dev-admin', 'farm-admin-secret', 'changeme', 'change-me',
-  'password', 'secret', 'admin', 'integration-test-secret', 'dev-only-not-for-prod']);
+  'password', 'secret', 'admin', 'integration-test-secret', 'dev-only-not-for-prod',
+  // The Nominatim image's published default database password.
+  'qaiacxo6wmr3']);
 const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const PLACEHOLDER = /(^|\.)(example\.(com|org|net)|localhost|local|test|invalid)$/;
 const EMAIL = /^[^\s@<>]+@[a-z0-9.-]+\.[a-z]{2,63}$/i;
@@ -138,8 +142,47 @@ export function checkSettings(env) {
   if (given(env, 'MINIO_ENDPOINT') && env.MINIO_SSL !== 'true') warn('MINIO_SSL is not true: field uploads would cross the network unencrypted.');
   if (!given(env, 'MINIO_ENDPOINT')) warn('No file store (MINIO_ENDPOINT): field uploads are not available; nothing a farm customer uses needs it.');
   if (given(env, 'ACME_EMAIL') && !EMAIL.test(env.ACME_EMAIL.trim())) bad('ACME_EMAIL must be an email address (the certificate authority writes there about certificate problems).');
+  checkGeocoder(env, bad, warn);
 
   return { problems, warnings };
+}
+
+// Find my farm's address lookup: our own Nominatim (compose profile geocoder), never the
+// public OpenStreetMap server (owner's decision, 2026-12-28; docs/15_DEPLOYMENT.md, "Address lookup").
+const OUR_NOMINATIM = 'nominatim';
+function checkGeocoder(env, bad, warn) {
+  let url = null;
+  if (given(env, 'NOMINATIM_URL')) {
+    try { url = new URL(env.NOMINATIM_URL.trim()); } catch { url = null; }
+    if (!url || !/^https?:$/.test(url.protocol) || url.search || url.username) {
+      bad('NOMINATIM_URL must be an http:// or https:// address with no query, such as http://nominatim:8080.');
+      url = null;
+    } else if (url.hostname === 'nominatim.openstreetmap.org') {
+      bad("NOMINATIM_URL is OpenStreetMap's public server: production uses our own (http://nominatim:8080 with the geocoder profile).");
+    } else if (url.protocol === 'http:' && url.hostname.includes('.')) {
+      warn('NOMINATIM_URL uses http:// to another machine: addresses people type would cross the network unencrypted.');
+    }
+  } else {
+    warn("NOMINATIM_URL is not set: Find my farm's address search says it is not set up (a dropped pin and drawing still work).");
+  }
+  const ours = url?.hostname === OUR_NOMINATIM;
+  if (ours) {
+    if (!given(env, 'NOMINATIM_PBF_URL')) bad('NOMINATIM_URL points at the stack\'s own geocoder, so NOMINATIM_PBF_URL (the map extract to import) must be set.');
+    if (!given(env, 'NOMINATIM_DB_PASSWORD')) bad('NOMINATIM_URL points at the stack\'s own geocoder, so NOMINATIM_DB_PASSWORD must be set (the image\'s default is published).');
+  } else if (given(env, 'NOMINATIM_PBF_URL')) {
+    warn('NOMINATIM_PBF_URL is set but NOMINATIM_URL is not http://nominatim:8080: the app will not use the stack\'s own geocoder.');
+  }
+  for (const k of ['NOMINATIM_PBF_URL', 'NOMINATIM_REPLICATION_URL']) {
+    if (given(env, k) && !/^https:\/\/[^\s/]+\/\S+$/.test(env[k].trim())) bad(`${k} must be an https:// address (Geofabrik, for example).`);
+  }
+  if (given(env, 'NOMINATIM_PBF_URL') && !/\.osm\.pbf$/.test(env.NOMINATIM_PBF_URL.trim())) bad('NOMINATIM_PBF_URL must name an .osm.pbf extract.');
+  if (given(env, 'NOMINATIM_PBF_URL') && !given(env, 'NOMINATIM_REPLICATION_URL')) warn('NOMINATIM_REPLICATION_URL is not set: the geocoder keeps the addresses of the day it was imported.');
+  // The image writes the password into SQL between single quotes.
+  if (given(env, 'NOMINATIM_DB_PASSWORD') && /['\\]/.test(env.NOMINATIM_DB_PASSWORD)) bad('NOMINATIM_DB_PASSWORD must not contain a quote or a backslash.');
+  if (given(env, 'NOMINATIM_US_EXTRAS') && !/^(true|false)$/.test(env.NOMINATIM_US_EXTRAS)) bad('NOMINATIM_US_EXTRAS must be true or false.');
+  for (const k of ['NOMINATIM_SHM_SIZE', 'NOMINATIM_MEMORY_LIMIT']) {
+    if (given(env, k) && !/^\d{1,4}[mg]$/i.test(env[k].trim())) bad(`${k} must be a size such as 1g or 512m.`);
+  }
 }
 
 // Reads deploy/.env the way Docker Compose does, or refuses where the two could differ,

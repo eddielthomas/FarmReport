@@ -77,4 +77,11 @@ describe('Nominatim usage policy: one request a second, answers cached', () => {
     assert.match(s, /politeFetcher\(/);
     assert.doesNotMatch(s, /fetch\(`\$\{NOMINATIM\}/);
   });
+  test('the browser never calls a Nominatim server: lookups go through our own API', () => {
+    const s = read('src/crm/lib/gateway-parcel.ts');
+    assert.doesNotMatch(s, /nominatim\.openstreetmap\.org/);
+    assert.match(s, /'\/farm\/geo\/search'/);
+    assert.match(s, /'\/farm\/geo\/reverse'/);
+    assert.match(s, /apiGet</);
+  });
 });

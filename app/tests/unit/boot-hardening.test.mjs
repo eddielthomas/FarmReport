@@ -165,10 +165,12 @@ describe('headers on every answer', () => {
     assert.match(csp, /object-src 'none'/);
     // Hosts the older map screens use (found by grep of src/ and dashboard.html).
     assert.match(csp, /frame-src[^;]*https:\/\/www\.mapillary\.com/);
-    for (const host of ['https://graph.mapillary.com', 'https://overpass-api.de', 'https://nominatim.openstreetmap.org', 'https://router.project-osrm.org']) {
+    for (const host of ['https://graph.mapillary.com', 'https://overpass-api.de', 'https://router.project-osrm.org']) {
       assert.match(csp, new RegExp(`connect-src[^;]*${host.replace(/\./g, '\\.')}`), host);
     }
     assert.match(csp, /img-src[^;]*cartodb-basemaps-a\.global\.ssl\.fastly\.net/);
+    // Find my farm asks our own API for addresses (farm/geocoder.mjs), never Nominatim directly.
+    assert.doesNotMatch(csp, /nominatim/);
   });
   test('HSTS only in production over https', () => {
     assert.equal(securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm' })['strict-transport-security'], 'max-age=15552000');

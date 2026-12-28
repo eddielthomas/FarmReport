@@ -45,8 +45,9 @@ export interface Parcel {
   /** True when the boundary is a geocoder approximation (OSM fallback), not a
    *  cadastral parcel — the UI should prompt the operator to fine-tune it. */
   approximate?: boolean;
-  /** Where the boundary came from: the AlphaGeo gateway, or the OSM fallback. */
-  source?: 'gateway' | 'osm';
+  /** Where the boundary came from: the AlphaGeo gateway, the OSM fallback, or a plain
+   *  square around a dropped pin (no address lookup set up). */
+  source?: 'gateway' | 'osm' | 'pin';
   /** True when the gateway's outline is its OpenStreetMap land-use suggestion, so the
    *  screen credits OpenStreetMap (source 'osm' always is). */
   osm?: boolean;
@@ -99,13 +100,17 @@ function normalizeParcel(raw: RawParcel | null | undefined): Parcel | null {
 }
 
 // ---------------------------------------------------------------------------
-// OSM (Nominatim) fallback — used ONLY when the AlphaGeo gateway is unconfigured
-// so find-my-farm still locates the farm and drops an EDITABLE approximate
+// OSM (Nominatim) fallback — used when the AlphaGeo gateway has no outline, so
+// find-my-farm still locates the farm and drops an EDITABLE approximate
 // boundary the operator then refines. Cadastral parcels come from the gateway;
 // this is a best-effort geolocation, always flagged `approximate`.
+// The browser never calls a Nominatim server itself: it asks our API
+// (/farm/geo/search, /farm/geo/reverse; api/v1/farm/geocoder.mjs), which asks the
+// Nominatim server we run. The visitor's address and IP stay with us.
 // ---------------------------------------------------------------------------
 
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const GEO_SEARCH_PATH = '/farm/geo/search';   // ?q=
+const GEO_REVERSE_PATH = '/farm/geo/reverse'; // ?lat=&lon=
 // A rectangle bigger than this (deg) is a place/city bbox, not a parcel — we
 // substitute a sensible starting field square instead of a huge box.
 const MAX_BBOX_DEG = 0.05;
@@ -113,6 +118,12 @@ const DEFAULT_FIELD_DEG = 0.0035; // ~380 m half-extent → a plausible field to
 
 function rectBoundary(w: number, s: number, e: number, n: number): GeoJSON.Polygon {
   return { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] };
+}
+
+/** A field square around a dropped pin, to refine by hand (no geocoder data in it). */
+function pinSquare(lat: number, lon: number): Parcel {
+  const d = DEFAULT_FIELD_DEG;
+  return { boundary: rectBoundary(lon - d, lat - d, lon + d, lat + d), approximate: true, source: 'pin' };
 }
 
 /** Turn a Nominatim result into an approximate, editable Parcel. */
@@ -141,29 +152,39 @@ function osmToParcel(r: {
   return null;
 }
 
-// Nominatim usage policy: one request a second at most, answers cached (nominatim-polite.ts).
-// The browser identifies the app by its Referer (the site's referrer-policy sends the origin).
-const nominatimGet = politeFetcher(async (url: string): Promise<{ ok: boolean; body: unknown }> => {
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  return res.ok ? { ok: true, body: await res.json() } : { ok: false, body: null };
-}, { keep: (r) => r.ok });
+type OsmRow = Parameters<typeof osmToParcel>[0];
+/** One answer from our address lookup. `off`: the server has no geocoder set up. */
+interface GeoAnswer { ok: boolean; off: boolean; place: OsmRow }
 
-async function osmSearch(q: string): Promise<Parcel | null> {
-  const qs = new URLSearchParams({ q, format: 'jsonv2', polygon_geojson: '1', limit: '1', addressdetails: '0' });
-  const res = await nominatimGet(`${NOMINATIM}/search?${qs.toString()}`);
-  if (!res.ok) return null;
-  const rows = res.body as unknown[];
-  return osmToParcel((Array.isArray(rows) ? rows[0] : null) as Parameters<typeof osmToParcel>[0]);
+/** True when our API says address lookup is not set up on this server (503 geocoder_unconfigured). */
+export function isGeocoderOff(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 503 && /geocoder_unconfigured/.test(err.message);
 }
 
-async function osmReverse(lat: number, lon: number): Promise<Parcel | null> {
-  const qs = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', polygon_geojson: '1' });
-  const res = await nominatimGet(`${NOMINATIM}/reverse?${qs.toString()}`);
-  if (!res.ok) return null;
-  const row = res.body as Parameters<typeof osmToParcel>[0];
+// The server keeps the limits (per account, and one a second app-wide when it uses the
+// public server); here the same lookup is answered from a cache and clicks are spaced.
+const geoGet = politeFetcher(async (path: string): Promise<GeoAnswer> => {
+  try {
+    const r = await apiGet<{ place?: OsmRow }>(path);
+    return { ok: true, off: false, place: r?.place ?? null };
+  } catch (err) {
+    if (isGeocoderOff(err)) return { ok: false, off: true, place: null };
+    throw err;
+  }
+}, { keep: (r) => r.ok, minGapMs: 500 });
+
+async function osmSearch(q: string): Promise<{ off: boolean; parcel: Parcel | null }> {
+  const res = await geoGet(`${GEO_SEARCH_PATH}?${new URLSearchParams({ q }).toString()}`);
+  return { off: res.off, parcel: res.ok ? osmToParcel(res.place) : null };
+}
+
+async function osmReverse(lat: number, lon: number): Promise<Parcel> {
+  const res = await geoGet(`${GEO_REVERSE_PATH}?${new URLSearchParams({ lat: String(lat), lon: String(lon) }).toString()}`);
   // Reverse geocode returns the enclosing feature's polygon; if it's oversized,
-  // osmToParcel falls back to a field square centered on the requested pin.
-  return osmToParcel(row ?? { lat: String(lat), lon: String(lon) });
+  // osmToParcel falls back to a field square centered on the requested pin. With no
+  // geocoder set up the pin still works: a plain square to trace from.
+  if (!res.ok) return pinSquare(lat, lon);
+  return osmToParcel(res.place ?? { lat: String(lat), lon: String(lon) }) ?? pinSquare(lat, lon);
 }
 
 /**
@@ -185,10 +206,13 @@ export async function findParcelByPoint(
     // the OSM fallback below — find-my-farm never hard-fails on the gateway.
     if (!isUnconfigured(err)) console.warn('[find-my-farm] gateway parcel lookup failed, using OSM', err);
   }
-  // 2) OSM fallback → approximate, editable boundary. Only a network failure
-  //    (OSM unreachable) collapses to the honest not-connected note.
+  // 2) Our address lookup → approximate, editable boundary. If it is not set up, or
+  //    fails, the pin still gives a square to trace from.
   try { return { configured: true, parcel: await osmReverse(lat, lon) }; }
-  catch { return { configured: false }; }
+  catch (err) {
+    console.warn('[find-my-farm] address lookup at the pin failed, using a square', err);
+    return { configured: true, parcel: pinSquare(lat, lon) };
+  }
 }
 
 /**
@@ -197,7 +221,7 @@ export async function findParcelByPoint(
  */
 export async function findParcelByAddress(
   q: string,
-): Promise<GatewayResult<{ parcel: Parcel | null }>> {
+): Promise<GatewayResult<{ parcel: Parcel | null; addressLookupOff?: boolean }>> {
   const qs = new URLSearchParams({ q });
   // 1) Try the cadastral gateway. A usable parcel wins outright.
   try {
@@ -206,9 +230,11 @@ export async function findParcelByAddress(
   } catch (err) {
     if (!isUnconfigured(err)) console.warn('[find-my-farm] gateway address lookup failed, using OSM', err);
   }
-  // 2) OSM geocode fallback → approximate, editable boundary.
-  try { return { configured: true, parcel: await osmSearch(q) }; }
-  catch { return { configured: false }; }
+  // 2) Our address lookup → approximate, editable boundary. Not set up on this server:
+  //    say so (addressLookupOff); the pin and drawing still work. Other failures throw,
+  //    and the screen says "didn't work this time".
+  const found = await osmSearch(q);
+  return found.off ? { configured: true, parcel: null, addressLookupOff: true } : { configured: true, parcel: found.parcel };
 }
 
 /** Re-export ApiError so callers can narrow on it without a second import. */

@@ -11,9 +11,11 @@
 #   (as farm_api) -> proxy. keycloak starts beside them on its own database.
 # Published: 80 and 443 (proxy) only. Keycloak's admin console is on 127.0.0.1:8290
 # for an SSH tunnel. Postgres publishes nothing.
-# Two networks: "edge" (proxy, web, worker, keycloak; has internet access) and "data"
+# Networks: "edge" (proxy, web, worker, keycloak; has internet access) and "data"
 # (postgres and everything that logs in to it; internal, no internet). The proxy is not on
 # "data", so the internet-facing process cannot even open a connection to the database.
+# Optional "geo" (profile geocoder): our own Nominatim and web only. Nominatim publishes no
+# port and the proxy cannot reach it; it needs the internet to download its map extract.
 # A required setting that is missing stops compose before anything starts (the ":?" form).
 # =============================================================================
 name: report-farm
@@ -58,6 +60,10 @@ x-app-env: &app-env
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   ALPHAGEO_GATEWAY_ORIGIN: ${ALPHAGEO_GATEWAY_ORIGIN:-}
   ALPHAGEO_HARVEST_TOKEN: ${ALPHAGEO_HARVEST_TOKEN:-}
+  # Find my farm's address lookup: our own Nominatim (the "nominatim" service below, started
+  # with --profile geocoder): http://nominatim:8080. Unset, address search says it is not
+  # set up; a dropped pin and drawing still work. Never the public OpenStreetMap server.
+  NOMINATIM_URL: ${NOMINATIM_URL:-}
   # The trial card check (32+ characters). Without it self sign-up stays off.
   TRIAL_CARD_SECRET: ${TRIAL_CARD_SECRET:-}
   # Lets a monitor that sends X-Health-Token see why /readyz says not ready.
@@ -167,6 +173,8 @@ services:
       # A fixed address: the proxy lets only web and worker reach Keycloak's
       # user-management API (deploy/Caddyfile, @internal_only).
       edge: { ipv4_address: 172.30.10.10 }
+      # Find my farm's address lookups go to our own Nominatim (NOMINATIM_URL).
+      geo: {}
     logging: *logging
 
   # Background work only: scans, history, weather, land, feature workers, scheduled
@@ -232,6 +240,51 @@ services:
     networks: [data, edge]
     logging: *logging
 
+  # Optional: our own geocoder for Find my farm (owner's decision, 2026-12-28), instead of
+  # OpenStreetMap's public server. Starts only with the profile:
+  #   docker compose -f deploy/compose.yml --profile geocoder up -d
+  # The first start downloads NOMINATIM_PBF_URL (a Geofabrik extract) and imports it: from
+  # under an hour for one US state to most of a day for the whole US (docs/15_DEPLOYMENT.md,
+  # "Address lookup"). Answers at http://nominatim:8080 (/search, /reverse, /status) on the
+  # "geo" network only. Its database can be rebuilt from OpenStreetMap, so it is not backed up.
+  # Pinned to one build; images: https://hub.docker.com/r/mediagis/nominatim/tags
+  nominatim:
+    image: mediagis/nominatim:5.3.3-2026-10-26T11-48
+    profiles: [geocoder]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    shm_size: ${NOMINATIM_SHM_SIZE:-1g}
+    mem_limit: ${NOMINATIM_MEMORY_LIMIT:-6g}
+    environment:
+      PBF_URL: ${NOMINATIM_PBF_URL:-}
+      # Geofabrik's daily changes for the same extract keep addresses current.
+      REPLICATION_URL: ${NOMINATIM_REPLICATION_URL:-}
+      REPLICATION_UPDATE_INTERVAL: "86400"
+      UPDATE_MODE: continuous
+      # The image's default database password is published; this one is ours.
+      NOMINATIM_PASSWORD: ${NOMINATIM_DB_PASSWORD:-}
+      IMPORT_STYLE: full
+      # US address points (TIGER) and postcodes: better rural US addresses, larger import.
+      IMPORT_TIGER_ADDRESSES: ${NOMINATIM_US_EXTRAS:-false}
+      IMPORT_US_POSTCODES: ${NOMINATIM_US_EXTRAS:-false}
+      # Sized for one state on a 16 GB server. For the whole US raise these with
+      # NOMINATIM_MEMORY_LIMIT (docs/15_DEPLOYMENT.md, "Address lookup").
+      POSTGRES_SHARED_BUFFERS: 1GB
+      POSTGRES_MAINTENANCE_WORK_MEM: 2GB
+      POSTGRES_AUTOVACUUM_WORK_MEM: 512MB
+      POSTGRES_EFFECTIVE_CACHE_SIZE: 4GB
+    volumes:
+      - nominatim_data:/var/lib/postgresql/16/main
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/status >/dev/null"]
+      interval: 60s
+      timeout: 10s
+      retries: 5
+      # The first import runs before the API answers.
+      start_period: 24h
+    networks: [geo]
+    logging: *logging
+
   # TLS, the built screens, /api/ and /socket.io/ to web, the sign-in pages to keycloak.
   proxy:
     image: report-farm-site:${REPORT_FARM_VERSION}
@@ -274,9 +327,13 @@ networks:
         - subnet: 172.30.10.0/24
   data:
     internal: true
+  # Our own Nominatim and web (profile geocoder). Not internal: the first import downloads
+  # the map extract and the daily changes. The proxy is not on it.
+  geo: {}
 
 volumes:
   pgdata:
   uploads:
   caddy_data:
   caddy_config:
+  nominatim_data:

@@ -1,8 +1,8 @@
-// Keeps Find my farm's OpenStreetMap fallback inside the Nominatim usage policy
-// (https://operations.osmfoundation.org/policies/nominatim/, docs/core/data-credits.md):
-// at most one request a second from this browser, and the same lookup is answered from a
-// cache instead of being sent again. Lookups run only on a click or a dropped pin, never as
-// the user types (the policy forbids autocomplete on the public server). Pure: no fetch here.
+// Spaces Find my farm's address lookups from this browser and answers a repeated lookup
+// from a cache instead of sending it again (docs/core/data-credits.md). The lookups go to our
+// own API (/farm/geo/*, api/v1/farm/geocoder.mjs), which keeps the real limits: per account,
+// and one a second app-wide when development uses the public Nominatim server. Lookups run
+// only on a click or a dropped pin, never as the user types. Pure: no fetch here.
 
 export interface PoliteOptions<T> {
   /** Smallest gap between two requests, in ms. The policy's ceiling is one a second. */

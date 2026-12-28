@@ -133,6 +133,28 @@ describe('settings check', () => {
     assert.ok(has(run({}).warnings, /No file store/));
   });
 
+  test("Find my farm's geocoder: our own, never the public server, with what it needs", () => {
+    assert.ok(has(run({}).warnings, /NOMINATIM_URL is not set: .*not set up/));
+    const geo = { NOMINATIM_URL: 'http://nominatim:8080', NOMINATIM_PBF_URL: 'https://download.geofabrik.de/north-america/us/iowa/iowa-latest.osm.pbf',
+      NOMINATIM_REPLICATION_URL: 'https://download.geofabrik.de/north-america/us/iowa/updates', NOMINATIM_DB_PASSWORD: 'Geocoder-db-pass-0011' };
+    assert.deepEqual(run(geo).problems, []);
+    assert.ok(!has(run(geo).warnings, /NOMINATIM/));
+    assert.ok(has(run({ ...geo, NOMINATIM_URL: 'https://nominatim.openstreetmap.org' }).problems, /public server/));
+    assert.ok(has(run({ ...geo, NOMINATIM_URL: 'nominatim:8080' }).problems, /NOMINATIM_URL must be/));
+    assert.ok(has(run({ ...geo, NOMINATIM_PBF_URL: '' }).problems, /NOMINATIM_PBF_URL .* must be set/));
+    assert.ok(has(run({ ...geo, NOMINATIM_DB_PASSWORD: '' }).problems, /NOMINATIM_DB_PASSWORD must be set/));
+    assert.ok(has(run({ ...geo, NOMINATIM_DB_PASSWORD: 'qaIACxO6wMR3' }).problems, /development value|published/));
+    assert.ok(has(run({ ...geo, NOMINATIM_DB_PASSWORD: "Geocoder-db-pa'ss-0011" }).problems, /quote/));
+    assert.ok(has(run({ ...geo, NOMINATIM_DB_PASSWORD: GOOD.FARM_API_PASSWORD }).problems, /is the same as FARM_API_PASSWORD/));
+    assert.ok(has(run({ ...geo, NOMINATIM_PBF_URL: 'http://download.geofabrik.de/x-latest.osm.pbf' }).problems, /must be an https/));
+    assert.ok(has(run({ ...geo, NOMINATIM_PBF_URL: 'https://download.geofabrik.de/iowa.html' }).problems, /\.osm\.pbf/));
+    assert.ok(has(run({ ...geo, NOMINATIM_REPLICATION_URL: '' }).warnings, /keeps the addresses of the day/));
+    assert.ok(has(run({ ...geo, NOMINATIM_US_EXTRAS: 'yes' }).problems, /true or false/));
+    assert.ok(has(run({ ...geo, NOMINATIM_MEMORY_LIMIT: '6 GB' }).problems, /a size such as/));
+    assert.deepEqual(run({ ...geo, NOMINATIM_US_EXTRAS: 'true', NOMINATIM_SHM_SIZE: '2g', NOMINATIM_MEMORY_LIMIT: '12g' }).problems, []);
+    assert.ok(has(run({ NOMINATIM_URL: 'http://geo.report.farm:8080' }).warnings, /unencrypted/));
+  });
+
   test('self sign-up is a separate choice', () => {
     assert.ok(has(run({ SELF_SIGNUP: 'yes' }).problems, /SELF_SIGNUP must be 0/));
     assert.ok(has(run({ SELF_SIGNUP: '1' }).warnings, /anyone can open an account/));
@@ -300,6 +322,27 @@ describe('compose.yml', () => {
     const realm = read(join(APP, 'infra', 'auth', 'realm', 'report-farm.json'));
     const wanted = new Set([...realm.matchAll(/\$\{([A-Z_]+)(?::[^}]*)?\}/g)].map((m) => m[1]));
     for (const k of wanted) assert.ok(envKeys(kc, 6).includes(k), `realm needs ${k}`);
+  });
+
+  test("our own geocoder: optional, pinned, internal, and never on the proxy's networks", () => {
+    const n = service('nominatim');
+    assert.match(n, /^ {4}image: mediagis\/nominatim:\d+\.\d+\.\d+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}$/m, 'one exact build, not a moving tag');
+    assert.match(n, /profiles: \[geocoder\]/, 'it starts only when asked for');
+    assert.doesNotMatch(n, /ports:/);
+    assert.match(n, /networks: \[geo\]/);
+    assert.match(n, /NOMINATIM_PASSWORD: \$\{NOMINATIM_DB_PASSWORD/, 'never the image\'s published default');
+    assert.match(n, /PBF_URL: \$\{NOMINATIM_PBF_URL/);
+    assert.match(n, /- nominatim_data:\/var\/lib\/postgresql\/16\/main/);
+    assert.match(n, /mem_limit: /);
+    assert.match(block(compose, 'volumes', 0), /^ {2}nominatim_data:$/m);
+    // Only web talks to it; the proxy, the worker and the database are not on its network.
+    assert.match(service('web'), /^ {6}geo: \{\}$/m);
+    const settings = (name) => service(name).split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    for (const s of ['proxy', 'worker', 'postgres', 'keycloak', 'migrate', 'db-setup']) assert.doesNotMatch(settings(s), /\bgeo\b/, s);
+    assert.match(block(compose, 'x-app-env', 0), /^ {2}NOMINATIM_URL: \$\{NOMINATIM_URL:-\}$/m);
+    assert.doesNotMatch(compose, /nominatim\.openstreetmap\.org/);
+    // web does not wait for it: the app runs without a geocoder.
+    assert.doesNotMatch(service('web'), /nominatim:/);
   });
 
   test('every file or folder it mounts or builds from exists', () => {

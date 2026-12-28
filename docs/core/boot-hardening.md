@@ -93,7 +93,7 @@ checked in a browser. What it allows and why:
 | `style-src` | `'self' 'unsafe-inline'`, `fonts.googleapis.com` | inline styles, Google Fonts CSS |
 | `font-src` | `'self' data:`, `fonts.gstatic.com`, `fonts.openmaptiles.org` | Google Fonts files, map label glyphs |
 | `img-src` | `'self' data: blob:`, ArcGIS (`server.`/`services.arcgisonline.com`), CARTO basemaps (also `cartodb-basemaps-a.global.ssl.fastly.net`, `src/engines/hd-3d.js`), OpenStreetMap tiles, OpenFreeMap, `s3.amazonaws.com` (terrain tiles), `unpkg.com` | map tiles and textures |
-| `connect-src` | `'self'` (also covers same-host websockets) and the same tile/glyph hosts, `demotiles.maplibre.org`, Turnstile, and for older screens `graph.mapillary.com` and `overpass-api.de` (`src/engines/map-2d.js`), `nominatim.openstreetmap.org` (`src/crm/lib/gateway-parcel.ts`), `router.project-osrm.org` (`src/crm/pages/field/DirectionsMap.tsx`) | MapLibre fetches tiles and styles; street view, place search, directions |
+| `connect-src` | `'self'` (also covers same-host websockets) and the same tile/glyph hosts, `demotiles.maplibre.org`, Turnstile, and for older screens `graph.mapillary.com` and `overpass-api.de` (`src/engines/map-2d.js`), `router.project-osrm.org` (`src/crm/pages/field/DirectionsMap.tsx`) | MapLibre fetches tiles and styles; street view, place search, directions |
 | `worker-src` | `'self' blob:` | MapLibre and Cesium workers |
 | `frame-src` | `challenges.cloudflare.com`, `www.mapillary.com` | the Turnstile widget; the dashboard's street-view frame (`dashboard.html`) |
 | `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'` | | |
@@ -101,7 +101,8 @@ checked in a browser. What it allows and why:
 Before enforcing it: open each screen (map, globe, field app, sign-up with Turnstile, Cesium
 pages) with the browser console open, add what it reports, then rename the header to
 `content-security-policy`. There is no `report-uri` yet, so reports only show in the console.
-The older-screen hosts (Mapillary, OSRM, Overpass, Nominatim, the fastly CARTO host) were
+Find my farm's address lookup goes to our own API (`/api/v1/farm/geo/*`), so `nominatim.openstreetmap.org` was taken out (2026-12-28).
+The older-screen hosts (Mapillary, OSRM, Overpass, the fastly CARTO host) were
 added after review, from a grep; images Mapillary itself serves from other hosts are not
 known and would show up in the browser check.
 

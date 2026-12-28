@@ -89,6 +89,7 @@ const ROUTES = [
   ['DELETE', `^/farm/reports/schedule/[0-9a-f-]{36}$`, 'reports', true],   // stopping is always allowed
   ['POST', `^/farm/reports/(?:generate|schedule)$`, 'reports'],            // the handler also checks the report itself
   ['*', `^/farm/gw/(?:parcel|parcel-by-address|aoi/from-geom|vision/(?:segment|segment/refine|delineate))$`, 'auto-trace', false, false],
+  ['GET', `^/farm/geo/(?:search|reverse)$`, 'auto-trace', false, false],   // address lookup (farm/geocoder.mjs)
   ['*', `^/farm/gw/(?:twins/[^/]+|signals-by-bbox|surface/menu|scan|jobs/[^/]+(?:/events)?)$`, 'gateway-scan', false, false],
 ].map(([method, re, capability, reading = false, looking]) => ({ method, re: new RegExp(re, 'i'), capability, reading, looking }));
 
