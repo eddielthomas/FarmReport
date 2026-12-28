@@ -58,6 +58,22 @@ x-app-env: &app-env
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   ALPHAGEO_GATEWAY_ORIGIN: ${ALPHAGEO_GATEWAY_ORIGIN:-}
   ALPHAGEO_HARVEST_TOKEN: ${ALPHAGEO_HARVEST_TOKEN:-}
+  # The trial card check (32+ characters). Without it self sign-up stays off.
+  TRIAL_CARD_SECRET: ${TRIAL_CARD_SECRET:-}
+  # Lets a monitor that sends X-Health-Token see why /readyz says not ready.
+  HEALTH_TOKEN: ${HEALTH_TOKEN:-}
+  # The file store for field uploads: an S3-compatible service outside this stack, or
+  # nothing. Unset, uploads are unavailable and /readyz does not ask it; set, the API
+  # refuses to start without its keys and /readyz needs it to answer.
+  MINIO_ENDPOINT: ${MINIO_ENDPOINT:-}
+  MINIO_PORT: ${MINIO_PORT:-443}
+  MINIO_SSL: ${MINIO_SSL:-true}
+  MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+  MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+  MINIO_FIELD_BUCKET: ${MINIO_FIELD_BUCKET:-report-farm-field-uploads}
+  # The one-shot migrate step applies migrations as farm_owner; farm_api cannot, and a
+  # failed migration at start stops the API (api/server.mjs).
+  MIGRATE_ON_BOOT: "0"
   # Off in production: RWR's leak-detection feeds, demo sign-in and the pilot access gate.
   ALPHAGEO_AUTO_INGEST: "0"
   ASTERRA_AUTO_INGEST: "0"

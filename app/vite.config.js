@@ -154,6 +154,7 @@ export default defineConfig({
         signup:     resolve(__dirname, 'signup.html'),
         register:   resolve(__dirname, 'register.html'),
         field:      resolve(__dirname, 'field.html'),
+        privacy:    resolve(__dirname, 'privacy.html'),
       },
     },
   },

@@ -352,7 +352,9 @@ describe('where the API listens', () => {
     const env = {
       ...process.env, NODE_ENV: 'production', RWR_VERTICAL: 'farm', APP_ORIGIN: 'https://app.example.test',
       OIDC_ISSUER_URL: 'https://auth.example.test/realms/report-farm', OIDC_CLIENT_ID: 'report-farm', OIDC_CLIENT_SECRET: 'secret',
-      TURNSTILE_SECRET_KEY: 'x', MIGRATE_ON_BOOT: '0', EMAIL_DRAIN_DISABLED: '1', PGPORT: String(fakePort(9)), API_HOST: '', ...over,
+      TURNSTILE_SECRET_KEY: 'x',
+      // Required in production (lib/settings-catalogue.mjs); stand-ins, not secrets.
+      JWT_SECRET: 'j'.repeat(40), RWR_LOCAL_KEK: Buffer.alloc(32, 7).toString('base64'), MIGRATE_ON_BOOT: '0', EMAIL_DRAIN_DISABLED: '1', PGPORT: String(fakePort(9)), API_HOST: '', ...over,
     };
     for (const k of [...Object.keys(DEV_ONLY), 'CORS_ORIGIN']) if (!(k in over)) delete env[k];
     return env;

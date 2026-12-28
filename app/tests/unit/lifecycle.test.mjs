@@ -154,3 +154,14 @@ describe('stop registry', async () => {
     assert.equal(await shutdown(), out, 'a second call gets the same shutdown');
   });
 });
+
+describe('readiness: the file store', () => {
+  test('a store that is set up must answer; one that is not used is not asked', () => {
+    assert.equal(isReady({ ...up(), s3: 'up' }), true);
+    assert.equal(isReady({ ...up(), s3: 'not_used' }), true);
+    assert.equal(isReady({ ...up(), s3: 'down' }), false);
+    assert.deepEqual(readyReply({ ...up(), s3: 'down' }), { status: 503, body: { ok: false } }, 'no detail without the token');
+    assert.equal(readyReply({ ...up(), s3: 'down' }, { detail: true }).body.detail.s3, 'down');
+    assert.equal('s3' in readyReply(up(), { detail: true }).body.detail, false, 'older callers unchanged');
+  });
+});

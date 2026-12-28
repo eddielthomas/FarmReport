@@ -111,11 +111,26 @@ describe('settings check', () => {
     assert.ok(has(warnings, /contact form refuses every message in production/));
     assert.ok(!has(warnings, /without a bot check/));
     assert.ok(has(warnings, /self sign-up stays off/));
-    assert.ok(has(run({}).warnings, /placeholder site key written into app\/contact\.html/));
+    assert.ok(!has(run({}).warnings, /placeholder site key/), 'the contact page reads the key from the server now');
     assert.ok(has(warnings, /National Weather Service/));
     assert.ok(has(warnings, /cannot add webhook addresses/));
     assert.ok(has(run({ WEBHOOKS_SECRET_KEY: 'short' }).problems, /WEBHOOKS_SECRET_KEY must be at least 32/));
     assert.ok(has(run({ STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: 'w' }).warnings, /test key/));
+  });
+
+  test('the card check, the health token and the file store', () => {
+    assert.ok(has(run({}).warnings, /TRIAL_CARD_SECRET is not set/));
+    assert.ok(has(run({ TRIAL_CARD_SECRET: 'short' }).problems, /TRIAL_CARD_SECRET must be at least 32/));
+    assert.deepEqual(run({ TRIAL_CARD_SECRET: 'Trial-card-secret-abcdefghijklmno-0009' }).problems, []);
+    assert.ok(has(run({ HEALTH_TOKEN: 'short' }).problems, /HEALTH_TOKEN must be at least 16/));
+    assert.ok(has(run({ MINIO_ENDPOINT: 'files.report.farm' }).problems, /go together: set all three or none/));
+    const store = { MINIO_ENDPOINT: 'files.report.farm', MINIO_ACCESS_KEY: 'a', MINIO_SECRET_KEY: 'Store-secret-key-00010', MINIO_SSL: 'true' };
+    assert.deepEqual(run(store).problems, []);
+    assert.ok(has(run({ ...store, MINIO_ENDPOINT: 'https://files.report.farm' }).problems, /plain host name/));
+    assert.ok(has(run({ ...store, MINIO_SSL: 'yes' }).problems, /MINIO_SSL must be true or false/));
+    assert.ok(has(run({ ...store, MINIO_SSL: 'false' }).warnings, /unencrypted/));
+    assert.ok(has(run({ ...store, MINIO_SECRET_KEY: GOOD.JWT_SECRET }).problems, /is the same as JWT_SECRET/));
+    assert.ok(has(run({}).warnings, /No file store/));
   });
 
   test('self sign-up is a separate choice', () => {
@@ -485,9 +500,25 @@ describe('proxy and database scripts', () => {
   });
 });
 
+test('the backup script: 35 days, dumps read back before they are kept, pruning last', () => {
+  const sh = read(join(DEPLOY, 'backup.sh'));
+  assert.ok(!sh.includes('\r'), 'Unix line endings');
+  assert.match(sh, /^set -euo pipefail$/m);
+  assert.match(sh, /KEEP_DAYS="\$\{BACKUP_KEEP_DAYS:-35\}"/);
+  assert.match(sh, /^dump farm farm_owner$/m);
+  assert.match(sh, /^dump keycloak keycloak$/m);
+  assert.match(sh, /pg_restore --list/);
+  assert.match(sh, /^umask 077$/m);
+  // Pruning comes after every copy, so a failed run (set -e) never deletes older ones.
+  assert.ok(sh.indexOf('-mtime +') > sh.lastIndexOf('mv "$tmp"'));
+  assert.ok(sh.indexOf('-mtime +') > sh.indexOf('mc mirror'));
+  // It never stops, starts or removes anything.
+  assert.doesNotMatch(sh, /compose[^\n]*\b(down|up|stop|rm|restart)\b|--remove-orphans|docker (rm|stop|kill)/);
+});
+
 test('the hosting files themselves exist where the runbook says', () => {
   for (const p of ['deploy/compose.yml', 'deploy/Caddyfile', 'deploy/production.env.example', 'deploy/check-settings.mjs',
-    'deploy/postgres/bootstrap.sql', 'deploy/postgres/after-migrate.sql', 'deploy/postgres/initdb/10-report-farm.sh',
+    'deploy/postgres/bootstrap.sql', 'deploy/backup.sh', 'deploy/postgres/after-migrate.sql', 'deploy/postgres/initdb/10-report-farm.sh',
     'app/Dockerfile', 'app/.dockerignore', 'docs/15_DEPLOYMENT.md']) {
     assert.ok(existsSync(join(ROOT, p)) && statSync(join(ROOT, p)).size > 0, p);
   }
