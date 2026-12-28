@@ -30,6 +30,7 @@ type ScanMsg = { text: string; failed?: boolean; hold?: boolean };
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
 import { StudioHeader, TwinSaveNote, useTwinsBlocked, useStudioLayout } from './studio-ui';
 import { studioTools, toolGroup, modeAllowed, phoneToolSplit, type MapToolId } from './studio-layout';
+import { rowObject, ROW_NONE_REASON, pathLengthM, lengthWords } from './studio-draw';
 import { useCanEditStudio } from '@crm/lib/studio-sync';
 import { recordDetails, detailsWords } from '@crm/lib/studio-record';
 import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } from './weekly-schedule';
@@ -721,6 +722,8 @@ export function StudioMap() {
   const canPlace = !!propertyId;
   const showPanel = (k: Tab) => { setTab(k); if (isPhone) { setSheetOpen(true); setLibraryOpen(false); setMoreOpen(false); } };
   const startShape = (t: Tool) => { const on = tool !== t; setTool(on ? t : 'select'); if (on && !pending) setPending(DEFAULT_FIELD); };
+  // What Row draws: the chosen line object, else the farm's most used line type, else Crop Row.
+  const rowItem = rowObject(pending, CATALOG, propertyTwins);
   const toolDef = (id: MapToolId): ToolDef => {
     switch (id) {
       case 'select': return { label: 'Select', title: mayEdit ? 'Select & move' : 'Select', icon: MousePointer2, active: tool === 'select', onClick: () => setTool('select') };
@@ -731,7 +734,9 @@ export function StudioMap() {
       case 'library': return { label: 'Objects', title: 'Object library', icon: Grid2x2, active: libraryOpen || tool === 'place', onClick: () => { setLibraryOpen((v) => !v); if (tool === 'place') setTool('select'); if (isPhone) setSheetOpen(false); } };
       case 'rect': return { label: 'Rectangle', title: 'Rectangle boundary (drag)', icon: Square, active: tool === 'rect', onClick: () => startShape('rect') };
       case 'circle': return { label: 'Circle', title: 'Circle / pivot boundary (drag)', icon: Circle, active: tool === 'circle', onClick: () => startShape('circle') };
-      case 'row': return { label: 'Row', title: 'Row / line (click · dbl-click finish)', icon: Spline, active: tool === 'row', onClick: () => setTool(tool === 'row' ? 'select' : 'row') };
+      case 'row': return rowItem
+        ? { label: 'Row', title: `Row of ${rowItem.name} (click · dbl-click finish)`, icon: Spline, active: tool === 'row', onClick: () => { const on = tool !== 'row'; setTool(on ? 'row' : 'select'); if (on && pending !== rowItem) setPending(rowItem); } }
+        : { label: 'Row', title: `Row: ${ROW_NONE_REASON}`, icon: Spline, disabled: true, onClick: () => {} };
       case 'duplicate': return { label: 'Duplicate', title: 'Duplicate (⌘D)', icon: Copy, disabled: !selected, onClick: () => { if (selected) duplicateTwin(selected); } };
       case 'delete': return { label: 'Delete', title: 'Delete (Del)', icon: Trash2, disabled: !selected, onClick: () => { if (selected) deleteTwin(selected); } };
       case 'undo': return { label: 'Undo', title: 'Undo (⌘Z)', icon: Undo2, onClick: undo };
@@ -749,8 +754,9 @@ export function StudioMap() {
     : tool === 'freehand' ? (isPhone ? 'drag one finger to trace the outline' : 'hold + drag to trace the parcel outline')
     : tool === 'rect' ? 'drag a rectangular boundary'
     : tool === 'circle' ? 'drag a circular / pivot boundary'
-    : tool === 'measure' ? (isPhone ? 'tap points' : 'click points · dbl-click reset')
+    : tool === 'measure' ? (measurePts.length >= 2 ? lengthWords(pathLengthM(measurePts)) : isPhone ? 'tap points' : 'click points · dbl-click reset')
     : tool === 'edit' ? (sel ? (isPhone ? 'drag a corner · tap an edge dot to add one' : 'drag a vertex · click an edge dot to add · right-click a vertex to remove') : 'select a field/parcel twin first, then edit its boundary')
+    : tool === 'row' ? (isPhone ? `tap points along the row, then Save · ${verts.length} pt` : `click points along the row · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`)
     : isPhone ? `tap corners, then Save · ${verts.length} pt` : `click corners · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`;
   // Where floating notes sit: under the tool bar on a phone, at the top of the map otherwise.
   const topNote = isPhone ? 'top-[3.75rem]' : 'top-4';
@@ -875,10 +881,12 @@ export function StudioMap() {
           {(tool !== 'select') && (
             <div className={`absolute z-20 flex items-center gap-x-3 gap-y-1 border border-[color-mix(in_oklch,var(--accent)_45%,transparent)] bg-[color-mix(in_oklch,var(--surface)_88%,transparent)] px-4 py-1.5 text-xs backdrop-blur-xl ${isPhone ? 'inset-x-2 top-[3.75rem] flex-wrap rounded-[var(--radius-xl)]' : 'left-1/2 top-4 -translate-x-1/2 rounded-full'}`}>
               {pending && ['place', 'rect', 'circle', 'row', 'freehand', 'parcel'].includes(tool) && <span className="text-lg">{pending.icon}</span>}
-              <span className="text-[var(--accent)] capitalize">{tool === 'place' && pending ? `Place ${pending.name}` : tool === 'freehand' ? 'Freehand parcel' : tool}</span>
+              <span className={`text-[var(--accent)] ${(tool === 'place' || tool === 'row') && pending ? '' : 'capitalize'}`}>{tool === 'place' && pending ? `Place ${pending.name}` : tool === 'row' && pending ? `Row of ${pending.name}` : tool === 'freehand' ? 'Freehand parcel' : tool}</span>
               <span className="text-[var(--fg-muted)]">{hint}</span>
+              {tool === 'row' && <button onClick={() => { setLibraryOpen(true); if (isPhone) { setSheetOpen(false); setMoreOpen(false); } }} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)]">Change</button>}
+              {tool === 'measure' && <button onClick={() => setMeasurePts([])} disabled={!measurePts.length} aria-label="Clear the measurement and start again" className={`rounded-full border border-[var(--border)] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-40 ${isPhone ? 'min-h-9 px-3 text-[11px]' : 'px-2 py-0.5 text-[10px]'}`}>Clear</button>}
               {canFinish && <button onClick={() => (tool === 'parcel' ? finishField() : finishRow())} className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--fg-on-accent)]">Save</button>}
-              <button onClick={() => { setTool('select'); setVerts([]); }} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)]">Cancel</button>
+              <button onClick={() => { setTool('select'); setVerts([]); }} className={`rounded-full border border-[var(--border)] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)] ${isPhone ? 'min-h-9 px-3 text-[11px]' : 'px-2 py-0.5 text-[10px]'}`}>Cancel</button>
             </div>
           )}
 
