@@ -35,7 +35,7 @@ import { segmentFieldAtPoint, pickFieldForPin } from '@crm/lib/gateway-vision';
 import { useCapability, useCatalogue } from '@crm/lib/catalogue';
 import { acresText } from './farm-words';
 import { OpenStreetMapCredit } from './Credits';
-import { fromOpenStreetMap } from './credit-words';
+import { ESRI_ATTRIBUTION, fromOpenStreetMap } from './credit-words';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
@@ -51,7 +51,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
       type: 'raster',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
-      attribution: 'Esri, Maxar, Earthstar Geographics',
+      attribution: ESRI_ATTRIBUTION,
     },
   },
   sky: {
@@ -326,7 +326,7 @@ function PinMap({ onPick, busy, focus }: { onPick: (lat: number, lon: number) =>
       // Open on the whole planet — a slow-spinning satellite globe floating in space.
       map = new maplibregl.Map({
         container: el, style: SATELLITE_STYLE, center: [-30, 12], zoom: 0.15,
-        attributionControl: { compact: true }, maxPitch: 0, renderWorldCopies: false,
+        attributionControl: {}, maxPitch: 0, renderWorldCopies: false,
       });
     } catch (e) {
       console.warn('[FindMyFarm] map init failed; hiding pin drop', e);

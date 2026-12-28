@@ -71,7 +71,7 @@ describe('OpenStreetMap and Esri', () => {
     assert.match(read('src/crm/components/farm/FindMyFarm.tsx'), /fromOpenStreetMap\(found\) && <OpenStreetMapCredit/);
   });
   test('the twin illustration carries the same Esri credit as the farm map', () => {
-    assert.match(read('src/crm/components/farm/FarmMap.tsx'), new RegExp(`attribution: '${screen.ESRI_CREDIT}'`));
+    assert.match(read('src/crm/components/farm/FarmMap.tsx'), /attribution: ESRI_ATTRIBUTION/);
     assert.match(read('src/crm/components/farm/studio/ParcelCutaway.tsx'), /\{ESRI_CREDIT\}/);
   });
   for (const f of ['src/crm/components/farm/CropHealthPanel.tsx', 'src/crm/features/field-watch/index.tsx', 'src/crm/features/livestock/PasturePanel.tsx', 'src/crm/features/stewardship/GreenCoverPanel.tsx']) {

@@ -38,7 +38,7 @@ import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers';
 // service as map-2d so the "Satellite Imagery" toggle reads consistently
 // across globe ↔ 2D engine swaps (no more cream-OSM-on-globe vs photo-on-2D
 // surprise). ESRI World Imagery is keyless and CORS-permissive.
-const ATTR_ESRI = 'Imagery © Esri, Maxar, Earthstar Geographics';
+const ATTR_ESRI = 'Powered by <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
 const ATTR_OSM  = '© OpenStreetMap contributors';
 
 const SAT_SOURCE = {

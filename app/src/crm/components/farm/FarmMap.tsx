@@ -17,6 +17,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { popupLines } from '@crm/lib/map-popup';
 import { MapPinned, Droplets, Waves, Home, Sprout, Hexagon } from 'lucide-react';
+import { ESRI_ATTRIBUTION } from './credit-words';
 
 // Keyless Esri World Imagery satellite raster — a true satellite canvas that
 // paints without an API key or an external style JSON (the Carto vector style
@@ -30,7 +31,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
       type: 'raster',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+      attribution: ESRI_ATTRIBUTION,
     },
   },
   layers: [
@@ -151,7 +152,7 @@ export function FarmMap({ boundary, parcels, zones, className = '' }: FarmMapPro
         style: SATELLITE_STYLE,
         center: bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [-93.65, 42.0],
         zoom: 10,
-        attributionControl: { compact: true },
+        attributionControl: {},
         maxPitch: 0,
         dragRotate: false,
       });
