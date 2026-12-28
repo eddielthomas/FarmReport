@@ -26,23 +26,18 @@ import { cn } from '@crm/lib/utils';
 import { Button } from '@crm/components/ui/button';
 import { Textarea } from '@crm/components/ui/input';
 import { sizeText } from './farm-words';
-import { ESRI_ATTRIBUTION } from './credit-words';
+import { imageryRasterSource } from './basemap';
 
 // True satellite imagery (keyless) so the boundary reads over real ground —
 // the "satellite-native" substrate the design system asks for.
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: ESRI_ATTRIBUTION,
-    },
+    imagery: imageryRasterSource(),
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#0B0A08' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 

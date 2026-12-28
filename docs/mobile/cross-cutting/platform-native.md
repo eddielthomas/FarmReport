@@ -78,7 +78,9 @@ export const LAYER_PAINT = {
   thermal:   { 'raster-saturation': -0.5,  'raster-contrast': 0.6,  'raster-hue-rotate': -40, 'raster-brightness-min': 0.05, 'raster-brightness-max': 0.95 },
 } as const;
 
-const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+// 2026-12-28: Esri replaced by EOxCloudless 2016 (CC BY 4.0); share the web's one module, and its credit.
+// Where this doc says "Esri" below, read the imagery in app/src/crm/components/farm/basemap.ts.
+import { IMAGERY_TILES, IMAGERY_MAXZOOM } from '<shared>/basemap';
 ```
 
 ```tsx
@@ -87,8 +89,8 @@ import { MapView, Camera, RasterSource, RasterLayer, ShapeSource, FillLayer, Lin
 
 <MapView style={{flex:1}} mapStyle={{version:8, sources:{}, layers:[]}} attributionEnabled compassEnabled={false} pitchEnabled={false} rotateEnabled={false}>
   <Camera ref={camRef} />
-  <RasterSource id="esri" tileUrlTemplates={[ESRI]} tileSize={256}>
-    <RasterLayer id="esri" style={{ ...LAYER_PAINT[layer], rasterOpacity: opacity }} />
+  <RasterSource id="imagery" tileUrlTemplates={[IMAGERY_TILES]} tileSize={256} maxZoomLevel={IMAGERY_MAXZOOM}>
+    <RasterLayer id="imagery" style={{ ...LAYER_PAINT[layer], rasterOpacity: opacity }} />
   </RasterSource>
 
   {/* isolate mask (world box with property punched out) */}

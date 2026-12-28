@@ -17,9 +17,9 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { popupLines } from '@crm/lib/map-popup';
 import { MapPinned, Droplets, Waves, Home, Sprout, Hexagon } from 'lucide-react';
-import { ESRI_ATTRIBUTION } from './credit-words';
+import { imageryRasterSource } from './basemap';
 
-// Keyless Esri World Imagery satellite raster — a true satellite canvas that
+// Keyless open satellite imagery (basemap.ts) — a true satellite canvas that
 // paints without an API key or an external style JSON (the Carto vector style
 // was silently failing to load its style/glyphs here). Matches the basemap the
 // onboarding boundary preview uses, so both farm maps read consistently.
@@ -27,16 +27,11 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: ESRI_ATTRIBUTION,
-    },
+    imagery: imageryRasterSource(),
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#0B0C0F' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 

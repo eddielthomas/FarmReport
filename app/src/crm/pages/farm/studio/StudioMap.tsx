@@ -37,7 +37,7 @@ import { planWeekly, weeklyBody, cadenceWords, peopleWords, type ScheduleRow } f
 import { useHasRole } from '@crm/lib/auth-store';
 import type { ApiError } from '@crm/lib/api';
 import strataPhotoUrl from '@crm/assets/strata-photoreal.jpg';
-import { ESRI_ATTRIBUTION } from '@crm/components/farm/credit-words';
+import { imageryRasterSource } from '@crm/components/farm/basemap';
 
 interface FarmProperty {
   id: string; name: string;
@@ -55,8 +55,8 @@ type Tab = 'twin' | 'reports' | 'health';
 const BASE_PAINT = { 'raster-saturation': -0.05, 'raster-contrast': 0.1 };
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8, glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
-  sources: { esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, attribution: ESRI_ATTRIBUTION } },
-  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0a08' } }, { id: 'esri', type: 'raster', source: 'esri', paint: { ...BASE_PAINT, 'raster-opacity': 1 } }],
+  sources: { imagery: imageryRasterSource() },
+  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0a08' } }, { id: 'imagery', type: 'raster', source: 'imagery', paint: { ...BASE_PAINT, 'raster-opacity': 1 } }],
 };
 const CATS: TwinCategory[] = ['structure', 'equipment', 'crop', 'field', 'livestock', 'water', 'infra'];
 // Default object for a boundary drawn WITHOUT first picking a catalog type — so a
@@ -675,7 +675,7 @@ export function StudioMap() {
     mSrc?.setData({ type: 'FeatureCollection', features: mids });
   }, [tool, sel, twins, ready]);
 
-  React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setPaintProperty('esri', 'raster-opacity', opacity); }, [opacity, ready]);
+  React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setPaintProperty('imagery', 'raster-opacity', opacity); }, [opacity, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready || !map.isStyleLoaded()) return; map.setLayoutProperty('twin-label', 'visibility', showLabels ? 'visible' : 'none'); }, [showLabels, ready]);
   React.useEffect(() => { const map = mapRef.current; if (!map || !ready) return; map.getCanvas().style.cursor = tool === 'select' ? '' : 'crosshair'; setVerts([]); if (tool !== 'measure') setMeasurePts([]); }, [tool, ready]);
 

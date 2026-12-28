@@ -159,7 +159,7 @@ describe('headers on every answer', () => {
   });
   test('the full policy only reports, and allows what the maps and fonts need', () => {
     const csp = securityHeaders({})['content-security-policy-report-only'];
-    for (const host of ['https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://server.arcgisonline.com', 'https://challenges.cloudflare.com']) {
+    for (const host of ['https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://tiles.maps.eox.at', 'https://challenges.cloudflare.com']) {
       assert.ok(csp.includes(host), host);
     }
     assert.match(csp, /object-src 'none'/);

@@ -58,7 +58,7 @@ describe('the Gallipoli credit: only where its data is shown', () => {
   }
 });
 
-describe('OpenStreetMap and Esri', () => {
+describe('OpenStreetMap and the satellite imagery', () => {
   test('an outline from OpenStreetMap: the browser fallback or the gateway land-use suggestion', () => {
     assert.equal(screen.fromOpenStreetMap({ source: 'osm' }), true);
     assert.equal(screen.fromOpenStreetMap({ source: 'gateway', osm: true }), true);
@@ -70,9 +70,9 @@ describe('OpenStreetMap and Esri', () => {
     assert.equal(screen.OSM_COPYRIGHT_URL, 'https://www.openstreetmap.org/copyright');
     assert.match(read('src/crm/components/farm/FindMyFarm.tsx'), /fromOpenStreetMap\(found\) && <OpenStreetMapCredit/);
   });
-  test('the twin illustration carries the same Esri credit as the farm map', () => {
-    assert.match(read('src/crm/components/farm/FarmMap.tsx'), /attribution: ESRI_ATTRIBUTION/);
-    assert.match(read('src/crm/components/farm/studio/ParcelCutaway.tsx'), /\{ESRI_CREDIT\}/);
+  test('the twin illustration carries the same imagery credit as the farm map', () => {
+    assert.match(read('src/crm/components/farm/FarmMap.tsx'), /imageryRasterSource\(\)/);
+    assert.match(read('src/crm/components/farm/studio/ParcelCutaway.tsx'), /\{IMAGERY_CREDIT\}/);
   });
   for (const f of ['src/crm/components/farm/CropHealthPanel.tsx', 'src/crm/features/field-watch/index.tsx', 'src/crm/features/livestock/PasturePanel.tsx', 'src/crm/features/stewardship/GreenCoverPanel.tsx']) {
     test(`${f.split('/').at(-2)}/${f.split('/').at(-1)} prints the Copernicus notice`, () => assert.match(read(f), /<CopernicusCredit dates=\{/));

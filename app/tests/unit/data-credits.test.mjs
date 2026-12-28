@@ -7,22 +7,24 @@ import { politeFetcher } from '../../src/crm/lib/nominatim-polite.ts';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
-describe('Esri World Imagery: "Powered by Esri" and the layer\'s own source line', () => {
-  test('the source line is the service copyrightText, word for word', () => {
-    assert.equal(words.ESRI_SOURCE, 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community');
+describe('EOxCloudless 2016 imagery: the layer\'s own credit and its CC BY 4.0 licence', () => {
+  test('the source line is the layer\'s attribution in EOX\'s capabilities, word for word', () => {
+    assert.equal(words.IMAGERY_SOURCE, 'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)');
   });
-  test('plain text credit names Powered by Esri and the sources', () => {
-    assert.equal(words.ESRI_CREDIT, 'Powered by Esri. Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community');
+  test('plain text credit adds the licence', () => {
+    assert.equal(words.IMAGERY_CREDIT, 'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0');
   });
-  test('map attribution links the word Esri to esri.com', () => {
-    assert.match(words.ESRI_ATTRIBUTION, /^Powered by <a href="https:\/\/www\.esri\.com" target="_blank" rel="noreferrer">Esri<\/a> \| Source: Esri, Vantor/);
+  test('map attribution: the same words, the site and the licence linked', () => {
+    assert.equal(words.IMAGERY_ATTRIBUTION.replace(/<[^>]+>/g, ''), words.IMAGERY_CREDIT);
+    assert.match(words.IMAGERY_ATTRIBUTION, /<a href="https:\/\/cloudless\.eox\.at" target="_blank" rel="noreferrer">/);
+    assert.match(words.IMAGERY_ATTRIBUTION, /<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" target="_blank" rel="noreferrer">CC BY 4\.0<\/a>/);
   });
   const maps = ['src/crm/components/farm/FarmMap.tsx', 'src/crm/components/farm/BoundaryEditorMap.tsx', 'src/crm/components/farm/BoundaryImport.tsx',
     'src/crm/components/farm/FindMyFarm.tsx', 'src/crm/pages/farm/studio/StudioMap.tsx'];
   for (const f of maps) {
-    test(`${f.split('/').at(-1)}: Esri credit, not collapsed on wide maps, no old Maxar line`, () => {
+    test(`${f.split('/').at(-1)}: imagery from basemap.ts (credit included), not collapsed on wide maps, no old Maxar line`, () => {
       const s = read(f);
-      assert.match(s, /attribution: ESRI_ATTRIBUTION/);
+      assert.match(s, /imageryRasterSource\(\)/);
       assert.doesNotMatch(s, /compact: true/);
       assert.doesNotMatch(s, /Maxar/);
     });

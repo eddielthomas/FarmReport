@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
+import { imageryRasterSource } from '@crm/components/farm/basemap';
 import { useDashboardStore } from '../store';
 
 interface GisLayer {
@@ -43,17 +44,13 @@ export function MapViewport() {
       style: {
         version: 8,
         sources: {
-          esri: {
-            type: 'raster',
-            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-            tileSize: 256, maxzoom: 19, attribution: 'Powered by <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community',
-          },
+          imagery: imageryRasterSource(),
         },
-        layers: [{ id: 'esri', type: 'raster', source: 'esri' }],
+        layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: [-112.0740, 33.4484],
       zoom: 10,
-      attributionControl: false,
+      attributionControl: {},
       maxZoom: 18,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');

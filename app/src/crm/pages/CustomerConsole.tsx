@@ -139,7 +139,7 @@ const ConsoleMap = forwardRef<ConsoleMapHandle, ConsoleMapProps>(function Consol
       },
       center: [center.lon, center.lat],
       zoom: center.zoom,
-      attributionControl: false,
+      attributionControl: {},
       maxZoom: 18,
     });
     mapRef.current = map;

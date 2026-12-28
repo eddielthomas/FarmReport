@@ -36,11 +36,12 @@ import { segmentFieldAtPoint, pickFieldForPin } from '@crm/lib/gateway-vision';
 import { useCapability, useCatalogue } from '@crm/lib/catalogue';
 import { acresText } from './farm-words';
 import { OpenStreetMapCredit } from './Credits';
-import { ESRI_ATTRIBUTION, fromOpenStreetMap } from './credit-words';
+import { fromOpenStreetMap } from './credit-words';
+import { imageryRasterSource } from './basemap';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
-// Keyless Esri satellite substrate — same source BoundaryImport's preview uses,
+// Keyless open satellite substrate (basemap.ts) — same source BoundaryImport's preview uses,
 // so the "find" map and the "preview" map read as one surface. Rendered on a
 // globe (maplibre v5 projection) with an atmosphere so onboarding opens on the
 // whole planet, then flies down to the located farm.
@@ -48,12 +49,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   projection: { type: 'globe' },
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: ESRI_ATTRIBUTION,
-    },
+    imagery: imageryRasterSource(),
   },
   sky: {
     'sky-color': '#0a1a3a',
@@ -66,7 +62,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#05060a' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 
