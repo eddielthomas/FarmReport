@@ -4,7 +4,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createSyncCore, SAVE_FAILED_TEXT, VIEWER_TEXT, LOAD_FAILED_TEXT, CHANGED_ELSEWHERE_TEXT, KEEPALIVE_BUDGET, refusedText,
+  createSyncCore, SAVE_FAILED_TEXT, VIEWER_TEXT, LOAD_FAILED_TEXT, CHANGED_ELSEWHERE_TEXT, KEEPALIVE_BUDGET, refusedText, conflictText,
 } from '../../src/crm/lib/studio-sync-core.ts';
 
 const A = { key: 'rf.studio.twins.v2:aaaa:u1', tenant: 'aaaa' };
@@ -395,6 +395,56 @@ describe('two people changing one twin', () => {
     assert.equal(s.list.snapshot().unsaved, 0);
   });
 
+  test('keep mine sends the latest edit made while the question was open, on their version', async () => {
+    const srv = versionedServer([{ id: 't1', name: 'a' }]);
+    const s = setup({ versioned: true, answer: srv.answer });
+    await s.list.ready();
+    const theirs = srv.change('t1', { name: 'theirs' });
+    s.list.apply([{ id: 't1', name: 'mine' }]);
+    await s.fire();
+    s.list.apply([{ id: 't1', name: 'mine, later' }]);
+    await s.fire();
+    s.list.resolve('t1', 'mine');
+    await s.fire();
+    const last = s.writesSent().at(-1);
+    assert.deepEqual([last.body.name, last.body.updatedAt], ['mine, later', theirs.updatedAt]);
+    assert.equal(srv.db.get('t1').name, 'mine, later');
+    assert.equal(s.list.snapshot().unsaved, 0);
+  });
+
+  test('keep mine, but someone changed it again meanwhile: asked again, nothing overwritten', async () => {
+    const srv = versionedServer([{ id: 't1', name: 'a' }]);
+    let third = null;
+    let armed = false;
+    // A third change lands just before "keep mine" reaches the server.
+    const s = setup({
+      versioned: true,
+      answer: (c) => {
+        if (armed && c.method === 'PUT' && !third) third = srv.change('t1', { name: 'third' });
+        return srv.answer(c);
+      },
+    });
+    await s.list.ready();
+    srv.change('t1', { name: 'theirs' });
+    s.list.apply([{ id: 't1', name: 'mine' }]);
+    await s.fire();
+    assert.equal(s.list.snapshot().conflicts.length, 1);
+    armed = true;
+    s.list.resolve('t1', 'mine');
+    await s.fire();
+    assert.ok(third, 'the third change happened');
+    assert.equal(srv.db.get('t1').name, 'third', 'not overwritten');
+    const v = s.list.snapshot();
+    assert.deepEqual(v.conflicts, [{ id: 't1', theirs: { id: 't1', name: 'third' } }]);
+    assert.deepEqual(v.items, [{ id: 't1', name: 'mine' }], 'mine is still on the page');
+    assert.equal(v.unsaved, 1);
+    // Keeping mine again goes on the newest version.
+    s.list.resolve('t1', 'mine');
+    await s.fire();
+    assert.equal(s.writesSent().at(-1).body.updatedAt, third.updatedAt);
+    assert.equal(srv.db.get('t1').name, 'mine');
+  });
+
   test('deleted elsewhere: not added back on its own; the person removes it here or keeps theirs', async () => {
     for (const choice of ['theirs', 'mine']) {
       const srv = versionedServer([{ id: 't1', name: 'a' }]);
@@ -460,6 +510,28 @@ describe('two people changing one twin', () => {
     assert.equal(srv.db.get('t8').name, 'theirs');
     assert.deepEqual(s.list.snapshot().conflicts.map((c) => c.id), ['t8']);
     assert.equal(s.list.snapshot().unsaved, 1);
+  });
+});
+
+describe('words for two people changing one twin', () => {
+  test('changed elsewhere: says so plainly, and the two choices are Load their version and Keep mine', () => {
+    const w = conflictText('Big barn', true);
+    assert.match(w.text, /^Someone else changed "Big barn" since you opened it/);
+    assert.match(w.text, /not saved yet/);
+    assert.deepEqual([w.theirs, w.mine], ['Load their version', 'Keep mine']);
+  });
+  test('deleted elsewhere: Remove it here or Keep mine', () => {
+    const w = conflictText('Big barn', false);
+    assert.match(w.text, /"Big barn" is no longer there/);
+    assert.deepEqual([w.theirs, w.mine], ['Remove it here', 'Keep mine']);
+  });
+  test('a twin with no name is called this twin', () => {
+    assert.match(conflictText('  ', true).text, /^Someone else changed This twin since/i);
+    assert.match(conflictText(null, false).text, /^This twin is no longer there/);
+  });
+  test('the banner says a twin was changed since it was opened, and that the change is kept', () => {
+    assert.match(CHANGED_ELSEWHERE_TEXT, /since you opened it/);
+    assert.match(CHANGED_ELSEWHERE_TEXT, /kept on this page/);
   });
 });
 
