@@ -154,6 +154,18 @@ export function cleanPlaces(features) {
   }
   return features.map((f) => f.geometry);
 }
+// A county feature's state → its USPS code ('IA'), or null when it has none we can read.
+export const placeState = (f) => {
+  const s = f?.properties?.state;
+  return typeof s === 'string' && /^[A-Z]{2}$/.test(s.trim()) ? s.trim() : null;
+};
+// The states the outline lies in, as PostGIS listed them → sorted codes, or null when any
+// county touching the outline had no state: buildings read from part of the states are no answer.
+export function outlineStates(list) {
+  if (!Array.isArray(list)) return null;
+  if (list.some((s) => typeof s !== 'string' || !/^[A-Z]{2}$/.test(s))) return null;
+  return [...new Set(list)].sort();
+}
 // The share of the outline inside US counties, as PostGIS measured it → a number from 0 to 1, or null.
 export const usShare = (v) => (isNum(v) ? Math.min(1, Math.max(0, v)) : null);
 
@@ -192,10 +204,14 @@ export const MISSING = [
   { what: 'wetlands', why: 'Marshes, rivers and canals are not listed as ponds.' },
 ];
 
+// FEMA's official list of the state downloads (docs/core/data-credits.md, decision 5).
+export const FEMA_DOWNLOAD_PAGE = 'https://gis-fema.hub.arcgis.com/pages/usa-structures-data';
 export const SOURCES = [
-  // The name holds the item's Credits field word for word, which its CC BY 4.0 licence points to
-  // ("See Credits ... for Attribution"). Read 2026-12-28; docs/core/data-credits.md.
-  { part: 'buildings', name: 'USA Structures, by Oak Ridge National Laboratory (ORNL); Federal Emergency Management Agency (FEMA) Geospatial Response Office', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', url: 'https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24' },
+  // The name holds the dataset's Credits field word for word, which its CC BY 4.0 licence points
+  // to ("See Credits ... for Attribution"). Read 2026-12-28; docs/core/data-credits.md. We copy
+  // FEMA's own state files (no longer Esri's service); the link is FEMA's download page, and the
+  // panel's "Filtered to your farm's outline, counted and summarized" line is the change notice.
+  { part: 'buildings', name: 'USA Structures, by Oak Ridge National Laboratory (ORNL); Federal Emergency Management Agency (FEMA) Geospatial Response Office', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', url: FEMA_DOWNLOAD_PAGE },
   { part: 'ponds', name: 'USGS 3D Hydrography Program (3DHP), water bodies', licence: 'Public domain (U.S. Government)', licence_url: null, url: 'https://www.usgs.gov/3d-hydrography-program' },
   { part: 'place', name: 'NOAA National Weather Service county borders', licence: 'Public domain (U.S. Government)', licence_url: null, url: 'https://www.weather.gov/disclaimer' },
 ];

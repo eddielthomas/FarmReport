@@ -1,5 +1,6 @@
 // Stand-ins for what the structures feature asks of the outside world, on one port:
-//   POST /fema/query   FEMA USA Structures: buildings in a box (attributes only, f=json)
+//   POST /fema/query   FEMA USA Structures as Esri served it. No longer asked: the tests check
+//                      that nothing is sent here (buildings come from platform.fema_structure)
 //   POST /usgs/query   USGS 3DHP water bodies in a box (f=geojson)
 //   POST /noaa/query   NOAA county borders in a box (f=geojson): US land only, like the real map
 // Shapes copied from the real services on 2026-12-20.

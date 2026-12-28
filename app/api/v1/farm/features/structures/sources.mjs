@@ -1,25 +1,26 @@
 // =============================================================================
-// structures/sources.mjs: the two questions asked of the outside world.
+// structures/sources.mjs: where the buildings and ponds come from.
 // -----------------------------------------------------------------------------
-//   buildings(box)  FEMA USA Structures (with ORNL), served by Esri's federal data account:
-//                   every building in the box, as its size, kind and middle. No outlines,
-//                   no addresses: we do not ask for them.
+//   buildings(c, box, states)  FEMA USA Structures (with ORNL), from our own copy of FEMA's
+//                   state files (platform.fema_structure, loaded by
+//                   scripts/data/load-fema-structures.mjs): every building in the box, as its
+//                   size, kind and middle. No outside call. A state whose file is not loaded
+//                   is "not read", never "none on the map".
 //   ponds(box)      USGS 3D Hydrography Program, water bodies (layer 60): every one in the box
 //   places(box)     NOAA National Weather Service county borders: the US counties in the box,
 //                   asked first, so a farm in Canada or Mexico is never told "none on the map"
 //
-// What leaves us: a box around the farm, rounded outward to about 100 m. Never the outline,
-// a name, an id or anything else about the customer. We identify as ReportFarm.
-// Each base address comes from an environment variable, so tests use stand-ins and a source
-// can be swapped. Terms are quoted in docs/features/structures.md.
+// What leaves us: a box around the farm, rounded outward to about 100 m, to USGS and NOAA.
+// Never the outline, a name, an id or anything else about the customer. We identify as
+// ReportFarm. Each base address comes from an environment variable, so tests use stand-ins
+// and a source can be swapped. Terms are quoted in docs/features/structures.md.
 // =============================================================================
 
 const AGENT = 'ReportFarm';
-const TIMEOUT_MS = 60_000;   // the buildings map took close to a minute for a cold box when tried
+const TIMEOUT_MS = 60_000;   // a cold box can take close to a minute on these map services
 const PAGES = 5;             // 2,000 a page; a farm needing more is refused, not cut short
+export const MAX_BUILDINGS = PAGES * 2000;   // the ceiling the Esri map had: a farm needing more is refused, not cut short
 const trim = (s) => s.replace(/\/+$/, '');
-const fema = () => trim(process.env.STRUCTURES_BUILDINGS_URL
-  ?? 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0');
 const usgs = () => trim(process.env.STRUCTURES_WATER_URL ?? 'https://hydro.nationalmap.gov/arcgis/rest/services/3DHP_all/MapServer/60');
 const noaa = () => trim(process.env.STRUCTURES_PLACES_URL
   ?? 'https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer/2');
@@ -67,9 +68,32 @@ async function inBox(url, box, params, what) {
   throw new TooMany(`${what} has more than we read for one farm`);
 }
 
-// → the map's rows: [{ attributes: { OCC_CLS, PRIM_OCC, SQFEET, IMAGE_DATE, LATITUDE, LONGITUDE } }]
-export const buildings = (box) => inBox(`${fema()}/query`, box,
-  { outFields: 'OCC_CLS,PRIM_OCC,SQFEET,IMAGE_DATE,LATITUDE,LONGITUDE', returnGeometry: 'false', f: 'json' }, 'the FEMA building map');
+// --- buildings: our copy of FEMA's state files ------------------------------------------
+export class NotLoaded extends Error {}
+
+const EDITIONS_SQL = `SELECT state, to_char(edition, 'YYYY-MM-DD') AS edition FROM platform.fema_structure_edition WHERE state = ANY($1::bpchar[]) ORDER BY state`;
+// The same row shape the Esri map sent, so rules.cleanBuildings reads both. IMAGE_DATE in
+// milliseconds, as the map gave it.
+const BUILDINGS_SQL = `
+  WITH b AS (SELECT ST_MakeEnvelope($2, $3, $4, $5, 4326) AS g)
+  SELECT s.occ_cls AS "OCC_CLS", s.prim_occ AS "PRIM_OCC", s.sqfeet AS "SQFEET",
+         (extract(epoch FROM s.image_date) * 1000)::float8 AS "IMAGE_DATE", s.latitude AS "LATITUDE", s.longitude AS "LONGITUDE"
+    FROM platform.fema_structure s, b
+   WHERE s.state = ANY($1::bpchar[]) AND s.geom && b.g AND ST_Intersects(s.geom, b.g)
+   LIMIT $6`;
+
+// c: a database connection; box: [w, s, e, n]; states: the USPS codes the outline lies in.
+// → { rows: [{ OCC_CLS, PRIM_OCC, SQFEET, IMAGE_DATE, LATITUDE, LONGITUDE }], editions: [{ state, edition }] }
+// Throws NotLoaded when any of the states has no file loaded: part of a farm read is no answer.
+export async function buildings(c, box, states) {
+  if (!Array.isArray(states) || !states.length) throw new NotLoaded('the states this farm lies in are not known');
+  const { rows: editions } = await c.query(EDITIONS_SQL, [states]);
+  const missing = states.filter((st) => !editions.some((e) => e.state === st));
+  if (missing.length) throw new NotLoaded(`no FEMA buildings file is loaded for ${missing.join(', ')}`);
+  const { rows } = await c.query(BUILDINGS_SQL, [states, ...box, MAX_BUILDINGS + 1]);
+  if (rows.length > MAX_BUILDINGS) throw new TooMany('the FEMA building map has more than we read for one farm');
+  return { rows, editions };
+}
 
 // → GeoJSON features with featuretypelabel, gnisidlabel and featuredate. Outlines thinned to
 // about 2 m, which is finer than the map is drawn.

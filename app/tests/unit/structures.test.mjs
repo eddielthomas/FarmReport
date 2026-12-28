@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   inUS, boxAround, cleanBuilding, cleanBuildings, summarizeBuildings, isPond, cleanPonds, summarizePonds,
   partView, view, MAX_ACRES, LISTED, OLD_DAYS, MISSING, polygonSize, cleanPlaces, usShare, MAX_POSITIONS, SPAN_MILES,
+  placeState, outlineStates,
 } from '../../api/v1/farm/features/structures/rules.mjs';
 import { readCapped } from '../../api/v1/farm/features/structures/sources.mjs';
 
@@ -196,10 +197,23 @@ describe('the page', () => {
     assert.ok(v.missing.some((m) => m.what === 'field_edges') && v.missing.some((m) => m.what === 'tunnels'));
     assert.deepEqual(v.sources.map((x) => x.part), ['buildings', 'ponds', 'place']);
   });
-  test('the buildings credit is the item\'s own Credits field, with its CC BY 4.0 licence linked', () => {
+  test('the buildings credit is the dataset\'s own Credits field, with its CC BY 4.0 licence linked and FEMA\'s download page', () => {
     const b = view(farm, stored, NOW).sources.find((x) => x.part === 'buildings');
     assert.ok(b.name.includes('Oak Ridge National Laboratory (ORNL); Federal Emergency Management Agency (FEMA) Geospatial Response Office'));
-    assert.deepEqual([b.licence, b.licence_url, b.url], ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/', 'https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24']);
+    assert.deepEqual([b.licence, b.licence_url, b.url], ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/', 'https://gis-fema.hub.arcgis.com/pages/usa-structures-data']);
+  });
+  test('no Esri service is asked for buildings any more', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const src = await readFile(new URL('../../api/v1/farm/features/structures/sources.mjs', import.meta.url), 'utf8');
+    assert.equal(/services\d*\.arcgis\.com|FiaPA4ga0iQKduv3|USA_Structures_View/.test(src), false);
+  });
+  test('the states an outline lies in: sorted, and unknown when any county has none', () => {
+    assert.deepEqual(outlineStates(['NE', 'IA', 'IA']), ['IA', 'NE']);
+    assert.deepEqual(outlineStates([]), []);
+    assert.equal(outlineStates(['IA', '?']), null);
+    assert.equal(outlineStates(['IA', null]), null);
+    assert.equal(outlineStates(null), null);
+    assert.deepEqual([placeState({ properties: { state: 'IA' } }), placeState({ properties: { state: ' ia' } }), placeState({ properties: {} }), placeState(null)], ['IA', null, null, null]);
   });
   test('nothing kept yet: pending', () => {
     assert.equal(view(farm, null, NOW).status, 'pending');
