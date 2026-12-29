@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { apiGet, apiPost, ApiError } from '@crm/lib/api';
 import { useHasRole } from '@crm/lib/auth-store';
+import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { Input, Label } from '@crm/components/ui/input';
 import { BoundaryImport, geometryAreaHa } from '@crm/components/farm/BoundaryImport';
@@ -159,10 +160,13 @@ export function OnboardingCopilot() {
   // If the farm POST succeeds but a child fails, we surface the partial state.
   const [partialFarmId, setPartialFarmId] = React.useState<string | null>(null);
 
-  // Optional supplier picker — real portfolio suppliers, if any exist.
+  // Optional supplier picker — real portfolio suppliers, if any exist. Suppliers belong to
+  // the buyer portfolio: other plans have none to pick, and the server refuses the list.
+  const portfolio = useCapability('buyer-portfolio');
   const suppliers = useQuery({
     queryKey: ['farm', 'suppliers', 'onboard'],
     queryFn: () => apiGet<SupplierRollup[]>('/farm/portfolio/suppliers'),
+    enabled: canOnboard && portfolio.usable,
   });
   // A trial checks a card before its first farm (one card, one trial). Not shown while
   // card checks are not set up on the server, nor if the question cannot be answered.
@@ -407,7 +411,7 @@ export function OnboardingCopilot() {
                     <Label>Crops <span className="normal-case text-[var(--fg-subtle)]">· optional</span></Label>
                     <ChipMultiSelect options={CROPS} selected={crops} onToggle={toggle(setCrops)} onAdd={add(setCrops)} placeholder="Add a crop…" />
                   </div>
-                  <div className="space-y-1.5">
+                  {portfolio.usable && <div className="space-y-1.5">
                     <Label htmlFor="supplier" className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 text-[var(--accent)]" /> Supplier <span className="normal-case text-[var(--fg-subtle)]">· optional</span></Label>
                     <select
                       id="supplier"
@@ -419,7 +423,7 @@ export function OnboardingCopilot() {
                       {suppliers.data?.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
                     </select>
                     {suppliers.isLoading && <p className="text-[11px] text-[var(--fg-subtle)]">Loading suppliers…</p>}
-                  </div>
+                  </div>}
                 </div>
               </Panel>
             )}

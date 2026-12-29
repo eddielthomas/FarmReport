@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, ExternalLink, Check, Loader2, ReceiptText, ShieldAlert } from 'lucide-react';
 import { apiGet, apiPost, ApiError } from '@crm/lib/api';
+import { useHasAnyRole } from '@crm/lib/auth-store';
 import { planPrice } from '@crm/lib/plan-price';
 
 // What this account would pay for a plan today, and why (api/v1/billing/pricing.mjs quote).
@@ -206,7 +207,10 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
 export function BillingPanel() {
   const status = useQuery({ queryKey: ['billing', 'subscription'], queryFn: () => apiGet<SubStatus>('/billing/subscription') });
   const plansQ = useQuery({ queryKey: ['billing', 'plans'], queryFn: () => apiGet<{ configured: boolean; plans: PlanDef[] }>('/billing/plans') });
-  const invoicesQ = useQuery({ queryKey: ['billing', 'invoices'], queryFn: () => apiGet<Invoice[]>('/billing/invoices') });
+  // Invoices are the owner's (the server refuses anyone else in the account): not asked for,
+  // and not shown as a failure, for a manager or viewer.
+  const seesInvoices = useHasAnyRole('account:owner', 'sales:manage');
+  const invoicesQ = useQuery({ queryKey: ['billing', 'invoices'], queryFn: () => apiGet<Invoice[]>('/billing/invoices'), enabled: seesInvoices });
   const creditsQ = useQuery({ queryKey: ['billing', 'credits'], queryFn: () => apiGet<Credits>('/billing/credits') });
 
   const checkout = useMutation({
@@ -468,7 +472,9 @@ export function BillingPanel() {
           <div className="flex items-center gap-2 text-[11px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-subtle)] mb-3">
             <ReceiptText className="size-4 text-[var(--accent)]" /> Invoices
           </div>
-          {invoicesQ.isError ? (
+          {!seesInvoices ? (
+            <div className="text-[13px] text-[var(--fg-muted)]">An account owner can see the invoices.</div>
+          ) : invoicesQ.isError ? (
             <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load your invoices. Reload the page to try again.</p>
           ) : invoicesQ.isLoading ? (
             <div className="text-[13px] text-[var(--fg-muted)]">Loading…</div>
