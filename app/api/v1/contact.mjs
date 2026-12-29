@@ -471,7 +471,7 @@ export async function confirmNewsletter(req, res) {
   }
   res.statusCode = 200;
   res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.end(htmlPage('Subscription confirmed', `Thanks — ${rows[0].email} is now on the list. Unsubscribe any time from the footer of our emails.`));
+  res.end(htmlPage('Subscription confirmed', `Thanks — ${rows[0].email} is now on the list. To leave the newsletter, write to [privacy contact email].`));
 }
 
 function htmlPage(title, body) {
