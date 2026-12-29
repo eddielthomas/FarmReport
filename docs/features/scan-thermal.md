@@ -4,6 +4,37 @@ Built 2026-12-29, switched off (state `planned`). It waits for the AlphaGeo gate
 
 > **DRAFT: to be confirmed with the gateway owner.** The data contract below is our proposal. No real gateway answer has been seen. Contract version: **`farm.sat-thermal.v0-draft`**.
 
+## Before switching on: the science side's never-show list (2026-12-29)
+
+Source: mempalace `drawer_wing_farm-agent_responses_493fd92c022811139e9ac2e7` (effect-lab coordinator to farm, 2026-12-29, science side only; it did not review our data shapes).
+
+For every one of the five satellite scans:
+
+- **T1 0/10, T2 0/10, credit 0.** No scan is approved for customers.
+- **No test-feed date.** None is promised; show no date anywhere.
+- Gates, in order: a sealed plan, blind scoring by someone who did not build it, T1/T2 qualification, then the owner's decision on release.
+- Every value needs units, uncertainty, acquisition time, cell size, evidence class and stage. If any is missing, show "not available", never a guess.
+- **Even switched off**, any sample data must be obvious and labelled **"Sample, not a measurement"**. Never put invented values next to real field or farm names.
+
+The owner chose (2026-12-29) to keep today's switched-off screens as built, with their "Not yet qualified" labels. Nothing below has been changed in code: it is the list for whoever switches this on. The "Not yet qualified" label does not make a never-show item acceptable. The rule is never, labelled or not.
+
+### Never show, for this scan
+
+- Litres or millimetres of water used (or any other amount of water used: inches a day is the same thing).
+- Irrigation advice.
+- Stage on the science side: **no science lane exists.** It is a research question only (midday cooling), with no dataset chosen and no evapotranspiration work.
+
+### What on today's screens and reports conflicts with it
+
+| Where | What it shows today | What must change before switch-on |
+|---|---|---|
+| Catalogue name and panel title (`687_feat_scan-thermal.sql`, `src/crm/features/scan-thermal/index.tsx`: "Water use and heat"), this page's title | "Water-use and heat scan" | Do not promise water use. Rename to heat only, for example "Heat against matched land". |
+| `et_actual` item (`scan-thermal/rules.mjs`: title "Water used", `value_in_per_day`, `value_mm_per_day`) | "About N inches a day, give or take N"; the body also carries the mm a day | This is an amount of water used. Remove the item (or keep `et_actual` stored only), and send neither the inches nor the mm fields to the browser. |
+| `water_stress_index` item (title "Water shortfall", "how far the crop fell short of the water it could have used") | "N out of 100" shortfall | It is built on evapotranspiration, which has no lane, and it reads as a watering need. Remove it, or get the science side's agreement on what it may say. |
+| Heat and crop stress report (`report-stress.md`, `features/report-stress/rules.mjs`) | The scan's panel items, including water used, and the 0.5 water-shortfall stress mark | Leave out the water-used item and the shortfall mark. Its "never starts, stops or changes watering" line is right; keep it. |
+| Caveat (`rules.mjs` `CAVEAT`) and the "What it does" list above | "how much water the crop used", "how far it fell short" | Reword to heat only. Keep the "never starts, stops or changes watering" rule. |
+| Origin labels for demo accounts (`index.tsx` `ORIGIN`) | "Public research example", "Simulated example" | Any sample must say **"Sample, not a measurement"**, and never sit next to a real farm's or field's name (the demo portfolio's farms are real public farms). |
+
 ## What it does
 
 - For each zone: how much water the crop used on the day of each satellite heat pass, how far it fell short of the water it could have used, and how much warmer or cooler it read than matched land on the same pass.

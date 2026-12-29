@@ -4,6 +4,34 @@ Built 2026-12-29, switched off (state `planned`). It waits for the AlphaGeo gate
 
 > **DRAFT: to be confirmed with the gateway owner.** The data contract below is our proposal. No real gateway answer has been seen. Contract version: **`farm.sat-chemistry.v0-draft`**.
 
+## Before switching on: the science side's never-show list (2026-12-29)
+
+Source: mempalace `drawer_wing_farm-agent_responses_493fd92c022811139e9ac2e7` (effect-lab coordinator to farm, 2026-12-29, science side only; it did not review our data shapes).
+
+For every one of the five satellite scans:
+
+- **T1 0/10, T2 0/10, credit 0.** No scan is approved for customers.
+- **No test-feed date.** None is promised; show no date anywhere.
+- Gates, in order: a sealed plan, blind scoring by someone who did not build it, T1/T2 qualification, then the owner's decision on release.
+- Every value needs units, uncertainty, acquisition time, cell size, evidence class and stage. If any is missing, show "not available", never a guess.
+- **Even switched off**, any sample data must be obvious and labelled **"Sample, not a measurement"**. Never put invented values next to real field or farm names.
+
+The owner chose (2026-12-29) to keep today's switched-off screens as built, with their "Not yet qualified" labels. Nothing below has been changed in code: it is the list for whoever switches this on. The "Not yet qualified" label does not make a never-show item acceptable. The rule is never, labelled or not.
+
+### Never show, for this scan
+
+- Nutrient or mineral amounts.
+- Fertiliser advice.
+- Stage on the science side: **no lane exists.** There is only an early short-wave infrared question.
+
+### What on today's screens and reports conflicts with it
+
+| Where | What it shows today | What must change before switch-on |
+|---|---|---|
+| Hints (`scan-hyperspectral/rules.mjs` `hintOf`, `HINT_WORDS`; panel `index.tsx`) | "Leaf nitrogen may be higher / lower than on the rest of the farm", and the same for clay, lime and iron oxides | No amount is shown and no advice is given, so the rule holds today. But with no lane, a higher or lower direction rests on nothing qualified. Get the science side's agreement that a direction hint is acceptable before switch-on; otherwise show only "not available". |
+| "Left out, and why" above | No amounts, no fertiliser, lime or rate advice | Already right; keep it. |
+| Origin labels for demo accounts (`index.tsx` `ORIGIN`) | "Public research example", "Simulated example" | Use **"Sample, not a measurement"**, and no real farm or field names next to invented hints. |
+
 ## What it does
 
 - For each zone, a **hint** that leaf nitrogen, clay minerals, lime (carbonate) or iron oxides in the soil surface **may be higher or lower than on the rest of the farm**, or show no clear difference.

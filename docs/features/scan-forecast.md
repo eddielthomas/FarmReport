@@ -14,6 +14,37 @@ nothing, the farm panel says "Forecasts are not available yet", and a refresh an
 `not_available_yet`. The coordinator has been asked for a plan and dates (mempalace
 `drawer_wing_farm-agent_requests_c4b451604da740b52c899088`).
 
+## Before switching on: the science side's never-show list (2026-12-29)
+
+Source: mempalace `drawer_wing_farm-agent_responses_493fd92c022811139e9ac2e7` (effect-lab coordinator to farm, 2026-12-29, science side only; it did not review our data shapes).
+
+For every one of the five satellite scans:
+
+- **T1 0/10, T2 0/10, credit 0.** No scan is approved for customers.
+- **No test-feed date.** None is promised; show no date anywhere.
+- Gates, in order: a sealed plan, blind scoring by someone who did not build it, T1/T2 qualification, then the owner's decision on release.
+- Every value needs units, uncertainty, acquisition time, cell size, evidence class and stage. If any is missing, show "not available", never a guess.
+- **Even switched off**, any sample data must be obvious and labelled **"Sample, not a measurement"**. Never put invented values next to real field or farm names.
+
+The owner chose (2026-12-29) to keep today's switched-off screens as built, with their "Not yet qualified" labels. Nothing below has been changed in code: it is the list for whoever switches this on. The "Not yet qualified" label does not make a never-show item acceptable. The rule is never, labelled or not.
+
+### Never show, for this scan
+
+- Yield numbers (including ranges: "a range alone is not enough").
+- Harvest dates (including a harvest window).
+- Supplier reliability scores.
+- Stage on the science side: **no lane exists.** It must be tested against real harvests first.
+
+### What on today's screens and reports conflicts with it
+
+| Where | What it shows today | What must change before switch-on |
+|---|---|---|
+| `scan.forecast` panel ("Forecasts", Crop tab; `ForecastPanel.tsx`) and catalogue text (`689_feat_scan-forecast.sql`) | Each field's yield range (bu/ac, t/ha) and harvest window (p10 to p90 dates) | Show neither. At most the greenness trajectory, and only once the science side agrees it. |
+| `report.yield` (`YieldReport.tsx`, `rules.mjs`) | Per-field and per-farm yield ranges and totals | The whole report is a yield number. It cannot be switched on until forecasts are tested against real harvests. |
+| `report.contract` and the "Contracted volumes" page (`ContractReport.tsx`, `ContractsPage.tsx`, `rules.mjs` `contractStatus()`, `690_feat_scan-forecast__contracts.sql`) | Per supplier: "Likely" or "At risk" against the contracted volume, from yield ranges | A per-supplier likely or at-risk verdict is a supplier reliability score built on yield numbers. It must not be shown. Keeping contract volumes (the buyer's own figures) is fine. |
+| Demo accounts (`shared.tsx`: "Example only: ..."; `contract.mjs` `simulated_only`) | Simulated and public-reference forecasts shown on demo accounts as "Example only" | The label must be **"Sample, not a measurement"**. The demo portfolio's farms are real public farms, so never show invented yields beside their names. |
+| "Not yet qualified" badge (honesty rule 2) | A below-T1 forecast shown "as a rough guide" | With T1 at 0/10 every forecast is below T1, so all of them would show. The never-show list holds even with the badge. |
+
 ## The draft data contract
 
 **DRAFT: to be confirmed with the gateway owner.** Schema `farm.forecast.v0`, contract version
