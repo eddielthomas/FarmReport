@@ -14,6 +14,11 @@
 // Inline retry classifies failures as:
 //   - transient (retry):  5xx, 408, 429, ECONN*, ETIMEDOUT, rate_limit_exceeded
 //   - permanent (bail):   4xx except 408/429
+//
+// Every mail leaves through _sendOnce, so this is where a recipient that can never
+// receive mail is dropped and logged, in every mode (see undeliverable()). When no
+// recipient is left the result is { ok: false, skipped: true, transient: false }:
+// nothing was sent, and trying again would not help.
 // =============================================================================
 
 import { Resend } from 'resend';
@@ -27,6 +32,27 @@ let _client;
 function client() {
   if (!_client && API_KEY) _client = new Resend(API_KEY);
   return _client;
+}
+
+// Addresses that can never receive mail: the reserved top-level names (RFC 2606 and
+// RFC 6761) and the three example domains, with anything under them. Sent through
+// Resend they bounce, and bounces count against the sender. The demo accounts' own
+// people are at `.demo-portfolio.invalid`. `.demo` and `.local` are not listed:
+// deploy/demo-cleanup.sql deals with the people at those (docs/15_DEPLOYMENT.md).
+const RESERVED_TLDS = ['invalid', 'test', 'example', 'localhost'];
+const RESERVED_DOMAINS = ['example.com', 'example.net', 'example.org'];
+
+// True when the address's domain is one of the above. Takes "who@where" or
+// "Name <who@where>". Anything without a domain is left for Resend to judge.
+export function undeliverable(address) {
+  const text = String(address ?? '').trim();
+  const addr = (text.match(/<([^<>]*)>$/)?.[1] ?? text).trim();
+  const at = addr.lastIndexOf('@');
+  if (at < 1) return false;
+  const domain = addr.slice(at + 1).toLowerCase().replace(/\.+$/, '');
+  if (!domain) return false;
+  const under = (d) => domain === d || domain.endsWith(`.${d}`);
+  return RESERVED_TLDS.some(under) || RESERVED_DOMAINS.some(under);
 }
 
 const TRANSIENT_CODES = new Set([408, 429, 500, 502, 503, 504]);
@@ -72,6 +98,13 @@ export async function withRetry(fn, opts = {}) {
 // `idempotencyKey` (typically email.outbox.id) is forwarded to Resend so a
 // retry from the durable queue doesn't double-deliver.
 async function _sendOnce({ to, subject, html, text, replyTo, tags, idempotencyKey }) {
+  const wanted = Array.isArray(to) ? to : [to];
+  const kept = wanted.filter((a) => !undeliverable(a));
+  for (const a of wanted) {
+    if (undeliverable(a)) console.warn(`[email] skipped ${a}: a reserved domain, mail there can never arrive  subject="${subject}"`);
+  }
+  if (kept.length === 0) return { ok: false, skipped: true, error: 'undeliverable_recipient', transient: false };
+  if (kept.length < wanted.length) to = kept;
   if (RESEND_DISABLED) {
     console.log(`[email:mock] would send → ${Array.isArray(to) ? to.join(',') : to}  subject="${subject}"`);
     return { ok: true, mock: true };

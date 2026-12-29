@@ -63,7 +63,7 @@ test('the setting chosen when drawing the zone is the starting rule', () =>
 
 test('a live server without an email account never claims an email was sent', () => {
   const run = (NODE_ENV) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e',
-    `const { sendOnce } = await import('./api/v1/email/send.mjs'); const r = await sendOnce({ to: 'a@example.com', subject: 's', html: '', text: '' }); console.log('\\n' + JSON.stringify(r));`],
+    `const { sendOnce } = await import('./api/v1/email/send.mjs'); const r = await sendOnce({ to: 'a@report.farm', subject: 's', html: '', text: '' }); console.log('\\n' + JSON.stringify(r));`],
   { encoding: 'utf8', env: { ...process.env, RESEND_API_KEY: '', EMAIL_RESEND_DISABLED: '', NODE_ENV } }).stdout.trim().split('\n').at(-1));
   assert.deepEqual(run('production'), { ok: false, error: 'email_not_configured', transient: true });
   assert.equal(run('development').dev, true);

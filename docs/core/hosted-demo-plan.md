@@ -127,9 +127,15 @@ What it cannot do, and why:
   table is append-only by design (trigger `revenue_no_delete`). Switching the ledger's protection
   off for a clean-up was not done. They sit in two suspended development customers; nobody can
   open them.
-- **The trial account's own notices** ("your trial ends in 3 days", "has ended") go to
-  `owner@demo-plan-trial.demo-portfolio.invalid` through Resend and have no per-person switch.
-  Keeping the trial from running low (re-run the file weekly, or after each restore) avoids them.
+- **The trial account's own notices** ("your trial ends in 3 days", "has ended") are still
+  queued for `owner@demo-plan-trial.demo-portfolio.invalid`: they have no per-person switch.
+  They no longer reach Resend. The app skips and logs any mail to a domain that can never
+  receive it (`.invalid`, `.test`, `.example`, `.localhost`, `example.com`, `example.net`,
+  `example.org`) where every email leaves (`api/v1/email/send.mjs`), and the queue sets that
+  mail aside at once as `undeliverable_recipient`, never retried (ops health lists it as set
+  aside for 7 days). `.demo` and `.local` are not skipped by the app; step 2 above deals with
+  them. Keeping the trial from running low (re-run the file weekly, or after each restore)
+  still keeps the account from turning read-only.
 - Capabilities are judged by the list in the file. Something calling outside that was built
   after 2026-12-29 is paused until the file is updated or the owner switches it back on.
 
