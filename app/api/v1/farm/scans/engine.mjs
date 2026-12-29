@@ -60,7 +60,8 @@ export async function startScan(req, scanId, farmId, { days = null, coolDown = n
   if (adapter.available) {
     const ready = await adapter.available();
     if (!(ready === true || ready?.ok === true)) {
-      return { state: 'not_available', reason: typeof ready === 'string' ? ready : 'not_available_yet', detail: (typeof ready === 'object' && ready?.reason) || null };
+      if (typeof ready === 'string') return { state: 'not_available', reason: ready };
+      return { state: 'not_available', reason: 'not_available_yet', detail: ready?.reason ?? null };
     }
   }
   const allowed = await access(req, scanId, { farmId });

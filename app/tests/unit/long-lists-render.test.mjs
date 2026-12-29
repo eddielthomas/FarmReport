@@ -312,8 +312,8 @@ before(async () => {
 });
 
 const CAPS = ['change-alerts', 'weather-alerts', 'action-cards', 'crop-health', 'zone-rules', 'certainty-labels', 'electrical-iq', 'field-watch', 'ground-iq',
-  'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq', 'pivot-coverage', 'early-stress'];
-  'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq', 'scan.thermal', 'scan.hyperspectral'];
+  'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq', 'pivot-coverage', 'early-stress',
+  'scan.thermal', 'scan.hyperspectral'];
 
 function render(c, state) {
   globalThis.__LIST__ = state;
