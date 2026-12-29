@@ -99,14 +99,14 @@
         if (typeof rs[i] === 'string' && rs[i].indexOf('vendor:') === 0) return 'vendor.html';
       }
       if (rs.indexOf('ops.field_specialist') >= 0
-       || rs.indexOf('field.technician') >= 0
-       || rs.indexOf('field:technician') >= 0) return 'field.html';
+       || rs.indexOf('field.technician') >= 0) return 'field.html';
       if (rs.indexOf('ops.coordinator') >= 0) return 'operations.html';
       if (rs.indexOf('ops:manage')      >= 0) return 'operations.html';
       if (rs.indexOf('sales:manage')    >= 0) return 'sales.html';
       if (rs.indexOf('analytics:view')  >= 0) return 'analytics.html';
       if (rs.indexOf('customer:view')   >= 0) return 'customer.html';
-      if (rs.indexOf('dashboard:view')  >= 0) return 'dashboard.html';
+      // dashboard:view alone opens no page (below), so it has no start page either:
+      // sending it to dashboard.html would reload that page for ever.
       return 'login.html';
     }
     function primarySurfaceForRoles(rs) {
@@ -143,7 +143,6 @@
         }
       }
       var isFieldTier = rs.indexOf('field.technician') >= 0
-                     || rs.indexOf('field:technician') >= 0
                      || rs.indexOf('ops.field_specialist') >= 0;
       if (isFieldTier) { allowed['field.html'] = true; return allowed; }
       if (rs.indexOf('ops.coordinator') >= 0 || rs.indexOf('ops:manage') >= 0) {

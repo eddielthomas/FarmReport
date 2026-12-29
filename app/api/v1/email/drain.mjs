@@ -132,6 +132,23 @@ export async function drainOnce() {
         resourceId: row.id,
         payload: { kind: row.kind, to: row.recipient_email, ok: true, mock: !!res.mock, dev: !!res.dev },
       });
+    } else if (res.skipped) {
+      // The address can never receive mail (send.mjs undeliverable()): set aside now,
+      // never retried, and never marked sent.
+      await pool.query(
+        `UPDATE email.outbox
+            SET status = 'dead_letter', attempts = $2, last_error = 'undeliverable_recipient'
+          WHERE id = $1`,
+        [row.id, nextAttempts],
+      );
+      counters.dead_letter++;
+      recordAudit({
+        req: { tenant: { id: row.tenant_id }, user: { email: 'system', sub: null }, headers: {} },
+        action: 'email.skipped',
+        resource: 'email.outbox',
+        resourceId: row.id,
+        payload: { kind: row.kind, to: row.recipient_email, reason: 'undeliverable_recipient' },
+      });
     } else if (nextAttempts >= MAX_ATTEMPTS || (res.transient === false && nextAttempts > 1)) {
       await pool.query(
         `UPDATE email.outbox

@@ -59,13 +59,14 @@ surfaces:
 #   5. sales:manage -> sales + analytics
 #   6. analytics:view -> analytics only
 #   7. customer:view -> customer only
-#   8. (dashboard:view alone -> login.html only — intentional S12 demotion)
+#   8. (dashboard:view alone -> login.html only — intentional S12 demotion, so it
+#      has no start page below either: one it may not visit reloaded for ever)
+# The field role is spelled field.technician only, as the API spells it.
 # login.html is implicitly added to every non-admin bundle by the consumer.
 roleSurfaceAllowList:
   "*admin": [tenants.html, staff.html, sales.html, pm.html, analytics.html, operations.html, customer.html, vendor.html, field.html, dashboard.html, login.html]
   "vendor:*": [vendor.html]
   "field.technician": [field.html]
-  "field:technician": [field.html]
   "ops.field_specialist": [field.html]
   "ops.coordinator": [operations.html, dashboard.html, pm.html, analytics.html]
   "ops:manage": [operations.html, dashboard.html, pm.html, analytics.html]
@@ -80,13 +81,11 @@ primarySurfaceByRole:
   "vendor:*": vendor.html
   "ops.field_specialist": field.html
   "field.technician": field.html
-  "field:technician": field.html
   "ops.coordinator": operations.html
   "ops:manage": operations.html
   "sales:manage": sales.html
   "analytics:view": analytics.html
   "customer:view": customer.html
-  "dashboard:view": dashboard.html
 
 # --- Lever 3: Basemaps (S13) -------------------------------------------------
 # The 10 branded analytic basemaps RWR surfaces. Default = satellite.
