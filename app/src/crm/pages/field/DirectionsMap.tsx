@@ -1,7 +1,8 @@
 // =============================================================================
 // DirectionsMap — turn-by-turn-ish directions from the agronomist's GPS to the field.
 // -----------------------------------------------------------------------------
-// Draws a routed polyline (OSRM public router, straight-line haversine fallback)
+// Draws a routed polyline (our API's road directions, api/v1/lib/osm-services.mjs; a
+// straight line, said so in plain words, when the server has no router or it fails)
 // from the caller's current position to the assigned job's location, with a
 // distance + ETA banner, a collapsible step list, and an "Open in Maps" button
 // that hands off to the device's native turn-by-turn via a geo: deep-link.
@@ -14,6 +15,7 @@ import { STREET_STYLES } from '@crm/components/farm/street-styles';
 import { Navigation, ChevronDown, ChevronUp } from 'lucide-react';
 import { type FieldJob } from '@crm/lib/field-types';
 import { type GeoFix } from '@crm/lib/useGeolocation';
+import { apiGet, ApiError } from '@crm/lib/api';
 // Sprint A3 — pack-driven vocabulary. The rendered noun is resolved from the
 // active SolutionPack: `vocab('detection', …)`. The farm pack resolves this to
 // "observation"; the 'observation' fallback below only shows when the pack key
@@ -31,6 +33,8 @@ interface RouteResult {
   duration_s: number | null;
   steps: RouteStep[];
   straightLine: boolean;
+  /** Why the line is straight, for people (from the API), when it is. */
+  note?: string;
 }
 
 function haversine(a: GeoFix, lat: number, lon: number) {
@@ -42,9 +46,12 @@ function haversine(a: GeoFix, lat: number, lon: number) {
 function fmtDist(m: number) { return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`; }
 function fmtEta(s: number | null) { if (s == null) return '—'; const min = Math.round(s / 60); return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h ${min % 60}m`; }
 
-function maneuverText(step: { maneuver?: { type?: string; modifier?: string }; name?: string }): string {
-  const t = step.maneuver?.type ?? 'continue';
-  const mod = step.maneuver?.modifier ? ` ${step.maneuver.modifier}` : '';
+interface ApiStep { type?: string; modifier?: string | null; name?: string; distance_m?: number }
+interface ApiRoute { route: { coords: [number, number][]; distance_m: number | null; duration_s: number | null; steps: ApiStep[] } | null }
+
+function maneuverText(step: ApiStep): string {
+  const t = step.type ?? 'continue';
+  const mod = step.modifier ? ` ${step.modifier}` : '';
   const road = step.name ? ` onto ${step.name}` : '';
   if (t === 'depart')  return `Head out${road}`;
   if (t === 'arrive')  return `Arrive at the ${vocab('detection', 'observation')}`;
@@ -62,26 +69,22 @@ async function fetchRoute(fix: GeoFix, job: FieldJob): Promise<RouteResult> {
     distance_m: haversine(fix, lat, lon), duration_s: null, steps: [], straightLine: true,
   };
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${fix.lon},${fix.lat};${lon},${lat}?overview=full&geometries=geojson&steps=true`;
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 8000);
-    const r = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(t);
-    const j = await r.json();
-    const route = j?.routes?.[0];
-    if (j?.code !== 'Ok' || !route?.geometry?.coordinates?.length) return straight;
-    const steps: RouteStep[] = (route.legs?.[0]?.steps ?? [])
-      .map((s: { maneuver?: { type?: string; modifier?: string }; name?: string; distance?: number }) =>
-        ({ instruction: maneuverText(s), distance_m: s.distance ?? 0 }))
-      .filter((s: RouteStep) => s.instruction);
+    // Our API asks the router (never the public OSRM demo server from the browser).
+    const q = new URLSearchParams({ from: `${fix.lat.toFixed(5)},${fix.lon.toFixed(5)}`, to: `${lat.toFixed(5)},${lon.toFixed(5)}` });
+    const { route } = await apiGet<ApiRoute>(`/field/route?${q.toString()}`);
+    if (!route?.coords?.length) return { ...straight, note: 'No road route was found, so the map shows a straight line.' };
+    const steps: RouteStep[] = (route.steps ?? [])
+      .map((s) => ({ instruction: maneuverText(s), distance_m: s.distance_m ?? 0 }))
+      .filter((s) => s.instruction);
     return {
-      coords: route.geometry.coordinates as [number, number][],
-      distance_m: route.distance ?? straight.distance_m,
-      duration_s: route.duration ?? null,
+      coords: route.coords,
+      distance_m: route.distance_m ?? straight.distance_m,
+      duration_s: route.duration_s ?? null,
       steps, straightLine: false,
     };
-  } catch {
-    return straight;
+  } catch (e) {
+    const said = e instanceof ApiError ? (e.body as { message?: string } | undefined)?.message : undefined;
+    return { ...straight, note: said ?? "Road directions aren't answering right now, so the map shows a straight line." };
   }
 }
 
@@ -171,7 +174,9 @@ export function DirectionsMap({ fix, job }: DirectionsMapProps) {
 
   return (
     <div className="relative h-full w-full bg-[var(--bg)]" style={{ minHeight: 240 }}>
-      <div ref={containerRef} className="absolute inset-0" style={{ minHeight: 240 }} aria-label="Directions map" />
+      {/* Inline position: maplibre-gl.css gives the map element position: relative, which beats
+          the "absolute inset-0" class and left the map 240 px tall (FarmMap does the same). */}
+      <div ref={containerRef} style={{ position: 'absolute', inset: 0, minHeight: 240 }} aria-label="Directions map" />
 
       {!hasEnds && (
         <div className="absolute left-3 right-3 top-3 p-3 rounded-[var(--radius-lg)] bg-[var(--surface)]/90 text-[var(--fg)] text-[12px] backdrop-blur">
@@ -192,6 +197,9 @@ export function DirectionsMap({ fix, job }: DirectionsMapProps) {
                 <span>ETA {loading ? '…' : fmtEta(route?.duration_s ?? null)}</span>
                 {route?.straightLine && <span className="text-[10px] not-italic text-[var(--amber,#F6D34A)]">(direct)</span>}
               </div>
+              {route?.straightLine && route.note && (
+                <div className="mt-1 text-[11px] text-[var(--fg-muted)]" role="status">{route.note}</div>
+              )}
             </div>
             <a
               href={mapsHref}

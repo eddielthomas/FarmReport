@@ -142,7 +142,9 @@ export function ProjectMap({ fix, jobs, onOpenJob }: ProjectMapProps) {
 
   return (
     <div className="relative h-full w-full bg-[var(--bg)]" style={{ minHeight: 240 }}>
-      <div ref={containerRef} className="absolute inset-0" style={{ minHeight: 240 }} aria-label="Project map" />
+      {/* Inline position: maplibre-gl.css gives the map element position: relative, which beats
+          the "absolute inset-0" class and left the map 240 px tall (FarmMap does the same). */}
+      <div ref={containerRef} style={{ position: 'absolute', inset: 0, minHeight: 240 }} aria-label="Project map" />
       {fix && (
         <button
           type="button" aria-label="Recenter on my location"

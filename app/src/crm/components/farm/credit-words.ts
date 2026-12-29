@@ -63,6 +63,30 @@ export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 // MapLibre shows it from OpenFreeMap's own tile description; this is the plain-text form.
 export const OPENFREEMAP_CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
 
+// The 3D terrain of the staff 2D map: the "Terrain Tiles" dataset on AWS Open Data
+// (s3://elevation-tiles-prod), whose licence is its sources' credits
+// (https://github.com/tilezen/joerd/blob/master/docs/attribution.md, read 2026-12-29). That page
+// gives the full list "Required attribution" (not the Mapzen-hosted one: we do not use Mapzen's
+// service) and says it must "appear in a place that is reasonable to the medium". On a map the
+// attribution control is that place; MapLibre shows a terrain source's credit only while the
+// terrain is on. Every line of the list is kept, shortened only where marked by the source.
+export const TERRAIN_TILES_ATTRIBUTION_URL = 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
+export const TERRAIN_SOURCES = [
+  'ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736',
+  'Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017',
+  'Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich',
+  'Canada terrain data contains information licensed under the Open Government Licence – Canada',
+  'Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers',
+  'Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration',
+  'Mexico terrain data source: INEGI, Continental relief, 2016',
+  'New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved)',
+  'Norway terrain data © Kartverket',
+  'United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved',
+  'United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey',
+] as const;
+export const TERRAIN_CREDIT =
+  `Terrain: <a href="${TERRAIN_TILES_ATTRIBUTION_URL}" target="_blank" rel="noreferrer">Terrain Tiles</a> (AWS Open Data). ${TERRAIN_SOURCES.join('; ')}.`;
+
 /** Whether a Find my farm outline came from OpenStreetMap: our own Nominatim lookup (OSM data,
  *  so still credited), or the gateway's OpenStreetMap land-use suggestion. A plain square
  *  around a dropped pin (source 'pin') holds no OpenStreetMap data. */

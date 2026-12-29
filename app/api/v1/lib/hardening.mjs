@@ -128,14 +128,17 @@ export function corsOrigin(env = process.env) {
 // list below is our best reading of the code, not yet checked in a browser.
 // Street maps come from OpenFreeMap (styles, tiles, fonts, sprites: one host); CARTO and the
 // OpenStreetMap a/b/c tile names are gone. tile.openstreetmap.org stays only for the HD 3D
-// "streets" option (Cesium takes raster tiles only; docs/core/map-tile-terms.md).
+// "streets" option (Cesium takes raster tiles only; docs/core/map-tile-terms.md). Map label
+// glyphs come from OpenFreeMap too (not demotiles.maplibre.org or fonts.openmaptiles.org).
+// Road directions and road lines go through our API (lib/osm-services.mjs), so the public
+// OSRM and Overpass servers are not listed. s3.amazonaws.com: the staff map's terrain tiles.
 export const CSP_REPORT_ONLY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://unpkg.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com https://fonts.openmaptiles.org",
+  "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://unpkg.com",
-  "connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://fonts.openmaptiles.org https://demotiles.maplibre.org https://s3.amazonaws.com https://challenges.cloudflare.com https://graph.mapillary.com https://overpass-api.de https://router.project-osrm.org",
+  "connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://challenges.cloudflare.com https://graph.mapillary.com",
   "worker-src 'self' blob:",
   "frame-src https://challenges.cloudflare.com https://www.mapillary.com",
   "object-src 'none'",

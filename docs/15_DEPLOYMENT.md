@@ -167,6 +167,18 @@ Run as a user with `sudo`. Commands below are for the server unless they say oth
 13. **Backups.** Run `sudo deploy/backup.sh` once by hand and check the files (see "Backups and restore"), then decide on scheduling.
 14. **Monitoring.** Point an outside uptime check at `https://APP_DOMAIN/api/v1/readyz` (with `X-Health-Token` if the monitor can send headers) and at `https://AUTH_DOMAIN/realms/report-farm/.well-known/openid-configuration`.
 
+## Road directions and road lines (OSRM, Overpass)
+
+The field directions map and the staff 2D map's road-line fallback ask our API, never the public servers, whose policies forbid commercial use (`docs/core/map-tile-terms.md`, 2026-12-29): `GET /api/v1/field/route?from=&to=` and `GET /api/v1/gis/osm-roads?bbox=` (`api/v1/lib/osm-services.mjs`). Each account may make 30 a minute; answers are kept 30 minutes.
+
+| Where | Requests go to |
+|---|---|
+| `OSRM_URL` / `OVERPASS_URL` set | that server (OSRM: the base, such as `http://osrm:5000`; Overpass: the base ending `/api`) |
+| production, unset | nowhere: 503 with a sentence. Directions draw a straight line and say why; the pipe layer shows recorded pipes only |
+| development, unset | the public servers, one request a second for the whole app (Overpass at most 2,000 a day) |
+
+A public server's address in either setting stops a non-development server from starting. Neither service is in `deploy/compose.yml`: both screens are inherited (field technicians, staff), and no Report.Farm team role reaches them.
+
 ## Address lookup (our own Nominatim)
 
 Find my farm turns a typed address, or a dropped pin, into a starting outline. **Owner decision (2026-12-28): we run our own [Nominatim](https://nominatim.org) instead of OpenStreetMap's public server**, whose policy allows one request a second for the whole app and can withdraw access. The browser never calls a geocoder: it asks `GET /api/v1/farm/geo/search?q=` and `GET /api/v1/farm/geo/reverse?lat=&lon=` (`api/v1/farm/geocoder.mjs`), signed in and behind the `auto-trace` switch like the rest of Find my farm. The API checks the input, allows each account `NOMINATIM_PER_MINUTE` lookups a minute (30), keeps answers 10 minutes per account, and passes on only the query: no visitor address, cookie or sign-in reaches the geocoder.

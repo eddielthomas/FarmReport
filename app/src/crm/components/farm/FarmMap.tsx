@@ -18,14 +18,16 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { popupLines } from '@crm/lib/map-popup';
 import { MapPinned, Droplets, Waves, Home, Sprout, Hexagon } from 'lucide-react';
 import { followUsImagery, imageryRasterSource } from './basemap';
+import { MAP_GLYPHS } from './street-styles';
 
 // Keyless open satellite imagery (basemap.ts) — a true satellite canvas that
 // paints without an API key or an external style JSON (the Carto vector style
 // was silently failing to load its style/glyphs here). Matches the basemap the
 // onboarding boundary preview uses, so both farm maps read consistently.
+// Glyphs from OpenFreeMap (street-styles.ts MAP_GLYPHS), not the MapLibre demo server.
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+  glyphs: MAP_GLYPHS,
   sources: {
     imagery: imageryRasterSource(),
   },

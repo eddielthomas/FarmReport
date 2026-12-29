@@ -22,6 +22,7 @@ import { GeoJsonLayer, ScatterplotLayer, PathLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
 import { STREET_STYLES, addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
+import { TERRAIN_CREDIT } from '../crm/components/farm/credit-words';
 
 // ---- basemap definitions ----------------------------------------------------
 
@@ -101,6 +102,8 @@ const STYLE_LIBERTY = STREET_STYLES.liberty;
 // 3D terrain DEM source — AWS Open Data terrarium-encoded raster tiles.
 // CORS-enabled, no API key. MapLibre native `setTerrain()` works against
 // any `raster-dem` source; encoding 'terrarium' is the open standard.
+// Licence: its sources' credits (credit-words.ts TERRAIN_CREDIT, docs/core/data-credits.md);
+// the attribution control shows them only while the terrain is on.
 const TERRAIN_SOURCE_ID = 'rwr-terrain-dem';
 const TERRAIN_SOURCE = {
   type: 'raster-dem',
@@ -108,7 +111,7 @@ const TERRAIN_SOURCE = {
   encoding: 'terrarium',
   tileSize: 256,
   maxzoom: 15,
-  attribution: 'Terrain © Mapzen / AWS Open Data',
+  attribution: TERRAIN_CREDIT,
 };
 
 // ---- severity colors ---------------------------------------------------------
@@ -662,23 +665,25 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     const dx = (bbox[2] - bbox[0]) * 0.3;
     const dy = (bbox[3] - bbox[1]) * 0.3;
     const padded = [bbox[0] - dx, bbox[1] - dy, bbox[2] + dx, bbox[3] + dy];
-    // Overpass bbox order: south,west,north,east
-    const ob = `${padded[1]},${padded[0]},${padded[3]},${padded[2]}`;
-    const q = `[out:json][timeout:25];`
-      + `(`
-      + `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street)$"](${ob});`
-      + `);out geom;`;
-    const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q);
+    // Through our API (api/v1/lib/osm-services.mjs), never overpass-api.de directly: the
+    // public server forbids commercial use. Without our own Overpass (OVERPASS_URL) the API
+    // answers 503 outside development and the layer keeps the recorded pipes only.
+    const qs = 'bbox=' + padded.map((n) => n.toFixed(5)).join(',');
     const myToken = ++osmPipesFetchToken;
     try {
-      const r = await fetch(url, { cache: 'force-cache' });
-      if (!r.ok) throw new Error(`overpass ${r.status}`);
-      const j = await r.json();
+      let token = null;
+      try { const raw = localStorage.getItem('rwr.auth'); token = raw ? (JSON.parse(raw)?.state?.token ?? JSON.parse(raw)?.token ?? null) : null; } catch { /* signed out */ }
+      const r = await fetch('/api/v1/gis/osm-roads?' + qs, { headers: { accept: 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) } });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) {
+        if (r.status === 503) console.info('[map-2d] ' + (j?.message ?? 'road lines are not set up on this server'));
+        throw new Error(`road lines ${r.status}`);
+      }
       if (myToken !== osmPipesFetchToken) return;
-      const feats = (j?.elements ?? [])
-        .filter((el) => el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2)
+      const feats = (j?.data?.roads ?? [])
+        .filter((el) => Array.isArray(el.coords) && el.coords.length >= 2)
         .map((el) => {
-          const hw = el.tags?.highway || 'residential';
+          const hw = el.highway || 'residential';
           // Treat bigger roads as "mains", smaller as "laterals" so the
           // existing main/lateral colour split still reads visually.
           const isMain = ['motorway','trunk','primary','secondary','tertiary'].includes(hw);
@@ -694,7 +699,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
             },
             geometry: {
               type: 'LineString',
-              coordinates: el.geometry.map((p) => [p.lon, p.lat]),
+              coordinates: el.coords,
             },
           };
         });

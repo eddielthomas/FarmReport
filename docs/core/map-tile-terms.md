@@ -24,9 +24,29 @@ The owner chose OpenFreeMap. What changed (the tables below describe the code be
 | CSP lists CARTO, fastly and `*.tile.openstreetmap.org` | Removed; `tiles.openfreemap.org` and `tile.openstreetmap.org` in both `img-src` and `connect-src` |
 
 The 2D map and globe glyphs moved from `demotiles.maplibre.org` to OpenFreeMap's fonts as part of
-this; `FarmMap.tsx` still uses `demotiles` (see "Other outside map hosts"). A unit test
+this; `FarmMap.tsx` and the Studio map followed on 2026-12-29 (see "Update 2026-12-29: the other
+outside map hosts" below). A unit test
 (`tests/unit/map-hosts.test.mjs`) fails if `cartocdn`, a CARTO basemap address, the fastly host or
 the a/b/c OSM tile names come back into the app; only this file and `data-credits.md` may name them.
+
+## Update 2026-12-29: the other outside map hosts
+
+The four hosts left unchecked below ("Other outside map hosts seen") were checked and fixed the
+same day (branch `wave18/map-hosts`). Grep of `app/src`, `app/public`, the pages and the legacy
+engines (`src/engines/`), and the API:
+
+| Host | Where it was used | Who reaches it | Terms (read 2026-12-29) | Verdict | What changed |
+|---|---|---|---|---|---|
+| `demotiles.maplibre.org` glyphs | Farm Detail map (`components/farm/FarmMap.tsx`); CSP `connect-src` | **Customers** (owner, manager, viewer) | A MapLibre demonstration server; no terms or capacity promise for production | **Not for production** | Glyphs now `MAP_GLYPHS` (`https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf`, `street-styles.ts`). The farm map has no label layer of its own, so in practice it asks for no glyphs at all (checked in a browser) |
+| `fonts.openmaptiles.org` glyphs | Studio map (`pages/farm/studio/StudioMap.tsx`): the placed objects' name labels; CSP `font-src`, `connect-src` | **Customers** | OpenMapTiles' font host, separate from OpenFreeMap; no terms found for third-party production use | **Replace** (one fewer outside host; OpenFreeMap is already checked and allowed) | Glyphs now `MAP_GLYPHS`; the label layer names `'text-font': LABEL_FONT` (`['Noto Sans Regular']`). OpenFreeMap serves single fonts only: "Noto Sans Regular", "Noto Sans Bold" and "Noto Sans Italic" answer 200, while MapLibre's default stack ("Open Sans Regular,Arial Unicode MS Regular") and any two-font list answer 404, so without the font named the labels would not draw. Checked in a browser: labels draw, `/fonts/Noto Sans Regular/0-255.pbf` 200 |
+| `s3.amazonaws.com/elevation-tiles-prod` ("Terrain Tiles", terrarium PNG) | 3D terrain of the staff 2D map (`engines/map-2d.js`, `TERRAIN_SOURCE`), on `dashboard.html` | Staff only (`ops:manage`, `dashboard:view`) | [AWS Open Data registry entry](https://registry.opendata.aws/terrain-tiles/): managed by "Mapzen, a Linux Foundation project", no AWS account needed, licence = [joerd attribution.md](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). That page lists a "Required attribution" (ArcticDEM, Australia, Austria, Canada, EU-DEM, ETOPO1, Mexico, New Zealand, Norway, United Kingdom, and "United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey"); "Mapzen" is added only "when using Mapzen's hosted service", which we do not. It must "appear in a place that is reasonable to the medium". No request limit is stated | **Allowed with credit.** Our old credit ("Terrain © Mapzen / AWS Open Data") did not carry the required list | Credit now `TERRAIN_CREDIT` in `credit-words.ts`: a link to the attribution page plus every line of the required list, as the terrain source's attribution. MapLibre shows it only while the terrain is on (checked in a browser). It is long: on a wide screen the expanded credit covers the bottom of the map until the "i" button folds it |
+| `overpass-api.de` | Staff 2D map's "Pipe Network" layer, when no real pipe data exists: OSM road centre lines drawn as mains and laterals (`engines/map-2d.js`, `fetchOsmPipes`), straight from the browser; CSP `connect-src` | Staff only | Overpass manual, "Commons": about "10000 requests per day" and "below about 1 GB per day"; heavy users should run their own. The [OSM wiki's instance table](https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances) is stricter for the main instance: "Usage in commercial apps and websites is against the usage policy in pretty much all cases"; usage in apps that only read OSM data "is strongly discouraged" | **Not allowed in production** (a paid product), whatever the volume | The browser now asks our API, `GET /api/v1/gis/osm-roads?bbox=` (`api/v1/lib/osm-services.mjs`, staff roles), which asks `OVERPASS_URL` (our own Overpass). Development with it unset: the public server, one request a second for the whole app, at most 2,000 a day, answers cached 30 minutes. Elsewhere unset: 503 with a sentence, and the layer shows recorded pipes only. `OVERPASS_URL` pointing at a public instance stops a non-development server from starting. Removed from the CSP |
+| `router.project-osrm.org` | Field directions map (`pages/field/DirectionsMap.tsx`), straight from the browser with the technician's position; CSP `connect-src` | Field technicians (legacy role; no Report.Farm team role grants it) | [OSRM demo server](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server): "restricted to reasonable, non-commercial use-cases. Do not exceed 1 request per second. We provide no guarantees" (sponsored by FOSSGIS; also `routing.openstreetmap.de`) | **Not allowed in production** | The map now asks our API, `GET /api/v1/field/route?from=&to=` (`field.job.read`), which asks `OSRM_URL` (our own OSRM). Development with it unset: the public server, one request a second, cached. Elsewhere unset: 503 and the map draws a straight line with the sentence "Road directions aren't set up on this server, so the map shows a straight line to the field." The technician's position no longer goes from the browser to an outside router. `OSRM_URL` pointing at a public router stops a non-development server from starting. Removed from the CSP |
+
+`tests/unit/map-hosts.test.mjs` now also fails if a `https://demotiles.maplibre.org` or
+`https://fonts.openmaptiles.org` address comes back anywhere in the app, if the pages name the
+public OSRM or Overpass servers, or if a symbol layer in the farm or Studio map leaves out
+`LABEL_FONT`. `tests/unit/osm-services.test.mjs` covers where the two routes send requests.
 
 ## Short answer
 
@@ -110,9 +130,9 @@ the order of 100 GB; a US-only extract is far smaller; sizes not checked here), 
 monthly refresh job, and a MapLibre style pointing at it. Rough effort: 1-2 days, plus the
 owner choosing where the file lives. Worth it before the phone app ships offline maps.
 
-## Other outside map hosts seen (not checked here)
+## Other outside map hosts seen (checked and fixed 2026-12-29: see the update above)
 
-Found in the code or the CSP while looking; terms not read in this check:
+Found in the code or the CSP while looking; the list as it stood before that check:
 
 - `demotiles.maplibre.org` glyphs (farm map `FarmMap.tsx`, customer-facing; staff globe). A
   MapLibre demo server, not meant for production use. Our own glyph files, or OpenFreeMap's
@@ -149,4 +169,10 @@ Found in the code or the CSP while looking; terms not read in this check:
 - OpenFreeMap Terms of Service, "Last Updated: December 19, 2026": https://openfreemap.org/tos/
 - EOxCloudless FAQ: https://cloudless.eox.at/documentation/faq
 - EOxCloudless licence summary: https://cloudless.eox.at/documentation/license
+- AWS Open Data registry, Terrain Tiles: https://registry.opendata.aws/terrain-tiles/ and its source entry https://github.com/awslabs/open-data-registry/blob/main/datasets/terrain-tiles.yaml
+- Terrain Tiles attribution (its licence): https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+- Overpass API manual, "Commons" (magnitudes and quotas): https://dev.overpass-api.de/overpass-doc/en/preface/commons.html
+- OSM wiki, Overpass API public instances and their usage policies: https://wiki.openstreetmap.org/wiki/Overpass_API
+- OSRM demo server: https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server (the German usage policy it links to was not read)
+- OpenFreeMap fonts, live check (2026-12-29): `Noto Sans Regular`, `Noto Sans Bold`, `Noto Sans Italic` 200; `Open Sans Regular`, `Open Sans Regular,Arial Unicode MS Regular` and `Noto Sans Regular,Noto Sans Bold` 404
 - Live checks (2026-12-29): keyless CARTO raster tiles on both hosts return the "API KEY REQUIRED" image; the CARTO Voyager and Dark Matter style files and one vector tile still return data without a key.

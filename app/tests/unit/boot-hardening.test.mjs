@@ -165,9 +165,10 @@ describe('headers on every answer', () => {
     assert.match(csp, /object-src 'none'/);
     // Hosts the older map screens use (found by grep of src/ and dashboard.html).
     assert.match(csp, /frame-src[^;]*https:\/\/www\.mapillary\.com/);
-    for (const host of ['https://graph.mapillary.com', 'https://overpass-api.de', 'https://router.project-osrm.org']) {
-      assert.match(csp, new RegExp(`connect-src[^;]*${host.replace(/\./g, '\\.')}`), host);
-    }
+    assert.match(csp, /connect-src[^;]*https:\/\/graph\.mapillary\.com/);
+    // Road directions and road lines go through our API (lib/osm-services.mjs); label glyphs
+    // come from OpenFreeMap. None of these public servers may be reached from a page.
+    assert.doesNotMatch(csp, /overpass|project-osrm|demotiles\.maplibre|fonts\.openmaptiles/);
     // Street maps: OpenFreeMap; the OSM tile server only at its one allowed address (HD 3D).
     for (const dir of ['img-src', 'connect-src']) {
       assert.match(csp, new RegExp(`${dir}[^;]*https://tiles\\.openfreemap\\.org`), dir);

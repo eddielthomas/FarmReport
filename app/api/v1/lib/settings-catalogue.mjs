@@ -135,6 +135,8 @@ export const SETTINGS = Object.freeze({
   NOMINATIM_PER_MINUTE: S('optional', 'address lookups per account per minute (30)'),
   NOMINATIM_PUBLIC_FALLBACK: S('dev', "1 = address lookups on OpenStreetMap's public server when NOMINATIM_URL is unset; refused outside development"),
   NOMINATIM_CONTACT: S('dev', "website or email for the public server's User-Agent (its policy asks for one)"),
+  OSRM_URL: S('optional', 'our own OSRM router (lib/osm-services.mjs); without it the field directions map draws a straight line. Unset in development: the public demo router; its address is refused outside development'),
+  OVERPASS_URL: S('optional', "our own Overpass API, ending /api (lib/osm-services.mjs); without it the staff 2D map's pipe layer shows recorded pipes only. Unset in development: overpass-api.de; its address is refused outside development"),
   NWS_BASE_URL: S('optional', 'weather service address'),
   NASA_POWER_BASE_URL: S('optional', 'NASA POWER address'),
   NOAA_MAPS_BASE_URL: S('optional', 'NOAA map services address'),

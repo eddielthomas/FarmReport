@@ -38,6 +38,8 @@ import { useHasRole } from '@crm/lib/auth-store';
 import type { ApiError } from '@crm/lib/api';
 import strataPhotoUrl from '@crm/assets/strata-photoreal.jpg';
 import { followUsImagery, imageryRasterSource, setImageryPaint } from '@crm/components/farm/basemap';
+// Labels: OpenFreeMap glyphs, one font it serves (street-styles.ts).
+import { MAP_GLYPHS, LABEL_FONT } from '@crm/components/farm/street-styles';
 
 interface FarmProperty {
   id: string; name: string;
@@ -54,7 +56,7 @@ type Tab = 'twin' | 'reports' | 'health';
 
 const BASE_PAINT = { 'raster-saturation': -0.05, 'raster-contrast': 0.1 };
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
-  version: 8, glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
+  version: 8, glyphs: MAP_GLYPHS,
   sources: { imagery: imageryRasterSource() },
   layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0a08' } }, { id: 'imagery', type: 'raster', source: 'imagery', paint: { ...BASE_PAINT, 'raster-opacity': 1 } }],
 };
@@ -415,7 +417,7 @@ export function StudioMap() {
       map.addLayer({ id: 'twin-poly-line', type: 'line', source: 'twin-poly', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
       map.addLayer({ id: 'twin-line', type: 'line', source: 'twin-line', paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [1.5, 1] } });
       map.addLayer({ id: 'twin-point', type: 'circle', source: 'twin-point', paint: { 'circle-radius': 7, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-      map.addLayer({ id: 'twin-label', type: 'symbol', source: 'twin-point', layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top' }, paint: { 'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 1.2 } });
+      map.addLayer({ id: 'twin-label', type: 'symbol', source: 'twin-point', layout: { 'text-field': ['get', 'name'], 'text-font': LABEL_FONT, 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top' }, paint: { 'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 1.2 } });
       map.addLayer({ id: 'measure-line', type: 'line', source: 'measure', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#F59E0B', 'line-width': 2, 'line-dasharray': [2, 1] } });
       map.addLayer({ id: 'measure-pt', type: 'circle', source: 'measure', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#F59E0B', 'circle-stroke-width': 2 } });
       map.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#4C7EFF', 'fill-opacity': 0.22 } });
