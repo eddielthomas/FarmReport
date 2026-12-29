@@ -2,7 +2,8 @@
 // DashboardShell — top-level layout for the ops map dashboard.
 // -----------------------------------------------------------------------------
 // Grid: 36px topnav · main viewport · 180px bottom (collapsible) · 20px status
-// Sidebars are 215px / 235px on desktop, slide-out drawers ≤900px.
+// Sidebars are 215px / 235px on desktop, slide-out drawers below Tailwind's lg
+// (1024px), where the grid drops to one column and the bottom row is hidden.
 // =============================================================================
 
 import { useEffect, useState } from 'react';
@@ -35,7 +36,7 @@ export function DashboardShell() {
   // Auto-close drawers when crossing back to desktop width.
   useEffect(() => {
     function onResize() {
-      if (window.innerWidth > 900) { setLeft(false); setRight(false); }
+      if (window.innerWidth >= 1024) { setLeft(false); setRight(false); }
     }
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -43,11 +44,8 @@ export function DashboardShell() {
 
   return (
     <div
-      className={`grid w-screen h-screen overflow-hidden bg-[var(--rwr-bg)] text-[var(--rwr-t1)]`}
-      style={{
-        gridTemplateRows:    bottomCol ? '36px 1fr 26px 20px' : '36px 1fr 180px 20px',
-        gridTemplateColumns: '215px 1fr 235px',
-      }}
+      // Grid sizes live in the <style> below, not inline, so its media queries can change them.
+      className={`dashboard-app${bottomCol ? ' bottom-collapsed' : ''} grid w-screen h-screen overflow-hidden bg-[var(--rwr-bg)] text-[var(--rwr-t1)]`}
     >
       <TopNav />
       <LeftPanel  open={leftOpen}  onClose={() => setLeft(false)} />
@@ -59,21 +57,23 @@ export function DashboardShell() {
       {(leftOpen || rightOpen) && (
         <div
           className="fixed inset-x-0 z-[150] bg-black/55 backdrop-blur-sm lg:hidden"
-          style={{ top: 44, bottom: 20 }}
+          style={{ top: 36, bottom: 20 }}
           onClick={() => { setLeft(false); setRight(false); }}
         />
       )}
 
       <CoachmarkTour tourId="dashboard.v1" steps={DASHBOARD_TOUR_STEPS} />
 
-      {/* Mobile drawer breakpoint — applied via inline style on the grid */}
+      {/* Grid sizes. Below lg (1024px, where LeftPanel / RightPanel become fixed drawers
+          and BottomPanel hides) the grid is one column and the bottom row is empty, so
+          the map gets the whole width. The status bar keeps row 4. */}
       <style>{`
+        .dashboard-app { grid-template-columns: 215px 1fr 235px; grid-template-rows: 36px 1fr 180px 20px; }
+        .dashboard-app.bottom-collapsed { grid-template-rows: 36px 1fr 26px 20px; }
         @media (max-width: 1400px) { .dashboard-app { grid-template-columns: 190px 1fr 215px; } }
         @media (max-width: 1180px) { .dashboard-app { grid-template-columns: 170px 1fr 195px; } }
-        @media (max-width: 1024px) { .dashboard-app { grid-template-columns: 150px 1fr 180px; } }
-        @media (max-width: 900px) {
-          .dashboard-app { grid-template-columns: 1fr !important; grid-template-rows: 44px 1fr 20px !important; }
-          .dashboard-app .bottom-panel { display: none; }
+        @media (max-width: 1023.98px) {
+          .dashboard-app, .dashboard-app.bottom-collapsed { grid-template-columns: 1fr; grid-template-rows: 36px 1fr 0 20px; }
         }
       `}</style>
     </div>

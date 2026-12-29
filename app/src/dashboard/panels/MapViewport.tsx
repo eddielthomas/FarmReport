@@ -111,8 +111,9 @@ export function MapViewport() {
   return (
     <main
       data-coachmark="dash.map"
-      className="relative overflow-hidden"
-      style={{ gridRow: 2, gridColumn: 2 }}
+      // Middle column on desktop; below lg the side panels are drawers and the grid
+      // has one column (DashboardShell), so the map takes it.
+      className="relative overflow-hidden row-start-2 col-start-1 lg:col-start-2"
     >
       {/* Inline: maplibre-gl.css sets position: relative on the map element, beating a class. */}
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
@@ -123,8 +124,8 @@ export function MapViewport() {
         {visibleCount > 0 && <span className="ml-2 text-[var(--signal-magenta)]">· {visibleCount} CUSTOMER</span>}
       </div>
 
-      {/* HUD: top-center scenestamp */}
-      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 px-2 py-1 panel rounded text-[9px] font-mono uppercase tracking-wider text-[var(--signal-cyan)] pointer-events-none">
+      {/* HUD: top-center scenestamp — below the layer count on narrow maps, where the two would meet. */}
+      <div className="absolute top-[34px] left-2 md:top-2 md:left-1/2 md:-translate-x-1/2 z-10 px-2 py-1 panel rounded text-[9px] font-mono uppercase tracking-wider text-[var(--signal-cyan)] pointer-events-none">
         SCENE 2025-11-12 · INGESTED 18:42 UTC
       </div>
     </main>
