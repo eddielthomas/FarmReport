@@ -9,6 +9,7 @@
 // Over US farms, at field zoom, a sharper layer sits on top: USGS The National Map's
 // USGSImageryOnly (mostly 1 m USDA NAIP), public domain, no key. See "US aerial imagery" below.
 import { IMAGERY_ATTRIBUTION, IMAGERY_CREDIT, US_IMAGERY_ATTRIBUTION, US_IMAGERY_CREDIT } from './credit-words.ts';
+import { US_LOWER48_BOUNDS, US_LOWER48_RING } from './us-outline.ts';
 
 export const IMAGERY_HOST = 'https://tiles.maps.eox.at';
 export const IMAGERY_LAYER = 's2cloudless_3857';
@@ -34,8 +35,13 @@ export { IMAGERY_ATTRIBUTION, IMAGERY_CREDIT, US_IMAGERY_ATTRIBUTION, US_IMAGERY
 // ---- US aerial imagery ---------------------------------------------------------------------------
 // basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer (read 2026-12-28): a
 // Web Mercator (3857) 256 px tile cache, ArcGIS REST tile/{level}/{row}/{col} = z/y/x. Tiles exist to
-// level 16 (1:9,028); level 17 answers 404, so MapLibre stretches z16 past that. Outside the US the
-// cache answers 404. CORS: Access-Control-Allow-Origin: *. No key, no stated usage limit.
+// level 16 (1:9,028); level 17 answers 404, so MapLibre stretches z16 past that. CORS:
+// Access-Control-Allow-Origin: *. No key, no stated usage limit.
+// Past its coverage (checked 2026-12-29 at the Canadian and Mexican borders and at sea): a tile
+// wholly covered is an opaque JPEG; a tile the coverage edge crosses is a PNG, clear beyond the
+// edge (the edge runs a few hundred metres to a few km past the border); a tile just outside is a
+// wholly clear PNG; far outside, 404. Never an opaque blank. So with EOX drawn underneath, a
+// USGS layer that spills over the border shows EOX there, not a hole.
 // This is a USGS (US government) host, not an Esri tile host: the path says "arcgis" only
 // because USGS serves it with ArcGIS Server software.
 export const US_IMAGERY_HOST = 'https://basemap.nationalmap.gov';
@@ -46,68 +52,49 @@ export const US_IMAGERY_MINZOOM = 11;
 export const US_IMAGERY_SOURCE_ID = 'imagery-us';
 export const US_IMAGERY_LAYER_ID = 'imagery-us';
 
+export type ImageryBounds = readonly [number, number, number, number];
+
 /**
- * Where the US layer is used: [west, south, east, north] in degrees, each box wholly inside the US
- * (or its waters), so a farm in Canada, Mexico, the Bahamas or the BVI never gets it. The land
- * borders are not straight, so the lower 48 is cut into boxes that keep clear of them; a strip of
- * US land along a border (south of the Rio Grande line used here, the Detroit and Niagara rivers,
- * the Juan de Fuca shore, the St Lawrence) keeps the EOX imagery. That is the safe way to be wrong.
+ * Where the US layer is used. The lower 48 is an outline (us-outline.ts, made by
+ * scripts/data/us-imagery-outline.py from the Census states): it follows the Canadian and Mexican
+ * borders, about half a kilometre outside them (a little more on the Rio Grande), so a farm right
+ * at the border gets USGS and a town over it does not; along sea coasts it runs a few km out to
+ * stay small. Spilling over is the safe side: USGS tiles are clear past their coverage, and the
+ * EOX layer under them shows through (see above). The islands are boxes of open sea round them;
+ * St Thomas and St John stop south of the BVI.
  * Alaska is left out on purpose: USGS's Alaska layer is 10 m SPOT imagery under licence
  * restrictions (the service description says so), no sharper than EOX.
- * Covered: lower 48, Hawaii, Puerto Rico, US Virgin Islands, Guam, Northern Mariana Islands
- * (southern islands), American Samoa. Every box was checked against live tiles on 2026-12-28.
+ * `bounds` is [west, south, east, north] and also bounds the MapLibre source, so tiles are only
+ * asked for over the area the map is in.
  */
-export const US_IMAGERY_BOXES: ReadonlyArray<readonly [number, number, number, number, string]> = [
-  // Lower 48: the West and Plains, the 49th parallel border (west of Lake of the Woods).
-  [-124.80, 41.99, -122.95, 48.25, 'Pacific Northwest coast (south of Vancouver Island)'],
-  [-122.95, 41.99, -95.16, 49.00, 'Washington to Minnesota'],
-  // The Mexican border, west to east, each box north of the border line.
-  [-124.50, 32.54, -117.13, 42.00, 'California coast'],
-  [-117.13, 32.72, -114.72, 42.00, 'Imperial Valley (north of Mexicali)'],
-  [-114.72, 32.50, -111.08, 42.00, 'Arizona west'],
-  [-111.08, 31.34, -108.21, 42.00, 'Arizona east, New Mexico bootheel'],
-  [-108.21, 31.79, -106.53, 42.00, 'New Mexico'],
-  [-106.53, 31.79, -105.00, 42.00, 'El Paso to Fort Hancock (north of the Rio Grande)'],
-  [-105.00, 30.90, -101.00, 42.00, 'West Texas'],
-  [-101.00, 29.80, -100.50, 42.00, 'Del Rio'],
-  [-100.50, 28.75, -99.50, 42.00, 'Eagle Pass to Laredo'],
-  [-99.50, 27.60, -98.30, 42.00, 'Laredo to McAllen'],
-  [-98.30, 26.25, -97.00, 42.00, 'Rio Grande Valley (north part)'],
-  // The South, East and Midwest up to the Great Lakes.
-  [-97.00, 24.40, -80.00, 41.60, 'Gulf, South-east, Midwest, Florida (west of the Bahamas)'],
-  [-80.00, 27.50, -66.90, 41.60, 'East coast (north of the Bahamas)'],
-  [-97.00, 41.60, -84.40, 42.00, 'Iowa to Indiana'],
-  // The Canadian border, west to east, around the Great Lakes and the St Lawrence.
-  [-95.16, 42.00, -89.60, 48.00, 'Minnesota, Wisconsin (south of the boundary waters)'],
-  [-89.60, 42.00, -86.00, 47.50, 'Wisconsin, Upper Peninsula west'],
-  [-86.00, 42.00, -84.40, 46.40, 'Michigan west, Upper Peninsula east'],
-  [-84.40, 41.60, -83.20, 45.80, 'Michigan east (west of the Detroit River)'],
-  [-83.20, 42.45, -82.85, 42.70, 'Lake St Clair west shore'],
-  [-83.20, 42.70, -82.50, 44.10, 'The Thumb (west of the St Clair River)'],
-  [-81.80, 41.60, -78.90, 42.45, 'Lake Erie south shore, Ohio to New York'],
-  [-79.80, 42.45, -78.90, 42.80, 'Western New York, Lake Erie shore'],
-  [-78.90, 41.60, -66.90, 43.20, 'New York east of the Niagara, New England'],
-  [-78.90, 43.20, -76.10, 43.62, 'Lake Ontario south shore'],
-  [-76.10, 43.20, -73.35, 44.00, 'Northern New York'],
-  [-75.30, 44.00, -74.70, 44.75, 'St Lawrence valley (south of the river)'],
-  [-74.70, 43.20, -71.50, 44.99, 'Adirondacks, Vermont, New Hampshire'],
-  [-71.50, 43.00, -67.10, 45.00, 'Maine south'],
-  [-71.10, 45.00, -67.80, 45.15, 'Maine, west of the St Croix'],
-  [-69.95, 45.15, -67.80, 46.70, 'Maine north'],
-  [-69.20, 46.70, -67.80, 47.10, 'Aroostook (south of the St John)'],
-  // Islands and territories.
-  [-160.60, 18.80, -154.70, 22.40, 'Hawaii'],
-  [-67.95, 17.85, -65.20, 18.55, 'Puerto Rico, Vieques, Culebra'],
-  [-65.10, 18.28, -64.66, 18.42, 'St Thomas, St John (south of the BVI)'],
-  [-64.92, 17.65, -64.55, 17.80, 'St Croix'],
-  [144.60, 13.20, 145.90, 15.30, 'Guam, Rota, Tinian, Saipan'],
-  [-170.90, -14.40, -169.40, -14.15, 'American Samoa'],
+export const US_IMAGERY_AREAS: ReadonlyArray<{ name: string; bounds: ImageryBounds; ring?: ReadonlyArray<number> }> = [
+  { name: 'Lower 48', bounds: US_LOWER48_BOUNDS, ring: US_LOWER48_RING },
+  { name: 'Hawaii', bounds: [-160.60, 18.80, -154.70, 22.40] },
+  { name: 'Puerto Rico, Vieques, Culebra', bounds: [-67.95, 17.85, -65.20, 18.55] },
+  { name: 'St Thomas, St John (south of the BVI)', bounds: [-65.10, 18.28, -64.66, 18.42] },
+  { name: 'St Croix', bounds: [-64.92, 17.65, -64.55, 17.80] },
+  { name: 'Guam, Rota, Tinian, Saipan', bounds: [144.60, 13.20, 145.90, 15.30] },
+  { name: 'American Samoa', bounds: [-170.90, -14.40, -169.40, -14.15] },
 ];
 
-/** The box a point is in, or null. */
-export function usImageryBoxAt(lng: number, lat: number): readonly [number, number, number, number] | null {
+/** Whether [lng, lat] is inside a ring given as lng, lat, lng, lat, ... (even-odd rule). */
+export function inRing(ring: ReadonlyArray<number>, lng: number, lat: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const xi = ring[i], yi = ring[i + 1], xj = ring[j], yj = ring[j + 1];
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The bounds of the US imagery area a point is in, or null. */
+export function usImageryBoxAt(lng: number, lat: number): ImageryBounds | null {
   if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
-  for (const b of US_IMAGERY_BOXES) if (lng >= b[0] && lng <= b[2] && lat >= b[1] && lat <= b[3]) return [b[0], b[1], b[2], b[3]];
+  for (const a of US_IMAGERY_AREAS) {
+    const b = a.bounds;
+    if (lng < b[0] || lng > b[2] || lat < b[1] || lat > b[3]) continue;
+    if (!a.ring || inRing(a.ring, lng, lat)) return [b[0], b[1], b[2], b[3]];
+  }
   return null;
 }
 
@@ -128,7 +115,7 @@ export function usImageryTileUrl(z: number, x: number, y: number): string {
 
 /** The MapLibre source for the US layer. `bounds` stops MapLibre asking USGS for tiles outside the
  *  box the map is in; `minzoom` means no request below field zoom. */
-export function usImageryRasterSource(box?: readonly [number, number, number, number] | null): {
+export function usImageryRasterSource(box?: ImageryBounds | null): {
   type: 'raster'; tiles: string[]; tileSize: number; minzoom: number; maxzoom: number; attribution: string; bounds?: [number, number, number, number];
 } {
   const s: ReturnType<typeof usImageryRasterSource> = { type: 'raster', tiles: [US_IMAGERY_TILES], tileSize: IMAGERY_TILE_SIZE, minzoom: US_IMAGERY_MINZOOM, maxzoom: US_IMAGERY_MAXZOOM, attribution: US_IMAGERY_ATTRIBUTION };
@@ -178,9 +165,9 @@ export function eoxLayerId(style: ReturnType<ImageryMap['getStyle']>): string | 
 }
 
 /**
- * Keep the US layer on a MapLibre map: while the view's centre is in a US box and the EOX layer is
+ * Keep the US layer on a MapLibre map: while the view's centre is in a US area and the EOX layer is
  * showing, a USGS raster layer sits directly above it (from z11); anywhere else it is taken off.
- * The EOX layer stays underneath, so a USGS tile that fails (404 near a border, an outage) shows
+ * The EOX layer stays underneath, so a USGS tile that is clear or fails (past the border, an outage) shows
  * EOX instead: that is the tile-failure fallback. MapLibre's credit control lists a source only
  * while one of its layers is drawn at the current zoom, so the credit names USGS only when its
  * tiles are on screen, and both when both are. Re-checked after every move and style change
