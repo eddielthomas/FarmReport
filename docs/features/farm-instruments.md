@@ -20,12 +20,12 @@ Nothing is read or brought in without the farm's data agreement (`consentOf`, 65
 
 Header (any order, any case; other columns are ignored and listed): `instrument,kind,zone_id,depth_cm,observed_at,value,unit[,quality_ok]`
 
-- `kind`: `meter_total` (the meter's register, a running total), `meter_interval` (what passed in the interval ending at the reading), `probe` (volumetric soil moisture at one fixed depth), `rain` (rain in the interval ending at the reading).
-- `unit`: meters `L`, `litres`, `liters`, `m3`, `gal` (US gallons); probes `m3/m3`, `fraction`, `%`; rain `mm`, `in`. Stored as litres, volumetric fraction and mm.
-- `zone_id`: a zone of this farm. Needed for meters and probes; a rain gauge may be farm-wide.
+- `kind`: `meter_total` (the meter's register, a running total), `meter_interval` (what passed in the interval ending at the reading), `probe` (volumetric soil moisture at one fixed depth), `rain` (rain in the interval ending at the reading). Since 680: `energy_total` and `energy_interval`, a pump's electricity meter as a register or per interval, stored as kind `energy_kwh` with a meter mode (`680_feat_farm-instruments__energy-meters.sql`; read by pump efficiency, `docs/features/pump-efficiency.md`). Windows ignore them.
+- `unit`: meters `L`, `litres`, `liters`, `m3`, `gal` (US gallons); probes `m3/m3`, `fraction`, `%`; rain `mm`, `in`; electricity `kWh`, `Wh`, `MWh`. Stored as litres, volumetric fraction, mm and kWh.
+- `zone_id`: a zone of this farm. Needed for water meters and probes; a rain gauge or an electricity meter may be farm-wide.
 - `depth_cm`: whole centimetres for probes; empty otherwise. An instrument keeps its kind, zone and depth: a later row that changes them is turned away (`instrument_changed`).
 - `observed_at`: with an offset (`2026-07-01T06:00:00Z`, `+02:00`) it is exact. Without one it is read as the farm's own clock (`farm_profile.timezone`). A clock time skipped when the clocks go forward is refused (`time_does_not_exist`); one that happens twice when they go back is refused (`time_ambiguous`). Each reading also stores its farm-local day.
-- `value`: empty, not a number, outside what the instrument can read (probe 0–1, rain 0–2,000 mm, meter not negative), or `quality_ok` other than `1` → kept as a failed reading with value NULL and `quality_ok = false`. Never zero. A real `0` is a measurement and stays `0`.
+- `value`: empty, not a number, outside what the instrument can read (probe 0–1, rain 0–2,000 mm, meter not negative; electricity 0 to 10¹⁰ kWh for a register, 0 to 10⁶ kWh per interval), or `quality_ok` other than `1` → kept as a failed reading with value NULL and `quality_ok = false`. Never zero. A real `0` is a measurement and stays `0`.
 - Limits: 2 MB and 20,000 rows a file (413 / 400 `too_many_rows`), 500,000 readings a farm. The first 500 turned-away and failed rows are kept with the import; all are counted.
 - The same file again (same checksum, import not removed) is the same import: 200, nothing changes. Readings an earlier import already holds are turned away (`already_imported`). A file where nothing can be used stores nothing (422 `nothing_imported`).
 
