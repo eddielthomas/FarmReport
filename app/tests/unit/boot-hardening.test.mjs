@@ -3,6 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDevelopment, isProduction, startupProblems, corsOrigin, securityHeaders, publicBody, clientIp, DEV_ONLY,
+  CSP_POLICY, CSP_MODES, cspMode,
 } from '../../api/v1/lib/hardening.mjs';
 
 const GOOD = Object.freeze({
@@ -186,6 +187,37 @@ describe('headers on every answer', () => {
     assert.doesNotMatch(csp, /carto|fastly|\*\.tile\.openstreetmap/, 'CARTO and the a/b/c OSM names are gone');
     // Find my farm asks our own API for addresses (farm/geocoder.mjs), never Nominatim directly.
     assert.doesNotMatch(csp, /nominatim/);
+  });
+  test('no eval and no blob: scripts; unpkg.com only for pictures (browser check, 2026-12-29)', () => {
+    const dir = (name) => new RegExp(`(?:^|; )${name} ([^;]*)`).exec(CSP_POLICY)?.[1] ?? '';
+    // The build takes Cesium's eval and blob: workers out (scripts/vite/cesium-csp.mjs).
+    assert.doesNotMatch(dir('script-src'), /'unsafe-eval'|blob:|\*/);
+    assert.match(dir('script-src'), /'wasm-unsafe-eval'/, "Cesium's workers compile WebAssembly");
+    // The three-globe textures are images; no page loads a script from unpkg.
+    assert.doesNotMatch(dir('script-src'), /unpkg/);
+    assert.match(dir('img-src'), /https:\/\/unpkg\.com/);
+    assert.match(dir('worker-src'), /^'self' blob:$/, 'MapLibre starts its worker from a blob:');
+    assert.match(CSP_POLICY, /frame-ancestors 'none'/);
+  });
+  test('CSP_MODE: report by default, enforce on request, nothing else', () => {
+    assert.deepEqual([...CSP_MODES], ['report', 'enforce']);
+    for (const v of [undefined, '', 'report', 'Enforce', 'on', '1']) assert.equal(cspMode({ CSP_MODE: v }), 'report', String(v));
+    assert.equal(cspMode({ CSP_MODE: 'enforce' }), 'enforce');
+    const report = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm' });
+    assert.equal(report['content-security-policy'], "frame-ancestors 'none'");
+    assert.equal(report['content-security-policy-report-only'], CSP_POLICY);
+    const enforce = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm', CSP_MODE: 'enforce' });
+    assert.equal(enforce['content-security-policy'], CSP_POLICY);
+    assert.equal(enforce['content-security-policy-report-only'], undefined, 'one policy, enforced');
+    assert.equal(enforce['x-frame-options'], 'DENY');
+  });
+  test('an unknown CSP_MODE stops a server, never a laptop', () => {
+    for (const v of ['Enforce', 'enforced', 'report-only', 'on', '1']) {
+      assert.ok(startupProblems({ ...GOOD, CSP_MODE: v }).errors.some((e) => /^CSP_MODE must be report or enforce/.test(e)), v);
+      assert.ok(startupProblems({ ...GOOD, NODE_ENV: 'test', CSP_MODE: v }).errors.some((e) => /CSP_MODE/.test(e)), `test: ${v}`);
+      assert.deepEqual(startupProblems({ NODE_ENV: 'development', CSP_MODE: v }).errors, [], `development: ${v}`);
+    }
+    for (const v of [undefined, '', 'report', 'enforce']) assert.ok(!startupProblems({ ...GOOD, CSP_MODE: v }).errors.some((e) => /CSP_MODE/.test(e)), String(v));
   });
   test('HSTS only in production over https', () => {
     assert.equal(securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm' })['strict-transport-security'], 'max-age=15552000');

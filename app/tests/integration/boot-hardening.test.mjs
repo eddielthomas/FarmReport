@@ -7,7 +7,7 @@ import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { startFakeKeycloak } from '../fixtures/fake-keycloak.mjs';
-import { DEV_ONLY } from '../../api/v1/lib/hardening.mjs';
+import { DEV_ONLY, CSP_POLICY } from '../../api/v1/lib/hardening.mjs';
 
 const h = await import('./harness.mjs');
 const KC_PORT = h.fakePort(1);
@@ -138,6 +138,11 @@ describe('outside development the server will not start with', () => {
     assert.match(run({ CORS_ORIGIN: '*' }).stderr, /CORS_ORIGIN must not be \*/);
     assert.match(run({ RWR_VERTICAL: 'rwr' }).stderr, /RWR_VERTICAL must be farm/);
   });
+  test('a Content Security Policy mode it does not know', () => {
+    const r = run({ CSP_MODE: 'enforced' });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /CSP_MODE must be report or enforce \(it is enforced\)/);
+  });
 });
 
 describe('a production server whose database is down', () => {
@@ -147,7 +152,7 @@ describe('a production server whose database is down', () => {
   before(async () => {
     child = spawn(process.execPath, ['api/server.mjs'], {
       cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'pipe'],
-      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0',
+      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0', CSP_MODE: 'enforce',
         // The card check can run, so sign-up is on and its request reaches the (missing) database.
         STRIPE_API_BASE: `https://127.0.0.1:${h.fakePort(6)}` }),
     });
@@ -166,6 +171,12 @@ describe('a production server whose database is down', () => {
 
   test('says what will not work, without stopping', () => {
     assert.match(log, /"src":"api","msg":"warning: RESEND_API_KEY is not set: no email is sent/);
+  });
+
+  test('CSP_MODE=enforce: the full policy enforced, and no report-only header', async () => {
+    const r = await fetch(`${BASE}/api/v1/healthz`);
+    assert.equal(r.headers.get('content-security-policy'), CSP_POLICY);
+    assert.equal(r.headers.get('content-security-policy-report-only'), null);
   });
 
   test('adds HSTS, and CORS names APP_ORIGIN', async () => {
