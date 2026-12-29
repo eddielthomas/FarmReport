@@ -49,11 +49,15 @@ const open = new Map();
 
 // → { state, … }. 'started' carries `done`, a promise for how the run ended.
 //   not_available | not_found | no_zones | running | too_soon | not_enough_credits | started
+// (not_available carries a reason: not_built, not_available_yet, stopping, or why access said no)
 // While the process is stopping nothing new starts: not_available, reason 'stopping'.
 export async function startScan(req, scanId, farmId, { days = null, coolDown = null } = {}) {
   if (isStopping()) return { state: 'not_available', reason: 'stopping' };
   const adapter = adapterFor(scanId);
   if (!adapter) return { state: 'not_available', reason: 'not_built' };
+  // A reader whose source is not connected yet (gateway-adapters.mjs): no run, no credits.
+  const ready = adapter.available?.() ?? { ok: true };
+  if (!ready.ok) return { state: 'not_available', reason: 'not_available_yet', detail: ready.reason ?? null };
   const allowed = await access(req, scanId, { farmId });
   if (allowed !== 'ok') return { state: 'not_available', reason: allowed };
 

@@ -30,6 +30,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { thermalAdapter, hyperspectralAdapter } from './gateway-adapters.mjs';
 
 const RUN_LIMIT_MS = 45 * 60_000;
 // No output at all for this long and a reader is taken as hung (no CPU, waiting on
@@ -179,7 +180,9 @@ const optical = {
   },
 };
 
-const adapters = new Map([[optical.id, optical]]);
+// The gateway-fed scans (gateway-adapters.mjs): registered so they can be tested and
+// switched on, but each says "not available yet" until the gateway serves them.
+const adapters = new Map([[optical.id, optical], [thermalAdapter.id, thermalAdapter], [hyperspectralAdapter.id, hyperspectralAdapter]]);
 
 // Extra adapters from outside this repo (or from a test): a comma-separated list of
 // module files, each with an adapter as its default export.
