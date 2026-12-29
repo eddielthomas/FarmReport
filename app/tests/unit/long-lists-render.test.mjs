@@ -142,6 +142,14 @@ const LISTS = [
       verdict: ['no_green_cover', 'not_enough', 'green_cover', null][i % 4], clear: null, green: null, says: 'Says.', passes: [] })),
     seed: (qc, zones) => qc.setQueryData(['farm', 'stewardship', FARM, 'latest'], { season: 2026, seasons: [2026], today: '2026-12-28', green_line: 0.4, zones }),
     expect: (xs) => sortBy(xs, (z) => [{ no_green_cover: 0, not_enough: 1, green_cover: 2 }[z.verdict] ?? 3]) },
+  { id: 'canal watch: sections (server order)', file: 'features/canal-watch/index.tsx', get: (m) => m.canal.farmPanels[0].Panel, noun: 'sections', keep: (x) => x.id,
+    items: muddled((i) => ({ id: `s${i}`, name: name(i), kind: 'canal', kind_words: 'Canal', lining: 'earth', lining_words: 'Earth', note: null, has_path: false, length_ft: null,
+      path_from: null, from_twin_name: null, zones: [], structures: [], plan: null, records: { surveys: 0, balances: 0 }, newest_survey: null,
+      verdict: i % 3 === 0 ? { state: 'abstain', families: [], note: 'Not placed.' } : { state: 'no_signal', families: [], note: 'Nothing passed a mark.' } })),
+    seed: (qc, sections) => qc.setQueryData(['farm', 'canal-watch', FARM], {
+      label: { key: 'needs_checking', text: 'Needs checking before use', why: 'Why.' }, validated: false, caveat: 'Caveat.', consent: true, demo: false, ground: 'ok',
+      ranked: 0, no_signal: 16, abstain_count: 9, abstain: false, note: 'Note.', sections, structures_off_section: [] }),
+    expect: (xs) => xs },
   { id: 'water (server order)', file: 'features/water-iq/index.tsx', get: (m) => m.water.farmPanels[0].Panel, keep: (z) => z.zone_id,
     items: muddled((i) => {
       const off = { state: 'unavailable', reason: 'no_meter' };
@@ -182,6 +190,7 @@ const ENTRY = `
   export { OrchardPanel } from '@crm/features/orchard/OrchardPanel';
   export { GreenCoverPanel } from '@crm/features/stewardship/GreenCoverPanel';
   export { default as certainty } from '@crm/features/certainty-labels/index.tsx';
+  export { default as canal } from '@crm/features/canal-watch/index.tsx';
   export { default as electrical } from '@crm/features/electrical-iq/index.tsx';
   export { default as fieldWatch } from '@crm/features/field-watch/index.tsx';
   export { default as ground } from '@crm/features/ground-iq/index.tsx';

@@ -8,8 +8,15 @@ import {
 } from './shared';
 
 type Done = (words: string) => Promise<unknown> | void;
+type Editing = (on: boolean) => void;
 type LineChoice = { from: 'none' } | { from: 'studio'; twin: string } | { from: 'pasted'; text: string };
 const today = () => new Date().toISOString().slice(0, 10);
+
+// Tells the section's row while this form is open, so a cut-short list keeps it shown (ZoneListLimit).
+function useReportOpen(editing: Editing | undefined, open: boolean) {
+  React.useEffect(() => { editing?.(open); }, [editing, open]);
+  React.useEffect(() => () => editing?.(false), [editing]);
+}
 
 // The line of a section: copied from a Studio line on this farm, pasted as GeoJSON, or none yet.
 function LinePicker({ farmId, value, onChange, allowNone = true }: { farmId: string; value: LineChoice; onChange: (v: LineChoice) => void; allowNone?: boolean }) {
@@ -107,7 +114,7 @@ export function AddSection({ farmId, done }: { farmId: string; done: Done }) {
   );
 }
 
-export function ChangeLine({ farmId, sectionId, hasPath, done }: { farmId: string; sectionId: string; hasPath: boolean; done: Done }) {
+export function ChangeLine({ farmId, sectionId, hasPath, done, editing }: { farmId: string; sectionId: string; hasPath: boolean; done: Done; editing?: Editing }) {
   const [open, setOpen] = React.useState(false);
   const [line, setLine] = React.useState<LineChoice>({ from: 'pasted', text: '' });
   const [bad, setBad] = React.useState('');
@@ -115,6 +122,7 @@ export function ChangeLine({ farmId, sectionId, hasPath, done }: { farmId: strin
     mutationFn: (body: Record<string, unknown>) => apiPut(`/farm/farms/${farmId}/canal-watch/sections/${sectionId}`, body),
     onSuccess: async () => { setOpen(false); await done(hasPath ? 'Replaced the line.' : 'Added the line.'); },
   });
+  useReportOpen(editing, open);
   if (!open) return <Button size="md" variant="ghost" onClick={() => { save.reset(); setBad(''); setOpen(true); }}>{hasPath ? 'Replace its line' : 'Add its line'}</Button>;
   return (
     <form className="grid gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3 sm:grid-cols-2" onSubmit={(e) => {
@@ -134,7 +142,7 @@ export function ChangeLine({ farmId, sectionId, hasPath, done }: { farmId: strin
   );
 }
 
-export function AddStructure({ farmId, sectionId, done }: { farmId: string; sectionId: string; done: Done }) {
+export function AddStructure({ farmId, sectionId, done, editing }: { farmId: string; sectionId: string; done: Done; editing?: Editing }) {
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState('');
   const [kind, setKind] = React.useState('check');
@@ -143,6 +151,7 @@ export function AddStructure({ farmId, sectionId, done }: { farmId: string; sect
     mutationFn: () => apiPost<{ structure: { name: string } }>(`/farm/farms/${farmId}/canal-watch/structures`, { name, kind, section_id: sectionId, station_ft: numOrNone(station) }),
     onSuccess: async (r) => { setOpen(false); setName(''); setStation(''); await done(`Added ${r.structure.name}.`); },
   });
+  useReportOpen(editing, open);
   if (!open) return <Button size="md" variant="ghost" onClick={() => { save.reset(); setOpen(true); }}>Add a structure</Button>;
   return (
     <form className="grid gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -160,7 +169,7 @@ export function AddStructure({ farmId, sectionId, done }: { farmId: string; sect
   );
 }
 
-export function AddSurvey({ farmId, sectionId, done }: { farmId: string; sectionId: string; done: Done }) {
+export function AddSurvey({ farmId, sectionId, done, editing }: { farmId: string; sectionId: string; done: Done; editing?: Editing }) {
   const [open, setOpen] = React.useState(false);
   const [f, setF] = React.useState({ point_label: '', station: '', measured: 'bed', source: 'survey', elevation: '', accuracy: '', datum: 'NAVD 88', surveyed_on: today(), method: '' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -171,6 +180,7 @@ export function AddSurvey({ farmId, sectionId, done }: { farmId: string; section
     }),
     onSuccess: async () => { setOpen(false); setF({ ...f, point_label: '', station: '', elevation: '' }); await done(`Recorded the elevation of ${f.point_label}.`); },
   });
+  useReportOpen(editing, open);
   if (!open) return <Button size="md" variant="ghost" onClick={() => { save.reset(); setOpen(true); }}>Record an elevation</Button>;
   return (
     <form className="grid gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -199,7 +209,7 @@ export function AddSurvey({ farmId, sectionId, done }: { farmId: string; section
   );
 }
 
-export function AddBalance({ farmId, sectionId, structures, done }: { farmId: string; sectionId: string; structures: Structure[]; done: Done }) {
+export function AddBalance({ farmId, sectionId, structures, done, editing }: { farmId: string; sectionId: string; structures: Structure[]; done: Done; editing?: Editing }) {
   const [open, setOpen] = React.useState(false);
   const [f, setF] = React.useState({ from_day: '', to_day: '', inflow: '', outflow: '', taken: '', in_acc: '', out_acc: '', taken_acc: '', in_at: '', out_at: '', note: '' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -211,6 +221,7 @@ export function AddBalance({ farmId, sectionId, structures, done }: { farmId: st
     }),
     onSuccess: async () => { setOpen(false); setF({ ...f, from_day: '', to_day: '', inflow: '', outflow: '', taken: '', note: '' }); await done('Recorded the water balance.'); },
   });
+  useReportOpen(editing, open);
   if (!open) return <Button size="md" variant="ghost" onClick={() => { save.reset(); setOpen(true); }}>Record a water balance</Button>;
   const at = (k: 'in_at' | 'out_at', words: string) => structures.length > 0 && (
     <label className={labelCls}>{words} (optional)
@@ -244,13 +255,14 @@ export function AddBalance({ farmId, sectionId, structures, done }: { farmId: st
   );
 }
 
-export function PlanSurvey({ farmId, sectionId, planned, done }: { farmId: string; sectionId: string; planned: boolean; done: Done }) {
+export function PlanSurvey({ farmId, sectionId, planned, done, editing }: { farmId: string; sectionId: string; planned: boolean; done: Done; editing?: Editing }) {
   const [open, setOpen] = React.useState(false);
   const [due, setDue] = React.useState('');
   const save = useMutation({
     mutationFn: () => apiPut(`/farm/farms/${farmId}/canal-watch/sections/${sectionId}/survey-plan`, { due_day: due || null }),
     onSuccess: async () => { setOpen(false); await done(due ? 'Survey planned.' : 'Survey planned, with no date yet.'); },
   });
+  useReportOpen(editing, open);
   if (!open) return <Button size="md" variant={planned ? 'ghost' : 'outline'} onClick={() => { save.reset(); setOpen(true); }}>{planned ? 'Change the survey date' : 'Plan a survey'}</Button>;
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

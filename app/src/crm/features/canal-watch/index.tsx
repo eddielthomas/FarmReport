@@ -11,7 +11,7 @@ import { useCapability } from '@crm/lib/catalogue';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { ResearchDataCredit } from '@crm/components/farm/Credits';
 import { showsResearchData } from '@crm/components/farm/credit-words';
-import { ShowAllZones, useListLimit } from '@crm/components/farm/ZoneListLimit';
+import { ShowAllZones, useEditing, useListLimit } from '@crm/components/farm/ZoneListLimit';
 import type { FeatureUi } from '../registry';
 import { AddSection, Saved } from './forms';
 import { Remove, SectionRow } from './SectionRow';
@@ -40,7 +40,9 @@ function CanalPanel({ farmId }: { farmId: string }) {
   const canEdit = manages && usable;
   const [said, setSaid] = React.useState('');
   const done = React.useCallback(async (words: string) => { setSaid(words); await qc.invalidateQueries({ queryKey: pageKey(farmId) }); }, [qc, farmId]);
-  const top = useListLimit(q.data?.sections ?? []);
+  // A section with a form open stays shown after "Show fewer"; one just saved stays shown if it moved.
+  const { editing, mark } = useEditing();
+  const top = useListLimit(q.data?.sections ?? [], undefined, { key: (s) => s.id, editing });
 
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.error instanceof ApiError && q.error.status === 404) return <EmptyNote>Canal and grade watch is not available for this farm yet.</EmptyNote>;
@@ -63,7 +65,9 @@ function CanalPanel({ farmId }: { farmId: string }) {
       ) : (
         <div>
           <h3 className="mb-2 text-[13px] font-semibold text-[var(--fg)]">{p.consent ? 'Suggested survey order' : 'Your sections'}</h3>
-          <ol id={top.listId} className="space-y-0">{top.shown.map((s) => <SectionRow key={s.id} s={s} farmId={farmId} canEdit={canEdit} consent={p.consent} done={done} />)}</ol>
+          <ol id={top.listId} className="space-y-0">{top.shown.map((s) => (
+            <SectionRow key={s.id} s={s} farmId={farmId} canEdit={canEdit} consent={p.consent} mark={mark} done={(w) => { top.pin(s.id); return done(w); }} />
+          ))}</ol>
           <ShowAllZones limit={top} noun="sections" order={p.consent ? 'in the suggested order' : undefined} />
         </div>
       )}

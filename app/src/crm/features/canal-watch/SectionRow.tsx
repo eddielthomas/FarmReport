@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiDel, apiGet } from '@crm/lib/api';
 import { Button } from '@crm/components/ui/button';
+import { useMarkEditing } from '@crm/components/farm/ZoneListLimit';
 import { AddBalance, AddStructure, AddSurvey, ChangeLine, PlanSurvey } from './forms';
 import {
   MEASURED_WORDS, ORIGIN, STATUS, acreFeet, ago, day, feet, length, plainIn, recordsKey, refusal, signedIn,
@@ -10,6 +11,8 @@ import {
 } from './shared';
 
 type Done = (words: string) => Promise<unknown>;
+type Track = Record<'line' | 'plan' | 'structure' | 'survey' | 'balance', (on: boolean) => void>;
+const NONE: ReadonlySet<string> = new Set();
 const FAMILY_WORDS: Record<string, string> = { ground: 'Ground movement', survey: 'Survey elevations', delivery: 'Water balances' };
 
 // "Remove", then a question on the page, then the change.
@@ -27,8 +30,20 @@ export function Remove({ what, ask, run, done }: { what: string; ask: string; ru
   );
 }
 
-export function SectionRow({ s, farmId, canEdit, consent, done }: { s: Section; farmId: string; canEdit: boolean; consent: boolean; done: Done }) {
+export function SectionRow({ s, farmId, canEdit, consent, done, mark }: {
+  s: Section; farmId: string; canEdit: boolean; consent: boolean; done: Done; mark?: (id: string, on: boolean) => void;
+}) {
   const [open, setOpen] = React.useState(false);
+  // Which of this section's forms are open. While any is, the cut-short list keeps the section shown.
+  const [busy, setBusy] = React.useState<ReadonlySet<string>>(NONE);
+  const track = React.useMemo<Track>(() => {
+    const make = (key: string) => (on: boolean) => setBusy((b) => {
+      if (b.has(key) === on) return b;
+      const n = new Set(b); if (on) n.add(key); else n.delete(key); return n;
+    });
+    return { line: make('line'), plan: make('plan'), structure: make('structure'), survey: make('survey'), balance: make('balance') };
+  }, []);
+  useMarkEditing(mark, s.id, busy.size > 0);
   const v = s.verdict;
   const detailsId = React.useId();
   const looked = (['ground', 'survey', 'delivery'] as const).filter((f) => v[f] && !v.families.includes(f));
@@ -70,19 +85,19 @@ export function SectionRow({ s, farmId, canEdit, consent, done }: { s: Section; 
       )}
 
       <Zones s={s} />
-      <PlanLine s={s} farmId={farmId} canEdit={canEdit} done={done} />
+      <PlanLine s={s} farmId={farmId} canEdit={canEdit} done={done} track={track} />
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button size="md" variant="ghost" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
           {open ? 'Hide records and structures' : `Records and structures${s.records ? ` (${s.records.surveys} elevation${s.records.surveys === 1 ? '' : 's'}, ${s.records.balances} balance${s.records.balances === 1 ? '' : 's'})` : ''}`}
         </Button>
-        {canEdit && <ChangeLine farmId={farmId} sectionId={s.id} hasPath={s.has_path} done={done} />}
+        {canEdit && <ChangeLine farmId={farmId} sectionId={s.id} hasPath={s.has_path} done={done} editing={track.line} />}
         {canEdit && (
           <Remove what={s.name} ask="Remove this section with its elevations, water balances and survey plan? Its structures stay, on no section."
             run={() => apiDel(`/farm/farms/${farmId}/canal-watch/sections/${s.id}`)} done={done} />
         )}
       </div>
-      <div id={detailsId}>{open && <SectionRecords farmId={farmId} sectionId={s.id} canEdit={canEdit} consent={consent} done={done} />}</div>
+      <div id={detailsId}>{open && <SectionRecords farmId={farmId} sectionId={s.id} canEdit={canEdit} consent={consent} done={done} track={track} />}</div>
     </li>
   );
 }
@@ -104,7 +119,7 @@ function Zones({ s }: { s: Section }) {
   );
 }
 
-function PlanLine({ s, farmId, canEdit, done }: { s: Section; farmId: string; canEdit: boolean; done: Done }) {
+function PlanLine({ s, farmId, canEdit, done, track }: { s: Section; farmId: string; canEdit: boolean; done: Done; track: Track }) {
   const p = s.plan;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
@@ -114,7 +129,7 @@ function PlanLine({ s, farmId, canEdit, done }: { s: Section; farmId: string; ca
           {p.surveyed_since ? ` A survey was recorded on ${day(p.surveyed_since)} since then.` : ''}
         </span>
       )}
-      {canEdit && <PlanSurvey farmId={farmId} sectionId={s.id} planned={!!p} done={done} />}
+      {canEdit && <PlanSurvey farmId={farmId} sectionId={s.id} planned={!!p} done={done} editing={track.plan} />}
       {canEdit && p && (
         <Remove what="the survey plan" ask="Take this section off the survey plan?" run={() => apiDel(`/farm/farms/${farmId}/canal-watch/sections/${s.id}/survey-plan`)} done={done} />
       )}
@@ -122,7 +137,7 @@ function PlanLine({ s, farmId, canEdit, done }: { s: Section; farmId: string; ca
   );
 }
 
-function SectionRecords({ farmId, sectionId, canEdit, consent, done }: { farmId: string; sectionId: string; canEdit: boolean; consent: boolean; done: Done }) {
+function SectionRecords({ farmId, sectionId, canEdit, consent, done, track }: { farmId: string; sectionId: string; canEdit: boolean; consent: boolean; done: Done; track: Track }) {
   const q = useQuery({ queryKey: recordsKey(farmId, sectionId), queryFn: () => apiGet<Records>(`/farm/farms/${farmId}/canal-watch/sections/${sectionId}`) });
   if (q.isLoading) return <p className="mt-2 text-[12px] text-[var(--fg-muted)]">Loading…</p>;
   if (q.isError || !q.data) return <p role="alert" className="mt-2 text-[12px] text-[var(--risk-high)]">Couldn't load this section's records. Reload the page to try again.</p>;
@@ -130,22 +145,22 @@ function SectionRecords({ farmId, sectionId, canEdit, consent, done }: { farmId:
   const canRecord = canEdit && consent && r.consent;
   return (
     <div className="mt-2 space-y-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
-      <Structures list={r.structures} farmId={farmId} sectionId={sectionId} canEdit={canEdit} done={done} />
+      <Structures list={r.structures} farmId={farmId} sectionId={sectionId} canEdit={canEdit} done={done} editing={track.structure} />
       {!r.consent ? (
         <p className="text-[12px] text-[var(--fg-muted)]">Elevations and water balances are this farm's own records. They are shown and used only with the farm's data agreement, which an account owner can give under Data agreement.</p>
       ) : (
         <>
           <Surveys list={r.surveys ?? []} total={r.survey_count ?? 0} farmId={farmId} canEdit={canEdit} done={done} />
-          {canRecord && <AddSurvey farmId={farmId} sectionId={sectionId} done={done} />}
+          {canRecord && <AddSurvey farmId={farmId} sectionId={sectionId} done={done} editing={track.survey} />}
           <Balances list={r.balances ?? []} total={r.balance_count ?? 0} farmId={farmId} canEdit={canEdit} done={done} />
-          {canRecord && <AddBalance farmId={farmId} sectionId={sectionId} structures={r.structures} done={done} />}
+          {canRecord && <AddBalance farmId={farmId} sectionId={sectionId} structures={r.structures} done={done} editing={track.balance} />}
         </>
       )}
     </div>
   );
 }
 
-function Structures({ list, farmId, sectionId, canEdit, done }: { list: Structure[]; farmId: string; sectionId: string; canEdit: boolean; done: Done }) {
+function Structures({ list, farmId, sectionId, canEdit, done, editing }: { list: Structure[]; farmId: string; sectionId: string; canEdit: boolean; done: Done; editing: (on: boolean) => void }) {
   return (
     <section aria-label="Structures" className="space-y-1">
       <h4 className="text-[13px] font-semibold text-[var(--fg)]">Structures</h4>
@@ -159,7 +174,7 @@ function Structures({ list, farmId, sectionId, canEdit, done }: { list: Structur
           ))}
         </ul>
       )}
-      {canEdit && <AddStructure farmId={farmId} sectionId={sectionId} done={done} />}
+      {canEdit && <AddStructure farmId={farmId} sectionId={sectionId} done={done} editing={editing} />}
     </section>
   );
 }
