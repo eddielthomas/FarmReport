@@ -23,6 +23,7 @@ import {
   Cartesian3,
   Math as CesiumMath,
   UrlTemplateImageryProvider,
+  ImageryLayer,
   Color,
   JulianDate,
   ClockRange,
@@ -119,7 +120,9 @@ export async function create({ mount, ds, camera }) {
   const initialProvider = await makeBasemapProvider('satellite');
 
   const viewer = new Viewer(host, {
-    imageryProvider:                  initialProvider,
+    // Cesium 1.104+ dropped the `imageryProvider` option; passing it left the
+    // default Ion world imagery (no token here), so satellite showed a bare globe.
+    baseLayer:                        new ImageryLayer(initialProvider),
     animation:                        false,
     baseLayerPicker:                  false,
     geocoder:                         false,

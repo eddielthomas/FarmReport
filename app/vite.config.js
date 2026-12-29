@@ -164,9 +164,13 @@ export default defineConfig({
       'maplibre-gl', '@deck.gl/core', '@deck.gl/layers', '@deck.gl/mapbox',
       'react', 'react-dom', 'react-dom/client', 'react-router-dom',
       '@tanstack/react-query', 'zustand', 'recharts', 'lucide-react',
+      // Cesium ships ESM, but it imports CommonJS packages (mersenne-twister,
+      // urijs, protobufjs, ...). Excluding it served those raw, so the lazy
+      // HD 3D import failed in dev ("does not provide an export named
+      // 'default'"). Vite's docs: large deps and CJS deps should be included.
+      // Dev only: in a build vite-plugin-cesium makes cesium an external that
+      // reads the global from /cesium/Cesium.js.
+      'cesium',
     ],
-    // Cesium is only loaded behind the lazy HD3D toggle; leave it out of
-    // the pre-bundle so initial dev server startup stays fast.
-    exclude: ['cesium'],
   },
 });
