@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import cesium from 'vite-plugin-cesium';
 import tailwindcss from '@tailwindcss/postcss';
 import { resolve } from 'node:path';
+import { cesiumForCsp, knockoutNoEvalEsbuild } from './scripts/vite/cesium-csp.mjs';
 
 // MVP runs on a separate port so it can co-exist with the concept demo.
 // vite-plugin-cesium copies the Cesium static assets (Workers / ThirdParty /
@@ -75,6 +76,9 @@ export default defineConfig({
     react({ include: /src\/(crm|dashboard)\/.*\.(jsx|tsx)$/ }),
     cesium(),
     stripCesiumFromMarketing(),
+    // The Cesium.js the build ships, without the eval and the blob: workers the Content
+    // Security Policy does not allow (scripts/vite/cesium-csp.mjs). Runs after cesium().
+    cesiumForCsp(),
   ],
   css: {
     postcss: {
@@ -172,5 +176,7 @@ export default defineConfig({
       // reads the global from /cesium/Cesium.js.
       'cesium',
     ],
+    // Cesium's Knockout eval, in the development pre-bundle of 'cesium' (cesium-csp.mjs).
+    esbuildOptions: { plugins: [knockoutNoEvalEsbuild] },
   },
 });
