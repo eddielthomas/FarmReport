@@ -1,6 +1,6 @@
 # Regional trends (regional-intel)
 
-Built 2026-12-29 for RF2 (board row 12: "Opt-in crop-stage cohorts, event coverage and response percentiles. Irrigation districts and cooperatives receive aggregate trends and uncertainty, with small and dominant contributors suppressed."). Catalogue capability: `regional-intel` ("Regional intelligence", 650). Behind `FARM_RF2=1`.
+Built 2026-12-29 for RF2 (board row 12: "Opt-in crop-stage cohorts, event coverage and response percentiles. Irrigation districts and cooperatives receive aggregate trends and uncertainty, with small and dominant contributors suppressed."). Catalogue capability: `regional-intel`, named "Regional trends" for customers (added as "Regional intelligence" in 650, renamed in `692_quick_fixes.sql`; the id is unchanged). Behind `FARM_RF2=1`.
 
 **State: built and tested, not switched on. The wording farms say yes to is a DRAFT (version `r1-draft`) and is not approved.** Migration `684_feat_regional-intel.sql` marks the row built; its state stays `planned`.
 

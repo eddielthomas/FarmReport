@@ -62,6 +62,8 @@ test('a map that is down, does not cover the place, or finds the outline too sma
   assert.deepEqual([b.soil, b.terrain, b.crops.years.map((y) => y.year)], [null, null, [2025]]);
   assert.deepEqual(b.missing, ['No soil and drainage: the USDA soil survey could not be reached when this report was made.', 'No slope and height: the USGS elevation map does not cover this place.',
     'Crop history: 1 of the last 10 mapped years could be read for this outline.']);
+  assert.equal(b.charged, false, 'the soil survey could not be reached: not charged');
+  assert.match(b.highlights.at(-1), /^Not charged: soil and drainage could not be reached/);
 });
 
 test('when no map has anything, or none can be reached, there is no report', async () => {

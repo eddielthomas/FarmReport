@@ -165,6 +165,13 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 // What we have for each part: { data, at, old? } | { none: reason } | { failed: true } | null.
 // → the stored report body, or null when not one map had anything to say.
+// `charged` is false when a part neither came back nor had an earlier answer to use (its
+// map could not be reached): the report is still made, says which part, and costs nothing
+// (owner's decision of 2026-12-29, docs/features/report-land.md). A map's own answer that
+// it has nothing here ({ none }) is an answer, and an earlier answer used with its date is
+// the part, so neither makes a report free.
+export const unreached = (parts) => PARTS.filter((part) => { const p = parts?.[part]; return !p?.data && !p?.none; });
+
 export function compose({ name, acres, near = null, shape = null, parts }) {
   const missing = []; const sources = []; const got = {};
   for (const part of PARTS) {
@@ -196,11 +203,14 @@ export function compose({ name, acres, near = null, shape = null, parts }) {
   if (terrain) highlights.push(`Average slope ${terrain.slope_mean_pct}%, from ${feet(terrain.low_ft)} to ${feet(terrain.high_ft)} ft above sea level.`);
   const absent = PARTS.filter((part) => !got[part]).map((part) => MAPS[part].what);
   if (absent.length) highlights.push(`Not in this report: ${absent.join('; ')}. The reason is under "What is missing".`);
+  const down = unreached(parts).map((part) => MAPS[part].what);
+  const charged = down.length === 0;
+  if (!charged) highlights.push(`Not charged: ${down.join('; ')} could not be reached, so this report cost no credits. Make it again later for the whole report.`);
 
   return {
     name, acres: Number(acres.toFixed(1)), near, shape, highlights, soil, crops,
     terrain: terrain && { low_ft: terrain.low_ft, high_ft: terrain.high_ft, slope_mean_pct: terrain.slope_mean_pct,
       slopes: SLOPE_CLASSES.map((label, i) => ({ label, share: terrain.slope_shares?.[i] ?? null })) },
-    missing, sources,
+    missing, sources, charged,
   };
 }

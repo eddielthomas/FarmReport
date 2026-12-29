@@ -63,6 +63,7 @@ describe('a land report', () => {
     assert.deepEqual([b.crops.years.length, b.crops.years[0]], [10, { year: 2025, cover: [{ name: 'Soybeans', share: 0.9 }, { name: 'Grass or pasture', share: 0.1 }] }]);
     assert.deepEqual([b.terrain.low_ft, b.terrain.high_ft, b.terrain.slope_mean_pct, b.terrain.slopes[0]], [984, 1017, 3.1, { label: 'Nearly level, under 2%', share: 0.4 }]);
     assert.deepEqual(b.missing, ['Soil: the survey covers 95% of this outline. The rest is not mapped.']);
+    assert.equal(b.charged, true);
     assert.equal(b.sources.length, 3);
     assert.match(r.data.summary, /^Main soil: Clarion loam, 65% of the outline\./);
     assert.deepEqual(await lastHold(), { status: 'settled', used: 190 });
@@ -97,7 +98,27 @@ describe('what the maps cannot give', () => {
     const b = r.data.sections;
     assert.deepEqual([b.soil, b.terrain, b.crops.years.length, b.sources.length], [null, null, 10, 1]);
     assert.deepEqual(b.missing, ['No soil and drainage: the USDA soil survey could not be reached when this report was made.', 'No slope and height: the USGS elevation map does not cover this place.']);
-    assert.match(b.highlights.at(-1), /^Not in this report: soil and drainage; slope and height\./);
+    assert.match(b.highlights.at(-2), /^Not in this report: soil and drainage; slope and height\./);
+  });
+  test('a part that could not be reached: the report is made, says so, and costs nothing', async () => {
+    usda.soilDown = true;   // the soil survey's nightly two hours
+    const r = await make(); assert.equal(r.status, 201, r.text);
+    const b = r.data.sections;
+    assert.deepEqual([b.soil, b.crops.years.length, b.terrain.slope_mean_pct, b.charged], [null, 10, 3.1, false]);
+    assert.ok(b.missing.includes('No soil and drainage: the USDA soil survey could not be reached when this report was made.'), b.missing.join(' / '));
+    assert.equal(b.highlights.at(-1), 'Not charged: soil and drainage could not be reached, so this report cost no credits. Make it again later for the whole report.');
+    assert.match(r.data.summary, /Not charged: soil and drainage could not be reached/);
+    assert.ok(!('free' in r.data), 'nothing extra in the answer');
+    assert.deepEqual(await lastHold(), { status: 'settled', used: 0 }, 'the hold was let go, not taken');
+    assert.deepEqual((await viewer.get(`/farm/reports/${r.data.id}`)).data.sections, b, 'stored and readable like any other');
+    usda.soilDown = false;
+    const whole = await make(); assert.equal(whole.status, 201, whole.text);
+    assert.deepEqual([whole.data.sections.charged, await lastHold()], [true, { status: 'settled', used: 190 }], 'made again with every part: charged');
+  });
+  test('a map that answers it does not cover the place is a part that came back: charged', async () => {
+    mode('nomap');
+    const r = await make(); assert.equal(r.status, 201, r.text);
+    assert.deepEqual([r.data.sections.terrain, r.data.sections.charged, await lastHold()], [null, true, { status: 'settled', used: 190 }]);
   });
   test('numbers the survey left blank stay blank, and short crop history says so', async () => {
     usda.years = [2023, 2024, 2025];
@@ -146,6 +167,7 @@ describe('asking the maps', () => {
     assert.equal(b.soil.soils[0].name, 'Clarion loam');
     assert.ok(b.missing.includes(`Soil and drainage: the USDA soil survey could not be reached for this report, so this is what it said on ${day}.`), b.missing.join());
     assert.ok(b.sources[0].includes(`read ${day}`) && !b.sources[1].includes(`read ${day}`));
+    assert.deepEqual([b.charged, await lastHold()], [true, { status: 'settled', used: 190 }], 'an earlier answer, dated, is the part: charged');
   });
   test('an old "does not cover this place" stays that when the map cannot be reached later', async () => {
     mode('nomap');

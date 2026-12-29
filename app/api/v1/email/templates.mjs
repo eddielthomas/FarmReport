@@ -135,7 +135,7 @@ export function newsletterConfirm({ first_name, confirm_url }) {
     accent:    BRAND.cyan,
     blocks: [
       { kind: 'paragraph', text: `Hi${first_name ? ' ' + first_name : ''} — confirm your subscription so we can start sending you product updates.` },
-      { kind: 'panel', text: "We send roughly one email a month. No spam. Unsubscribe any time with a single click." },
+      { kind: 'panel', text: "We send roughly one email a month. No spam. To leave the newsletter, write to [privacy contact email]." },
     ],
     cta: { label: 'Confirm subscription', href: confirm_url },
     footerNote: 'If you didn’t sign up, you can ignore this and we won’t add you to the list.',

@@ -59,6 +59,14 @@ Each of the three parts stands alone. For each one the report either has it, or 
 
 If not one of the three gave anything, there is no report: the answer is 422 `nothing_to_report` and nothing is charged.
 
+## What it costs
+
+190 credits (a draft price), **only when all three parts came back.** A part came back when its map answered this time, or when an earlier answer was used with its date. A map's own answer that it has nothing here (it does not cover this place, or the outline is outside our reader's limits) is an answer too, and is said as such. A part whose map could not be reached and had no earlier answer did not come back.
+
+When a part did not come back, the report is still made and stored, with what the other maps gave, and costs nothing (owner's decision of 2026-12-29). It says so plainly: "What is missing" names the map that could not be reached, and the last line of "In short" (also in the report's summary) says, for example, "Not charged: soil and drainage could not be reached, so this report cost no credits. Make it again later for the whole report." The stored body has `charged: false`. Making it again later asks only the map that failed and, if every part then comes back, is charged as usual.
+
+How: `compose()` in `rules.mjs` sets `charged` (and `unreached()` says which parts did not come back); `build()` in `feature.mjs` returns `free: true` with the report when `charged` is false; `buildPaidReport()` in `farm/reports.mjs` then settles the credit hold with 0, so the hold is let go and every credit set aside goes back (`billing/credits.mjs` `settle`). The `free` mark is not stored and not sent. Any report kind can use it; only this one does.
+
 ## Asking the maps once
 
 `farm.report_land_lookup` keeps, per customer and outline, the last answer each map gave. The outline itself is not in that table, only its fingerprint. Rows are never shared between customers.
@@ -95,7 +103,7 @@ All are starting points, in `rules.mjs` and `feature.mjs`.
 | 60,000 acres at most | Given in the task; the same ceiling as the land profile (`MAX_ACRES` in `land/land.mjs`). |
 | 0.1 acre at least | Ours. Below this the outline rounds away when written with six decimals. Not checked against the sources. |
 | 5,000 corners at most | Ours. A traced field has tens to hundreds. **Not checked** against what Soil Data Access accepts: the outline goes into its query three times. |
-| 0.37 degrees wide and tall | The slope reader reads at most 4,000 pixels of 1/10800 degree a side (`MAX_SIDE` in `services/land-reader/land_reader.py`), 0.370 degrees. Wider outlines would always come back without slope and be charged in full, so they are refused. 60,000 acres as a square is about 0.14 degrees a side, so this still allows long and scattered shapes. |
+| 0.37 degrees wide and tall | The slope reader reads at most 4,000 pixels of 1/10800 degree a side (`MAX_SIDE` in `services/land-reader/land_reader.py`), 0.370 degrees. Wider outlines would always come back without slope, so they are refused. 60,000 acres as a square is about 0.14 degrees a side, so this still allows long and scattered shapes. |
 | Boxes around the United States | Ours, generous on purpose (`US_BOXES` in `rules.mjs`). A rough coverage check, not a coverage map: within them the report says which map has nothing. |
 | Five minutes before a claim on an outline is taken over | Ours. Each map gives up on a question after a minute (`land/sources.mjs`); the soil survey asks three. |
 | Name up to 80 characters | Ours. |
@@ -111,12 +119,12 @@ All are starting points, in `rules.mjs` and `feature.mjs`.
 - **Who owns or farms the land, yields, practices.** No source.
 - **Finding the land on the map by address or name.** The shared map has no search. People zoom by hand or paste an outline.
 - **A regular schedule.** Land does not change week to week, and a schedule has no outline. One set up through the API makes nothing and costs nothing.
-- **A lower price for a partial report.** A report with one or two parts missing is charged in full, as the task says. See "For the owner".
+- **A lower price for a partial report.** There is none: a report with a part that could not be reached is free, and one whose maps all answered is charged in full, even when a map answered that it does not cover the place. See "What it costs".
 - **A stop on making the same report twice.** Each press of "Make report" makes and charges a report; two at the same moment make and charge two. The button is disabled while one is being made, and the maps are asked only once, even for two reports at the same moment.
 
 ## For the owner to decide
 
-1. **Partial reports are charged in full.** If the soil survey is down (it is, every night for about two hours) the report is made without soil and costs 190 credits. Making it again later costs another 190, though only the missing map is asked. Options: charge nothing unless all three parts came back; or let a report with a part that "could not be reached" be remade free. The first is one line in `build()` in `feature.mjs`: answer `{ empty: true }` when any part is `{ failed: true }`. Plans are still drafts, so nothing is charged yet either way.
+1. **Partial reports.** Decided 2026-12-29 and done: a report costs nothing unless all three parts came back. A report made while a map cannot be reached (the soil survey is down every night for about two hours) is still made, says which part failed and that it was not charged, and the credit hold is let go instead of taken. See "What it costs". Plans are still drafts, so nothing is charged yet either way.
 2. **The name of the land is in the report**, and anyone with a shared link sees it. The form says so.
 3. **Confirm with USDA** that SSURGO may be used in a paid product, before switching this on.
 
@@ -154,6 +162,7 @@ Run on 2026-12-18 after the review fixes:
 - No request was made to the real USDA or USGS services. Tests use stand-ins. Not checked: whether Soil Data Access accepts a long outline (5,000 corners is about 16 KB of text, and it goes into the query three times), and how long a real report takes, so whether 45 seconds per map is enough.
 - The screens were type-checked but never opened in a browser: drawing, pasting, the 390 px layout, printing, and hiding the map's hectare readout by position are unseen. Drawing on a phone is doubtful, because the shared map finishes an outline with a double-click.
 - Pieces that overlap only slightly, as hand-traced neighbours often do, are joined the same way as touching ones; only exact touching and full overlap were tested.
-- When the land profile is reading slope for a customer's own farms, slope readings wait their turn (one at a time). A land report made then may leave slope out as "could not be reached" and still be charged in full. Not reproduced.
+- When the land profile is reading slope for a customer's own farms, slope readings wait their turn (one at a time). A land report made then may leave slope out as "could not be reached" (it is then free). Not reproduced.
+- The free partial report was tested with draft plans only, where a hold records what was used (190 or 0) but takes no credits. With an approved plan, settling with 0 gives back every credit set aside; that is `settle()`'s own tested behaviour, not re-run here with a land report.
 - The USDA accuracy wording and the SSURGO citation were read on 2026-12-18 and not re-read since.
 - The US boxes were drawn from general knowledge of where the states and territories are, not checked against each map's coverage.
