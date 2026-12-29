@@ -229,6 +229,15 @@ describe('the all-weather change report', () => {
     assert.match(body.highlights[0], /^North: radar saw change on Jan 12 while the crop-health satellite had no clear view \(Jan 3 to Jan 25\)\.$/);
     assert.ok(body.missing.some((m) => /No cloudy gap longer than 10 days for South/.test(m)));
   });
+  test('two readings of one pass are one pass in the summary', () => {
+    const share = present(stored(radarRow(feat('radar.change_fraction', 0.4, { sigma: 0.02 }, { acquiredAt: '2027-01-12T11:00:00Z' }))));
+    const body = composeAllWeather({ farm: { name: 'F' }, sources: [], contract: 'c', optical: false,
+      zones: [{ name: 'N', acres: 1, clearDays: [], changes: [chg('2027-01-12', -4), share, chg('2027-01-20', -4)] }] }, { start: '2027-01-01T00:00:00Z', end: '2027-01-31T00:00:00Z' });
+    assert.match(body.highlights[0], /^N: radar saw change on 2 passes from Jan 12 /);
+    const once = composeAllWeather({ farm: { name: 'F' }, sources: [], contract: 'c', optical: false,
+      zones: [{ name: 'N', acres: 1, clearDays: [], changes: [chg('2027-01-12', -4), share] }] }, { start: '2027-01-01T00:00:00Z', end: '2027-01-31T00:00:00Z' });
+    assert.match(once.highlights[0], /^N: radar saw change on Jan 12 /);
+  });
   test('without crop-health readings the whole period is one gap, and the report says so', () => {
     const body = composeAllWeather({ farm: { name: 'F' }, sources: [], contract: 'c', optical: false,
       zones: [{ name: 'N', acres: 1, clearDays: ['2027-01-10'], changes: [chg('2027-01-10', -4)] }] }, { start: '2027-01-01T00:00:00Z', end: '2027-01-31T00:00:00Z' });

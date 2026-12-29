@@ -254,9 +254,10 @@ None of its own. It uses the relay's: `ALPHAGEO_GATEWAY_ORIGIN` (or `ALPHAGEO_HA
 
 ## Tests
 
-- `node --test tests/unit/scan-radar.test.mjs`: 35 tests. The contract door, moisture scale, NISAR, the qualification label, both reports, the wording scans, the adapters and engine with the gateway not set up, the stand-in.
+- `node --test tests/unit/scan-radar.test.mjs`: 36 tests. The contract door, moisture scale, NISAR, the qualification label, both reports, the wording scans, the adapters and engine with the gateway not set up, the stand-in.
 - `node scripts/dev/test.mjs --features scan-radar tests/integration/scan-radar.test.mjs`: 19 tests through the real adapters, scan engine and API, against a stand-in gateway that checks the signed claim: built and planned, migrations twice, off refused with no gateway call, "not connected" through the harness's API process, a scan signed for the session's customer storing only honest readings, twice changes nothing, a failing gateway (nothing stored, nothing charged, nothing internal shown), a wrong answer shape, the panel's labels, a mis-stored simulated row never shown, moisture scale and NISAR, both reports, empty farm 422, another customer 404, viewer, bad ids, paused.
 - `node scripts/dev/typecheck.mjs src/crm/features/scan-radar`: no new type errors.
+- Browser check, 2026-12-29: the worktree's own API on a throwaway database with made-up readings stored through `toRow`, and its own vite. Water tab with readings while "not connected", the "Not available yet" state on a farm without readings, both reports, and the water tab and flood report at 390 px wide (no sideways page scroll). It found one wording bug (two readings of one pass counted as two passes in the all-weather summary), now fixed and unit-tested.
 
 ## Not verified
 

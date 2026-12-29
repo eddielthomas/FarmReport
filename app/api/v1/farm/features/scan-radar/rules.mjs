@@ -223,8 +223,9 @@ export function composeAllWeather(g, { start, end }) {
   const highlights = [];
   for (const z of zones) {
     for (const gap of z.gaps) {
-      const changed = gap.passes.filter((p) => p.qualified && p.state === 'changed');
-      if (changed.length) highlights.push(`${z.name}: radar saw change on ${changed.length === 1 ? day(changed[0].date) : `${changed.length} passes from ${day(changed[0].date)}`} while the crop-health satellite had no clear view (${day(gap.from)} to ${day(gap.to)}).`);
+      // One pass can give two readings (changed share and echo): passes are counted by day.
+      const days = [...new Set(gap.passes.filter((p) => p.qualified && p.state === 'changed').map((p) => p.date))];
+      if (days.length) highlights.push(`${z.name}: radar saw change on ${days.length === 1 ? day(days[0]) : `${days.length} passes from ${day(days[0])}`} while the crop-health satellite had no clear view (${day(gap.from)} to ${day(gap.to)}).`);
     }
   }
   const counted = zones.flatMap((z) => z.gaps.flatMap((gap) => gap.passes.filter((p) => p.qualified)));
