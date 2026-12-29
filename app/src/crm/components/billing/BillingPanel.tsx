@@ -27,7 +27,7 @@ interface Choice {
 }
 interface PlanDef {
   key: string; name: string; audience: string; status: 'approved' | 'draft'; purchasable: boolean;
-  price: Record<string, unknown>; includes: { id: string; name: string }[]; choices: Choice[];
+  price: Record<string, unknown>; includes: { id: string; name: string; note?: string | null }[]; choices: Choice[];
 }
 interface Packs {
   configured: boolean; charging: boolean; validMonths: number; expiresIfBoughtToday: string;
@@ -422,7 +422,7 @@ export function BillingPanel() {
                   )}
                   <ul className="mb-4 mt-3 space-y-1.5">
                     {p.includes.map((f) => (
-                      <li key={f.id} className="flex items-start gap-1.5 text-[13px]"><Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[var(--risk-healthy)]" /> {f.name}</li>
+                      <li key={f.id} className="flex items-start gap-1.5 text-[13px]"><Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[var(--risk-healthy)]" /> <span>{f.name}{f.note && <span className="text-[12px] text-[var(--fg-muted)]"> ({f.note.toLowerCase()})</span>}</span></li>
                     ))}
                     {p.includes.length === 0 && <li className="text-[13px] text-[var(--fg-muted)]">Nothing is switched on in this plan yet.</li>}
                   </ul>

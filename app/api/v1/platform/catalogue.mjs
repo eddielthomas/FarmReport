@@ -227,11 +227,13 @@ export async function entitlements(req, res) {
   ok(res, { plan_key: plan?.plan_key ?? null, plan_label: plan?.name ?? 'No plan', features: rows.map((r) => r.id) });
 }
 
-// Plans as shown to buyers: approved ones only, listing only what is switched on.
+// Plans as shown to buyers: approved ones only, listing only what is switched on. `note` is
+// the plan's own words about an item (platform.plan_capability.note), e.g. 'Needs a credit
+// pack' (693), or null.
 export async function sellablePlans({ includeDrafts = false } = {}) {
   const { rows } = await q(
     `SELECT p.plan_key AS key, p.name, p.audience, p.status, p.price, p.limits, p.credits,
-            COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name) ORDER BY c.sort)
+            COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'note', NULLIF(pc.note, '')) ORDER BY c.sort)
                         FROM platform.plan_capability pc JOIN platform.capability c ON c.id = pc.capability_id
                        WHERE pc.plan_version_id = p.id AND c.state = 'on' AND c.visible AND c.kind <> 'scan'), '[]') AS includes
        FROM platform.plan_version p

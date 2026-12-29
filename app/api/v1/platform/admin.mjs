@@ -102,6 +102,8 @@ export async function catalogue(_req, res) {
                             WHERE pc.plan_version_id = p.id), '[]') AS capabilities,
             COALESCE((SELECT json_agg(pc.capability_id ORDER BY pc.capability_id) FROM platform.plan_capability pc
                        WHERE pc.plan_version_id = p.id AND pc.included), '[]') AS included,
+            COALESCE((SELECT json_object_agg(pc.capability_id, pc.note) FROM platform.plan_capability pc
+                       WHERE pc.plan_version_id = p.id AND pc.note <> ''), '{}') AS notes,
             (SELECT count(*)::int FROM billing.subscription s WHERE s.plan_version_id = p.id AND s.status IN ('active','trialing','past_due')) AS subscribers,
             COALESCE((SELECT json_object_agg(sp.slot, sp.stripe_price_id) FROM billing.stripe_price sp WHERE sp.plan_version_id = p.id), '{}') AS stripe_prices
        FROM platform.plan_version p ORDER BY p.sort, p.version DESC`);

@@ -16,7 +16,7 @@ interface Cap {
   runs: { runs: number; failed: number; median_seconds: number | null; last_at: string } | null;
 }
 type Json = number | string | boolean | null | Json[] | { [k: string]: Json };
-interface Plan { id: string; plan_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; audience: string; price: Json; limits: Json; credits: Json; capabilities: string[]; included: string[]; subscribers: number; stripe_prices: Record<string, string> }
+interface Plan { id: string; plan_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; audience: string; price: Json; limits: Json; credits: Json; capabilities: string[]; included: string[]; notes?: Record<string, string>; subscribers: number; stripe_prices: Record<string, string> }
 interface Pack { id: string; pack_key: string; version: number; status: 'draft' | 'approved' | 'superseded'; name: string; credits: number; usd: string; stripe_price: string | null }
 interface Data {
   capabilities: Cap[]; plans: Plan[]; packs: Pack[];
@@ -437,6 +437,7 @@ function PlanCard({ plan, data }: { plan: Plan; data: Data }) {
             {data.capabilities.map((c) => (
               <label key={c.id} className="flex items-center gap-2 text-[13px]">
                 <input type="checkbox" checked={caps.has(c.id)} onChange={() => setCaps((s) => { const n = new Set(s); if (!n.delete(c.id)) n.add(c.id); return n; })} />{c.name}
+                {plan.notes?.[c.id] && <span className="text-[12px] text-[var(--fg-muted)]">({plan.notes[c.id]})</span>}
               </label>
             ))}
           </fieldset>

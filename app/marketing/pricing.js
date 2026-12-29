@@ -14,7 +14,7 @@ try {
       const card = el('div', 'price-card');
       card.append(el('div', 'tier', p.name), el('div', 'price custom', price.main), el('p', 'desc', [price.detail, p.audience].filter(Boolean).join('. ')));
       const list = el('ul');
-      for (const f of p.includes) list.append(el('li', '', f.name));
+      for (const f of p.includes) list.append(el('li', '', f.note ? `${f.name} (${f.note.toLowerCase()})` : f.name));
       card.append(list);
       grid.append(card);
     }
