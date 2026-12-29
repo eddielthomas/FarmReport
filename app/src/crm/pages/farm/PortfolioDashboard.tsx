@@ -20,6 +20,7 @@ import {
   Radio, Layers, ExternalLink, Sprout, Plus, Boxes,
 } from 'lucide-react';
 import { ApiError, apiGet } from '@crm/lib/api';
+import { farmsLoadError } from '@crm/lib/farm-access';
 import { useAuthStore, useHasRole } from '@crm/lib/auth-store';
 import { useTenantStore } from '@crm/lib/tenant-store';
 import { AlertList } from '@crm/components/farm/AlertList';
@@ -226,7 +227,7 @@ export function PortfolioDashboard() {
           {farms.isLoading ? (
             <EmptyNote>Loading farms…</EmptyNote>
           ) : farms.isError ? (
-            <p role="alert" className="py-6 text-center text-[13px] text-[var(--risk-high)]">Couldn't load your farms. Reload the page to try again.</p>
+            <p role="alert" className="py-6 text-center text-[13px] text-[var(--risk-high)]">{farmsLoadError(farms.error)}</p>
           ) : (farms.data?.length ?? 0) === 0 ? (
             <EmptyNote>No farms yet.{canOnboard ? ' Use Add a farm to draw or import its boundary.' : ' An owner or manager can add one.'}</EmptyNote>
           ) : (
