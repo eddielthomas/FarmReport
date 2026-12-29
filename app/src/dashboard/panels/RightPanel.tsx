@@ -15,8 +15,11 @@ export function RightPanel({ open = false, onClose }: Props) {
     <aside
       data-coachmark="dash.right"
       className={cn(
-        'border-l border-[var(--border)] glass overflow-hidden flex flex-col z-50',
-        'fixed lg:static top-9 lg:top-auto bottom-5 lg:bottom-auto right-0 w-[72vw] max-w-[380px] lg:w-auto lg:max-w-none',
+        // Below lg the drawer sits above the dimming overlay (z-150), or the overlay would
+        // grey it out and take its taps.
+        'border-l border-[var(--border)] glass overflow-hidden flex flex-col z-[160] lg:z-50',
+        // Between the 36px top nav and the 20px status bar (px: the page's root font is 11px).
+        'fixed lg:static top-[36px] lg:top-auto bottom-[20px] lg:bottom-auto right-0 w-[72vw] max-w-[380px] lg:w-auto lg:max-w-none',
         'transition-transform duration-200 ease-out',
         open ? 'translate-x-0' : 'translate-x-full lg:translate-x-0',
       )}
