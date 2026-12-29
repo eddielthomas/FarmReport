@@ -19,7 +19,6 @@ interface Zone { zone_id: string; zone_name: string; state: 'shown' | 'not_quali
 interface Page { caveat: string; tests: string[]; source: { available: boolean; note: string | null }; zones: Zone[] }
 
 const ORIGIN: Record<string, string> = { public_reference: 'Public research example', simulated: 'Simulated example' };
-const SENSOR: Record<string, string> = { 'enmap-hsi': 'EnMAP', prisma: 'PRISMA', emit: 'EMIT' };
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const age = (d: number | null) => (d == null ? '' : d <= 0 ? ' (today)' : d === 1 ? ' (1 day ago)' : ` (${d} days ago)`);
 const feet = (m: number) => `${(Math.round((m * 3.281) / 10) * 10).toLocaleString('en-US')} ft`;
@@ -70,7 +69,7 @@ function Row({ z }: { z: Zone }) {
 
 function ItemLine({ i }: { i: Item }) {
   const origin = i.origin && Object.hasOwn(ORIGIN, i.origin) ? ORIGIN[i.origin] : null;
-  const where = [i.sensor && (Object.hasOwn(SENSOR, i.sensor) ? SENSOR[i.sensor] : i.sensor), i.resolution_m && `pixels about ${feet(i.resolution_m)} across`].filter(Boolean).join(', ');
+  const where = [i.sensor, i.resolution_m && `pixels about ${feet(i.resolution_m)} across`].filter(Boolean).join(', ');
   return (
     <li className="mt-1.5">
       {i.state === 'not_qualified'

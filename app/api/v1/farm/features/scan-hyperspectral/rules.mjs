@@ -10,7 +10,7 @@
 // =============================================================================
 
 import { unavailable } from '../_rf2/shared.mjs';
-import { PRODUCTS, NOT_QUALIFIED, enforceTier, tierWords, ageDays } from '../_sat/contract.mjs';
+import { PRODUCTS, NOT_QUALIFIED, enforceTier, tierWords, ageDays, sensorName } from '../_sat/contract.mjs';
 
 export const SCAN = 'scan.hyperspectral';
 export const MEASUREMENTS = Object.keys(PRODUCTS[SCAN].measurements);
@@ -56,7 +56,7 @@ export function itemView(row, now = Date.now()) {
     measurement: row.measurement, title: NAMES[row.measurement], qualification: d.qualification ?? 'UNQUALIFIED',
     support: tierWords(d.qualification), kind: 'prompt_to_test', test: TESTS[spec.test],
     observedAt: row.acquired_at ? new Date(row.acquired_at).toISOString() : null, ageDays: ageDays(row.acquired_at, now),
-    sensor: d.sensor ?? null, resolution_m: d.native_resolution_m ?? null, origin: d.origin ?? null,
+    sensor: sensorName(d.sensor), resolution_m: d.native_resolution_m ?? null, origin: d.origin ?? null,
     hint, words: `${NAMES[row.measurement]} ${HINT_WORDS[hint]}.`,
   };
   return enforceTier(item);

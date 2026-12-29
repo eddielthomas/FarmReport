@@ -12,7 +12,7 @@
 
 import { REVIEW_K, ALTERNATIVES, kToF } from '../thermal-iq/rules.mjs';
 import { unavailable } from '../_rf2/shared.mjs';
-import { NOT_QUALIFIED, enforceTier, tierWords, ageDays } from '../_sat/contract.mjs';
+import { NOT_QUALIFIED, enforceTier, tierWords, ageDays, sensorName } from '../_sat/contract.mjs';
 
 export const SCAN = 'scan.thermal';
 export const MEASUREMENTS = ['et_actual', 'water_stress_index', 'heat_contrast'];
@@ -32,7 +32,7 @@ const META = (row, now) => {
   return {
     measurement: row.measurement, qualification: d.qualification ?? 'UNQUALIFIED', support: tierWords(d.qualification),
     observedAt: row.acquired_at ? new Date(row.acquired_at).toISOString() : null, ageDays: ageDays(row.acquired_at, now),
-    sensor: d.sensor ?? null, resolution_m: d.native_resolution_m ?? null, origin: d.origin ?? null,
+    sensor: sensorName(d.sensor), resolution_m: d.native_resolution_m ?? null, origin: d.origin ?? null,
   };
 };
 

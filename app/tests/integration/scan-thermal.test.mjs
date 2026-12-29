@@ -151,7 +151,7 @@ describe('switched on (in this test database only)', () => {
     assert.equal(a.state, 'shown'); assert.equal(a.review, true);
     const et = a.items.find((i) => i.measurement === 'et_actual');
     assert.equal(et.value_in_per_day, 0.2); assert.equal(et.uncertainty_in_per_day, 0.02);
-    assert.equal(et.sensor, 'landsat-9-tirs2'); assert.equal(et.resolution_m, 100); assert.equal(et.qualification, 'T1_L');
+    assert.equal(et.sensor, 'Landsat 9 thermal'); assert.equal(et.resolution_m, 100); assert.equal(et.qualification, 'T1_L');
     assert.match(a.items.find((i) => i.measurement === 'heat_contrast').words, /\+4\.7 °F \(\+2\.6 K\)/);
     assert.ok(a.nextCheck && a.alternatives.length);
     assert.equal(b.state, 'not_qualified'); assert.equal(b.label, 'Not yet qualified');

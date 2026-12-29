@@ -149,4 +149,4 @@ Both fit the plug in `scans/adapters.mjs` and add `available()`:
 
 - Everything about the gateway: no endpoint, no real answer, no confirmation of units, tiers, resolutions or minimum pixels.
 - Whether 120 days of first-run history and 16 days of overlap suit thermal passes.
-- The panel was checked in a browser only with stand-in answers (see the report of 2026-12-29).
+- The panels and the report were seen in a browser (desktop and 390 px) only with stand-in readings, on a throwaway database, 2026-12-29. Print, dark colours and a real gateway were not checked.

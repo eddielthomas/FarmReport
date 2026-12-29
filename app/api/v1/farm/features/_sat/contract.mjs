@@ -220,4 +220,11 @@ export function newestByZone(rows, origins) {
   return out;
 }
 
+// Plain names for the sensors the draft expects. Anything else is shown as the gateway sent it.
+const SENSOR_NAMES = Object.freeze({
+  'landsat-8-tirs': 'Landsat 8 thermal', 'landsat-9-tirs2': 'Landsat 9 thermal', ecostress: 'ECOSTRESS',
+  'enmap-hsi': 'EnMAP', prisma: 'PRISMA', emit: 'EMIT',
+});
+export const sensorName = (s) => (typeof s === 'string' && Object.hasOwn(SENSOR_NAMES, s) ? SENSOR_NAMES[s] : (s ?? null));
+
 export const ageDays = (at, now = Date.now()) => (at ? Math.max(0, Math.floor((now - Date.parse(at)) / 86_400_000)) : null);

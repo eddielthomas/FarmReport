@@ -22,16 +22,14 @@ interface Zone {
 interface Page { caveat: string; source: { available: boolean; note: string | null }; demo: boolean; zones: Zone[] }
 
 const ORIGIN: Record<string, string> = { public_reference: 'Public research example', simulated: 'Simulated example' };
-const SENSOR: Record<string, string> = { 'landsat-8-tirs': 'Landsat 8 thermal', 'landsat-9-tirs2': 'Landsat 9 thermal', ecostress: 'ECOSTRESS' };
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const age = (d: number | null) => (d == null ? '' : d <= 0 ? ' (today)' : d === 1 ? ' (1 day ago)' : ` (${d} days ago)`);
 const feet = (m: number) => `${(Math.round((m * 3.281) / 10) * 10).toLocaleString('en-US')} ft`;
-const sensorName = (s: string) => (Object.hasOwn(SENSOR, s) ? SENSOR[s] : s);
 // "As of Dec 20, 2026 (3 days ago). Landsat 9 thermal, pixels about 330 ft across. Checked by …"
 const smallPrint = (i: Item) => [
   `As of ${day(i.observedAt!)}${age(i.ageDays)}.`,
   i.stale ?? '',
-  [i.sensor && sensorName(i.sensor), i.resolution_m && `pixels about ${feet(i.resolution_m)} across`].filter(Boolean).join(', ') + (i.sensor || i.resolution_m ? '.' : ''),
+  [i.sensor, i.resolution_m && `pixels about ${feet(i.resolution_m)} across`].filter(Boolean).join(', ') + (i.sensor || i.resolution_m ? '.' : ''),
   i.state === 'shown' ? i.support : '',
 ].filter(Boolean).join(' ');
 const STATUS = (z: Zone) => (z.state === 'unavailable' ? 'No reading yet' : z.state === 'not_qualified' ? 'Not yet qualified' : z.review ? '▲ Worth a look (provisional mark)' : 'Checked readings');
