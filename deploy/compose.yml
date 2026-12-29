@@ -79,9 +79,10 @@ x-app-env: &app-env
   TRIAL_CARD_SECRET: ${TRIAL_CARD_SECRET:-}
   # Lets a monitor that sends X-Health-Token see why /readyz says not ready.
   HEALTH_TOKEN: ${HEALTH_TOKEN:-}
-  # report (default) or enforce: the API's own Content-Security-Policy header. The screens'
-  # comes from the proxy, which is given the same setting (docs/core/boot-hardening.md).
-  CSP_MODE: ${CSP_MODE:-report}
+  # enforce (default, owner's decision 2026-12-29) or report: the API's own
+  # Content-Security-Policy header. The screens' comes from the proxy, which is given the
+  # same setting (docs/core/boot-hardening.md). report is the way back if a page breaks.
+  CSP_MODE: ${CSP_MODE:-enforce}
   # The file store for field uploads: an S3-compatible service outside this stack, or
   # nothing. Unset, uploads are unavailable and /readyz does not ask it; set, the API
   # refuses to start without its keys and /readyz needs it to answer.
@@ -283,7 +284,8 @@ services:
       # US address points (TIGER) and postcodes: better rural US addresses, larger import.
       IMPORT_TIGER_ADDRESSES: ${NOMINATIM_US_EXTRAS:-false}
       IMPORT_US_POSTCODES: ${NOMINATIM_US_EXTRAS:-false}
-      # Sized for one state on a 16 GB server. For the whole US raise these with
+      # Enough for one state, and for the US Midwest extract (owner decision 2026-12-29) with
+      # NOMINATIM_MEMORY_LIMIT=12g and NOMINATIM_SHM_SIZE=2g. For the whole US raise these with
       # NOMINATIM_MEMORY_LIMIT (docs/15_DEPLOYMENT.md, "Address lookup").
       POSTGRES_SHARED_BUFFERS: 1GB
       POSTGRES_MAINTENANCE_WORK_MEM: 2GB
@@ -318,9 +320,9 @@ services:
       APP_DOMAIN: ${APP_DOMAIN}
       AUTH_DOMAIN: ${AUTH_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
-      # report (default) or enforce: picks the Content-Security-Policy snippet in the Caddyfile.
-      # Any other word and Caddy refuses to start. Switching to enforce is the owner's decision.
-      CSP_MODE: ${CSP_MODE:-report}
+      # enforce (default) or report: picks the Content-Security-Policy snippet in the Caddyfile.
+      # Any other word and Caddy refuses to start. report only while a broken page is fixed.
+      CSP_MODE: ${CSP_MODE:-enforce}
     ports:
       - "80:80"
       - "443:443"

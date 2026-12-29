@@ -58,11 +58,11 @@ for (const page of PAGES) {
 
   const html = readFileSync(path, 'utf8');
 
-  // 2 · Urbanist font link
-  if (/fonts\.googleapis\.com\/css2\?family=Urbanist/.test(html)) {
-    ok('Urbanist Google Fonts link present');
+  // 2 · self-hosted font stylesheet (Urbanist etc., no Google Fonts call)
+  if (/href="\/fonts\/fonts\.css"/.test(html)) {
+    ok('self-hosted fonts.css linked');
   } else {
-    fail('missing Urbanist Google Fonts link');
+    fail('missing self-hosted /fonts/fonts.css link');
   }
 
   // 3 · marketing-tokens.css bridge

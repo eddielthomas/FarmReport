@@ -41,12 +41,17 @@ describe('a development server', () => {
     assert.equal(r.headers.get('strict-transport-security'), null, 'no HSTS outside production');
   });
 
-  test('pages carry them too, and the full policy only reports', async () => {
+  test('pages carry them too, and in development the full policy only reports', async () => {
     const r = await fetch(`${DEV}/access.html`);
     assert.equal(r.status, 200);
     for (const k of BASIC) assert.ok(r.headers.get(k), k);
     assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'none'");
-    assert.match(r.headers.get('content-security-policy-report-only'), /fonts\.gstatic\.com/);
+    assert.equal(r.headers.get('content-security-policy-report-only'), CSP_POLICY);
+    // The fonts are ours: no Google host in the policy, none in the page.
+    assert.doesNotMatch(CSP_POLICY, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+    const html = await r.text();
+    assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+    assert.match(html, /<link rel="stylesheet" href="\/fonts\/fonts\.css">/);
   });
 
   test('a preflight names APP_ORIGIN, never *', async () => {
@@ -150,11 +155,13 @@ describe('a production server whose database is down', () => {
   const BASE = `http://127.0.0.1:${PORT}`;
   let child; let log = '';
   before(async () => {
+    const env = productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0',
+      // The card check can run, so sign-up is on and its request reaches the (missing) database.
+      STRIPE_API_BASE: `https://127.0.0.1:${h.fakePort(6)}` });
+    // No CSP_MODE at all: a server enforces by default (owner's decision, 2026-12-29).
+    delete env.CSP_MODE;
     child = spawn(process.execPath, ['api/server.mjs'], {
-      cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'pipe'],
-      env: productionEnv({ PORT: String(PORT), PGPORT: String(h.fakePort(3)), EMAIL_DRAIN_DISABLED: '1', MIGRATE_ON_BOOT: '0', CSP_MODE: 'enforce',
-        // The card check can run, so sign-up is on and its request reaches the (missing) database.
-        STRIPE_API_BASE: `https://127.0.0.1:${h.fakePort(6)}` }),
+      cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'pipe'], env,
     });
     child.stdout.on('data', (d) => { log += d; });
     child.stderr.on('data', (d) => { log += d; });
@@ -173,7 +180,7 @@ describe('a production server whose database is down', () => {
     assert.match(log, /"src":"api","msg":"warning: RESEND_API_KEY is not set: no email is sent/);
   });
 
-  test('CSP_MODE=enforce: the full policy enforced, and no report-only header', async () => {
+  test('CSP_MODE unset: the full policy enforced, and no report-only header', async () => {
     const r = await fetch(`${BASE}/api/v1/healthz`);
     assert.equal(r.headers.get('content-security-policy'), CSP_POLICY);
     assert.equal(r.headers.get('content-security-policy-report-only'), null);

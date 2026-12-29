@@ -140,6 +140,45 @@ describe('settings check', () => {
     assert.ok(has(run({ ...store, MINIO_SSL: 'false' }).warnings, /unencrypted/));
     assert.ok(has(run({ ...store, MINIO_SECRET_KEY: GOOD.JWT_SECRET }).problems, /is the same as JWT_SECRET/));
     assert.ok(has(run({}).warnings, /No file store/));
+    // The gateway machine's MinIO, reached by its Docker service name (compose.gateway-host.yml).
+    const local = { ...store, MINIO_ENDPOINT: 'minio', MINIO_PORT: '9000', MINIO_SSL: 'false' };
+    assert.deepEqual(run(local).problems, []);
+    assert.ok(has(run(local).warnings, /Docker service minio: start the stack with deploy\/compose\.gateway-host\.yml/));
+    assert.ok(!has(run(local).warnings, /unencrypted/), 'same machine: no unencrypted warning');
+    assert.ok(has(run({ ...store, MINIO_ENDPOINT: 'files.example.com' }).problems, /MINIO_ENDPOINT is still a placeholder/));
+    assert.ok(has(run({ ...store, MINIO_ENDPOINT: 'Minio:9000' }).problems, /plain host name, or a Docker service name/));
+  });
+
+  test("Keycloak's mail through Resend's SMTP (owner decision 2026-12-29)", () => {
+    const resend = { SMTP_HOST: 'smtp.resend.com', SMTP_PORT: '587', SMTP_AUTH: 'true', SMTP_USER: 'resend', SMTP_PASSWORD: 're_test_made_up_key', SMTP_STARTTLS: 'true' };
+    assert.deepEqual(run(resend).problems, []);
+    assert.ok(has(run({ ...resend, SMTP_USER: 'apikey' }).problems, /SMTP_USER must be the word resend/));
+    assert.ok(has(run({ ...resend, SMTP_PASSWORD: 'hunter2-password' }).problems, /Resend API key \(it starts with re_\)/));
+    assert.ok(has(run({ ...resend, SMTP_PORT: '465' }).problems, /use SMTP_PORT=587/));
+    assert.ok(has(run({ ...resend, SMTP_STARTTLS: 'false' }).problems, /SMTP_STARTTLS must be true/));
+    assert.ok(has(run({ ...resend, SMTP_AUTH: 'false' }).problems, /SMTP_AUTH must be true/));
+    // Another SMTP server keeps the general rules only.
+    assert.deepEqual(run({ SMTP_PORT: '465' }).problems, []);
+    assert.ok(has(run({ RESEND_API_KEY: 'sk_live_x' }).warnings, /RESEND_API_KEY does not start with re_/));
+    assert.ok(!has(run({}).warnings, /RESEND_API_KEY/));
+  });
+
+  test('the example file holds the owner decisions of 2026-12-29 as placeholders, never a real secret', () => {
+    const example = parseEnvFile(read(join(DEPLOY, 'production.env.example')));
+    assert.equal(example.APP_DOMAIN, 'app.example.com');
+    assert.equal(example.AUTH_DOMAIN, 'auth.example.com');
+    assert.equal(example.SMTP_HOST, 'smtp.resend.com');
+    assert.equal(example.SMTP_PORT, '587');
+    assert.equal(example.SMTP_USER, 'resend');
+    assert.equal(example.SMTP_STARTTLS, 'true');
+    assert.equal(example.MINIO_ENDPOINT, 'minio');
+    assert.equal(example.MINIO_PORT, '9000');
+    assert.equal(example.NOMINATIM_PBF_URL, 'https://download.geofabrik.de/north-america/us-midwest/us-midwest-latest.osm.pbf');
+    assert.equal(example.NOMINATIM_REPLICATION_URL, 'https://download.geofabrik.de/north-america/us-midwest/updates');
+    assert.equal(example.CSP_MODE, 'enforce');
+    for (const k of ['SMTP_PASSWORD', 'RESEND_API_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY']) assert.equal(example[k], '', `${k} is empty as shipped`);
+    const text = read(join(DEPLOY, 'production.env.example'));
+    assert.doesNotMatch(text, /\b(sk|pk|rk)_(test|live)_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9]{8,}|re_[A-Za-z0-9]{8,}/, 'no key-shaped value');
   });
 
   test("Find my farm's geocoder: our own, never the public server, with what it needs", () => {
@@ -164,10 +203,13 @@ describe('settings check', () => {
     assert.ok(has(run({ NOMINATIM_URL: 'http://geo.report.farm:8080' }).warnings, /unencrypted/));
   });
 
-  test('the Content Security Policy mode: report or enforce, empty means report', () => {
+  test('the Content Security Policy mode: report or enforce, empty means enforce', () => {
     for (const v of ['report', 'enforce', '']) assert.deepEqual(run({ CSP_MODE: v }).problems, [], v);
     for (const v of ['Enforce', 'on', 'report-only', '1']) assert.ok(has(run({ CSP_MODE: v }).problems, /^CSP_MODE must be report .* or enforce/), v);
     assert.ok(!has(run({ CSP_MODE: 'enforce' }).warnings, /CSP_MODE/));
+    assert.ok(!has(run({ CSP_MODE: '' }).warnings, /CSP_MODE/));
+    // Launch is enforced (owner's decision, 2026-12-29): report is allowed, and said.
+    assert.ok(has(run({ CSP_MODE: 'report' }).warnings, /CSP_MODE=report: browsers only report/));
   });
 
   test('self sign-up is a separate choice', () => {
@@ -525,7 +567,7 @@ describe('proxy and database scripts', () => {
     assert.doesNotMatch(auth, /\/admin\/\*|\/realms\/master/);
   });
 
-  test('the screens get the same Content Security Policy as the API, report-only unless CSP_MODE=enforce', () => {
+  test('the screens get the same Content Security Policy as the API, enforced unless CSP_MODE=report', () => {
     const snippet = (name) => {
       const m = new RegExp(`^\\(${name}\\) \\{\\n([\\s\\S]*?)^\\}`, 'm').exec(caddyfile);
       assert.ok(m, `no (${name}) snippet`);
@@ -539,18 +581,24 @@ describe('proxy and database scripts', () => {
     }
     assert.equal(snippet('csp_report')['content-security-policy-report-only'], CSP_POLICY);
     assert.equal(snippet('csp_enforce')['content-security-policy'], CSP_POLICY);
-    // Picked by CSP_MODE (report when unset), on the screens only, so API answers keep the
+    // Picked by CSP_MODE (enforce when unset: owner's decision 2026-12-29), on the screens only, so API answers keep the
     // API's own header and never carry two.
     const app = caddyfile.slice(caddyfile.indexOf('{$APP_DOMAIN} {'), caddyfile.indexOf('{$AUTH_DOMAIN} {'));
     const screens = /\thandle \{\n\t\troot \* \/srv\/site\n([\s\S]*?)\n\t\}/.exec(app);
     assert.ok(screens, 'the screens handle');
-    assert.match(screens[1], /^\t\timport csp_\{\$CSP_MODE:report\}$/m);
+    assert.match(screens[1], /^\t\timport csp_\{\$CSP_MODE:enforce\}$/m);
     assert.equal(caddyfile.match(/import csp_/g).length, 1);
     assert.doesNotMatch(caddyfile.replace(/^#.*$/gm, '').replace(/^\(csp_\w+\) \{[\s\S]*?^\}/gm, ''), /Content-Security-Policy/i, 'no other CSP header');
     // compose gives the proxy and the app the same setting and never an empty one: Caddy would
     // look for a snippet called csp_ and refuse to start.
-    assert.match(service('proxy'), /^ {6}CSP_MODE: \$\{CSP_MODE:-report\}$/m);
-    assert.match(block(compose, 'x-app-env', 0), /^ {2}CSP_MODE: \$\{CSP_MODE:-report\}$/m);
+    assert.match(service('proxy'), /^ {6}CSP_MODE: \$\{CSP_MODE:-enforce\}$/m);
+    assert.match(block(compose, 'x-app-env', 0), /^ {2}CSP_MODE: \$\{CSP_MODE:-enforce\}$/m);
+    // Unset, the API on a server enforces too, so the screens and the API agree.
+    const unset = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm' });
+    assert.equal(unset['content-security-policy'], CSP_POLICY);
+    assert.equal(unset['content-security-policy-report-only'], undefined);
+    // No Google Fonts: the fonts are ours (app/public/fonts).
+    assert.doesNotMatch(caddyfile, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
   });
 
   test("Keycloak's user-management API answers only web and worker, at their fixed addresses", () => {
@@ -610,7 +658,12 @@ test('the backup script: 35 days, dumps read back before they are kept, pruning 
   assert.ok(!sh.includes('\r'), 'Unix line endings');
   assert.match(sh, /^set -euo pipefail$/m);
   assert.match(sh, /KEEP_DAYS="\$\{BACKUP_KEEP_DAYS:-35\}"/);
-  assert.match(sh, /^dump farm farm_owner$/m);
+  // FEMA's buildings: the tables stay, their rows are left out (owner's decision, 2026-12-29).
+  assert.match(sh, /^dump farm farm_owner \\\n  --exclude-table-data='platform\.fema_structure\*' \\\n  --exclude-table-data-and-children='platform\.fema_structure'$/m);
+  assert.match(sh, /pg_dump -U "\$login" -d "\$db" -Fc "\$@"/);
+  assert.doesNotMatch(sh, /--exclude-table[= ]|--exclude-table-and-children|--schema-only/, 'no FEMA table is dropped from the schema');
+  // The gateway machine's MinIO (a Docker service name) is mirrored through its 127.0.0.1 port.
+  assert.match(sh, /case "\$endpoint" in \*\.\*\) host="\$endpoint" ;; \*\) host=127\.0\.0\.1 ;; esac/);
   assert.match(sh, /^dump keycloak keycloak$/m);
   assert.match(sh, /pg_restore --list/);
   assert.match(sh, /^umask 077$/m);

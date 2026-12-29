@@ -19,6 +19,20 @@ Tiles, Mapillary and unpkg.com on staff screens only, OSRM and Overpass behind o
 tile cache (built, off), and the Census state outline used to choose the US imagery. Nothing
 was run apart from the unit tests.
 
+Updated 2026-12-29 on branch `wave21/hosting-privacy` (owner decisions of 2026-12-29):
+
+- **Fonts self-hosted.** Google Fonts is gone from every page and from the CSP. Urbanist,
+  Inter and JetBrains Mono are served from our own origin (`app/public/fonts/`, SIL OFL 1.1,
+  licence files beside them). The Google Fonts rows below are removed; the page now says the
+  fonts come from our own servers.
+- **US, UK and EU.** The page now covers US state privacy laws and the UK and EU GDPR: who the
+  controller is, legal bases, international transfers, the rights under each, how to ask, how
+  to appeal (US) and how to complain to the ICO or an EU authority. These sections are drafted
+  from the laws, not from code; every point that is legally uncertain carries a yellow
+  "To confirm with a lawyer" box. See "Rights, legal bases and transfers" below.
+- **No minimum age.** Owner decision: the notice states no minimum age. There was no age line
+  on the page; decision 5 below is closed accordingly.
+
 Every statement on the page is listed below with the code it rests on. Paths are under
 `app/` unless they start with `docs/`. Yellow `[...]` boxes on the page are decisions for the
 owner or a lawyer; they are listed in "Decisions" below.
@@ -88,7 +102,7 @@ owner or a lawyer; they are listed in "Decisions" below.
 | EOX tile cache: built, switched off; when on, our server asks EOX for each tile once, with only the tile address | `api/v1/farm/features/eox-tiles/upstream.mjs:1-8` ("Nothing about the customer is sent: no cookie, no referrer, no account. We identify as ReportFarm"), `:18-21` (headers `user-agent: ReportFarm`, `accept` only); `rules.mjs:143` (`SWITCH = 'eox-tile-cache'`); `docs/core/eox-tile-cache.md` ("The switch": shipped as `planned`, nobody uses it) |
 | Staff-only screens: OpenStreetMap tiles, AWS Terrain Tiles, unpkg.com globe pictures, Mapillary (only with a key); road directions and road lines through our API | `src/engines/hd-3d.js` (OSM tiles, "streets" option), `src/engines/map-2d.js:111` (Terrain Tiles), `:530-546` (Mapillary key, empty unless `VITE_MAPILLARY_KEY` or `window.__RWR_CONFIG__.mapillaryKey`), `:599-603` (Mapillary request: token, view box, limit); `dashboard.html:1753-1756` and `src/engines/globe-three.js:18` (unpkg textures); `dashboard.html:2931` (Mapillary viewer frame); `api/v1/lib/osm-services.mjs:1-24` (OSRM, Overpass). Who can open them: `docs/core/map-tile-terms.md` (staff only, `ops:manage`, `dashboard:view`); **to confirm** in a browser with each customer role |
 | Find my farm: the typed address or dropped pin goes to our own API and our own Nominatim server (owner decision 2026-12-28), never from the browser to OpenStreetMap; the geocoder gets the query only, no visitor IP, cookie or account | `src/crm/lib/gateway-parcel.ts` (`/farm/geo/search`, `/farm/geo/reverse` through `apiGet`; after the AlphaGeo parcel lookup has no outline); `api/v1/farm/geocoder.mjs` (`upstreamUrl` sends only fixed parameters and the checked query; headers `accept` and `user-agent` only). So in most lookups the address goes to AlphaGeo and to our own geocoder |
-| Browser: Google Fonts on our pages, including the app, sign-in and shared reports | `contact.html:35-37`, `company.html:34-36`, `operations.html:11-14`, `studio.html:11-14`, `report.html:15-18`, `login.html:8-11`, `signup.html:8-11`, `register.html:8-11` (and this page; other HTML files in `app/` also load it) |
+| The fonts on our pages come from our own servers (no font service is contacted) | Every `app/*.html` page links `/fonts/fonts.css` (`app/public/fonts/fonts.css`: `@font-face` rules pointing at `/fonts/*.woff2` on our own origin); no `fonts.googleapis.com` or `fonts.gstatic.com` anywhere in `app/` (grep, 2026-12-29); the CSP has `style-src 'self' 'unsafe-inline'` and `font-src 'self' data:` only (`api/v1/lib/hardening.mjs`, `deploy/Caddyfile`); tests `tests/unit/boot-hardening.test.mjs`, `tests/integration/boot-hardening.test.mjs` |
 | Staff can open your account | `api/v1/farm/features/data-export/handlers.mjs:36-39` |
 
 ### What we do not do
@@ -251,7 +265,6 @@ From the visitor's browser (our server is not involved):
 | **EOX IT Services GmbH** (Austria), EOxCloudless 2016, `tiles.maps.eox.at` (replaced Esri World Imagery 2026-12-28) | Satellite base map tiles | The tile coordinates of the area on screen (at field zoom, the farm itself) and the visitor's IP address | `src/crm/components/farm/basemap.ts`, used by every map that shows imagery (farm maps, Find my farm, Studio, twin illustration, inherited dashboard screens and engines) | Licence (CC BY 4.0) and EOX's commercial-use terms for the free 2016 endpoint read 2026-12-28: `docs/core/data-credits.md` |
 | **U.S. Geological Survey** (US government), The National Map USGSImageryOnly, `basemap.nationalmap.gov` (added 2026-12-28) | Aerial imagery tiles (mostly 1 m USDA NAIP) over US farms, from zoom 11 | The tile coordinates of the area on screen (the farm itself) and the visitor's IP address. Only while the map's centre is inside the US areas in `basemap.ts` (the lower-48 outline, which runs about half a km past the land borders, and the island boxes); never for a farm outside them | `src/crm/components/farm/basemap.ts` (`followUsImagery` on every MapLibre imagery map; `imageryAt` for the twin illustration). Not used by the Cesium 3D view or the `dashboard.html` fallback globe, which keep EOX | Public domain, no restrictions, acknowledgement requested: https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map; read 2026-12-28, `docs/core/data-credits.md` |
 | **OpenFreeMap**, `tiles.openfreemap.org` (replaced CARTO, the MapLibre demo server and the OpenMapTiles font host on 2026-12-29) | Street map styles, vector tiles and sprites; the font files for map labels | Street maps: the tile coordinates of the area on screen and the visitor's IP. Fonts: the IP only (font names and character ranges, no location) | `src/crm/components/farm/street-styles.ts` (styles, `MAP_GLYPHS`, `LABEL_FONT`) | Commercial use allowed, no request limit, credit required, no SLA: https://openfreemap.org/tos/ (read 2026-12-29, `docs/core/data-credits.md`, `docs/core/map-tile-terms.md`) |
-| **Google Fonts**, `fonts.googleapis.com`, `fonts.gstatic.com` | Page fonts (Urbanist, JetBrains Mono) | The visitor's IP and the page address as referrer | `<link>` in most HTML pages (see "Who receives data") | Google's own policy; **to confirm** whether to self-host the fonts instead |
 | **Cloudflare Turnstile**, `challenges.cloudflare.com` | Bot check on the contact and sign-up forms | What the widget collects in the browser | `contact.html`, `src/crm/pages/Signup.tsx` | Cloudflare's own terms; cookies **to confirm** (decision 12) |
 
 Staff-only screens (`dashboard.html` and the engines in `src/engines/`; staff roles per
@@ -337,10 +350,9 @@ Inherited RWR screens: checked 2026-12-29 in `docs/core/map-tile-terms.md` and `
 | unpkg.com | Globe textures | browser, staff only | Staff IP |
 | Mapillary (`graph.mapillary.com`, `www.mapillary.com`) | Street photo layer, only with a key | browser, staff only | Staff IP, view box, our token |
 | Our own Nominatim (OpenStreetMap data) | Find-my-farm address lookup, used whenever the gateway finds no outline or fails (common: no cadastral table loaded) | server (`api/v1/farm/geocoder.mjs`; our own host, `deploy/compose.yml` profile `geocoder`). In development only, with `NOMINATIM_PUBLIC_FALLBACK=1`, the public `nominatim.openstreetmap.org` from our server | Typed address, or pin lat/lon rounded to 6 places; never the visitor IP |
-| Google Fonts | Fonts on public pages, app pages, sign-in pages, shared report pages | browser | Visitor IP, page referrer (including anyone opening a report link) |
 | ASTERRA Recover API | Inherited RWR leak ingest; dormant until `ASTERRA_*` set | server (`api/asterra-client.mjs`, `api/ingest-asterra.mjs`) | Our ASTERRA login only; pulls data in, sends no customer data. Not on the page |
 | Customer-chosen webhook URLs | Webhooks feature | server (`farm/features/webhooks/send.mjs`) | Alert/report messages (see `rules.mjs:247-266`) |
-| Upload object store (`MINIO_ENDPOINT`) | Uploaded files | server (`api/v1/lib/minio.mjs`; erased by `iam/close-account.mjs:220-224`) | Every file a customer uploads. **Provider and country unknown: owner decision (see 4).** |
+| Upload object store (`MINIO_ENDPOINT`) | Uploaded files | server (`api/v1/lib/minio.mjs`; erased by `iam/close-account.mjs:220-224`) | Every file a customer uploads. Our own MinIO on the gateway machine (owner decision 2026-12-29); country: see 4. |
 | Off-box backup store (`BACKUP_S3_*`) | Backups | ops script | Encrypted dumps of all data and Keycloak hashes (`docs/core/backups.md`). **Not on the page: provider not chosen.** |
 
 Inherited (RWR) screens: since 2026-12-29 the page has a short paragraph on the staff-only
@@ -362,7 +374,6 @@ through their SDK or a setting, not a written host.
 |---|---|---|
 | `challenges.cloudflare.com` | script, connect, frame | Cloudflare Turnstile (page, services table) |
 | `unpkg.com` | script, img | Staff-only screens (globe textures). Nothing loads a script from it: the `script-src` entry looks unused |
-| `fonts.googleapis.com`, `fonts.gstatic.com` | style, font | Google Fonts (page) |
 | `tiles.maps.eox.at` | img, connect | EOX (page) |
 | `basemap.nationalmap.gov` | img, connect | USGS aerial map (page) |
 | `tiles.openfreemap.org` | img, connect | OpenFreeMap (page) |
@@ -385,15 +396,35 @@ call, and the Census outline (no call, but how the US imagery is chosen). Stale 
 `docs/core/boot-hardening.md:96` still lists `demotiles.maplibre.org` in `connect-src`, which
 the CSP no longer has.
 
+## Rights, legal bases and transfers (2026-12-29)
+
+Drafted from the laws, not from the code; nothing here was checked by a lawyer. Each item is on
+the page with a yellow box where the point is uncertain.
+
+| Page says | Source of the wording |
+|---|---|
+| We are the controller (UK GDPR, EU GDPR); buyers' supplier data may make us a processor | UK GDPR / EU GDPR Art. 4(7), 4(8), 28. **To confirm with a lawyer** |
+| UK and EU representatives, data protection officer: placeholders | Art. 27 (representative of a controller outside the UK or EU), Art. 37 (DPO). **To confirm with a lawyer** whether either is needed |
+| Legal bases: contract, legal obligation, legitimate interests, consent (newsletter) | Art. 6(1)(a), (b), (c), (f). The uses are the ones listed in "What we collect" with their code above; the newsletter's double opt-in is `api/v1/contact.mjs` (confirm route) |
+| No decision by automated means alone with legal or similarly significant effects | Art. 22. Alerts and reports are information for the customer; no code refuses or prices anyone automatically except the trial checks (one trial per card and per land), which a lawyer should look at |
+| Transfers: Data Privacy Framework (with UK Extension) or standard contractual clauses (with UK Addendum or IDTA) | Art. 44-46; UK Data Protection Act 2018 and the UK's IDTA and Addendum. Which provider uses which: **to confirm** |
+| UK/EU rights: access, correction, erasure, restriction, portability, objection, withdraw consent, Art. 22 | Art. 15-22, 7(3) |
+| Answer within one month (plus two for complex requests) | Art. 12(3) |
+| Complaints: ICO (ico.org.uk/make-a-complaint, 0303 123 1113); EU authority where you live, work or the problem happened (EDPB members list) | Art. 77; ICO and EDPB websites (links not opened in this task) |
+| US rights: know/access, correct, delete, opt out of sale, sharing, targeted advertising and significant profiling, limit sensitive information, appeal, non-discrimination, authorised agent; 45 days plus 45 | CCPA as amended by CPRA (Cal. Civ. Code 1798.100 ff.) and the comprehensive laws of Virginia, Colorado, Connecticut, Utah, Texas, Oregon and others. Thresholds decide whether each applies: **to confirm with a lawyer** |
+| CCPA categories collected in the last 12 months, sources, purposes, disclosures | Cal. Civ. Code 1798.110, 1798.130; the categories map to "What we collect" above. "Geolocation data" is the land the customer enters, not a device location: the only device-location code (`api/v1/field/location.mjs`) is inherited and refused to farm roles |
+| We do not sell or share (CCPA) | Decision 7 below |
+| No minimum age | Owner decision 2026-12-29 (decision 5) |
+
 ## Decisions for the owner or a lawyer
 
 1. **Legal entity** name and address (page placeholder).
 2. **Privacy contact email** (page placeholder, used twice). Existing public addresses are `ops@report.farm` and others in `contact.html:50-80`; none is named for privacy.
-3. **Jurisdiction and governing law**; which laws the notice is written for (GDPR / UK GDPR, CCPA/CPRA and other US state laws). Rights wording, legal bases (GDPR), "sale/share" definitions (CCPA), and how to complain to a regulator are left as a placeholder.
-4. **International transfers.** Stripe, Resend, Cloudflare, Anthropic, Google and AWS are outside any one country; where the app, database, Keycloak, AlphaGeo and backups are hosted is not in the code. Needed for GDPR wording.
-5. **Children.** No age check exists in sign-up or contact. Decide a minimum age and say it.
+3. **Jurisdiction and governing law.** Decided 2026-12-29: the notice is written for the US (state privacy laws), the UK GDPR and the EU GDPR. The page now carries draft wording for legal bases, rights, appeals, the CCPA categories and "sell/share", and complaints to the ICO or an EU authority. **To confirm with a lawyer** (yellow boxes on the page): each legal basis; controller or processor for buyers' supplier data; whether a UK or EU representative (Art. 27) or a data protection officer is needed; our lead EU authority; which US state laws apply (most only above a size or data threshold) and whether to give the rights to everyone in the US anyway; the answer times; whether any farm location is "precise geolocation"; how long the record of actions may be kept; how changes are announced. Governing law is still open.
+4. **International transfers.** Stripe, Resend, Cloudflare, Anthropic and AWS are outside any one country (Google is no longer contacted: fonts are self-hosted since 2026-12-29). The hosted demo runs on the same machine as the AlphaGeo gateway, with the upload store (MinIO) there too (`docs/core/hosted-demo-plan.md`); its country is a page placeholder. The page names the Data Privacy Framework (with the UK Extension) or standard contractual clauses (with the UK Addendum or IDTA) as the safeguards; **to confirm with a lawyer** per provider.
+5. **Children.** Decided 2026-12-29 by the owner: the notice states **no minimum age**. No age check exists in sign-up or contact, and the page has no age line. Revisit only if the owner changes this.
 6. **AlphaGeo and Stripe after closing**: confirm AlphaGeo is run by the same business, where it is hosted, and what it keeps (it stores AOI polygons and names in `app_meta.aoi`, and receives typed addresses and pins). Closing an account does not delete the AOIs at AlphaGeo or the Stripe customer record (email, billing address, name, tax id, invoices); only subscriptions are cancelled. Either build a gateway AOI delete and a Stripe customer delete in `close-account.mjs`, or keep the page's sentence saying they are not deleted.
-7. **"We do not sell your data"**: true of the code read (no data passed for money; partner offers are paid placements that receive nothing about customers). A lawyer should confirm the sentence under CCPA's broad "sell/share" definitions, given the paid partner shelf, Google Fonts and EOX tile requests.
+7. **"We do not sell your data"**: true of the code read (no data passed for money; partner offers are paid placements that receive nothing about customers). A lawyer should confirm the sentence under CCPA's broad "sell/share" definitions, given the paid partner shelf and the EOX tile requests (Google Fonts is gone since 2026-12-29). The page's US section repeats it with a yellow box.
 8. **Retention gaps** (page shows yellow boxes):
    - `platform.trial_land` rows are never deleted, only ignored after 12 months; they also survive account erasure by design. Decide a deletion date (a prune like `trial_card_prune`).
    - `platform.signup` rows with no account (refused, already-exists) are never deleted.
@@ -410,7 +441,7 @@ the CSP no longer has.
 15. **Buyers' supplier data**: buyers enter third parties' contact details and farm outlines. Decide who is controller/processor for that data and say it (lawyer).
 16. **Staff access**: the page says staff can open an account to help. Decide whether to say when, and whether that is logged.
 17. **Server logs**: where they are kept and for how long. Emails sent with no account (contact form, newsletter confirmation, register/reset) print the recipient address to the server log (`email/notify.mjs:38-40`); the page does not mention logs yet.
-18. **Upload store**: provider and country of `MINIO_ENDPOINT` (needed with decision 4).
+18. **Upload store**: decided 2026-12-29: our own MinIO on the AlphaGeo gateway machine (`MINIO_ENDPOINT`, `docs/15_DEPLOYMENT.md`), so no outside provider. Its country is the server's (decision 4).
 19. **Public data wording** (gateway plan R1): approve, change or shorten "Public data we use and what we send" above. The page's section says the same and carries a yellow box until approved. Decide whether to name each agency's programme, as drafted, or only the agencies.
 20. **Credits on screen**: done (owner decision 2026-12-26). Paths are under `app/`. The words are in one place, `src/crm/components/farm/credit-words.ts`, drawn by `src/crm/components/farm/Credits.tsx` (muted 11px text, both themes); the report rule is `api/v1/farm/copernicus-notice.mjs`. Tested in `tests/unit/screen-credits.test.mjs` and `tests/integration/field-report.test.mjs`.
     - **Copernicus**, "Contains modified Copernicus Sentinel data [years]", the years taken from the readings shown (oldest first, each once; no notice when no reading has a date, never a fixed year). Panels: crop health `src/crm/components/farm/CropHealthPanel.tsx:139`, field watch `src/crm/features/field-watch/index.tsx:135`, pasture `src/crm/features/livestock/PasturePanel.tsx:125`, green cover `src/crm/features/stewardship/GreenCoverPanel.tsx:64`. Report source lines, built on the server, so stored, shared and printed reports carry it: executive `api/v1/farm/report-executive-rules.mjs:142` (passes in the period), field `api/v1/farm/report-field.mjs:103` (readings drawn), attention `api/v1/farm/features/attention/report.mjs:34` (each field's newest reading), command `api/v1/farm/features/report-command/rules.mjs:254` (each farm's newest reading). Reports stored before this change keep their old source lines: they are never recalculated.

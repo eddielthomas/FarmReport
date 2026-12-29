@@ -140,13 +140,14 @@ of its own answer), and not on API answers, so no answer carries two policies.
 
 | Value | Headers |
 |---|---|
-| `report`, also unset or empty (the default, unchanged) | `Content-Security-Policy: frame-ancestors 'none'` (enforced: framing only, cannot break maps or fonts) and `Content-Security-Policy-Report-Only: <CSP_POLICY>` |
-| `enforce` | `Content-Security-Policy: <CSP_POLICY>` only (it includes `frame-ancestors 'none'`) |
+| `enforce`, also unset or empty on a server (`isProduction`: any `NODE_ENV` but `development` and `test`; owner's decision 2026-12-29, launch enforced) | `Content-Security-Policy: <CSP_POLICY>` only (it includes `frame-ancestors 'none'`) |
+| `report`, also unset or empty in development and tests | `Content-Security-Policy: frame-ancestors 'none'` (enforced: framing only, cannot break maps or fonts) and `Content-Security-Policy-Report-Only: <CSP_POLICY>`. On a server: the way back if a page breaks (`check-settings.mjs` warns) |
 | anything else | outside development the API refuses to start (`startupProblems`: `CSP_MODE must be report or enforce`), `check-settings.mjs` refuses the file, and Caddy refuses to start (`File to import not found: csp_<word>`); in development it means `report` |
 
-compose writes `${CSP_MODE:-report}`, so an empty value is `report`; Caddy on its own would refuse
-an empty one (`csp_`). Switching a server to `enforce` is the owner's decision
-(`docs/15_DEPLOYMENT.md`, decision 9). There is still no report collector (`report-uri`), so in
+compose writes `${CSP_MODE:-enforce}` (web, worker and the proxy), and the Caddyfile imports
+`csp_{$CSP_MODE:enforce}`, so an empty value is `enforce` everywhere on a server; Caddy on its own
+would refuse an empty one (`csp_`). Owner's decision 2026-12-29: production launches enforced;
+development stays on report (`docs/15_DEPLOYMENT.md`, decision 9). There is still no report collector (`report-uri`), so in
 `report` mode the reports show only in each visitor's browser console.
 
 **The policy** (`CSP_POLICY` in `hardening.mjs`). What it allows and why:
@@ -154,8 +155,8 @@ an empty one (`csp_`). Switching a server to `enforce` is the owner's decision
 | Directive | Allows | Because |
 |---|---|---|
 | `script-src` | `'self' 'unsafe-inline' 'wasm-unsafe-eval'`, `challenges.cloudflare.com` | the pages' own inline scripts; WebAssembly in Cesium's workers; Turnstile. No `'unsafe-eval'` and no `blob:`: the build takes both out of Cesium (below). No `unpkg.com` any more: only pictures come from there |
-| `style-src` | `'self' 'unsafe-inline'`, `fonts.googleapis.com` | inline styles, Google Fonts CSS |
-| `font-src` | `'self' data:`, `fonts.gstatic.com` | Google Fonts files (map label glyphs are fetched, so they are `connect-src`) |
+| `style-src` | `'self' 'unsafe-inline'` | inline styles and our own `/fonts/fonts.css` |
+| `font-src` | `'self' data:` | our own font files (`app/public/fonts/`, self-hosted since 2026-12-29; Google Fonts removed). Map label glyphs are fetched, so they are `connect-src` |
 | `img-src` | `'self' data: blob:`, EOX satellite tiles (`tiles.maps.eox.at`), USGS imagery (`basemap.nationalmap.gov`), OpenFreeMap (`tiles.openfreemap.org`), `tile.openstreetmap.org` (only the HD 3D "streets" option), `s3.amazonaws.com` (terrain tiles), `unpkg.com` (the three-globe textures of the dashboard's globe) | map tiles drawn as pictures, textures |
 | `connect-src` | `'self'` (also same-host websockets) and the same tile hosts, `challenges.cloudflare.com`, `graph.mapillary.com` | MapLibre and Cesium fetch tiles, styles, glyphs and sprites; Turnstile; the dashboard's street-view search (`src/engines/map-2d.js`) |
 | `worker-src` | `'self' blob:` | MapLibre starts its worker from a `blob:`; Cesium's from `/cesium/Workers/` |

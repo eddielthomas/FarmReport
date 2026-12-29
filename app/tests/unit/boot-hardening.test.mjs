@@ -167,11 +167,15 @@ describe('headers on every answer', () => {
     assert.match(h['permissions-policy'], /camera=\(\)/);
     assert.equal(h['strict-transport-security'], undefined, 'no HSTS in development');
   });
-  test('the full policy only reports, and allows what the maps and fonts need', () => {
-    const csp = securityHeaders({})['content-security-policy-report-only'];
-    for (const host of ['https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://tiles.maps.eox.at', 'https://basemap.nationalmap.gov', 'https://challenges.cloudflare.com']) {
+  test('in development the full policy only reports, and allows what the maps need', () => {
+    const csp = securityHeaders({ NODE_ENV: 'development' })['content-security-policy-report-only'];
+    for (const host of ['https://tiles.maps.eox.at', 'https://basemap.nationalmap.gov', 'https://challenges.cloudflare.com']) {
       assert.ok(csp.includes(host), host);
     }
+    // The fonts are ours (app/public/fonts, owner's decision 2026-12-29): no Google host at all.
+    assert.doesNotMatch(csp, /fonts\.googleapis\.com|fonts\.gstatic\.com|google/i);
+    assert.match(csp, /style-src 'self' 'unsafe-inline';/);
+    assert.match(csp, /font-src 'self' data:;/);
     assert.match(csp, /object-src 'none'/);
     // Hosts the older map screens use (found by grep of src/ and dashboard.html).
     assert.match(csp, /frame-src[^;]*https:\/\/www\.mapillary\.com/);
@@ -199,11 +203,24 @@ describe('headers on every answer', () => {
     assert.match(dir('worker-src'), /^'self' blob:$/, 'MapLibre starts its worker from a blob:');
     assert.match(CSP_POLICY, /frame-ancestors 'none'/);
   });
-  test('CSP_MODE: report by default, enforce on request, nothing else', () => {
+  test('CSP_MODE: enforce by default on a server, report in development and tests, report on request', () => {
     assert.deepEqual([...CSP_MODES], ['report', 'enforce']);
-    for (const v of [undefined, '', 'report', 'Enforce', 'on', '1']) assert.equal(cspMode({ CSP_MODE: v }), 'report', String(v));
-    assert.equal(cspMode({ CSP_MODE: 'enforce' }), 'enforce');
-    const report = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm' });
+    // Unset or empty: a server enforces (owner's decision 2026-12-29); a laptop and tests report.
+    for (const v of [undefined, '']) {
+      for (const env of ['production', 'staging', undefined]) assert.equal(cspMode({ NODE_ENV: env, CSP_MODE: v }), 'enforce', `${env}: ${v}`);
+      for (const env of ['development', 'test']) assert.equal(cspMode({ NODE_ENV: env, CSP_MODE: v }), 'report', `${env}: ${v}`);
+    }
+    for (const env of ['production', 'development', 'test']) {
+      assert.equal(cspMode({ NODE_ENV: env, CSP_MODE: 'enforce' }), 'enforce', env);
+      // report: the way back on a server if a page breaks.
+      assert.equal(cspMode({ NODE_ENV: env, CSP_MODE: 'report' }), 'report', env);
+    }
+    // Any other word means report (in development; a server refuses to start, below).
+    for (const v of ['Enforce', 'on', '1']) assert.equal(cspMode({ NODE_ENV: 'development', CSP_MODE: v }), 'report', v);
+    const unset = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm' });
+    assert.equal(unset['content-security-policy'], CSP_POLICY, 'a server enforces when CSP_MODE is unset');
+    assert.equal(unset['content-security-policy-report-only'], undefined);
+    const report = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm', CSP_MODE: 'report' });
     assert.equal(report['content-security-policy'], "frame-ancestors 'none'");
     assert.equal(report['content-security-policy-report-only'], CSP_POLICY);
     const enforce = securityHeaders({ NODE_ENV: 'production', APP_ORIGIN: 'https://a.farm', CSP_MODE: 'enforce' });

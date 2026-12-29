@@ -53,6 +53,9 @@ const EMAIL = /^[^\s@<>]+@[a-z0-9.-]+\.[a-z]{2,63}$/i;
 // "Name <a@b.c>" or a bare address.
 const SENDER = /^(?:[^<>]{1,100}<[^\s@<>]+@[a-z0-9.-]+\.[a-z]{2,63}>|[^\s@<>]+@[a-z0-9.-]+\.[a-z]{2,63})$/i;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+// A Docker service name on a network of this machine, such as minio (compose.gateway-host.yml).
+const SERVICE = /^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$/;
+const RESEND_SMTP = 'smtp.resend.com';
 
 const given = (env, k) => typeof env[k] === 'string' && env[k].trim() !== '';
 
@@ -111,6 +114,15 @@ export function checkSettings(env) {
     if (given(env, k) && !/^(true|false)$/.test(env[k])) bad(`${k} must be true or false.`);
   }
   if (env.SMTP_AUTH === 'true' && !(given(env, 'SMTP_USER') && given(env, 'SMTP_PASSWORD'))) bad('SMTP_AUTH is true but SMTP_USER or SMTP_PASSWORD is not set.');
+  // Resend's SMTP for Keycloak (owner decision 2026-12-29; docs/15_DEPLOYMENT.md, "Email").
+  if (given(env, 'SMTP_HOST') && env.SMTP_HOST.trim().toLowerCase() === RESEND_SMTP) {
+    if (env.SMTP_AUTH !== 'true') bad('SMTP_HOST is Resend: SMTP_AUTH must be true.');
+    if (given(env, 'SMTP_USER') && env.SMTP_USER.trim() !== 'resend') bad('SMTP_HOST is Resend: SMTP_USER must be the word resend.');
+    if (given(env, 'SMTP_PASSWORD') && !/^re_\S+$/.test(env.SMTP_PASSWORD.trim())) bad('SMTP_HOST is Resend: SMTP_PASSWORD must be a Resend API key (it starts with re_).');
+    if (given(env, 'SMTP_PORT') && env.SMTP_PORT !== '587') bad('SMTP_HOST is Resend: use SMTP_PORT=587 with SMTP_STARTTLS=true (465 needs TLS from the first byte, which the realm does not switch on).');
+    if (env.SMTP_STARTTLS !== 'true') bad('SMTP_HOST is Resend: SMTP_STARTTLS must be true.');
+  }
+  if (given(env, 'RESEND_API_KEY') && !/^re_\S+$/.test(env.RESEND_API_KEY.trim())) warn('RESEND_API_KEY does not start with re_: is it a Resend API key?');
 
   if (given(env, 'EMAIL_FROM') && !SENDER.test(env.EMAIL_FROM.trim())) bad('EMAIL_FROM must be an address, or a name followed by <address>.');
   for (const k of ['EMAIL_REPLY_TO', 'EMAIL_INTERNAL_TO']) {
@@ -135,16 +147,24 @@ export function checkSettings(env) {
     if (env.TRIAL_CARD_SECRET.length < 32) bad('TRIAL_CARD_SECRET must be at least 32 characters.');
   } else warn('TRIAL_CARD_SECRET is not set: trials cannot check a card, so self sign-up stays off.');
   // The Content Security Policy on the screens and the API (docs/core/boot-hardening.md). Empty
-  // means report. The proxy refuses to start on any other word; this says why first.
-  if (given(env, 'CSP_MODE') && !/^(report|enforce)$/.test(env.CSP_MODE)) bad('CSP_MODE must be report (the default: browsers only report) or enforce (browsers block what the policy does not allow).');
+  // means enforce (owner's decision, 2026-12-29). The proxy refuses to start on any other
+  // word; this says why first.
+  if (given(env, 'CSP_MODE') && !/^(report|enforce)$/.test(env.CSP_MODE)) bad('CSP_MODE must be report (browsers only report) or enforce (the default: browsers block what the policy does not allow).');
+  if (given(env, 'CSP_MODE') && env.CSP_MODE === 'report') warn('CSP_MODE=report: browsers only report what the Content Security Policy would block. Launch is enforced; go back to enforce once the page is fixed.');
   if (given(env, 'HEALTH_TOKEN') && env.HEALTH_TOKEN.length < 16) bad('HEALTH_TOKEN must be at least 16 characters (it is compared as a secret).');
   // The file store (field uploads) is outside the stack: all of its connection or none.
   const store = ['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY'];
   if (store.some((k) => given(env, k)) && !store.every((k) => given(env, k))) bad('MINIO_ENDPOINT, MINIO_ACCESS_KEY and MINIO_SECRET_KEY go together: set all three or none.');
-  if (given(env, 'MINIO_ENDPOINT') && !HOST.test(env.MINIO_ENDPOINT.trim())) bad('MINIO_ENDPOINT must be a plain host name (no https://, no path, no port: the port is MINIO_PORT).');
+  const storeHost = given(env, 'MINIO_ENDPOINT') ? env.MINIO_ENDPOINT.trim() : '';
+  // A one-word name is a Docker service on this machine (the gateway's MinIO, joined by
+  // compose.gateway-host.yml); anything else must be a full host name.
+  const storeLocal = SERVICE.test(storeHost);
+  if (storeHost && !HOST.test(storeHost) && !storeLocal) bad('MINIO_ENDPOINT must be a plain host name, or a Docker service name such as minio (no https://, no path, no port: the port is MINIO_PORT).');
+  else if (storeHost && !storeLocal && PLACEHOLDER.test(storeHost)) bad('MINIO_ENDPOINT is still a placeholder or local name.');
   if (given(env, 'MINIO_PORT') && !(/^\d{2,5}$/.test(env.MINIO_PORT) && Number(env.MINIO_PORT) <= 65535)) bad('MINIO_PORT must be a port number.');
   if (given(env, 'MINIO_SSL') && !/^(true|false)$/.test(env.MINIO_SSL)) bad('MINIO_SSL must be true or false.');
-  if (given(env, 'MINIO_ENDPOINT') && env.MINIO_SSL !== 'true') warn('MINIO_SSL is not true: field uploads would cross the network unencrypted.');
+  if (storeHost && storeLocal) warn(`MINIO_ENDPOINT is the Docker service ${storeHost}: start the stack with deploy/compose.gateway-host.yml as well, or web cannot reach it.`);
+  else if (storeHost && env.MINIO_SSL !== 'true') warn('MINIO_SSL is not true: field uploads would cross the network unencrypted.');
   if (!given(env, 'MINIO_ENDPOINT')) warn('No file store (MINIO_ENDPOINT): field uploads are not available; nothing a farm customer uses needs it.');
   if (given(env, 'ACME_EMAIL') && !EMAIL.test(env.ACME_EMAIL.trim())) bad('ACME_EMAIL must be an email address (the certificate authority writes there about certificate problems).');
   checkGeocoder(env, bad, warn);

@@ -8,7 +8,8 @@
 //   startupProblems(env)  { errors, warnings }: the server refuses to start on any error.
 //   corsOrigin(env)       the one origin allowed to read answers from another page.
 //   securityHeaders(env)  headers set on every answer (API and pages).
-//   cspMode(env)          'report' (default) or 'enforce': how CSP_POLICY is sent (CSP_MODE).
+//   cspMode(env)          'enforce' or 'report': how CSP_POLICY is sent (CSP_MODE; unset is
+//                         enforce on a server, report in development and tests).
 //   publicBody(code, body, env)  a 5xx answer without internal text, outside development.
 //   clientIp(req, env)    the caller's address; X-Forwarded-For only with TRUST_PROXY=1.
 //
@@ -132,8 +133,8 @@ export function corsOrigin(env = process.env) {
 
 // The Content Security Policy of the pages. Checked in a browser on every page on 2026-12-29
 // (docs/core/boot-hardening.md, "Browser check"): no violations, in development and in the
-// production build. How it is sent is CSP_MODE's choice (cspMode below): report-only by
-// default, enforced when the owner says so. On a server the pages come from the proxy, which
+// production build. How it is sent is CSP_MODE's choice (cspMode below): enforced on a
+// server unless CSP_MODE=report (owner's decision, 2026-12-29), report-only in development. On a server the pages come from the proxy, which
 // sends this same text (deploy/Caddyfile; tests/unit/hosting-files.test.mjs compares them);
 // this process sends it on its own answers.
 // No 'unsafe-eval' and no blob: scripts: the build takes both out of Cesium
@@ -148,8 +149,8 @@ export function corsOrigin(env = process.env) {
 export const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob: https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://unpkg.com",
   "connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://challenges.cloudflare.com https://graph.mapillary.com",
   "worker-src 'self' blob:",
@@ -160,13 +161,19 @@ export const CSP_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-// CSP_MODE: how the policy is sent. 'report' (the default, also when unset or empty): as
-// Content-Security-Policy-Report-Only, so a browser only reports what it would block, plus an
-// enforced frame-ancestors 'none'. 'enforce': as Content-Security-Policy, so the browser
-// blocks it. Any other word stops the server outside development (startupProblems); in
-// development it means report. Switching a server to enforce is the owner's decision.
+// CSP_MODE: how the policy is sent. 'enforce': as Content-Security-Policy, so the browser
+// blocks what it does not allow. 'report': as Content-Security-Policy-Report-Only, so a
+// browser only reports it, plus an enforced frame-ancestors 'none'. Unset or empty: enforce
+// on a server (isProduction; the owner decided on 2026-12-29 to launch enforced), report in
+// development and tests. Any other word stops the server outside development
+// (startupProblems); in development it means report. CSP_MODE=report on a server is the
+// way back if a page breaks.
 export const CSP_MODES = Object.freeze(['report', 'enforce']);
-export const cspMode = (env = process.env) => (env.CSP_MODE === 'enforce' ? 'enforce' : 'report');
+export const cspMode = (env = process.env) => {
+  if (env.CSP_MODE === 'enforce') return 'enforce';
+  if (env.CSP_MODE == null || env.CSP_MODE === '') return isProduction(env) ? 'enforce' : 'report';
+  return 'report';
+};
 
 export function securityHeaders(env = process.env) {
   const h = {
