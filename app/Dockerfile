@@ -108,11 +108,19 @@ COPY services ./services
 # It imports scripts/lib/safety.mjs, so that folder ships with it.
 COPY scripts/grant-access.mjs ./scripts/grant-access.mjs
 COPY scripts/lib ./scripts/lib
+# FEMA's building files: the loader and the yearly refresh, run by staff on the server
+# (docs/core/hosted-demo-plan.md, "F2"; docs/features/structures.md). They need only
+# scripts/lib and pg. FEMA's zips need GDAL or fema-convert.py's pyogrio, which the image
+# does not have: convert them to .geojsonl on the host first. The demo loader
+# (scripts/demo) is NOT shipped: it is for the development machine only.
+COPY scripts/data ./scripts/data
 COPY --from=build /srv/app/dist ./dist
 
-# Uploads (UPLOAD_DIR / GIS_UPLOAD_DIR default under ./uploads) are the only place the
-# app writes; deploy/compose.yml mounts a volume there.
-RUN mkdir -p /srv/app/uploads && chown node:node /srv/app/uploads
+# The only places the app writes, each a volume in deploy/compose.yml:
+#   uploads    UPLOAD_DIR / GIS_UPLOAD_DIR (default ./uploads)
+#   /srv/eox-tiles  EOX_TILE_CACHE_DIR, the EOX satellite tile cache (docs/core/eox-tile-cache.md)
+# A new named volume takes its owner from the folder here, so node can write to it.
+RUN mkdir -p /srv/app/uploads /srv/eox-tiles && chown node:node /srv/app/uploads /srv/eox-tiles
 
 USER node
 EXPOSE 4100

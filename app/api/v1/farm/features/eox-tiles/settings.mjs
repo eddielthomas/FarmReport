@@ -11,6 +11,7 @@
 //                               anywhere else, so a server can only ever ask EOX itself
 // =============================================================================
 
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EOX_HOST } from './rules.mjs';
@@ -40,4 +41,21 @@ export function readSettings(env = process.env) {
     upstream,
     refused,
   };
+}
+
+// Can this process keep tiles in the folder? Made if missing, then a file written and removed.
+// Returns null, or a sentence for the log (the status then says cache_folder_refused). Run
+// once per process (feature.mjs): without it, a folder that cannot be written (a server with
+// no volume, where the default lies inside the read-only code) would fetch every tile from
+// EOX on every view and store none, which is what the cache exists to avoid.
+export function folderProblem(dir) {
+  const probe = join(dir, `.probe-${process.pid}`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(probe, '');
+    rmSync(probe, { force: true });
+    return null;
+  } catch (e) {
+    return `EOX_TILE_CACHE_DIR (${dir}) cannot be written to (${e?.code ?? e?.message ?? e}): the tile cache stays off and maps keep loading EOX directly. On a server, mount a volume there (deploy/compose.yml, eox_tiles)`;
+  }
 }

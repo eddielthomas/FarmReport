@@ -75,7 +75,8 @@ stays off in production (it must: it lets anyone in as anyone).
 3. Copy the dump to the server (`scp`) and restore it, as `docs/15_DEPLOYMENT.md`, "The
    hosted demo", already describes: stop proxy, web and worker; `pg_restore --clean`; delete
    queued emails; `up -d` (which re-runs migrate and db-setup).
-4. **Clean what came along** (one `psql` session as `farm_owner`, before the proxy starts).
+4. **Clean what came along**: `deploy/demo-cleanup.sql`, as `farm_owner`, before the proxy
+   starts (written and tested 2026-12-29; command and details in "After the restore" below).
    The demo database carries development leftovers that should not be on a public server:
    - 26 seeded people at `@….demo` and `@….local`, **14 of them `platform:admin`**, including
      one in each `demo-plan-*` account (`admin@demo-plan-trial.demo` and so on). db-setup
@@ -88,16 +89,54 @@ stays off in production (it must: it lets anyone in as anyone).
    - The trial account's clock: `demo-plan-trial` ends its trial on **2027-01-04**. After that
      the app shows the trial as ended. Move `iam.tenant.trial_ends_at` forward for that one
      account, or show the trial plan another way (decision below).
+   The file does all four (the leads only partly, see below), plus turning off alert emails
+   to addresses that cannot receive mail.
 5. Copy over the FEMA states the demo needs (see "Data size").
 6. "First deploy" steps 10 and 11: your own staff account with `grant-access`, then check the
    switches.
 7. Delete the dump files from both machines.
 
+### After the restore: `deploy/demo-cleanup.sql`
+
+```
+docker compose -f deploy/compose.yml exec -T postgres \
+  psql -U farm_owner -d farm -v target=farm -f - < deploy/demo-cleanup.sql
+```
+
+One transaction; it prints what it changed and a line of checks that should all be 0. It
+refuses unless `-v target=` names the database it is connected to, and always refuses
+`farm_demo_test`. Run again, it changes nothing (apart from the trial clock once that runs low).
+Each choice is explained in the file. Tested on a throwaway copy of `farm_demo_test` without
+FEMA's rows (database `farm_cleanup_test`, dropped afterwards), first run:
+
+| Step | Changed |
+|---|---|
+| 1. People at `@….demo` / `@….local` | 26 made inactive; `platform:admin` removed from the 14 that had it (all seven `admin@demo-plan-*.demo` included); no sign-in links or sessions existed |
+| 2. Mail that cannot arrive | alert emails off for 40 people (the 26 above and the 14 `owner@`/`viewer@…demo-portfolio.invalid`); nothing was queued |
+| 3. Development leads | 26 of 40 deleted (13 in each of `acme-water` and `demoville-a`) |
+| 4. Capabilities calling outside | none changed: the seven on (`scan.optical`, `land-profile`, `report.land`, `weather-alerts`, `water-map`, `scan.structures`, `scan.regional`) and `auto-trace` (testing) all read free public data and stay; `assistant`, `webhooks` and `gateway-scan` were already off |
+| 5. Trial clock | `demo-plan-trial` 2027-01-04 to 14 days from the run |
+
+The second run changed nothing; all checks 0. A third run after switching `assistant` on, an
+unreviewed outside capability to testing, one seeded admin back to active and one email queued
+to an `.invalid` address put all four back (paused, paused, inactive, deleted).
+
+What it cannot do, and why:
+
+- **14 of the 40 leads stay.** Development rows in `sales.revenue_record` point at them, and that
+  table is append-only by design (trigger `revenue_no_delete`). Switching the ledger's protection
+  off for a clean-up was not done. They sit in two suspended development customers; nobody can
+  open them.
+- **The trial account's own notices** ("your trial ends in 3 days", "has ended") go to
+  `owner@demo-plan-trial.demo-portfolio.invalid` through Resend and have no per-person switch.
+  Keeping the trial from running low (re-run the file weekly, or after each restore) avoids them.
+- Capabilities are judged by the list in the file. Something calling outside that was built
+  after 2026-12-29 is paused until the file is updated or the owner switches it back on.
+
 ### Code or config changes
 
-None. All of the above is data and commands. `docs/15_DEPLOYMENT.md` already has the restore
-commands. The cleanup in step 4 should be written once as a checked SQL file (it is a few
-`UPDATE` and `DELETE` lines), so it is the same every time.
+None to the app. All of the above is data and commands: `docs/15_DEPLOYMENT.md` has the restore
+commands, and the cleanup is the checked file above, so it is the same every time.
 
 ### Security
 
@@ -210,9 +249,10 @@ in England. FEMA covers the US only.
 there are **17,444** FEMA buildings in all (RF-11 9,086; RF-05 4,174; RF-12 1,826; RF-09 1,096;
 RF-07 567; RF-10 318; RF-06 257; RF-08 120). That is roughly 5 MB, against 13 GB loaded.
 
-### Dump without the FEMA rows (shown, not run)
+### Dump without the FEMA rows
 
-`pg_dump` was **not** run for this paper. The commands:
+`pg_dump` was not run for this paper; it was run on 2026-12-29 to test `deploy/demo-cleanup.sql`
+(the dump went to a throwaway database, then was deleted). The commands:
 
 ```
 # The demo database without FEMA's rows. The pattern also matches fema_structure_edition,
@@ -223,8 +263,8 @@ docker exec farm-postgis pg_dump -U farm -d farm_demo_test -Fc --no-owner --no-a
 ```
 
 The tables and the empty state partitions come along, so the app on the server answers "no
-FEMA buildings file is loaded for CA" until one is. Estimated size: 10 to 30 MB (75 MB in the
-database, compressed, without indexes). Not measured.
+FEMA buildings file is loaded for CA" until one is. Measured 2026-12-29: **7.3 MB** (75 MB in the
+database, compressed, without indexes).
 
 ### Getting the FEMA states onto the server: three ways
 
@@ -249,7 +289,8 @@ row as data arrives, so the restore may take an hour or more (not tried).
 **F2. Run the loader on the server** (`app/scripts/data/load-fema-structures.mjs`), the way
 yearly updates should be done later. Today it cannot run there without changes:
 
-- the image does not ship `scripts/data/` (one `COPY` line in `app/Dockerfile`, its own review);
+- the image ships `scripts/data/` since 2026-12-29 (`app/Dockerfile`; the demo loader in
+  `scripts/demo/` still does not ship);
 - it needs GDAL's `ogr2ogr` for FEMA's zips, which the image does not have, so the files must
   be converted to `.geojsonl` first (on this computer or the server host);
 - the database network is internal (no internet), so files are downloaded on the host first;
@@ -309,7 +350,7 @@ demo farms are outside any US extract anyway.
 | Missing | Why it matters | Status |
 |---|---|---|
 | **The server** | everything | not bought |
-| **Image build** | `docker compose build` has never succeeded: last time Docker Hub's name lookup failed on this computer, so neither image (app, site) has been built anywhere | untested; try on the server itself, or fix DNS here first |
+| **Image build** | the app image (`runtime` target) **built on this computer on 2026-12-29**: 2.25 GB on disk, 543 MB compressed; smoke-tested without a network (node starts, the readers import, the production check refuses to start without its settings). The `site` image (Caddy with the screens) was not built | build both on the server with `docker compose build` |
 | **Domain and TLS** | two names (`APP_DOMAIN`, `AUTH_DOMAIN`, for example `app.` and `auth.`) pointing at the server; Caddy gets Let's Encrypt certificates by itself once DNS answers; `ACME_EMAIL` | domain not chosen |
 | **Email** | an SMTP account for Keycloak (password setup emails: **without it no prospect can sign in**), and a Resend key plus verified sender for the app's emails; `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_INTERNAL_TO` and the `SMTP_*` settings are required by compose | none set up |
 | **File storage** | MinIO is not in compose. Only the inherited field-upload screens use it; nothing a farm customer sees does. Default: leave `MINIO_*` empty and uploads are simply unavailable | decision: none, or an outside S3 service |
@@ -317,7 +358,7 @@ demo farms are outside any US extract anyway.
 | **`NOMINATIM_CONTACT`** | **not needed on the server.** It is only for OpenStreetMap's public server (`NOMINATIM_PUBLIC_FALLBACK`), which production refuses. The server uses our own Nominatim, which needs `NOMINATIM_PBF_URL`, `NOMINATIM_REPLICATION_URL`, `NOMINATIM_DB_PASSWORD`, then `NOMINATIM_URL=http://nominatim:8080` | nothing to do; it matters only for the development public lookup |
 | **`NWS_CONTACT`** | the US weather service asks for a contact; start-up warns without it | a website or email address |
 | **Secrets** | new values for every secret in `deploy/.env`, kept in a password manager | not made |
-| **The restore and the cleanup** | `pg_restore --clean` as `farm_owner` with PostGIS objects has not been tried; the cleanup SQL is not written | to do |
+| **The restore and the cleanup** | `pg_restore --clean` as `farm_owner` with PostGIS objects has not been tried; the cleanup is written (`deploy/demo-cleanup.sql`) and was tested on a throwaway copy here, not on a server | restore to try |
 | **Sign-in end to end** | Keycloak in production mode, its admin console through the SSH tunnel, a prospect's password email | untested |
 
 ## Recommendation

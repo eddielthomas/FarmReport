@@ -107,6 +107,9 @@ export function startupProblems(env = process.env, { signInConfigured = true } =
     const vertical = env.RWR_VERTICAL || env.OPERATIONSOS_VERTICAL || 'farm';
     if (vertical !== 'farm') errors.push(`RWR_VERTICAL must be farm in production (it is ${vertical})`);
     for (const [k, why] of Object.entries(WANTED_IN_PRODUCTION)) if (!isSet(env[k])) warnings.push(`${k} is not set: ${why}`);
+    // The EOX tile cache's folder (docs/core/eox-tile-cache.md). Its default lies inside the
+    // code, which the app may not write to, so the cache would stay off if it is switched on.
+    if (!isSet(env.EOX_TILE_CACHE_DIR)) warnings.push('EOX_TILE_CACHE_DIR is not set: if the EOX tile cache is switched on it has no lasting folder it can write to, so it stays off and maps keep loading EOX directly (deploy/compose.yml mounts the eox_tiles volume)');
     if (!cardSecret(env)) warnings.push(TRIAL_CARD_SECRET_WARNING);
     else if (isSet(env.STRIPE_SECRET_KEY) && !cardCheckConfigured(env)) warnings.push(STRIPE_API_BASE_WARNING);
   }

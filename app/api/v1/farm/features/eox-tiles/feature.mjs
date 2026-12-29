@@ -25,15 +25,19 @@ import { Busy, createGate } from './limiter.mjs';
 import { createStore } from './store.mjs';
 import { createTileService } from './service.mjs';
 import { fetchTile } from './upstream.mjs';
-import { readSettings } from './settings.mjs';
+import { folderProblem, readSettings } from './settings.mjs';
 
 export const TILES_TEMPLATE = '/api/v1/farm/tiles/eox/{z}/{x}/{y}.jpg';
 
 let service = null;
 let settings = null;
 function current() {
-  settings ??= readSettings();
-  if (settings.refused && !service) console.warn(`[eox-tiles] ${settings.refused}`);
+  if (!settings) {
+    const s = readSettings();
+    // A folder this process cannot write to keeps the cache off (reason cache_folder_refused).
+    settings = s.refused ? s : { ...s, refused: folderProblem(s.dir) };
+  }
+  if (settings.refused && !service) console.error(`[eox-tiles] ${settings.refused}`);
   service ??= createTileService({
     store: createStore({ dir: settings.dir, maxBytes: settings.maxBytes }),
     gate: createGate({ concurrency: settings.concurrency, perSecond: settings.perSecond }),

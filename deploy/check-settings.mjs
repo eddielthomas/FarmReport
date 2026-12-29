@@ -31,6 +31,7 @@ export const OPTIONAL = [
   'MINIO_ENDPOINT', 'MINIO_PORT', 'MINIO_SSL', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'MINIO_FIELD_BUCKET',
   'NOMINATIM_URL', 'NOMINATIM_PBF_URL', 'NOMINATIM_REPLICATION_URL', 'NOMINATIM_DB_PASSWORD', 'NOMINATIM_US_EXTRAS',
   'NOMINATIM_SHM_SIZE', 'NOMINATIM_MEMORY_LIMIT',
+  'EOX_TILE_CACHE_MAX_MB', 'EOX_TILE_FETCH_PER_SEC', 'EOX_TILE_FETCH_CONCURRENCY',
 ];
 
 // The secrets that must each be different and hard to guess.
@@ -143,8 +144,25 @@ export function checkSettings(env) {
   if (!given(env, 'MINIO_ENDPOINT')) warn('No file store (MINIO_ENDPOINT): field uploads are not available; nothing a farm customer uses needs it.');
   if (given(env, 'ACME_EMAIL') && !EMAIL.test(env.ACME_EMAIL.trim())) bad('ACME_EMAIL must be an email address (the certificate authority writes there about certificate problems).');
   checkGeocoder(env, bad, warn);
+  checkTileCache(env, bad);
 
   return { problems, warnings };
+}
+
+// The EOX tile cache (docs/core/eox-tile-cache.md). The app quietly uses the default for a
+// value outside these ranges (eox-tiles/settings.mjs), so a typo would go unnoticed: refuse it here.
+// The folder itself is fixed in compose.yml (the eox_tiles volume), not set in deploy/.env.
+export const TILE_CACHE_RANGES = Object.freeze({
+  EOX_TILE_CACHE_MAX_MB: [1, 1_000_000],
+  EOX_TILE_FETCH_PER_SEC: [1, 20],
+  EOX_TILE_FETCH_CONCURRENCY: [1, 8],
+});
+function checkTileCache(env, bad) {
+  for (const [k, [lo, hi]] of Object.entries(TILE_CACHE_RANGES)) {
+    if (!given(env, k)) continue;
+    const v = env[k].trim();
+    if (!/^\d+$/.test(v) || Number(v) < lo || Number(v) > hi) bad(`${k} must be a whole number from ${lo} to ${hi}.`);
+  }
 }
 
 // Find my farm's address lookup: our own Nominatim (compose profile geocoder), never the

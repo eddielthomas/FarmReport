@@ -64,6 +64,17 @@ x-app-env: &app-env
   # with --profile geocoder): http://nominatim:8080. Unset, address search says it is not
   # set up; a dropped pin and drawing still work. Never the public OpenStreetMap server.
   NOMINATIM_URL: ${NOMINATIM_URL:-}
+  # The EOX satellite tile cache (feature eox-tiles; switched off as shipped, on from the
+  # control page; docs/core/eox-tile-cache.md). The folder is the eox_tiles volume, mounted
+  # on web, the only process the proxy sends tile requests to; it survives restarts and new
+  # images. If the folder cannot be written the cache stays off and maps keep asking EOX.
+  # The two fetch limits are PER API PROCESS: each process has its own gate, so N web
+  # processes ask EOX up to N times as much. With N of them, set each limit to the total you
+  # want divided by N (rounded down, at least 1). One web process here, so as given.
+  EOX_TILE_CACHE_DIR: /srv/eox-tiles
+  EOX_TILE_CACHE_MAX_MB: ${EOX_TILE_CACHE_MAX_MB:-2048}
+  EOX_TILE_FETCH_PER_SEC: ${EOX_TILE_FETCH_PER_SEC:-4}
+  EOX_TILE_FETCH_CONCURRENCY: ${EOX_TILE_FETCH_CONCURRENCY:-2}
   # The trial card check (32+ characters). Without it self sign-up stays off.
   TRIAL_CARD_SECRET: ${TRIAL_CARD_SECRET:-}
   # Lets a monitor that sends X-Health-Token see why /readyz says not ready.
@@ -168,6 +179,8 @@ services:
       EMAIL_DRAIN_DISABLED: "1"
     volumes:
       - uploads:/srv/app/uploads
+      # EOX_TILE_CACHE_DIR. Not backed up (deploy/backup.sh): every tile can be fetched again.
+      - eox_tiles:/srv/eox-tiles
     networks:
       data: {}
       # A fixed address: the proxy lets only web and worker reach Keycloak's
@@ -334,6 +347,8 @@ networks:
 volumes:
   pgdata:
   uploads:
+  # The EOX tile cache (web only). Its owner comes from /srv/eox-tiles in the image (node).
+  eox_tiles:
   caddy_data:
   caddy_config:
   nominatim_data:
