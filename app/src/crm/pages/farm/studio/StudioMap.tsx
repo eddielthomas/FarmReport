@@ -919,9 +919,13 @@ export function StudioMap() {
               )}
             </div>
           ) : (
-            /* LEFT TOOL RAIL */
-            <div className="absolute left-3 top-1/2 z-20 -translate-y-1/2">
-              <div role="toolbar" aria-label="Map tools" aria-orientation="vertical" className="flex flex-col items-center gap-0.5 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-1.5 shadow-[var(--shadow-popover)] backdrop-blur-xl">
+            /* LEFT TOOL RAIL: centred in the height between the top of the map and the map
+               credit, which runs under the rail on a narrow map (1280 x 720), so the two never
+               meet. Up to 760 px of screen height the tool buttons are 28 px, up to 640 px 24 px
+               (TB, Div); on a screen too short even for that, the rail scrolls rather than run
+               off the map. */
+            <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center" style={{ bottom: creditUp ?? 32 }}>
+              <div role="toolbar" aria-label="Map tools" aria-orientation="vertical" className="pointer-events-auto flex max-h-full flex-col items-center gap-0.5 overflow-y-auto overscroll-contain rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-1.5 shadow-[var(--shadow-popover)] backdrop-blur-xl [scrollbar-width:thin]">
                 {railTools.map((id, i) => (
                   <React.Fragment key={id}>
                     {i > 0 && toolGroup(id) !== toolGroup(railTools[i - 1]) && <Div />}
@@ -1001,9 +1005,9 @@ type ToolDef = { label: string; title: string; icon: React.ComponentType<{ class
 
 /** A map tool button. `active` is said as pressed for tools that stay on; `big` is the phone size. */
 function TB({ active, onClick, title, icon: Icon, disabled, big }: Omit<ToolDef, 'label'> & { label?: string; big?: boolean }) {
-  return <button type="button" onClick={onClick} title={title} aria-label={title} aria-pressed={active ?? undefined} disabled={disabled} className={`grid place-items-center rounded-[var(--radius-lg)] transition disabled:opacity-40 ${big ? 'size-10' : 'size-8'} ${active ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--fg)]'}`}><Icon className={big ? 'size-5' : 'size-4'} /></button>;
+  return <button type="button" onClick={onClick} title={title} aria-label={title} aria-pressed={active ?? undefined} disabled={disabled} className={`grid place-items-center rounded-[var(--radius-lg)] transition disabled:opacity-40 ${big ? 'size-10' : 'size-8 shrink-0 [@media(min-height:641px)_and_(max-height:760px)]:size-7 [@media(max-height:640px)]:size-6'} ${active ? 'bg-[var(--accent)] text-[var(--fg-on-accent)]' : 'text-[var(--fg-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--fg)]'}`}><Icon className={big ? 'size-5' : 'size-4'} /></button>;
 }
-function Div() { return <div className="my-1 h-px w-5 bg-[var(--border)]" />; }
+function Div() { return <div className="my-1 h-px w-5 shrink-0 bg-[var(--border)] [@media(max-height:760px)]:my-0.5" />; }
 
 function TwinInspector({ sel, twins, onSelect, onUpdate, onDelete, onDuplicate, onOpenLibrary, signals, scanOpts, scanPick, setScanPick, runScanNow, scanBusy, scanMsg, bbox }: {
   sel: Twin | null; twins: Twin[]; onSelect: (id: string | null) => void;
