@@ -1,5 +1,6 @@
 // =============================================================================
-// farm-instruments/csv.mjs: reading and checking one CSV of meter, probe and rain readings.
+// farm-instruments/csv.mjs: reading and checking one CSV of meter, probe and rain readings
+// (and, since 680, electricity meter readings).
 // -----------------------------------------------------------------------------
 // The header (any order, any case; other columns are ignored and listed):
 //   instrument,kind,zone_id,depth_cm,observed_at,value,unit[,quality_ok]
@@ -9,18 +10,21 @@
 //                meter_interval what a meter delivered in the interval ending at observed_at
 //                probe          volumetric soil moisture at one fixed depth
 //                rain           rain in the interval ending at observed_at
-//   zone_id      the zone it is in (needed for meters and probes; a rain gauge may be farm-wide)
+//                energy_total   an electricity meter's register: the running total of kWh it shows
+//                energy_interval  the kWh an electricity meter recorded in the interval ending at observed_at
+//   zone_id      the zone it is in (needed for water meters and probes; a rain gauge or an
+//                electricity meter may be farm-wide)
 //   depth_cm     the probe's depth in whole centimetres; empty for meters and gauges
 //   observed_at  2026-07-01T06:00:00Z, with an offset, or the farm's own clock time
 //   value        the reading. Empty, or anything that is not a number, is a failed reading:
 //                it is kept with no value. It is never taken as zero.
 //   unit         meters: L, litres, liters, m3, gal (US gallons); probes: m3/m3, fraction, %;
-//                rain: mm, in
+//                rain: mm, in; electricity: kWh, Wh, MWh
 //   quality_ok   optional. 1 means the logger accepted the reading; anything else marks it failed.
 //
 // Rows that cannot be used at all (no instrument, unknown kind or unit, a zone that is not
 // this farm's, a time that does not exist, a duplicate) are turned away with a reason.
-// Everything is in source units converted to litres, fraction or mm; nothing is filled in.
+// Everything is in source units converted to litres, fraction, mm or kWh; nothing is filled in.
 // Pure: the feature checks zones and instruments against the database.
 // =============================================================================
 
@@ -39,15 +43,22 @@ export const KINDS = Object.freeze({
   meter_interval: { kind: 'meter_litres', mode: 'interval' },
   probe: { kind: 'probe_theta', mode: null },
   rain: { kind: 'rain_mm', mode: null },
+  energy_total: { kind: 'energy_kwh', mode: 'total' },        // 680_feat_farm-instruments__energy-meters.sql
+  energy_interval: { kind: 'energy_kwh', mode: 'interval' },
 });
-// unit → factor to litres, volumetric fraction or mm
+// unit → factor to litres, volumetric fraction, mm or kWh
 const UNITS = Object.freeze({
   meter_litres: { l: 1, litre: 1, litres: 1, liter: 1, liters: 1, m3: 1000, 'm³': 1000, gal: 3.785411784, gallon: 3.785411784, gallons: 3.785411784 },
   probe_theta: { 'm3/m3': 1, 'm³/m³': 1, fraction: 1, '%': 0.01, '%vol': 0.01 },
   rain_mm: { mm: 1, in: 25.4, inch: 25.4, inches: 25.4 },
+  energy_kwh: { kwh: 1, wh: 0.001, mwh: 1000 },
 });
 // Plausible bounds once converted. A value outside is a failed reading, kept empty.
-const BOUNDS = Object.freeze({ total: [0, 1e12], interval: [0, 1e10], probe_theta: [0, 1], rain_mm: [0, 2000] });
+const BOUNDS = Object.freeze({ total: [0, 1e12], interval: [0, 1e10], probe_theta: [0, 1], rain_mm: [0, 2000],
+  energy_total: [0, 1e10], energy_interval: [0, 1e6] });   // kWh: a farm pump uses far less than 1 GWh between readings
+const boundsOf = (kind, mode) => (kind === 'energy_kwh' ? BOUNDS[`energy_${mode}`] : BOUNDS[mode ?? kind]);
+// A rain gauge or an electricity meter may be farm-wide; water meters and probes are in a zone.
+const ZONE_OPTIONAL = new Set(['rain_mm', 'energy_kwh']);
 
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._:/#-]{0,63}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,7 +152,7 @@ export function readCsv(text, { tz, now = Date.now(), zones = null, known = new 
     if (!Object.hasOwn(UNITS[kind], unit)) { no('unknown_unit'); continue; }
     const zoneText = col(cells, 'zone_id');
     if (zoneText && !UUID.test(zoneText)) { no('invalid_zone'); continue; }
-    if (!zoneText && kind !== 'rain_mm') { no('missing_zone'); continue; }
+    if (!zoneText && !ZONE_OPTIONAL.has(kind)) { no('missing_zone'); continue; }
     const depthText = col(cells, 'depth_cm');
     let depthCm = null;
     if (kind === 'probe_theta') {
@@ -159,7 +170,7 @@ export function readCsv(text, { tz, now = Date.now(), zones = null, known = new 
     if (seen.has(key)) { no('duplicate_row'); continue; }
     shape.set(label, form);
     seen.add(key);
-    const v = readValue(col(cells, 'value'), UNITS[kind][unit], BOUNDS[mode ?? kind]);
+    const v = readValue(col(cells, 'value'), UNITS[kind][unit], boundsOf(kind, mode));
     const qText = col(cells, 'quality_ok');
     const flagged = Object.hasOwn(h.index, 'quality_ok') && qText !== '1';
     if (v.failed) failed.push({ line, reason: v.failed });

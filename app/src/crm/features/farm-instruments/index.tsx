@@ -14,7 +14,7 @@ import { showsResearchData } from '@crm/components/farm/credit-words';
 import type { FeatureUi } from '../registry';
 
 interface Instrument {
-  id: string; label: string; kind: 'meter_litres' | 'probe_theta' | 'rain_mm'; meter_mode: 'total' | 'interval' | null;
+  id: string; label: string; kind: 'meter_litres' | 'probe_theta' | 'rain_mm' | 'energy_kwh'; meter_mode: 'total' | 'interval' | null;
   zone_id: string | null; zone_name: string | null; depth_cm: number | null; origin: string;
   readings: number; failed: number; first_at: string | null; last_at: string | null;
 }
@@ -28,11 +28,11 @@ interface Page {
   instruments: Instrument[]; imports: Import[]; format: { header: string; maxRows: number; maxBytes: number };
 }
 
-const KIND: Record<string, string> = { meter_litres: 'Water meter', probe_theta: 'Soil probe', rain_mm: 'Rain gauge' };
+const KIND: Record<string, string> = { meter_litres: 'Water meter', probe_theta: 'Soil probe', rain_mm: 'Rain gauge', energy_kwh: 'Electricity meter' };
 const ORIGIN: Record<string, string> = { public_reference: 'Public research data, shown as an example', simulated: 'Simulated example, not a real farm' };
 const ROW: Record<string, string> = {
   missing_instrument: 'no instrument name', invalid_instrument: 'instrument name not allowed', unknown_kind: 'kind not known',
-  unknown_unit: 'unit not known', invalid_zone: 'zone is not a zone id', missing_zone: 'meters and probes need a zone',
+  unknown_unit: 'unit not known', invalid_zone: 'zone is not a zone id', missing_zone: 'water meters and probes need a zone',
   unknown_zone: 'zone is not on this farm', invalid_depth: 'probe depth missing or wrong', depth_not_allowed: 'only probes have a depth',
   invalid_time: 'time not readable', time_does_not_exist: 'that clock time was skipped when the clocks went forward',
   time_ambiguous: 'that clock time happened twice when the clocks went back; add the offset', time_too_old: 'time before 2000',
@@ -213,7 +213,7 @@ function Upload({ farmId, format, changed }: { farmId: string; format: Page['for
         <div className="mt-1 space-y-1 leading-relaxed">
           <p>The first line names the columns:</p>
           <code className="block overflow-x-auto whitespace-pre rounded bg-[var(--surface-sunken)] p-1.5 text-[12px] text-[var(--fg)]">{format.header}</code>
-          <p>Kind is meter_total (the running total a meter shows), meter_interval (water since the last reading), probe or rain. Meters and probes need the zone they are in. Probes need their depth in centimetres. Times with an offset, like 2026-07-01T06:00:00Z, are safest; a time without one is read as this farm's clock. An empty or unreadable value is kept as a failed reading, never as zero. Up to {format.maxRows.toLocaleString('en-US')} rows a file.</p>
+          <p>Kind is meter_total (the running total a meter shows), meter_interval (water since the last reading), probe or rain. For a pump's electricity meter, energy_total (the running total of kWh) or energy_interval (kWh since the last reading), in kWh, Wh or MWh. Water meters and probes need the zone they are in; a rain gauge or an electricity meter may be left without one. Probes need their depth in centimetres. Times with an offset, like 2026-07-01T06:00:00Z, are safest; a time without one is read as this farm's clock. An empty or unreadable value is kept as a failed reading, never as zero. Up to {format.maxRows.toLocaleString('en-US')} rows a file.</p>
         </div>
       </details>
     </form>

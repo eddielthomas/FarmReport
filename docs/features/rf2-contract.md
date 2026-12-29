@@ -28,7 +28,7 @@ notify.py, gateway.py, fixture.csv, gallipoli.csv). The owner's decisions (2026-
 
 `farm.instrument_reading` (package C, migration 657):
 `id uuid, tenant_id uuid, farm_id uuid, zone_id uuid NULL, instrument_id uuid,
-kind text ('meter_litres' | 'probe_theta' | 'rain_mm'), depth_cm int NULL,
+kind text ('meter_litres' | 'probe_theta' | 'rain_mm' | 'energy_kwh' (680, a pump's electricity meter)), depth_cm int NULL,
 value double precision NULL (NULL = failed reading, never 0),
 observed_at timestamptz (UTC), local_day date (farm-local), quality_ok boolean,
 origin text, source_id text, import_id uuid`.
