@@ -54,6 +54,7 @@ import { corsOrigin, isDevelopment } from '../lib/hardening.mjs';
 import { TWIN_MAX_BYTES, checkTwin, validAoi, validProject } from './gateway/twins-check.mjs';
 import { rf2On } from './features/_rf2/shared.mjs';
 import { access } from '../platform/catalogue.mjs';
+import { hasAddress, middleOf, pointInAccountArea, withoutAddresses } from './account-area.mjs';
 
 // The most a relayed answer may hold. Larger answers are refused as not answering.
 const RELAY_MAX_BYTES = 16 * 1024 * 1024;
@@ -239,10 +240,39 @@ export async function surfaceMenu(req, res, url) {
 // Shared POST → /api/gis/parcel with a JSON body (point or address). The gateway
 // returns {ok, parcel:Feature|null, twinSeed, source, tier, area_ha, ...}; the
 // client normalizes it.
-async function parcelPost(req, res, body, label) {
-  if (!farmGate(req, res, 'farm.profile.read', 'farm:view')) return;
+//
+// Find my farm is part of setting up a farm, so only people who may set one up ask
+// (farm.profile.write or farm:onboard). The address rule (owner, 2026-12-29; see
+// farm/account-area.mjs): the parcel's outline always comes back, because it is the farm
+// being set up; every address field in the answer (addressAtPoint, twinSeed.config.address,
+// a parcel's site address, FEMA's PROP_*, ...) only when the pin, and the parcel's middle,
+// are inside the account's area. Otherwise they are removed and address_withheld is true.
+// An answer that cannot be read, so cannot be cleaned, is not passed on.
+async function parcelPost(req, res, body, label, pin = null) {
+  if (!farmGate(req, res, 'farm.profile.write', 'farm:onboard')) return;
   if (!configured()) return unconfigured(res);
-  return relay(res, await callGateway(GW_PARCEL, { method: 'POST', body: JSON.stringify(body) }), label);
+  const result = await callGateway(GW_PARCEL, { method: 'POST', body: JSON.stringify(body) });
+  if (result.failed || !result.ok) return relay(res, result, label);
+  let parsed;
+  try { parsed = JSON.parse(result.text); } catch {
+    logFailure(label, 'gateway answered with something that is not JSON');
+    const a = unreachableAnswer({ timedOut: false });
+    return send(res, a.status, a.body);
+  }
+  if (!hasAddress(parsed)) return relay(res, result, label);
+  const middle = middleOf(parsed?.parcel?.geometry ?? parsed?.twinSeed?.geom ?? parsed?.boundary ?? parsed?.geometry);
+  const points = [pin, middle].filter(Boolean);
+  let inside = points.length > 0;
+  for (const pt of points) {
+    if (!inside) break;
+    try { inside = (await pointInAccountArea(req, pt.lat, pt.lon)).inside; } catch (err) {
+      logFailure(label, `account area check failed: ${err?.message ?? err}`); inside = false;
+    }
+  }
+  if (inside) return relay(res, result, label);
+  const kept = withoutAddresses(parsed);
+  if (kept && typeof kept === 'object' && !Array.isArray(kept)) kept.address_withheld = true;
+  return relay(res, { ...result, text: JSON.stringify(kept) }, label);
 }
 
 // --- GET /farm/gw/parcel?lat=<>&lon=<> -------------------------------------
@@ -254,7 +284,7 @@ export async function parcel(req, res, url) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     return send(res, 400, { success: false, error: 'farm_parcel_bad_latlon' });
   }
-  return parcelPost(req, res, { point: { lat, lon }, include_context: false }, 'farm_parcel');
+  return parcelPost(req, res, { point: { lat, lon }, include_context: false }, 'farm_parcel', { lat, lon });
 }
 
 // --- GET /farm/gw/parcel-by-address?q=<address> ----------------------------

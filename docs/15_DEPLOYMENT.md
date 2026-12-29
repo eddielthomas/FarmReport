@@ -183,7 +183,7 @@ A public server's address in either setting stops a non-development server from 
 
 ## Address lookup (our own Nominatim)
 
-Find my farm turns a typed address, or a dropped pin, into a starting outline. **Owner decision (2026-12-28): we run our own [Nominatim](https://nominatim.org) instead of OpenStreetMap's public server**, whose policy allows one request a second for the whole app and can withdraw access. The browser never calls a geocoder: it asks `GET /api/v1/farm/geo/search?q=` and `GET /api/v1/farm/geo/reverse?lat=&lon=` (`api/v1/farm/geocoder.mjs`), signed in and behind the `auto-trace` switch like the rest of Find my farm. The API checks the input, allows each account `NOMINATIM_PER_MINUTE` lookups a minute (30), keeps answers 10 minutes per account, and passes on only the query: no visitor address, cookie or sign-in reaches the geocoder.
+Find my farm turns a typed address, or a dropped pin, into a starting outline. **Owner decision (2026-12-28): we run our own [Nominatim](https://nominatim.org) instead of OpenStreetMap's public server**, whose policy allows one request a second for the whole app and can withdraw access. The browser never calls a geocoder: it asks `GET /api/v1/farm/geo/search?q=` and `GET /api/v1/farm/geo/reverse?lat=&lon=` (`api/v1/farm/geocoder.mjs`), signed in, for people who may set up a farm, and behind the `auto-trace` switch like the rest of Find my farm. The API checks the input, allows each account `NOMINATIM_PER_MINUTE` lookups a minute (30), keeps answers 10 minutes per account, and passes on only the query: no visitor address, cookie or sign-in reaches the geocoder.
 
 | Where | Lookups go to |
 |---|---|
@@ -212,6 +212,15 @@ The base stack alone needs 8 GB (see "What the owner must provide"); a state geo
 5. Sign in, open Find my farm, type an address in the imported region.
 
 **Updates.** With `NOMINATIM_REPLICATION_URL` set the service applies Geofabrik's daily changes by itself (`UPDATE_MODE=continuous`). Another region, or a new major Nominatim version, means a fresh import: `docker compose -f deploy/compose.yml --profile geocoder rm -sf nominatim`, `docker volume rm report-farm_nominatim_data`, change the settings or the pinned tag, and start it again; address search answers "not answering" until it is back. The geocoder's database is not backed up: it is rebuilt from OpenStreetMap.
+
+**The address rule (owner, 2026-12-29).** Address data is used only inside the area the account is set up for, and none outside it. The account's area is its farms' outlines (or scan boxes, for a farm with no outline yet), its parcels, its zones and its drawn sourcing regions, read as the signed-in person, so someone limited to one supplier gets only that supplier's land (`api/v1/farm/account-area.mjs`). Sign-up records no area, so a new account has none until its first farm is saved. Only people who may set up a farm (`farm.profile.write` or `farm:onboard`: owners and managers) may look up at all.
+
+- **A pin** outside the area is never sent to the geocoder. An answer that names a place outside it is dropped. Both come back as `place: null, withheld: "outside_account_area"`, and the screen makes a square at the pin to trace from.
+- **A typed address** sets up a farm, so the search still answers with where the place is (point, box or outline). Its address text (`display_name`) is included only when the place is inside the area; otherwise it is removed (`withheld: "address_outside_account_area"`). The screen then says "Located your farm" without an address.
+- **A parcel lookup through AlphaGeo** (`/farm/gw/parcel`, `/farm/gw/parcel-by-address`) keeps the parcel's outline. Every address field in the answer (`addressAtPoint`, `twinSeed.config.address`, a site address, FEMA's `PROP_*`, …) is removed unless the pin and the parcel's middle are inside the area (`address_withheld: true`). An answer that cannot be read, and so cannot be cleaned, is answered "not answering".
+- The rule is applied after the 10-minute cache too, so a kept answer follows the area as it is now. A failed area check counts as outside.
+
+Tests: `tests/unit/account-area.test.mjs`, `tests/unit/geocoder.test.mjs` ("the address rule"), `tests/integration/address-rule.test.mjs`. Notes: `docs/core/privacy-draft.md`, "Addresses: only inside the account's area".
 
 **Credit and privacy.** Answers are OpenStreetMap data, so Find my farm still shows "© OpenStreetMap contributors" with an outline from it (`docs/core/data-credits.md`). What people type now stays on our server (`docs/core/privacy-draft.md`).
 

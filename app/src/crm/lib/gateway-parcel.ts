@@ -182,9 +182,11 @@ async function osmReverse(lat: number, lon: number): Promise<Parcel> {
   const res = await geoGet(`${GEO_REVERSE_PATH}?${new URLSearchParams({ lat: String(lat), lon: String(lon) }).toString()}`);
   // Reverse geocode returns the enclosing feature's polygon; if it's oversized,
   // osmToParcel falls back to a field square centered on the requested pin. With no
-  // geocoder set up the pin still works: a plain square to trace from.
-  if (!res.ok) return pinSquare(lat, lon);
-  return osmToParcel(res.place ?? { lat: String(lat), lon: String(lon) }) ?? pinSquare(lat, lon);
+  // geocoder set up the pin still works: a plain square to trace from. A pin outside the
+  // account's area is not looked up at all (the address rule, api/v1/farm/account-area.mjs),
+  // and nothing found is nothing from OpenStreetMap: both are the same plain square.
+  if (!res.ok || !res.place) return pinSquare(lat, lon);
+  return osmToParcel(res.place) ?? pinSquare(lat, lon);
 }
 
 /**

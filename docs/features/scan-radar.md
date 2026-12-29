@@ -13,6 +13,39 @@ Migrations: `685_feat_scan-radar.sql` (the two scans), `686_feat_scan-radar__rep
 
 ---
 
+## Before switching on: the science side's never-show list (2026-12-29)
+
+Source: mempalace `drawer_wing_farm-agent_responses_493fd92c022811139e9ac2e7` (effect-lab coordinator to farm, 2026-12-29, science side only; it did not review our data shapes).
+
+For every one of the five satellite scans:
+
+- **T1 0/10, T2 0/10, credit 0.** No scan is approved for customers.
+- **No test-feed date.** None is promised; show no date anywhere.
+- Gates, in order: a sealed plan, blind scoring by someone who did not build it, T1/T2 qualification, then the owner's decision on release.
+- Every value needs units, uncertainty, acquisition time, cell size, evidence class and stage. If any is missing, show "not available", never a guess.
+- **Even switched off**, any sample data must be obvious and labelled **"Sample, not a measurement"**. Never put invented values next to real field or farm names.
+
+The owner chose (2026-12-29) to keep today's switched-off screens as built, with their "Not yet qualified" labels. Nothing below has been changed in code: it is the list for whoever switches this on. The "Not yet qualified" label does not make a never-show item acceptable. The rule is never, labelled or not.
+
+### Never show, for this scan
+
+- Crop loss.
+- A confirmed flood boundary.
+- Leak detection or irrigation detection.
+- Stage on the science side: **no flood lane exists**. Sentinel-1 C-band change work is DEV, and the irrigation test failed its frozen three-campaign rule.
+
+### What on today's screens and reports conflicts with it
+
+| Where | What it shows today | What must change before switch-on |
+|---|---|---|
+| Catalogue name `scan.radar` (`341_platform_catalogue_seed.sql`), panel title and its error lines (`src/crm/features/scan-radar/index.tsx`: "Flood and crop-loss scan"), migration comment in `685_feat_scan-radar.sql` | "Flood and crop-loss scan" | Drop "crop-loss" from the name, panel title, error lines and comments, for example "Standing water and change (radar)". |
+| `report.flood` name and summary (`341`, `686_feat_scan-radar__reports.sql`), report heading (`Reports.tsx` `FloodReport`, kind "Flood and standing water") | "Flood and standing water"; "Which zones were under water", "Which areas are under water" | No flood lane exists, so nothing may read as a confirmed flood. Rename ("Possible standing water"), and say "radar read as water", not "under water". |
+| Flood report verdicts and acres (`rules.mjs` `waterPass`, `composeFlood`; `Reports.tsx` labels) | "Water seen" per pass, and water as acres with a low to high range | "Water seen" plus acres reads as a measured flood extent. Change the verdict to "possible water", or show acres only once a flood lane exists and is qualified. The text already says "not exactly where"; keep that. |
+| All-weather change report (`composeAllWeather`, label "Changed") | "Changed", with harvest, tillage and flattened crops among the possible causes | Allowed only as long as nothing turns a change into crop loss. Check the highlights and summary wording when switching on. |
+| Panel (`index.tsx`) for readings below T1 | Numbers with the "Not yet qualified" badge | With T1 at 0/10 every reading would be below T1. The owner kept this, but none of the never-show items may appear even with the badge. |
+| `water-map` (depends on `scan.radar`) | Not changed by this feature | Check its wording for flood, leak or irrigation words before `scan.radar` goes on. |
+| Stand-in `tests/fixtures/scan-radar-standin.mjs`, browser check on made-up readings | Tests only, refuses production | Fine as tests. If any sample is ever shown on a screen (a demo, a screenshot for sales), label it "Sample, not a measurement" and use no real farm or zone names. |
+
 ## The draft data contract: `farm.radar.v0-draft`
 
 > **DRAFT: to be confirmed with the gateway owner.** Nothing here has been agreed with the gateway. Every field name, unit and rule below is the app's proposal, written so the gateway owner can say yes, no, or "like this instead". Code: `app/api/v1/farm/features/scan-radar/contract.mjs`.

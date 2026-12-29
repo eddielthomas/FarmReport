@@ -4,6 +4,39 @@ Part of the `scan-radar` feature: code, screens, tests and the shared rules are 
 
 > **DRAFT: to be confirmed with the gateway owner.** Contract version `farm.lband.v0-draft`. Nothing here has been agreed with the gateway. Code: `app/api/v1/farm/features/scan-radar/contract.mjs`.
 
+## Before switching on: the science side's never-show list (2026-12-29)
+
+Source: mempalace `drawer_wing_farm-agent_responses_493fd92c022811139e9ac2e7` (effect-lab coordinator to farm, 2026-12-29, science side only; it did not review our data shapes).
+
+For every one of the five satellite scans:
+
+- **T1 0/10, T2 0/10, credit 0.** No scan is approved for customers.
+- **No test-feed date.** None is promised; show no date anywhere.
+- Gates, in order: a sealed plan, blind scoring by someone who did not build it, T1/T2 qualification, then the owner's decision on release.
+- Every value needs units, uncertainty, acquisition time, cell size, evidence class and stage. If any is missing, show "not available", never a guess.
+- **Even switched off**, any sample data must be obvious and labelled **"Sample, not a measurement"**. Never put invented values next to real field or farm names.
+
+The owner chose (2026-12-29) to keep today's switched-off screens as built, with their "Not yet qualified" labels. Nothing below has been changed in code: it is the list for whoever switches this on. The "Not yet qualified" label does not make a never-show item acceptable. The rule is never, labelled or not.
+
+### Never show, for this scan
+
+- Percent soil moisture.
+- Root-zone values or depth values.
+- Anything at 40 m or finer from one date.
+- Stage on the science side: DEV, exploratory (NISAR, Lab 1); scoring has not started. **The draft 100 m minimum is NOT confirmed.**
+
+The science side's simulation (0.5 dB day-to-day variation, 4 dates) shows how coarse this is. A 250 m cell needs a wet patch about 400 / 200 / 100 m across to show a 5 / 10 / 20 vol% rise. A 100 m cell needs about 400 / 200 / 50 m. Real fields may be worse, and plants, dew and season can look like moisture.
+
+### What on today's screens and reports conflicts with it
+
+| Where | What it shows today | What must change before switch-on |
+|---|---|---|
+| Moisture value on the panel and in its words (see "Measurement" above; `scan-radar/rules.mjs` `present()`, `index.tsx`) | "27% (± 4%) water by volume" | This is percent soil moisture. Show no percentage, and no m³/m³ value as a moisture amount. What may be shown has to be agreed with the science side first. |
+| "Native resolution and minimum supported scale" above, `contract.mjs` / `rules.mjs` `minMoistureScale`, the catalogue limits in `685_feat_scan-radar.sql`, the panel's too-small line | "The draft minimum supported scale is 100 m"; a stated `minScaleM` above 40 m is believed; "Zones need at least 2.5 acres ... finer than that it is not supported" | 100 m is not confirmed, so neither the 100 m floor nor any gateway-stated minimum above 40 m may be taken as supported. The 40 m single-date ban stays, but it is not enough. Reword the panel and limits so they do not imply 100 m is supported, and get a confirmed minimum first. |
+| Open question 2 above (depth) | Asks the gateway to add a depth field before launch | A depth field may be kept for the record, but no depth or root-zone value may be shown. |
+| Readings below T1 on the panel | Shown with "Not yet qualified" | With T1 at 0/10 every reading is below T1. Even with the badge, no percent value may be shown. |
+| Stand-in readings in tests (`scan-radar-standin.mjs`) | Made-up NISAR moisture values | Tests only. Any sample shown on a screen must be labelled "Sample, not a measurement" and use no real field names. |
+
 ## How it is asked for
 
 As the radar scan, one call per zone and run, through the relay with the signed customer claim:
