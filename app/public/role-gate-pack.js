@@ -22,20 +22,20 @@ window.__RWR_ROLE_PACK = {
       "field.html"
     ],
     [
-      "ops:manage",
-      "operations.html"
-    ],
-    [
-      "sales:manage",
-      "sales.html"
-    ],
-    [
       "farm.portfolio.view",
       "operations.html"
     ],
     [
       "farm:view",
       "operations.html"
+    ],
+    [
+      "ops:manage",
+      "dashboard.html"
+    ],
+    [
+      "sales:manage",
+      "sales.html"
     ],
     [
       "analytics:view",

@@ -100,6 +100,15 @@ gate accepts: it carries technicians' live positions, and `customer:view` holds 
 - The customer dialog no longer calls `/tenants/:id/users` or `/tenants/:id/audit`, which do not
   exist. It says to switch to the customer and open Team instead. No new admin routes were added.
 
+## Where people land after sign-in (owner, 2026-12-29)
+
+- **Report.Farm's internal operations staff** (`ops:manage` with no customer farm access: neither `farm:view` nor `farm.portfolio.view`) land on the **staff dashboard** (`dashboard.html`). Example: `ops@acme-water.demo` as seeded (`ops:manage`, `dashboard:view`). `ops.coordinator` is not in the farm pack (it routes nowhere there, as before).
+- **Customer admins and everyone with farm access** (`account:owner`, managers, viewers, buyers, growers, and a customer's own operations people such as `ops@demo-buyer.demo`, who carry `farm:view`) land on the **farm console** (`operations.html`).
+- Where it is decided: `primarySurfaceByRole` in `packages/config/verticals/farm.yaml` (farm access is listed before `ops:manage`, which now names `dashboard.html`), generated into `app/public/role-gate-pack.js` and `app/src/crm/lib/solution-pack.generated.ts` by `scripts/gen-role-pack.mjs`, and read by `role-gate.js` and `auth-store.ts` (`primarySurfaceForRoles`, which the sign-in page uses through `landingFor`). Both now take the first matching entry **whose page the person may open**, so a start page is never one the gate sends them away from (before, `sales:manage` with `farm:view` would have been sent round in a loop once farm access came first).
+- **Nothing is granted.** `roleSurfaceAllowList` is unchanged: the pages each role may open are what they were, and the API's permissions are untouched. The built-in fallback maps (used only if the generated pack is missing) are unchanged.
+- **The staff dashboard degrades instead of calling what operations staff may not read.** `GET /tenants` (every customer) is for platform administrators, which is right: it lists other customers. `GET /crm/organizations` needs `crm.organization.read`, which `ops.manager` has never had (`120_iam_rbac_seed.sql`) and the `ops:manage` shim mirrors; that is a deliberate gap, not a mistake, so it is not granted. So, from the roles of the sign-in (`window.rwrDashboardAccess` in `dashboard.html`): for anyone but a platform administrator the account pill names their own account and opens no customer list, `/tenants` is not asked, and the Tenants link is not shown; organisation names are asked for only by `platform:admin` and `sales:manage`, otherwise a project shows its contact or no customer name. On `pm.html` the projects panel likewise does not ask for organisations, and has no "New client" button, for roles without `sales:manage`.
+- Tests: `tests/unit/sign-in-landing.test.mjs` (each person, every mix of 11 roles for loops, the pack's allow list unchanged, the dashboard's calls), `tests/unit/role-spelling.test.mjs`.
+
 ## Tests
 
 - `app/tests/unit/inherited-routes.test.mjs`: the rule, the rooms, the origins, the report dates.

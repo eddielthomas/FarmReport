@@ -72,8 +72,10 @@ for (const [label, opts] of BOTH) {
       assert.equal(grants(['field:technician']).size, 0);
     });
     test('ops: ops:manage opens the operations pages, and the API grants what they call', () => {
+      // With the pack, internal operations staff (no farm access) start on the staff dashboard
+      // (owner, 2026-12-29; tests/unit/sign-in-landing.test.mjs). The built-in map is unchanged.
       assert.deepEqual(pages(['ops:manage'], opts),
-        { open: ['pm.html', 'analytics.html', 'operations.html', 'dashboard.html'], start: '/operations.html' });
+        { open: ['pm.html', 'analytics.html', 'operations.html', 'dashboard.html'], start: opts.pack ? '/dashboard.html' : '/operations.html' });
       const p = grants(['ops:manage']);
       // cases (the /ops/ gate), the map and analytics, and the field dispatch panel.
       for (const k of ['cases.read', 'crm.dashboard.view', 'field.job.read', 'field.location.read.tenant']) assert.ok(p.has(k), k);

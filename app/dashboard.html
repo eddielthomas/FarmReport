@@ -35,6 +35,25 @@
     try { user = JSON.parse(localStorage.getItem('rwr.auth'))?.state?.user; } catch { /* not signed in */ }
     if (!user) location.replace('./login.html?next=' + encodeURIComponent('/dashboard.html'));
   })();
+  // What this inherited staff map asks the API for, from the roles of this sign-in (UX only:
+  // the server checks every request). Listing every customer (/tenants) is for platform
+  // administrators. Organisation names (/crm/organizations) need crm.organization.read,
+  // which platform:admin and sales:manage carry and ops:manage does not (middleware/
+  // policy.mjs, 120_iam_rbac_seed.sql). Operations staff land here after sign-in
+  // (owner, 2026-12-29), so a call they may not make is not made: the page shows less
+  // instead of a 403. Tested in tests/unit/sign-in-landing.test.mjs.
+  window.rwrSignedInRoles = function rwrSignedInRoles() {
+    try {
+      const j = JSON.parse(localStorage.getItem('rwr.auth'));
+      const u = j?.state?.user ?? j?.user;
+      return Array.isArray(u?.roles) ? u.roles : [];
+    } catch { return []; }
+  };
+  window.rwrDashboardAccess = function rwrDashboardAccess(roles) {
+    const rs = Array.isArray(roles) ? roles : [];
+    const admin = rs.includes('platform:admin');
+    return { tenants: admin, organizations: admin || rs.includes('sales:manage') };
+  };
   // Mobile drawer wiring — hamburger buttons in the top nav slide the
   // left/right panels in/out at <=680px. Listeners are inert on desktop.
   document.addEventListener('DOMContentLoaded', () => {
@@ -3951,6 +3970,20 @@ window.addEventListener('aoi:created', (ev) => {
   const nameEl   = document.getElementById('tenantPillName');
   if (!pill || !menu || !itemsEl || !nameEl) return;
 
+  // Only platform administrators may list every customer. For anyone else the pill names
+  // their own account and opens nothing, /tenants is not asked (it would answer 403), and
+  // the Tenants link, a page they cannot open, is not shown.
+  if (!window.rwrDashboardAccess?.(window.rwrSignedInRoles?.() ?? []).tenants) {
+    const t = readJSON('rwr.tenant');
+    nameEl.textContent = t?.state?.currentTenantName || t?.state?.currentTenantSlug || 'Your account';
+    pill.title = 'Your account';
+    pill.style.cursor = 'default';
+    pill.querySelector('.tp-caret')?.remove();
+    menu.remove();
+    document.querySelector('#surfaceLinks a[href="/tenants.html"]')?.remove();
+    return;
+  }
+
   function readJSON(key){ try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } }
   function writeJSON(key, val){ try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
   function currentSlug(){
@@ -4595,6 +4628,9 @@ window.addEventListener('aoi:created', (ev) => {
     } catch { /* ignore */ }
   }
   async function resolveOrgs(projects) {
+    // Not asked for by roles that may not read organisations (see rwrDashboardAccess):
+    // the project then shows its contact, or no customer name.
+    if (!window.rwrDashboardAccess?.(window.rwrSignedInRoles?.() ?? []).organizations) return;
     const ids = Array.from(new Set(projects.map((p) => p.customer_organization_id).filter(Boolean)));
     const missing = ids.filter((id) => !_orgsById.has(id));
     if (!missing.length) return;
