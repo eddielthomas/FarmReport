@@ -1,0 +1,363 @@
+# Hosted demo: how to put the demo farms on a public server
+
+Written 2026-12-29 for the owner. A decision paper only: no code, setting or database was
+changed to write it. Sizes were measured read-only on `farm_demo_test` the same day.
+
+Pilots are approached only once a hosted demo exists. The demo (seven demo accounts, 14
+public reference farms, `docs/core/demo-portfolio.md`) was built to run **on this computer
+only**, and the code enforces that. This paper sets out the two ways to host it, what each
+costs and risks, and what is still missing before any server can go live.
+
+## The short answer
+
+**Recommended: Option A (copy the demo database to the server), without the FEMA building
+tables, then copy over only the FEMA states the demo farms sit in.** It needs no code change,
+it keeps every production safety check switched on, and visitors see exactly what you see
+here. Option B changes safety code to win one staff-only menu that visitors never see.
+
+Decisions for you are listed at the end.
+
+## What "demo mode" is today, in the code
+
+Five checks keep the demo on this computer. Found with `grep` on the code:
+
+| Check | File | What it does |
+|---|---|---|
+| The demo switch | `app/api/v1/platform/demo-portfolio.mjs` (`demoPortfolioOn`) | `DEMO_PORTFOLIO=1` counts only when `NODE_ENV=development`. |
+| The start-up guard | `app/api/v1/lib/hardening.mjs` (`DEV_ONLY`, `startupProblems`) | Outside development the server **refuses to start** if `DEMO_PORTFOLIO`, `ALLOW_DEV_LOGIN`, `SKIP_ACCESS_GATE`, `EMAIL_RESEND_DISABLED` or `NOMINATIM_PUBLIC_FALLBACK` is set. |
+| The loader's target rule | `app/scripts/demo/target.mjs` (`demoTarget`) | The loader writes only with the switch on, only to a database on `localhost`, never to `farm` without `--dev`. `FARM_SCRIPT_ALLOW_REMOTE_DB` does not lift this. |
+| Demo sign-in without a password | `app/api/v1/index.mjs` (`/auth/dev-login`), `app/api/v1/auth-oidc.mjs` | Answers 404 unless `NODE_ENV=development` **and** `ALLOW_DEV_LOGIN=1`. `deploy/compose.yml` sets `ALLOW_DEV_LOGIN=0`. |
+| Development seed data | `app/api/v1/db/demo-seed.mjs`, `migrate.mjs` | The seed files (099, 100, 148, 149, 299, 300, 301) run only in development databases. |
+
+What the switch actually controls is small:
+
+- **Not behind the switch:** the "Public reference property, not a customer" banner. It shows
+  on every demo farm, report, shared link and email whenever the farm is marked as a public
+  reference, switch or no switch. The marking lives in the data (`farm.public_reference`),
+  so it travels with a copied database.
+- **Behind the switch:** the staff-only "Switch demo plan" menu (`GET /farm/demo/accounts`),
+  and the loader. Staff can still move into any demo account with the ordinary staff account
+  switch, which works in production.
+
+So a copied database shows visitors everything; the switch only adds a convenience menu for
+staff and the ability to re-run the loader on the server.
+
+## How visitors sign in (both options)
+
+The same in A and B, because sign-in is Keycloak in both and demo sign-in without a password
+stays off in production (it must: it lets anyone in as anyone).
+
+- The demo accounts' own people (`owner@demo-plan-….demo-portfolio.invalid`) have **no
+  Keycloak account**, so nobody can sign in as them. That is deliberate.
+- **Guided demo (simplest):** you sign in as staff (`platform:admin`) and walk the prospect
+  through the accounts on a screen share, using the staff account switch.
+- **Prospect looks on their own:** give each prospect a viewer login in one demo account:
+
+  ```
+  docker compose -f deploy/compose.yml exec -e FARM_SCRIPT_ALLOW_REMOTE_DB=1 web \
+    node scripts/grant-access.mjs --customer demo-plan-pro-640 \
+    --email prospect@their-farm.com --name "Their Name" --role viewer
+  ```
+
+  They get an email to choose a password (Keycloak, so SMTP must work). `viewer` cannot change
+  anything, so one prospect cannot spoil the demo for the next, and they see only that one
+  account. Remove them afterwards in the team screen or by making their row inactive.
+- Self sign-up stays off (`SELF_SIGNUP=0`, and `registrationAllowed: false` in the realm), so a
+  stranger cannot make an account.
+
+## Option A: copy the demo database to the server
+
+### Steps
+
+1. Build and start the stack once as in `docs/15_DEPLOYMENT.md`, "First deploy", steps 1 to 8.
+2. On this computer, dump the demo database **without the FEMA building rows** (commands in
+   "Data size" below). About 10 to 30 MB instead of several GB.
+3. Copy the dump to the server (`scp`) and restore it, as `docs/15_DEPLOYMENT.md`, "The
+   hosted demo", already describes: stop proxy, web and worker; `pg_restore --clean`; delete
+   queued emails; `up -d` (which re-runs migrate and db-setup).
+4. **Clean what came along** (one `psql` session as `farm_owner`, before the proxy starts).
+   The demo database carries development leftovers that should not be on a public server:
+   - 26 seeded people at `@….demo` and `@….local`, **14 of them `platform:admin`**, including
+     one in each `demo-plan-*` account (`admin@demo-plan-trial.demo` and so on). db-setup
+     suspends only the four development customers (`demoville-a`, `acme-water`, `demo-buyer`,
+     `acme-produce`), so the seven `admin@demo-plan-*.demo` rows stay active. Make every
+     `.demo` and `.local` person inactive (or delete them).
+   - 40 rows in `sales.lead` from development. Delete them.
+   - 49 capabilities switched on, 7 of which call outside services. Review each one on the
+     control page (`/tenants.html?view=platform`) and keep on only what the demo shows.
+   - The trial account's clock: `demo-plan-trial` ends its trial on **2027-01-04**. After that
+     the app shows the trial as ended. Move `iam.tenant.trial_ends_at` forward for that one
+     account, or show the trial plan another way (decision below).
+5. Copy over the FEMA states the demo needs (see "Data size").
+6. "First deploy" steps 10 and 11: your own staff account with `grant-access`, then check the
+   switches.
+7. Delete the dump files from both machines.
+
+### Code or config changes
+
+None. All of the above is data and commands. `docs/15_DEPLOYMENT.md` already has the restore
+commands. The cleanup in step 4 should be written once as a checked SQL file (it is a few
+`UPDATE` and `DELETE` lines), so it is the same every time.
+
+### Security
+
+- Every production check stays on: `NODE_ENV=production`, the start-up guard, no demo sign-in,
+  https only, no CORS `*`.
+- The one real risk is the leftover staff rows (step 4). Today nobody can reach them: Keycloak
+  refuses self-registration, a person is linked only by a **confirmed** email, and `.demo` and
+  `.local` addresses cannot receive mail. But a staff member who one day makes a Keycloak user
+  with such an address and ticks "email verified" would hand out platform-wide access. Hence
+  the cleanup.
+- The development customers' farms, people and access codes come along (suspended,
+  inactive, codes revoked by migration 343). Harmless, but untidy.
+
+### How the demo resets
+
+- With viewer-only prospects, nothing they do changes the demo, so it rarely needs a reset.
+- What does change over time: scans the worker runs (new readings, which is the point), and
+  the trial clock.
+- **Full reset:** restore the dump again. This wipes the whole `farm` database, including
+  your staff account and every prospect login (their Keycloak accounts survive in Keycloak's
+  own database, but must be granted again). So keep the `grant-access` lines in a small
+  script.
+- **Updating a demo farm** (for example after RF-07's outline is fixed): load it here with the
+  loader, then dump and restore again. There is no loader on the server.
+
+### Effort
+
+About half a day of commands once the server is up, plus an hour or two to write and check the
+cleanup SQL. No code review needed.
+
+## Option B: allow demo mode on one named server
+
+### Steps
+
+1. Change the code (below), have it reviewed and tested.
+2. Build and start the stack, as "First deploy" steps 1 to 11.
+3. Copy the 14 property files (`demo/portfolio/*.json`) to the server and run the loader there
+   against the stack's `farm` database.
+4. Copy over the FEMA states, as in A.
+5. Readings come from the server's own scans; nothing measured here comes along.
+
+### Code or config changes
+
+It must **not** be done by setting `NODE_ENV=development` on the server: that would switch off
+every production protection at once (the start-up check returns nothing in development, CORS
+falls back to `*`, test rules apply to sign-up and webhooks). Instead, a new rule:
+
+- `app/api/v1/platform/demo-portfolio.mjs`: `demoPortfolioOn` also true in production when a
+  new setting, say `DEMO_SERVER_DOMAIN`, equals `APP_DOMAIN` exactly.
+- `app/api/v1/lib/hardening.mjs`: take `DEMO_PORTFOLIO` out of `DEV_ONLY` for that one case;
+  keep refusing it everywhere else; keep `ALLOW_DEV_LOGIN` refused always.
+- `app/scripts/demo/target.mjs`: allow the stack's `postgres` host and the `farm` database
+  when the same rule holds (today it allows `localhost` only and refuses `farm`).
+- `app/api/v1/lib/settings-catalogue.mjs`, `app/.env.example`, `deploy/compose.yml`,
+  `deploy/production.env.example`, `deploy/check-settings.mjs`: the new setting.
+- `app/Dockerfile`: copy `scripts/demo/` into the image (today only `grant-access.mjs` and
+  `scripts/lib/` ship), and get the property files onto the server (mounted, not baked in).
+- Tests: `tests/unit/demo-portfolio.test.mjs`, `boot-hardening`, `hosting-files`.
+- Docs: `docs/core/demo-portfolio.md`, `docs/core/boot-hardening.md`, `docs/15_DEPLOYMENT.md`.
+
+### Security
+
+- It loosens a safety check that exists to stop demo accounts reaching a customer server. A
+  wrong `APP_DOMAIN` or a copied `.env` could switch demo mode on where it should not be. The
+  later real production server would run the same image with a switch that can turn this on.
+- It gives the loader a way to write to a server database, which today it cannot.
+- What visitors gain: nothing. The extra menu is staff-only; the banner already works in A.
+- Demo sign-in without a password must stay off either way.
+
+### How the demo resets
+
+Better than A: the loader's `--remove` then load again rebuilds only the seven demo accounts
+and leaves your staff account and other customers alone. The trial clock restarts with it.
+Readings start empty after each reset and fill as scans run.
+
+### Effort
+
+About 1.5 to 3 days: the code change, its tests, a review (it touches the start-up guard), and
+the image change. Then the same server work as A. Only worth it if the demo will be reset or
+updated often on the server.
+
+## Data size
+
+Measured 2026-12-29, read-only, on `farm_demo_test`:
+
+| | Size |
+|---|---|
+| Whole database | 13 GB (13,871,944,163 bytes) |
+| FEMA building tables (`platform.fema_structure_*`) | 13 GB of that |
+| Everything else (farms, zones, readings, reports, accounts, ...) | **about 75 MB** |
+| Largest non-FEMA table: `farm.observation` (53,527 readings) | 34 MB |
+
+FEMA, one partition per state (rows are the table's own estimate):
+
+| State | Rows | Table | Index | Total | Demo farm there |
+|---|---|---|---|---|---|
+| CA | 11,976,628 | 3,276 MB | 475 MB | 3,752 MB | RF-07 |
+| TX | 12,308,247 | 3,184 MB | 487 MB | 3,672 MB | RF-12 |
+| NY | 5,373,728 | 1,408 MB | 213 MB | 1,621 MB | RF-05, RF-06 |
+| NC | 5,295,923 | 1,349 MB | 209 MB | 1,559 MB | RF-11 |
+| VA | 3,469,491 | 948 MB | 138 MB | 1,086 MB | RF-08 |
+| IA | 2,327,691 | 592 MB | 92 MB | 684 MB | **none** |
+| MA | 2,206,866 | 565 MB | 87 MB | 652 MB | RF-09 |
+| VT | 427,158 | 111 MB | 17 MB | 128 MB | RF-10 |
+
+The 14 demo farms: 10 in the US (the seven states above, all except Iowa), 5 in France and 1
+in England. FEMA covers the US only.
+
+**How many buildings the demo farms actually use:** within about 1 km of the ten US demo farms
+there are **17,444** FEMA buildings in all (RF-11 9,086; RF-05 4,174; RF-12 1,826; RF-09 1,096;
+RF-07 567; RF-10 318; RF-06 257; RF-08 120). That is roughly 5 MB, against 13 GB loaded.
+
+### Dump without the FEMA rows (shown, not run)
+
+`pg_dump` was **not** run for this paper. The commands:
+
+```
+# The demo database without FEMA's rows. The pattern also matches fema_structure_edition,
+# which must stay empty too: an edition row with no buildings would make the app say
+# "no buildings on the map" instead of "not loaded".
+docker exec farm-postgis pg_dump -U farm -d farm_demo_test -Fc --no-owner --no-acl \
+  --exclude-table-data='platform.fema_structure*' > farm-demo.dump
+```
+
+The tables and the empty state partitions come along, so the app on the server answers "no
+FEMA buildings file is loaded for CA" until one is. Estimated size: 10 to 30 MB (75 MB in the
+database, compressed, without indexes). Not measured.
+
+### Getting the FEMA states onto the server: three ways
+
+**F1. Copy the seven states from here (recommended for the first demo).** No download, no
+GDAL. Each partition is already loaded and checked here:
+
+```
+docker exec farm-postgis pg_dump -U farm -d farm_demo_test -Fc --data-only \
+  -t platform.fema_structure_ca -t platform.fema_structure_tx -t platform.fema_structure_ny \
+  -t platform.fema_structure_nc -t platform.fema_structure_va -t platform.fema_structure_ma \
+  -t platform.fema_structure_vt > fema-7-states.dump
+docker exec farm-postgis psql -U farm -d farm_demo_test \
+  -c "\copy (SELECT * FROM platform.fema_structure_edition WHERE state <> 'IA') TO STDOUT" > fema-editions.tsv
+```
+
+On the server, `pg_restore --data-only` into the empty partitions, then `\copy` the edition
+rows in **last** (so the app never sees a state as loaded while its rows are still arriving).
+Estimated: 11 GB of table data, so a dump of very roughly 4 to 7 GB (outlines compress about by
+half; not measured), and on the server about 12.3 GB with indexes. The index is updated row by
+row as data arrives, so the restore may take an hour or more (not tried).
+
+**F2. Run the loader on the server** (`app/scripts/data/load-fema-structures.mjs`), the way
+yearly updates should be done later. Today it cannot run there without changes:
+
+- the image does not ship `scripts/data/` (one `COPY` line in `app/Dockerfile`, its own review);
+- it needs GDAL's `ogr2ogr` for FEMA's zips, which the image does not have, so the files must
+  be converted to `.geojsonl` first (on this computer or the server host);
+- the database network is internal (no internet), so files are downloaded on the host first;
+- then, for example, with the `migrate` service (on the data network, logged in as
+  `farm_owner`):
+
+  ```
+  docker compose -f deploy/compose.yml run --rm -e FARM_SCRIPT_ALLOW_REMOTE_DB=1 \
+    -v /srv/fema:/fema:ro migrate node scripts/data/load-fema-structures.mjs \
+    --state NY --file /fema/NY_Structures_20260913.geojsonl --state VT --file /fema/VT_Structures_20260913.geojsonl
+  ```
+
+  Not tried. The converted files are larger than the tables (text), so moving them is slower
+  than F1.
+
+**F3. Only the buildings near the demo farms** (about 17,444 rows, about 5 MB). Smallest by far,
+but it misleads: the edition table would say California is loaded, so a farm drawn anywhere else
+in those seven states would be told "no buildings on the map" when the truth is "not loaded".
+Acceptable only if nobody can draw a new farm on the demo server (viewers only, staff aware).
+Not recommended.
+
+**Leaving Iowa out** saves 684 MB; no demo farm is there. Load it later if a pilot is there.
+
+**Backups carry FEMA too.** `deploy/backup.sh` dumps the whole `farm` database every run, so with
+F1 or F2 each backup grows by the several GB of FEMA dump. FEMA can be reloaded from FEMA at any
+time, so a later small change to `backup.sh` could leave its rows out (as above). Decision below.
+
+## Server sizing
+
+For app (web + worker) + Postgres + Keycloak + Caddy + our own Nominatim with a few states:
+
+| Part | Memory | Disk |
+|---|---|---|
+| web and worker (Node, Python readers during scans) | 1 to 2 GB | image about 2 to 3 GB |
+| Postgres, demo without FEMA | 1 to 2 GB | under 1 GB |
+| Postgres, with the seven FEMA states (F1) | 2 to 4 GB is enough; the buildings are read by small map boxes, not all at once | about 13 GB |
+| Keycloak | about 1 GB | small |
+| Caddy | small | small |
+| Nominatim, one to three states | up to 6 GB while importing (`NOMINATIM_MEMORY_LIMIT`), less after | about 2 to 5 GB a state (estimate, `docs/15_DEPLOYMENT.md`) |
+| Building the image on the server | about 4 GB for a while | a few GB of build cache |
+| Backups kept on the server | | each backup, times the number kept (several GB each with FEMA) |
+
+**Recommended: 4 CPU, 16 GB memory, 160 GB SSD**, Ubuntu 24.04, fixed IPv4. 16 GB is the size
+`docs/15_DEPLOYMENT.md` gives for the base stack plus a state geocoder; 160 GB (instead of 120)
+leaves room for the FEMA states and a week of backups. Without FEMA, 120 GB is plenty. If the
+Nominatim import runs out of memory (exit code 137), import it before loading FEMA, or stop the
+worker during the import.
+
+Nominatim: the image imports **one** extract file (`NOMINATIM_PBF_URL`). "A few states" means
+either one Geofabrik region file that covers them, or a file merged from several states
+beforehand. Neither was tried. Which states is your decision: Find my farm only needs them for
+**new** farms; the demo farms already have their outlines, and the five French and one English
+demo farms are outside any US extract anyway.
+
+### Still missing before the server can go live
+
+| Missing | Why it matters | Status |
+|---|---|---|
+| **The server** | everything | not bought |
+| **Image build** | `docker compose build` has never succeeded: last time Docker Hub's name lookup failed on this computer, so neither image (app, site) has been built anywhere | untested; try on the server itself, or fix DNS here first |
+| **Domain and TLS** | two names (`APP_DOMAIN`, `AUTH_DOMAIN`, for example `app.` and `auth.`) pointing at the server; Caddy gets Let's Encrypt certificates by itself once DNS answers; `ACME_EMAIL` | domain not chosen |
+| **Email** | an SMTP account for Keycloak (password setup emails: **without it no prospect can sign in**), and a Resend key plus verified sender for the app's emails; `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_INTERNAL_TO` and the `SMTP_*` settings are required by compose | none set up |
+| **File storage** | MinIO is not in compose. Only the inherited field-upload screens use it; nothing a farm customer sees does. Default: leave `MINIO_*` empty and uploads are simply unavailable | decision: none, or an outside S3 service |
+| **Stripe test keys** | without them billing is off and self sign-up stays off; the demo accounts' plans are set directly and need no Stripe. Test keys (`sk_test_…`) give a start-up warning and no real payments | optional for the demo |
+| **`NOMINATIM_CONTACT`** | **not needed on the server.** It is only for OpenStreetMap's public server (`NOMINATIM_PUBLIC_FALLBACK`), which production refuses. The server uses our own Nominatim, which needs `NOMINATIM_PBF_URL`, `NOMINATIM_REPLICATION_URL`, `NOMINATIM_DB_PASSWORD`, then `NOMINATIM_URL=http://nominatim:8080` | nothing to do; it matters only for the development public lookup |
+| **`NWS_CONTACT`** | the US weather service asks for a contact; start-up warns without it | a website or email address |
+| **Secrets** | new values for every secret in `deploy/.env`, kept in a password manager | not made |
+| **The restore and the cleanup** | `pg_restore --clean` as `farm_owner` with PostGIS objects has not been tried; the cleanup SQL is not written | to do |
+| **Sign-in end to end** | Keycloak in production mode, its admin console through the SSH tunnel, a prospect's password email | untested |
+
+## Recommendation
+
+**Option A with F1**, for three reasons:
+
+1. **No safety code changes.** The checks that keep demo data and demo sign-in off public
+   servers stay exactly as they are, and the same image can later run the real customer server
+   without a demo switch inside it.
+2. **Visitors see the same thing either way.** The banner is in the data; the only thing B adds
+   is a staff menu, and the staff account switch already does the job.
+3. **It is the shortest path to a demo**: about half a day once a server, domain and email
+   exist, against about two to three days more for B.
+
+Its weak point is resets: a full restore wipes staff and prospect logins too. That is fine while
+prospects are viewers and resets are rare. If resets become frequent, do B later as its own
+reviewed change.
+
+All 14 demo farms are loaded in `farm_demo_test` today, RF-07 included (its self-crossing
+outline, noted in `docs/core/demo-portfolio.md`, was evidently fixed). Dump only when the demo
+looks as you want it on this computer: with A, later changes mean another dump and restore.
+
+## Decisions for the owner
+
+1. **A or B.** Recommended: A.
+2. **FEMA on the demo server:** F1 (copy the seven states, about 12 GB on the server), F3 (only
+   the buildings near the demo farms, about 5 MB, but other farms in those states would be told
+   "no buildings"), or none at first (the buildings report then says "not loaded" on the US demo
+   farms). Recommended: F1, without Iowa.
+3. **How prospects sign in:** guided demos only (you share your screen), or viewer logins per
+   prospect. Recommended: both; viewer logins only for prospects who ask.
+4. **The trial account:** its trial ends 2027-01-04. Move the date forward on the server, or
+   show the trial plan by talking through it.
+5. **The server:** 4 CPU, 16 GB, 160 GB SSD, and where (separate host, or next to the AlphaGeo
+   gateway if ports 80 and 443 are free there).
+6. **Domain names** for the app and for sign-in, and the email address for certificates.
+7. **Email:** which SMTP service for Keycloak, and the Resend sender address.
+8. **Which states Nominatim imports** (for new farms in Find my farm), and whether one regional
+   file is acceptable.
+9. **File storage:** none (recommended for the demo) or an outside S3 service.
+10. **Stripe test keys:** add them now, or leave billing off for the demo.
+11. **Backups:** keep FEMA in every backup, or change `backup.sh` to leave it out (it can be
+    reloaded from FEMA); and where backups go off the server.
