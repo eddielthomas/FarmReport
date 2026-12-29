@@ -137,7 +137,7 @@ describe('switched off means out of reach', () => {
     assert.equal((await basic.post('/farm/reports/generate', { farm_id: farmBasic, type: 'field' })).status, 403);
   });
   test('something unbuilt cannot be switched on, even for testing', async () => {
-    for (const to of ['testing', 'on']) assert.deepEqual((await state('scan.radar', to)).json.blockers, ['Not built yet']);
+    for (const to of ['testing', 'on']) assert.deepEqual((await state('scan.hyperspectral', to)).json.blockers, ['Not built yet']);
   });
   test('something cannot be on while what it needs is off', async () => {
     await put('crop-health', { limits_text: 'Limits.' });

@@ -10,7 +10,9 @@
 //     id:           the catalogue id it serves, e.g. 'scan.optical'
 //     firstRunDays: how much history to fetch for a new zone
 //     overlapDays:  how far back to look again, for images published late
-//     read(job, onRow): Promise<void>
+//     read(job, onRow, ctx): Promise<void>   ctx: { tenantId, farmId } of the run
+//     available():  optional; true, or why nothing can be read yet (the run is not
+//                   started, nothing is charged: scans/engine.mjs)
 //   }
 //
 // job: { start, end, zones: [{ id, geometry }] }   dates are YYYY-MM-DD, geometry is
@@ -30,6 +32,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { radar, lband } from './gateway-radar.mjs';
 
 const RUN_LIMIT_MS = 45 * 60_000;
 // No output at all for this long and a reader is taken as hung (no CPU, waiting on
@@ -179,7 +182,9 @@ const optical = {
   },
 };
 
-const adapters = new Map([[optical.id, optical]]);
+// The radar scans read through the gateway relay (scans/gateway-radar.mjs). While the
+// gateway is not set up they start nothing (adapter.available, scans/engine.mjs).
+const adapters = new Map([[optical.id, optical], [radar.id, radar], [lband.id, lband]]);
 
 // Extra adapters from outside this repo (or from a test): a comma-separated list of
 // module files, each with an adapter as its default export.
