@@ -10,6 +10,7 @@
 import * as React from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { STREET_STYLES } from '@crm/components/farm/street-styles';
 import { Navigation, ChevronDown, ChevronUp } from 'lucide-react';
 import { type FieldJob } from '@crm/lib/field-types';
 import { type GeoFix } from '@crm/lib/useGeolocation';
@@ -19,7 +20,9 @@ import { type GeoFix } from '@crm/lib/useGeolocation';
 // is absent. (Reskinning the live label happens in the pack, not this file.)
 import { t as vocab, tCap as vocabCap } from '@crm/lib/vocab';
 
-const STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+// OpenFreeMap dark: replaced CARTO Dark Matter (CARTO now needs a key;
+// docs/core/map-tile-terms.md). Credit comes from the style.
+const STYLE_URL = STREET_STYLES.dark;
 
 interface RouteStep { instruction: string; distance_m: number; }
 interface RouteResult {

@@ -40,6 +40,7 @@ import {
   BRAND_BASEMAPS, BRAND_GRADIENTS, applyBrandStyle, applySarOverlay, sarOverlayStyle,
   fetchMyProjects, fetchProjectScenes, resolveDefaultScene,
   getStoredActiveProject, setStoredActiveProject,
+  SCENE_STREET_STYLE, normalizeBasemapId, sceneThumbUrl,
   type CustomerProject, type CustomerScene, type BrandBasemapId,
 } from '@crm/lib/customer-scenes';
 import { formatRelative, formatCurrency, cn } from '@crm/lib/utils';
@@ -120,23 +121,9 @@ const ConsoleMap = forwardRef<ConsoleMapHandle, ConsoleMapProps>(function Consol
     if (!containerRef.current || mapRef.current) return;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      // Mount on the light street theme (matches the Figma default); the basemap
-      // effect swaps to the active scene's basemap after load.
-      style: {
-        version: 8,
-        sources: {
-          base: {
-            type: 'raster',
-            tiles: [
-              'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-              'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-              'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-            ],
-            tileSize: 256, maxzoom: 19, attribution: '© CARTO · OpenStreetMap',
-          },
-        },
-        layers: [{ id: 'base', type: 'raster', source: 'base' }],
-      },
+      // Mount on the light street theme (OpenFreeMap positron, matches the Figma
+      // default); the basemap effect swaps to the active scene's basemap after load.
+      style: SCENE_STREET_STYLE.streets,
       center: [center.lon, center.lat],
       zoom: center.zoom,
       attributionControl: {},
@@ -354,9 +341,10 @@ export function CustomerConsole() {
     setActiveSceneId(defaultScene?.id ?? scenes[0].id);
   }, [activeProjectId, defaultScene?.id, scenes.length]);
   const activeScene = useMemo(() => scenes.find((s) => s.id === activeSceneId) ?? defaultScene ?? null, [scenes, activeSceneId, defaultScene]);
-  // Default customer map theme = light streets (CARTO Positron), matching the
-  // Figma. A saved scene's basemap or a Map Detail pick overrides it.
-  const effectiveBasemap: BrandBasemapId = basemapOverride ?? activeScene?.basemap_id ?? 'deepgrid';
+  // Default customer map theme = light streets (OpenFreeMap positron), matching the
+  // Figma. A saved scene's basemap or a Map Detail pick overrides it; older scenes
+  // saved as 'streets' / 'dark' (or CARTO names) map to today's brand ids.
+  const effectiveBasemap: BrandBasemapId = basemapOverride ?? (activeScene ? normalizeBasemapId(activeScene.basemap_id) as BrandBasemapId : 'deepgrid');
 
   // ── data: lead (CRM features) — chained lookup, same as legacy portal ──────
   const { data: lead } = useQuery<Lead | null>({
@@ -547,8 +535,11 @@ export function CustomerConsole() {
                     backgroundColor: '#1a1f2e' }} title={s.title}>
                   {/* tint the snapshot toward the scene's analytic basemap so the
                       thumbnail reads as that view (SAR/thermal/etc.) */}
-                  <span className="absolute inset-0" style={{ background: BRAND_GRADIENTS[s.basemap_id] ?? 'transparent',
-                    opacity: s.basemap_id === 'satellite' || s.basemap_id === 'deepgrid' ? 0 : 0.5, mixBlendMode: 'multiply' }} />
+                  {(() => {
+                    const b = normalizeBasemapId(s.basemap_id) as BrandBasemapId;
+                    return <span className="absolute inset-0" style={{ background: BRAND_GRADIENTS[b] ?? 'transparent',
+                      opacity: b === 'satellite' ? 0 : b === 'deepgrid' ? 0.25 : 0.5, mixBlendMode: 'multiply' }} />;
+                  })()}
                   <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-0.5 text-left text-[10px] text-white">{s.title}</span>
                 </button>
               );
@@ -941,18 +932,7 @@ function MessagesPanel({ leadId }: { leadId: string }) {
   );
 }
 
-// Static map-tile thumbnail for a saved scene (CARTO light = Figma theme).
-// Computes the slippy tile covering the scene centre at a thumbnail zoom.
-function sceneThumbUrl(s: CustomerScene): string {
-  const z = Math.max(0, Math.min(18, Math.round(Number(s.zoom ?? 12) - 2)));
-  const lat = Number(s.center_lat), lon = Number(s.center_lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
-  const n = 2 ** z;
-  const x = Math.floor(((lon + 180) / 360) * n);
-  const latRad = (lat * Math.PI) / 180;
-  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
-  return `https://a.basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`;
-}
+// Saved-scene thumbnails: sceneThumbUrl in customer-scenes.ts (EOX imagery tile).
 
 // ── geo helpers ─────────────────────────────────────────────────────────────
 function circleGeoJSON(lat: number, lon: number, radiusKm: number, steps = 64): GeoJSON.Feature<GeoJSON.Polygon> {

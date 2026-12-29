@@ -6,6 +6,28 @@ server, OpenFreeMap), and offline caching for those and for EOX. EOX s2cloudless
 USGS imagery for live viewing are covered in `data-credits.md` and are not repeated here.
 No code was changed: every fix below is the owner's choice.
 
+## Update 2026-12-29: switched to OpenFreeMap
+
+The owner chose OpenFreeMap. What changed (the tables below describe the code before it):
+
+| Was | Now |
+|---|---|
+| Customer portal opening style and "streets" scenes: CARTO `light_all` | OpenFreeMap `positron` (vector style) |
+| Customer portal "dark" scenes: CARTO `dark_all` | OpenFreeMap `dark` |
+| Saved-scene thumbnails: a CARTO `light_all` tile | One EOX imagery tile (a vector style has no single tile picture), tinted toward the scene's look; plain background if the scene has no centre |
+| Saved scenes holding `streets` / `dark` (or a CARTO style name) | Read as `deepgrid` / `nightwatch`, so they open on positron / dark (`normalizeBasemapId`, `customer-scenes.ts`) |
+| Field-ops map: CARTO Voyager | OpenFreeMap `liberty` |
+| Field project and directions maps: CARTO Dark Matter | OpenFreeMap `dark` |
+| Dashboard 2D map and MapLibre globe "streets": OSM tile server, a/b/c names | OpenFreeMap `positron` layers, copied in under the imagery (`street-styles.ts`, `addStreetLayers`) so the globe projection and our own layers stay |
+| HD 3D "dark": CARTO `dark_all`, old fastly host | The EOX imagery, darkened (Cesium draws raster tiles only) |
+| HD 3D "streets" and fallback | Still `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, the one address the policy allows; staff only, light interactive use. Unknown options now fall back to the EOX imagery |
+| CSP lists CARTO, fastly and `*.tile.openstreetmap.org` | Removed; `tiles.openfreemap.org` and `tile.openstreetmap.org` in both `img-src` and `connect-src` |
+
+The 2D map and globe glyphs moved from `demotiles.maplibre.org` to OpenFreeMap's fonts as part of
+this; `FarmMap.tsx` still uses `demotiles` (see "Other outside map hosts"). A unit test
+(`tests/unit/map-hosts.test.mjs`) fails if `cartocdn`, a CARTO basemap address, the fastly host or
+the a/b/c OSM tile names come back into the app; only this file and `data-credits.md` may name them.
+
 ## Short answer
 
 1. **CARTO is broken right now, and not licensed.** Since 25 September 2026 CARTO's raster

@@ -14,6 +14,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { STREET_STYLES } from '@crm/components/farm/street-styles';
 import { apiGet } from '@crm/lib/api';
 import { useFieldEvents, type FieldEventEnvelope } from '@crm/lib/field-socket';
 import {
@@ -25,7 +26,9 @@ import {
   Users, ChevronDown, ChevronUp, MapPin, ShieldAlert,
 } from 'lucide-react';
 
-const STYLE_URL = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
+// OpenFreeMap liberty: the full-colour street map that replaced CARTO Voyager
+// (CARTO now needs a key; docs/core/map-tile-terms.md). Credit comes from the style.
+const STYLE_URL = STREET_STYLES.liberty;
 
 interface FieldOpsPanelProps {
   /** Compact rail variant (used in SalesManager right-rail). Default false. */

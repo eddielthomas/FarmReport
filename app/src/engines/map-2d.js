@@ -2,8 +2,8 @@
 // engines/map-2d.js — premium MapLibre + Deck.gl 2D engine
 // -----------------------------------------------------------------------------
 // Defaults to open satellite imagery (basemap.ts: free, no API key, credit
-// shown). Can be runtime-swapped to OSM streets, dark, or
-// the OpenFreeMap "liberty" style via setBasemap().
+// shown). Can be runtime-swapped to OpenFreeMap streets (positron), dark, or
+// liberty via setBasemap().
 //
 // Exposes the standard engine contract plus:
 //   * setBasemap(id)       — 'satellite' | 'streets' | 'dark' | 'liberty'
@@ -21,26 +21,18 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer, PathLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
+import { STREET_STYLES, addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
 
 // ---- basemap definitions ----------------------------------------------------
-
-const ATTR_OSM  = '© OpenStreetMap contributors';
 
 // The source's maxzoom (basemap.ts) lets MapLibre "overzoom" its last tile
 // (softer but visible) instead of fetching tiles past it. The old
 // reference-labels overlay came from the same provider and went with it.
 const SAT_SOURCE = imageryRasterSource();
-const OSM_SOURCE = {
-  type: 'raster',
-  tiles: [
-    'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  ],
-  tileSize: 256,
-  maxzoom: 19,
-  attribution: ATTR_OSM,
-};
+// "Streets" is OpenFreeMap's positron style, copied in under the satellite
+// layer once the style loads (street-styles.ts addStreetLayers) and shown by
+// toggling visibility, so the globe projection and our own layers survive.
+// It replaced the OpenStreetMap tile server (docs/core/map-tile-terms.md).
 
 // Native-MapLibre heatmap layer config. Used both inside buildSatelliteStyle()
 // (inline at style construction) and re-added on top of dark/liberty after
@@ -82,14 +74,13 @@ const RISK_HEAT_LAYER = {
   },
 };
 
-/** Build the default style (satellite imagery, OSM streets hidden). */
+/** Build the default style (satellite imagery; the street layers join it after load). */
 function buildSatelliteStyle() {
   return {
     version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       satellite: SAT_SOURCE,
-      osm: OSM_SOURCE,
       [RISK_HEAT_SOURCE_ID]: RISK_HEAT_SOURCE,
     },
     layers: [
@@ -99,14 +90,13 @@ function buildSatelliteStyle() {
       // cinematic "lower-res holds while higher-res loads" feel instead
       // of the choppy pop-in that exposes the dark bg layer.
       { id: 'satellite',  type: 'raster',     source: 'satellite',  paint: { 'raster-resampling': 'linear', 'raster-fade-duration': 600 } },
-      { id: 'osm',        type: 'raster',     source: 'osm',        layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 600 } },
       RISK_HEAT_LAYER,
     ],
   };
 }
 
-const STYLE_DARK    = 'https://tiles.openfreemap.org/styles/dark';
-const STYLE_LIBERTY = 'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_DARK    = STREET_STYLES.dark;
+const STYLE_LIBERTY = STREET_STYLES.liberty;
 
 // 3D terrain DEM source — AWS Open Data terrarium-encoded raster tiles.
 // CORS-enabled, no API key. MapLibre native `setTerrain()` works against
@@ -428,12 +418,18 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     ? basemap
     : 'satellite';
   let currentBasemap = initBasemap;
+  // Every time our own satellite style loads (first boot, or back from
+  // dark/liberty), copy the street layers in under the imagery.
+  setStreetLayersVisible(map, initBasemap === 'streets');
+  map.on('style.load', () => {
+    if (map.getLayer('satellite')) addStreetLayers(map, { beforeId: 'satellite' });
+  });
   if (initBasemap !== 'satellite') {
     map.once('style.load', () => {
       if (initBasemap === 'streets') {
         try {
           map.setLayoutProperty('satellite', 'visibility', 'none');
-          map.setLayoutProperty('osm',       'visibility', 'visible');
+          setStreetLayersVisible(map, true);
         } catch (e) { console.warn('[map-2d] initial streets basemap failed', e); }
       } else if (initBasemap === 'dark') {
         try { map.setStyle(STYLE_DARK); } catch (_) {}
@@ -459,18 +455,18 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     // the overlay off the map before the style swap and re-add after.
     const willSetStyle = (id === 'dark' || id === 'liberty')
       || ((id === 'satellite' || id === 'streets')
-          && !(map.getStyle()?.sources?.satellite && map.getStyle()?.sources?.osm));
+          && !map.getStyle()?.sources?.satellite);
     if (willSetStyle) {
       try { map.removeControl(overlayMarkers); } catch (_) {}
       try { map.removeControl(overlayHeat); }    catch (_) {}
     }
     if (id === 'satellite' || id === 'streets') {
       const inline = map.getStyle();
-      const hasInlineSources = inline?.sources?.satellite && inline?.sources?.osm;
+      const hasInlineSources = !!inline?.sources?.satellite;
       const apply = () => {
         try {
           map.setLayoutProperty('satellite', 'visibility', id === 'satellite' ? 'visible' : 'none');
-          map.setLayoutProperty('osm',       'visibility', id === 'streets'   ? 'visible' : 'none');
+          setStreetLayersVisible(map, id === 'streets');
         } catch (_) {}
       };
       if (!hasInlineSources) {
@@ -1954,10 +1950,10 @@ export async function create({ mount, ds, camera, projection, basemap }) {
         };
         if (on) {
           setVis('satellite', 'visible');
-          setVis('osm',       'none');
+          setStreetLayersVisible(map, false);
         } else {
           setVis('satellite', 'none');
-          setVis('osm',       'visible');
+          setStreetLayersVisible(map, true);
         }
       }
     }

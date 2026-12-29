@@ -168,7 +168,12 @@ describe('headers on every answer', () => {
     for (const host of ['https://graph.mapillary.com', 'https://overpass-api.de', 'https://router.project-osrm.org']) {
       assert.match(csp, new RegExp(`connect-src[^;]*${host.replace(/\./g, '\\.')}`), host);
     }
-    assert.match(csp, /img-src[^;]*cartodb-basemaps-a\.global\.ssl\.fastly\.net/);
+    // Street maps: OpenFreeMap; the OSM tile server only at its one allowed address (HD 3D).
+    for (const dir of ['img-src', 'connect-src']) {
+      assert.match(csp, new RegExp(`${dir}[^;]*https://tiles\\.openfreemap\\.org`), dir);
+      assert.match(csp, new RegExp(`${dir}[^;]*https://tile\\.openstreetmap\\.org`), dir);
+    }
+    assert.doesNotMatch(csp, /carto|fastly|\*\.tile\.openstreetmap/, 'CARTO and the a/b/c OSM names are gone');
     // Find my farm asks our own API for addresses (farm/geocoder.mjs), never Nominatim directly.
     assert.doesNotMatch(csp, /nominatim/);
   });

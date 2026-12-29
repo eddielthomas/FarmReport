@@ -92,8 +92,8 @@ checked in a browser. What it allows and why:
 | `script-src` | `'self' 'unsafe-inline' 'wasm-unsafe-eval'`, `challenges.cloudflare.com`, `unpkg.com` | inline scripts in the HTML pages, Turnstile, the three-globe textures page; wasm for map/globe code |
 | `style-src` | `'self' 'unsafe-inline'`, `fonts.googleapis.com` | inline styles, Google Fonts CSS |
 | `font-src` | `'self' data:`, `fonts.gstatic.com`, `fonts.openmaptiles.org` | Google Fonts files, map label glyphs |
-| `img-src` | `'self' data: blob:`, EOX satellite tiles (`tiles.maps.eox.at`), CARTO basemaps (also `cartodb-basemaps-a.global.ssl.fastly.net`, `src/engines/hd-3d.js`), OpenStreetMap tiles, OpenFreeMap, `s3.amazonaws.com` (terrain tiles), `unpkg.com` | map tiles and textures |
-| `connect-src` | `'self'` (also covers same-host websockets) and the same tile/glyph hosts, `demotiles.maplibre.org`, Turnstile, and for older screens `graph.mapillary.com` and `overpass-api.de` (`src/engines/map-2d.js`), `router.project-osrm.org` (`src/crm/pages/field/DirectionsMap.tsx`) | MapLibre fetches tiles and styles; street view, place search, directions |
+| `img-src` | `'self' data: blob:`, EOX satellite tiles (`tiles.maps.eox.at`), USGS imagery (`basemap.nationalmap.gov`), OpenFreeMap (`tiles.openfreemap.org`: every street map), `tile.openstreetmap.org` (only the HD 3D "streets" option, `src/engines/hd-3d.js`), `s3.amazonaws.com` (terrain tiles), `unpkg.com` | map tiles and textures |
+| `connect-src` | `'self'` (also covers same-host websockets) and the same tile/glyph hosts (MapLibre and Cesium fetch tiles), `demotiles.maplibre.org`, Turnstile, and for older screens `graph.mapillary.com` and `overpass-api.de` (`src/engines/map-2d.js`), `router.project-osrm.org` (`src/crm/pages/field/DirectionsMap.tsx`) | MapLibre fetches tiles and styles; street view, place search, directions |
 | `worker-src` | `'self' blob:` | MapLibre and Cesium workers |
 | `frame-src` | `challenges.cloudflare.com`, `www.mapillary.com` | the Turnstile widget; the dashboard's street-view frame (`dashboard.html`) |
 | `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'` | | |
@@ -102,7 +102,8 @@ Before enforcing it: open each screen (map, globe, field app, sign-up with Turns
 pages) with the browser console open, add what it reports, then rename the header to
 `content-security-policy`. There is no `report-uri` yet, so reports only show in the console.
 Find my farm's address lookup goes to our own API (`/api/v1/farm/geo/*`), so `nominatim.openstreetmap.org` was taken out (2026-12-28).
-The older-screen hosts (Mapillary, OSRM, Overpass, the fastly CARTO host) were
+CARTO's hosts and the OpenStreetMap a/b/c tile names were taken out when every CARTO map moved to OpenFreeMap (2026-12-29, `map-tile-terms.md`).
+The older-screen hosts (Mapillary, OSRM, Overpass) were
 added after review, from a grep; images Mapillary itself serves from other hosts are not
 known and would show up in the browser check.
 

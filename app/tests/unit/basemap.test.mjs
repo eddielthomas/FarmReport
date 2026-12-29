@@ -209,8 +209,8 @@ describe('followUsImagery: the USGS layer follows the view', () => {
     assert.equal(reads, 0);
   });
   test('streets or dark basemap, or the imagery hidden: no USGS layer', () => {
-    const carto = { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'], tileSize: 256 };
-    const m = fakeMap({ baseId: 'base', baseSource: carto });
+    const streets = { type: 'vector', url: 'https://tiles.openfreemap.org/planet' };
+    const m = fakeMap({ baseId: 'base', baseSource: streets });
     basemap.followUsImagery(m);
     assert.equal(m.getLayer('imagery-us'), undefined);
     const h = fakeMap();
