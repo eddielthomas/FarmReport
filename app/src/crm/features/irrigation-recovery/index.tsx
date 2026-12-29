@@ -10,6 +10,7 @@ import { useCapability } from '@crm/lib/catalogue';
 import { EmptyNote } from '@crm/components/farm/Panel';
 import { Button } from '@crm/components/ui/button';
 import type { FeatureUi } from '../registry';
+import { farmZone, showAt, showDay, wallToIso, wallWords } from './farm-time';
 
 type State = 'restored' | 'not_restored' | 'too_early' | 'not_enough_data' | 'was_responding';
 interface Share { responded: number; of: number }
@@ -27,7 +28,7 @@ interface Repair {
   assessment: Assessment | null;
 }
 interface Page {
-  consent: boolean; zones: { id: string; name: string }[]; repairs: Repair[]; more?: boolean;
+  consent: boolean; time_zone: string; zones: { id: string; name: string }[]; repairs: Repair[]; more?: boolean;
   settings: { min_before: number; min_after: number; responding: number; min_gain: number; min_placebo_dates: number; max_work_order: number; max_what: number };
 }
 interface Visit { id: string; zone_id: string | null; zone_name: string | null; created_at: string; origin: string }
@@ -36,8 +37,6 @@ const muted = 'text-[12px] text-[var(--fg-muted)]';
 const failed = 'text-[13px] text-[var(--risk-high)]';
 const field = 'block w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1.5 text-[13px]';
 const newId = () => crypto.randomUUID();
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const inches = (cm: number) => `${Math.round((cm / 2.54) * 10) / 10} in`;
 // The line already starts with the depth: "At 11.8 in, the probes rose…" → "The probes rose…".
 const withoutDepth = (s: string) => { const t = s.replace(/^At [\d.]+ in[,:] /, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -86,7 +85,7 @@ function Status({ save, said }: ReturnType<typeof useSave>) {
   return null;
 }
 
-function RecordRepair({ farmId, zones, limits }: { farmId: string; zones: Page['zones']; limits: Page['settings'] }) {
+function RecordRepair({ farmId, zones, limits, tz }: { farmId: string; zones: Page['zones']; limits: Page['settings']; tz: string }) {
   const s = useSave(farmId);
   const [zone, setZone] = React.useState('');
   const [found, setFound] = React.useState('');
@@ -103,9 +102,14 @@ function RecordRepair({ farmId, zones, limits }: { farmId: string; zones: Page['
   });
   // Only the farm's own visits to this block can be named (the server checks it too).
   const forZone = (visits.data?.visits ?? []).filter((v) => v.origin === 'observed' && !!zone && (!v.zone_id || v.zone_id === zone));
-  const foundMs = found ? new Date(found).getTime() : NaN;
-  const fixedMs = fixed ? new Date(fixed).getTime() : NaN;
-  const problem = !found || !fixed ? null
+  // Both times are the farm's wall clock, whatever this device's zone is.
+  const foundAt = found ? wallToIso(found, tz) : null;
+  const fixedAt = fixed ? wallToIso(fixed, tz) : null;
+  const foundMs = foundAt && 'iso' in foundAt ? Date.parse(foundAt.iso) : NaN;
+  const fixedMs = fixedAt && 'iso' in fixedAt ? Date.parse(fixedAt.iso) : NaN;
+  const problem = foundAt && 'error' in foundAt ? `When the problem was found: ${wallWords(foundAt.error)}`
+    : fixedAt && 'error' in fixedAt ? `When the repair was finished: ${wallWords(fixedAt.error)}`
+    : !found || !fixed ? null
     : foundMs > fixedMs ? 'The problem has to be found before the repair was finished.'
     : fixedMs > Date.now() + 10 * 60_000 ? "The repair's finish time can't be in the future." : null;
   const ready = !!zone && !!found && !!fixed && !problem;
@@ -115,7 +119,7 @@ function RecordRepair({ farmId, zones, limits }: { farmId: string; zones: Page['
     if (!ready) return;
     s.save.mutate({
       run: () => apiPost(`/farm/farms/${farmId}/irrigation-recovery/repairs`, {
-        client_id: clientId, zone_id: zone, found_at: new Date(found).toISOString(), fixed_at: new Date(fixed).toISOString(),
+        client_id: clientId, zone_id: zone, found_at: new Date(foundMs).toISOString(), fixed_at: new Date(fixedMs).toISOString(),
         work_order: order.trim() || null, what: what.trim() || null, visit_id: visit || null,
       }),
       said: 'Repair recorded. Its follow-up is in the list below.',
@@ -154,12 +158,12 @@ function RecordRepair({ farmId, zones, limits }: { farmId: string; zones: Page['
             <label htmlFor={id('visit')} className="block text-[12px]">Found on a field visit (optional)</label>
             <select id={id('visit')} className={field} value={visit} onChange={(e) => setVisit(e.target.value)}>
               <option value="">No visit</option>
-              {forZone.map((v) => <option key={v.id} value={v.id}>{v.zone_name ?? 'A block'}, planned {dayOf(v.created_at)}</option>)}
+              {forZone.map((v) => <option key={v.id} value={v.id}>{v.zone_name ?? 'A block'}, planned {showDay(v.created_at, tz)}</option>)}
             </select>
           </div>
         )}
       </div>
-      <p className={muted}>Times are in this device's time zone. Waterings between the two times are left out.</p>
+      <p className={muted}>Times are on the farm's clock ({tz === 'UTC' ? 'UTC' : tz.replace(/_/g, ' ')}), whatever this device's time zone is. Waterings between the two times are left out.</p>
       {problem && <p role="alert" className={failed}>{problem}</p>}
       <Button size="sm" type="submit" disabled={s.save.isPending || !ready}>Record repair</Button>
       <Status {...s} />
@@ -184,17 +188,17 @@ function Withdraw({ farmId, repair }: { farmId: string; repair: Repair }) {
   );
 }
 
-function RepairRow({ farmId, r, canAct }: { farmId: string; r: Repair; canAct: boolean }) {
+function RepairRow({ farmId, r, canAct, tz }: { farmId: string; r: Repair; canAct: boolean; tz: string }) {
   const a = r.assessment;
   return (
     <li className={`border-b border-[var(--border)] pb-3 last:border-b-0 ${r.withdrawn ? 'opacity-70' : ''}`}>
       <h3 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[var(--fg)]">
-        <span>{r.zone_name ?? 'A block'}: repair finished {when(r.fixed_at)}</span>
+        <span>{r.zone_name ?? 'A block'}: repair finished {showAt(r.fixed_at, tz)}</span>
         {!r.withdrawn && a && a.state !== 'unavailable' && <Chip state={a.state} />}
-        {r.withdrawn && <span className={muted}>Withdrawn{r.withdrawn_at ? ` on ${dayOf(r.withdrawn_at)}` : ''}</span>}
+        {r.withdrawn && <span className={muted}>Withdrawn{r.withdrawn_at ? ` on ${showDay(r.withdrawn_at, tz)}` : ''}</span>}
       </h3>
       <p className={muted}>
-        Problem found {when(r.found_at)}.{r.work_order ? ` Work order ${r.work_order}.` : ''}{r.what ? ` ${r.what}` : ''}
+        Problem found {showAt(r.found_at, tz)}.{r.work_order ? ` Work order ${r.work_order}.` : ''}{r.what ? ` ${r.what}` : ''}
       </p>
       {!r.withdrawn && a?.state === 'unavailable' && a.reason === 'no_consent' && <p className={muted}>This farm has not given its data agreement, so its probe records are not used to follow this repair up.</p>}
       {!r.withdrawn && a && a.state !== 'unavailable' && (
@@ -211,7 +215,7 @@ function RepairRow({ farmId, r, canAct }: { farmId: string; r: Repair; canAct: b
           </ul>
           {a.follow_up && (
             <p className="text-[12px]"><strong className="font-semibold">Follow up:</strong>{' '}
-              {a.state === 'not_restored' ? 'visit the block now; the response has not come back.' : `on or after ${dayOf(a.follow_up.due)} (${a.follow_up.basis}).`}
+              {a.state === 'not_restored' ? 'visit the block now; the response has not come back.' : `on or after ${showDay(a.follow_up.due, tz)} (${a.follow_up.basis}).`}
             </p>
           )}
         </div>
@@ -229,17 +233,18 @@ function RecoveryPanel({ farmId }: { farmId: string }) {
   if (q.isError || !q.data) return <p role="alert" className={failed}>Couldn't load your repairs. Reload the page to try again.</p>;
   const p = q.data;
   const s = p.settings;
+  const tz = farmZone(p.time_zone);
   return (
     <div className="space-y-4">
       <p className={`max-w-[75ch] ${muted}`}>
         Record a repair with when the problem was found and when it was fixed. After the next rain-free waterings, this shows whether the soil probes in that block rise again,
         compared with nearby blocks that had no repair and with earlier dates when nothing was fixed.
       </p>
-      {canAct && <RecordRepair farmId={farmId} zones={p.zones} limits={s} />}
+      {canAct && <RecordRepair farmId={farmId} zones={p.zones} limits={s} tz={tz} />}
       {!p.consent && p.repairs.length > 0 && <p className={muted}>This farm has not given its data agreement, so its probe records are not used.</p>}
       {p.repairs.length === 0
         ? <EmptyNote>No repairs recorded yet. {canAct ? 'Record one above after the work is done.' : 'A manager or owner can record one.'}</EmptyNote>
-        : <ul className="space-y-3">{p.repairs.map((r) => <RepairRow key={r.id} farmId={farmId} r={r} canAct={canAct} />)}</ul>}
+        : <ul className="space-y-3">{p.repairs.map((r) => <RepairRow key={r.id} farmId={farmId} r={r} canAct={canAct} tz={tz} />)}</ul>}
       {p.more && <p className={muted}>Showing the 200 newest repairs.</p>}
       <p className="max-w-[75ch] text-[12px] leading-relaxed text-[var(--fg-muted)]">
         A depth responds when two of its three probes rise by at least 0.3 percentage points after a rain-free watering. It needs {s.min_before} such waterings before the problem was found

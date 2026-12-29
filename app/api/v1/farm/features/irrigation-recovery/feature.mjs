@@ -10,6 +10,8 @@
 // number, a few words, and the field visit (action-cards) that found it. Field visits record
 // an action but no "repair finished at" time, so repairs live in this feature's own table
 // (678). Nothing is deleted: a mistaken one is withdrawn and left out of every assessment.
+// The screen takes and shows both times on the farm's clock (farm.farm_profile.timezone,
+// `time_zone` in the GET) and sends instants; they are stored in UTC.
 //
 // The assessment reads the farm's own watering windows (657, as response-iq does) and needs
 // the farm's data agreement; without it the repairs are listed and each says so. rules.mjs
@@ -89,6 +91,8 @@ async function show(req, res, { farmId }) {
   const out = await withTenantConn(req, async (c) => {
     const tenantId = req.tenant.id;
     if (!(await farmOf(c, farmId, tenantId))) return null;
+    // The form takes and shows times on the farm's clock; they are stored as UTC instants.
+    const { rows: [{ timezone }] } = await c.query('SELECT timezone FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, tenantId]);
     const zones = (await zonesOf(c, farmId, tenantId)).map(({ id, name }) => ({ id, name }));
     const names = new Map(zones.map((z) => [z.id, z.name]));
     const consent = !!(await consentOf(c, farmId, tenantId));
@@ -112,7 +116,7 @@ async function show(req, res, { farmId }) {
       names, by, assessment: r.withdrawn_at ? null : consent ? assessed.get(r.id) : unavailable('no_consent'),
     }));
     return {
-      consent, zones, settings: SETTINGS, provisional: true, repairs, more: rows.length > LIST,
+      consent, time_zone: timezone, zones, settings: SETTINGS, provisional: true, repairs, more: rows.length > LIST,
       state: repairs.length ? 'shown' : 'unavailable', ...(repairs.length ? {} : { reason: 'no_repairs', note: 'No repairs recorded yet.' }),
     };
   });

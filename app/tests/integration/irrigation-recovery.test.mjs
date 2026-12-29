@@ -67,6 +67,26 @@ describe('recording a repair', () => {
     assert.equal(audit[0].payload.had_what, true);
     assert.ok(!JSON.stringify(audit[0].payload).includes('blocked filter'), 'the words typed are not copied into the audit log');
   });
+  test('the page carries the farm\'s time zone; times entered on its clock are stored as the same instants', async () => {
+    const { wallToIso } = await import('../../src/crm/features/irrigation-recovery/farm-time.ts');
+    const [{ timezone: was }] = await s.all('SELECT timezone FROM farm.farm_profile WHERE id = $1', [s.farm]);
+    await harness.db.query(`UPDATE farm.farm_profile SET timezone = 'America/Chicago' WHERE id = $1`, [s.farm]);
+    try {
+      assert.equal((await list()).time_zone, 'America/Chicago');
+      // Found the evening before the spring change, fixed the morning after: 11 real hours.
+      const found = wallToIso('2026-03-07T20:00', 'America/Chicago').iso;
+      const fixed = wallToIso('2026-03-08T08:00', 'America/Chicago').iso;
+      assert.deepEqual([found, fixed], ['2026-03-08T02:00:00.000Z', '2026-03-08T13:00:00.000Z']);
+      const made = await s.manager.post(repairs(), work({ found_at: found, fixed_at: fixed }));
+      assert.equal(made.status, 201, made.text);
+      const [row] = await s.all('SELECT found_at, fixed_at FROM farm.irrigation_repair WHERE id = $1', [made.data.id]);
+      assert.deepEqual([row.found_at.toISOString(), row.fixed_at.toISOString()], [found, fixed]);
+      const shown = (await list()).repairs.find((r) => r.id === made.data.id);
+      assert.deepEqual([new Date(shown.found_at).toISOString(), new Date(shown.fixed_at).toISOString()], [found, fixed]);
+    } finally {
+      await harness.db.query('UPDATE farm.farm_profile SET timezone = $2 WHERE id = $1', [s.farm, was]);
+    }
+  });
   test('a viewer records nothing; another customer gets 404', async () => {
     assert.equal((await s.viewer.post(repairs(), work())).status, 403);
     assert.equal((await s.rival.post(repairs(), work())).status, 404);
