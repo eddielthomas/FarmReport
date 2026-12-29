@@ -296,16 +296,20 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
     );
   }
 
+  // The imagery credit goes under the picture, not over it: with both USGS and EOX (a farm near a
+  // border) it runs to six lines and covered most of the block.
   return (
-    <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border)] bg-[#0a0806]" style={{ height }}>
-      <div ref={mountRef} className="absolute inset-0" role="img" aria-label="An illustration of soil layers, not a survey of this land" />
-      {acres != null && (
-        <div className="pointer-events-none absolute left-3 top-3 text-[12px] leading-tight text-white/85 tabular-nums">Drawn area {acres.toFixed(2)} acres</div>
-      )}
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
-        An illustration, not a survey of this land.
-        <span data-credit="" className="ml-1.5 text-[11px] text-white/75">{drawn && (drawn.us || drawn.eox) ? imageryCredit(drawn) : imageryAt(center[0], center[1]).credit}.</span>
+    <div>
+      <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border)] bg-[#0a0806]" style={{ height }}>
+        <div ref={mountRef} className="absolute inset-0" role="img" aria-label="An illustration of soil layers, not a survey of this land" />
+        {acres != null && (
+          <div className="pointer-events-none absolute left-3 top-3 text-[12px] leading-tight text-white/85 tabular-nums">Drawn area {acres.toFixed(2)} acres</div>
+        )}
+        <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
+          An illustration, not a survey of this land.
+        </div>
       </div>
+      <p className="mt-1.5 text-[11px] leading-snug text-[var(--fg-subtle)]">Picture: <span data-credit="">{drawn && (drawn.us || drawn.eox) ? imageryCredit(drawn) : imageryAt(center[0], center[1]).credit}.</span></p>
     </div>
   );
 }

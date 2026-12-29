@@ -6,6 +6,7 @@
 // =============================================================================
 
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
@@ -578,16 +579,30 @@ export function StudioMap() {
   // Turning the phone or resizing the window: the map takes its new size.
   React.useEffect(() => { if (ready) mapRef.current?.resize(); if (!isPhone) { setSheetOpen(false); setMoreOpen(false); } }, [isPhone, ready]);
   // How far up the map credit reaches, so the bottom stacks sit just above it (it wraps to more
-  // lines on a narrow map and shrinks when someone collapses it).
+  // lines on a narrow map and shrinks when someone collapses it). The credit is there as soon as
+  // the map is made (the effect above), so this does not wait for the map's load, which can take
+  // many seconds while tiles come in.
   const [creditUp, setCreditUp] = React.useState<number | null>(null);
   React.useEffect(() => {
     const box = containerRef.current; const credit = box?.querySelector('.maplibregl-ctrl-attrib');
-    if (!ready || !box || !credit) return;
+    if (!box || !credit) return;
     const measure = () => setCreditUp(creditClearance(box.getBoundingClientRect().bottom, credit.getBoundingClientRect().top, 0));
     measure();
     const ro = new ResizeObserver(measure); ro.observe(credit); ro.observe(box);
     return () => ro.disconnect();
-  }, [ready]);
+  }, [failed]);
+  // On a desktop the layer-opacity slider is a map control in the bottom-right corner, stacked by
+  // MapLibre above the zoom buttons and the credit, so it never covers either. (It used to hang
+  // under the tool rail, where it ran into the credit on a 1280 x 800 screen.)
+  const [opacityHost, setOpacityHost] = React.useState<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    const map = mapRef.current; if (!map || isPhone) return;
+    const host = document.createElement('div'); host.className = 'maplibregl-ctrl';
+    const control: maplibregl.IControl = { onAdd: () => host, onRemove: () => host.remove() };
+    map.addControl(control, 'bottom-right');
+    setOpacityHost(host);
+    return () => { map.removeControl(control); setOpacityHost(null); };
+  }, [isPhone, failed]);
 
   React.useEffect(() => { // property boundary + fly — focus tightly on THIS parcel
     const map = mapRef.current; if (!map || !ready || !property) return;
@@ -771,13 +786,30 @@ export function StudioMap() {
     : tool === 'edit' ? (sel ? (isPhone ? 'drag a corner · tap an edge dot to add one' : 'drag a vertex · click an edge dot to add · right-click a vertex to remove') : 'select a field/parcel twin first, then edit its boundary')
     : tool === 'row' ? (isPhone ? `tap points along the row, then Save · ${verts.length} pt` : `click points along the row · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`)
     : isPhone ? `tap corners, then Save · ${verts.length} pt` : `click corners · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`;
-  // Where floating notes sit: under the tool bar on a phone, at the top of the map otherwise.
-  const topNote = isPhone ? 'top-[3.75rem]' : 'top-4';
   // The soil note (only while a property is spotlit) and the deleted-twin chip. On a phone both
-  // go in one bottom stack; on a desktop the note is at the top and the chip above the parcel strip.
+  // go in one bottom stack; on a desktop the note is in the top stack and the chip above the parcel strip.
   const soilNote = !failed && isolate && property?.boundaries
-    ? <p className={`pointer-events-none text-white/80 ${isPhone ? 'w-full text-left text-[11px]' : 'absolute inset-x-0 top-4 z-10 text-center text-[12px]'}`}>The soil layers are an illustration, not a survey of this farm.</p>
+    ? <p className={`pointer-events-none text-white/80 ${isPhone ? 'w-full text-left text-[11px]' : 'text-center text-[12px]'}`}>The soil layers are an illustration, not a survey of this farm.</p>
     : null;
+  // The hint for the tool in use (any tool but Select) and the no-outline note. Both go in the top
+  // stack with the desktop soil note, so any of them can show together without covering each other.
+  const hintBar = tool !== 'select' ? (
+    <div className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border border-[color-mix(in_oklch,var(--accent)_45%,transparent)] bg-[color-mix(in_oklch,var(--surface)_88%,transparent)] px-4 py-1.5 text-xs backdrop-blur-xl ${isPhone ? 'w-full justify-start rounded-[var(--radius-xl)]' : 'rounded-[1.25rem]'}`}>
+      {pending && ['place', 'rect', 'circle', 'row', 'freehand', 'parcel'].includes(tool) && <span className="text-lg">{pending.icon}</span>}
+      <span className={`text-[var(--accent)] ${(tool === 'place' || tool === 'row') && pending ? '' : 'capitalize'}`}>{tool === 'place' && pending ? `Place ${pending.name}` : tool === 'row' && pending ? `Row of ${pending.name}` : tool === 'freehand' ? 'Freehand parcel' : tool}</span>
+      <span className="text-[var(--fg-muted)]">{hint}</span>
+      {tool === 'row' && <button onClick={() => { setLibraryOpen(true); if (isPhone) { setSheetOpen(false); setMoreOpen(false); } }} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)]">Change</button>}
+      {tool === 'measure' && <button onClick={() => setMeasurePts([])} disabled={!measurePts.length} aria-label="Clear the measurement and start again" className={`rounded-full border border-[var(--border)] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-40 ${isPhone ? 'min-h-9 px-3 text-[11px]' : 'px-2 py-0.5 text-[10px]'}`}>Clear</button>}
+      {canFinish && <button onClick={() => (tool === 'parcel' ? finishField() : finishRow())} className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--fg-on-accent)]">Save</button>}
+      <button onClick={() => { setTool('select'); setVerts([]); }} className={`rounded-full border border-[var(--border)] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)] ${isPhone ? 'min-h-9 px-3 text-[11px]' : 'px-2 py-0.5 text-[10px]'}`}>Cancel</button>
+    </div>
+  ) : null;
+  const unplacedNote = !failed && property && unplaced(property) ? (
+    <div role="status" className="pointer-events-auto w-full max-w-[460px] rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
+      <p className="font-semibold">{property.name} has no outline yet</p>
+      <p className="mt-1 text-[var(--fg-muted)]">So the map can't show where it is, and the picture behind this note is not this farm. {mayEdit ? "Draw the farm's edge with the parcel tool to place it." : "An owner or manager can draw the farm's edge to place it."}</p>
+    </div>
+  ) : null;
   const deletedChip = deletedName
     ? (
       <div role="status" className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
@@ -850,12 +882,14 @@ export function StudioMap() {
               {deletedChip}
             </div>
           )}
-          {!isPhone && soilNote}
-
-          {!failed && property && unplaced(property) && (
-            <div role="status" className={`absolute left-1/2 ${topNote} z-20 w-[min(92%,460px)] -translate-x-1/2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]`}>
-              <p className="font-semibold">{property.name} has no outline yet</p>
-              <p className="mt-1 text-[var(--fg-muted)]">So the map can't show where it is, and the picture behind this note is not this farm. {mayEdit ? "Draw the farm's edge with the parcel tool to place it." : "An owner or manager can draw the farm's edge to place it."}</p>
+          {/* TOP STACK: the tool hint, the no-outline note and (desktop) the soil note in one
+              column. Under the tool bar on a phone; on a desktop centred between the tool rail
+              and the right edge, so a long hint wraps instead of running under the rail. */}
+          {(hintBar || unplacedNote || (!isPhone && soilNote)) && (
+            <div className={`pointer-events-none absolute z-20 flex flex-col items-center gap-2 ${isPhone ? 'inset-x-2 top-[3.75rem]' : 'inset-x-0 top-4 px-16'}`}>
+              {hintBar}
+              {unplacedNote}
+              {!isPhone && soilNote}
             </div>
           )}
 
@@ -893,29 +927,19 @@ export function StudioMap() {
                   </React.Fragment>
                 ))}
               </div>
-              {/* opacity slider */}
-              <div className="mt-2 flex flex-col items-center gap-1 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-2 backdrop-blur-xl">
-                <div className="text-[8px] uppercase tracking-wider text-[var(--accent)]">Opac</div>
-                <input type="range" min={0.2} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="h-20 w-1.5 accent-[var(--accent)]" style={{ writingMode: 'vertical-lr', WebkitAppearance: 'slider-vertical' } as React.CSSProperties} aria-label="Layer opacity" />
-              </div>
             </div>
+          )}
+          {/* desktop opacity slider, drawn into its map control (see opacityHost) */}
+          {!isPhone && opacityHost && createPortal(
+            <div className="flex flex-col items-center gap-1 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] p-2 backdrop-blur-xl" title="Satellite picture opacity">
+              <div className="text-[8px] uppercase tracking-wider text-[var(--accent)]">Opac</div>
+              <input type="range" min={0.2} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="h-20 w-1.5 accent-[var(--accent)]" style={{ writingMode: 'vertical-lr', WebkitAppearance: 'slider-vertical' } as React.CSSProperties} aria-label="Layer opacity" />
+            </div>,
+            opacityHost,
           )}
 
           {/* background HD-twin build jobs (non-blocking dock) */}
           <ScanJobsRunner onOpenTwin={(id) => { setSelected(id); showPanel('twin'); const t = twinsRef.current.find((x) => x.id === id); if (t) mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} />
-
-          {/* contextual hint */}
-          {(tool !== 'select') && (
-            <div className={`absolute z-20 flex items-center gap-x-3 gap-y-1 border border-[color-mix(in_oklch,var(--accent)_45%,transparent)] bg-[color-mix(in_oklch,var(--surface)_88%,transparent)] px-4 py-1.5 text-xs backdrop-blur-xl ${isPhone ? 'inset-x-2 top-[3.75rem] flex-wrap rounded-[var(--radius-xl)]' : 'left-1/2 top-4 -translate-x-1/2 rounded-full'}`}>
-              {pending && ['place', 'rect', 'circle', 'row', 'freehand', 'parcel'].includes(tool) && <span className="text-lg">{pending.icon}</span>}
-              <span className={`text-[var(--accent)] ${(tool === 'place' || tool === 'row') && pending ? '' : 'capitalize'}`}>{tool === 'place' && pending ? `Place ${pending.name}` : tool === 'row' && pending ? `Row of ${pending.name}` : tool === 'freehand' ? 'Freehand parcel' : tool}</span>
-              <span className="text-[var(--fg-muted)]">{hint}</span>
-              {tool === 'row' && <button onClick={() => { setLibraryOpen(true); if (isPhone) { setSheetOpen(false); setMoreOpen(false); } }} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)]">Change</button>}
-              {tool === 'measure' && <button onClick={() => setMeasurePts([])} disabled={!measurePts.length} aria-label="Clear the measurement and start again" className={`rounded-full border border-[var(--border)] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-40 ${isPhone ? 'min-h-9 px-3 text-[11px]' : 'px-2 py-0.5 text-[10px]'}`}>Clear</button>}
-              {canFinish && <button onClick={() => (tool === 'parcel' ? finishField() : finishRow())} className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--fg-on-accent)]">Save</button>}
-              <button onClick={() => { setTool('select'); setVerts([]); }} className={`rounded-full border border-[var(--border)] uppercase tracking-wider text-[var(--fg-muted)] hover:text-[var(--fg)] ${isPhone ? 'min-h-9 px-3 text-[11px]' : 'px-2 py-0.5 text-[10px]'}`}>Cancel</button>
-            </div>
-          )}
 
           {/* layer opacity + no-property prompt */}
           {!canPlace && !failed && <div className="pointer-events-none absolute inset-x-0 top-20 z-10 flex justify-center"><div className="pointer-events-auto rounded-[var(--radius-xl)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_92%,transparent)] px-4 py-3 text-center text-sm text-[var(--fg-muted)] shadow-[var(--shadow-popover)] backdrop-blur-xl"><Sprout className="mx-auto size-5 text-[var(--accent)]" /><div className="mt-1 font-medium text-[var(--fg)]">Select your property to begin</div></div></div>}
@@ -931,9 +955,9 @@ export function StudioMap() {
 
           {/* bottom: parcel strip (on a phone the twins are in the sheet instead) */}
           {/* On a desktop the deleted-twin chip stacks above the parcel strip, both above the map
-              credit, right of the tool rail and left of the zoom buttons. */}
+              credit, right of the tool rail and left of the zoom buttons and opacity slider. */}
           {!isPhone && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 pl-16 pr-12" style={{ paddingBottom: creditUp ?? 32 }}>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 pl-16 pr-16" style={{ paddingBottom: creditUp ?? 32 }}>
               {deletedChip && <div className="max-w-full self-center">{deletedChip}</div>}
               {propertyTwins.length > 0 && (
                 <div className="pointer-events-auto flex gap-2 overflow-x-auto pb-1">{propertyTwins.slice(0, 12).map((t) => <button key={t.id} onClick={() => { setSelected(t.id); setTab('twin'); mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs backdrop-blur-xl transition ${selected === t.id ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--surface)_90%,transparent)]' : 'border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)]'}`}><div className="flex items-center gap-2"><span>{t.icon}</span><span className="font-medium text-[var(--fg)]">{t.name}</span></div><div className="mt-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{t.kind}{geomAreaAcres(t.geom) != null ? ` · ${geomAreaAcres(t.geom)!.toFixed(1)} ac` : ''}</div></button>)}</div>
