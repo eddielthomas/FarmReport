@@ -8,7 +8,8 @@
 // Reads the farm's own probe and rain gauge records (farm.instrument_reading) and its
 // waterings (farm.irrigation_window, from farm-instruments), the soil survey units and
 // heights already stored by the soil and land profile (landOf), and checked greenness
-// (cropHealthByZone). Soil, heights and greenness are used only when the customer can use
+// (cropHealthByZone). It depends on land-profile in the catalogue (691), so it is off while
+// that is off. Soil, heights and greenness are still used only when the customer can use
 // land-profile and crop-health themselves. Nothing is stored, alerted, sent or switched:
 // it is worked out on every request. The farm's own records need its data agreement.
 // rules.mjs decides and words everything. The whole RF2 family answers 404 unless FARM_RF2=1.

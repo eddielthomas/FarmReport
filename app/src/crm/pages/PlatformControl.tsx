@@ -22,7 +22,9 @@ interface Data {
   capabilities: Cap[]; plans: Plan[]; packs: Pack[];
   events: { id: string; from_state: State; to_state: State; reason: string; at: string; by: string | null }[];
   customers: { slug: string; name: string; farms: { id: string; name: string }[] }[];
+  alert_emails?: AlertEmail[];
 }
+interface AlertEmail { kind: string; capability_id: string; emails: boolean; reason: string; updated_at: string; by: string | null }
 
 const LABEL: Record<State, string> = { planned: 'Planned', testing: 'Testing', on: 'On', paused: 'Paused', retired: 'Retired' };
 const GATES: [string, string, string][] = [
@@ -191,6 +193,7 @@ function Detail({ cap, data }: { cap: Cap; data: Data }) {
       )}
 
       {cap.built && <Checks cap={cap} />}
+      {(data.alert_emails ?? []).some((a) => a.capability_id === cap.id) && <AlertEmails list={(data.alert_emails ?? []).filter((a) => a.capability_id === cap.id)} />}
       <Settings key={`${cap.credits}|${cap.unit}|${cap.limits_text}`} cap={cap} />
       {cap.built && cap.state !== 'on' && <Testers cap={cap} data={data} />}
 
@@ -209,6 +212,38 @@ function Detail({ cap, data }: { cap: Cap; data: Data }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Alerts of these kinds always show on screen; this decides whether new ones are emailed too.
+function AlertEmails({ list }: { list: AlertEmail[] }) {
+  return (
+    <div>
+      <h3 className="text-[13px] font-semibold">Alert emails</h3>
+      <p className="mt-0.5 max-w-[70ch] text-[12px] text-[var(--fg-muted)]">Its alerts always show on screen. While emails are off, nobody is emailed about them; switching on does not send the ones already raised.</p>
+      <ul className="mt-2 space-y-3">{list.map((a) => <AlertEmailRow key={a.kind} a={a} />)}</ul>
+    </div>
+  );
+}
+function AlertEmailRow({ a }: { a: AlertEmail }) {
+  const save = useSave();
+  const [reason, setReason] = React.useState('');
+  return (
+    <li className="text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-medium">{a.kind}</span>
+        <span className="text-[12px] text-[var(--fg-muted)]">{a.emails ? 'Emailed' : 'Screen only'}</span>
+      </div>
+      {a.reason && <p className="text-[12px] text-[var(--fg-muted)]">{a.reason}{a.by && ` (${a.by})`} {when(a.updated_at)}</p>}
+      <form className="mt-2 flex max-w-[620px] flex-wrap items-end gap-2" onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({ path: `/platform/alert-emails/${a.kind}`, body: { emails: !a.emails, reason } }, { onSuccess: () => setReason('') });
+      }}>
+        <label className="min-w-[200px] flex-1 text-[12px] text-[var(--fg-muted)]">Reason for the change<input value={reason} onChange={(e) => setReason(e.target.value)} className={`${field} mt-1`} /></label>
+        <button type="submit" className={a.emails ? btn : primary} disabled={save.isPending || !reason.trim()}>{a.emails ? 'Stop emails' : 'Start emails'}</button>
+      </form>
+      <Failure error={save.error} />
+    </li>
   );
 }
 

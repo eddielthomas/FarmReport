@@ -43,4 +43,4 @@ None.
 
 A ground-movement field in the import. It needs the experimenter's next contract version, and
 `contract.mjs` then maps it to kind `los_mm`. Comparison with survey elevations, and canal and
-grade work, belong to the coming-soon `canal-watch`.
+grade work, belong to `canal-watch` (built, switched off; in the same draft plans as this, 691).

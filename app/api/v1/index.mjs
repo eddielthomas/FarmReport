@@ -395,6 +395,8 @@ export async function handleV1(req, res) {
         if (what === 'checks' && gate && method === 'PUT')    { await adm.setCheck(req, res, id, gate); return true; }
         if (what === 'checks' && gate && method === 'DELETE') { await adm.clearCheck(req, res, id, gate); return true; }
       }
+      const ma = path.match(/^\/platform\/alert-emails\/([a-z0-9][a-z0-9-]{0,63})$/);
+      if (ma && method === 'PUT') { await adm.setAlertEmails(req, res, ma[1]); return true; }
       const mt = path.match(/^\/platform\/testers\/([0-9a-f-]{36})$/i);
       if (mt && method === 'DELETE') { await adm.removeTester(req, res, mt[1]); return true; }
       const mp = path.match(/^\/platform\/plans\/([0-9a-f-]{36})(?:\/(draft|approve|stripe-prices))?$/i);

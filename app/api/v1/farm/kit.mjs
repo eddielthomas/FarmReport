@@ -95,24 +95,40 @@ export async function farmsWith(capability, limit = 1000) {
   return rows;
 }
 
+// The alert kinds of `kinds` whose emails are switched off. A kind with its own switch
+// (platform.alert_kind_email, 691) is emailed only while that switch is on; a kind without
+// one is emailed as it always was. The switch is the operator's, on the control page.
+export async function quietKinds(c, kinds) {
+  if (!kinds.length) return new Set();
+  const { rows } = await c.query('SELECT kind FROM platform.alert_kind_email WHERE kind = ANY($1::text[]) AND NOT emails', [kinds]);
+  return new Set(rows.map((r) => r.kind));
+}
+
 // Raises alerts for one farm and emails the people who get alert emails, once, in the
 // same transaction. Each alert: { category, severity: 'high'|'medium', title, summary,
 // zoneId?, evidence?, dedupKey }. A dedupKey already used on this farm is skipped, so
 // running again changes nothing. `note` is the email's closing line.
+// Every alert is shown on screen. It is also emailed unless `email: false` is passed, or
+// its category has an email switch that is off (quietKinds). An alert raised while its
+// email was off is not emailed later when the switch goes on.
 // The categories must be listed in the feature's alertKinds. → how many were new
-export async function raiseAlerts(c, { tenantId, farmId, note = null }, alerts) {
+export async function raiseAlerts(c, { tenantId, farmId, note = null, email = true }, alerts) {
+  for (const a of alerts) if (!a.dedupKey || !a.category || !a.title) throw new Error('an alert needs a category, a title and a dedupKey');
+  const quiet = email ? await quietKinds(c, [...new Set(alerts.map((a) => a.category))]) : null;
+  const mailed = (a) => email && !quiet.has(a.category);
   const fresh = [];
   for (const a of alerts) {
-    if (!a.dedupKey || !a.category || !a.title) throw new Error('an alert needs a category, a title and a dedupKey');
     const { rows } = await c.query(
       `INSERT INTO farm.alert (tenant_id, farm_id, zone_id, severity, category, title, summary, evidence, channels, dedup_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, '{email}', $9) ON CONFLICT (farm_id, dedup_key) DO NOTHING RETURNING id`,
-      [tenantId, farmId, a.zoneId ?? null, a.severity === 'high' ? 'high' : 'medium', a.category, a.title, a.summary ?? null, JSON.stringify(a.evidence ?? {}), a.dedupKey]);
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::text[], $10) ON CONFLICT (farm_id, dedup_key) DO NOTHING RETURNING id`,
+      [tenantId, farmId, a.zoneId ?? null, a.severity === 'high' ? 'high' : 'medium', a.category, a.title, a.summary ?? null,
+        JSON.stringify(a.evidence ?? {}), mailed(a) ? ['email'] : [], a.dedupKey]);
     if (rows.length) fresh.push(a);
   }
-  if (fresh.length) {
+  const tell = fresh.filter(mailed);
+  if (tell.length) {
     const { rows: [farm] } = await c.query('SELECT name FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2', [farmId, tenantId]);
-    await queueAlertEmails(c, tenantId, { farm: farm.name, farmId, alerts: fresh, kind: 'other', note });
+    await queueAlertEmails(c, tenantId, { farm: farm.name, farmId, alerts: tell, kind: 'other', note });
   }
   return fresh.length;
 }

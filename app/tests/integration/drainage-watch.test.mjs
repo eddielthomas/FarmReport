@@ -123,12 +123,12 @@ describe('says plainly when it cannot tell', () => {
     assert.ok(failed > 0, 'the blanks were kept as failed readings, not zeros');
     assert.deepEqual(p.check, []);
   });
-  test('without the soil and land profile there is no similar soil to find', async () => {
+  test('it needs the soil and land profile: with that off it is refused (depends_on, 691)', async () => {
     await upload(harness, s.manager, s.farm, records());
     await state(harness, 'planned', ['land-profile']);
-    const p = await page();
-    assert.deepEqual([p.has.soil, p.check], [false, []]);
-    assert.ok(p.units.every((u) => u.result.detail === 'no_access' && u.soil.why === 'no_access'));
+    assert.equal((await s.viewer.get(path())).status, 403);
+    const [d] = await s.all(`SELECT depends_on FROM platform.capability WHERE id = $1`, [CAP]);
+    assert.deepEqual(d.depends_on.slice().sort(), ['land-profile', 'response-iq']);
   });
   test('no probe records: said so, not zero', async () => {
     const p = await page();

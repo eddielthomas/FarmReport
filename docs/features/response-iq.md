@@ -29,6 +29,6 @@ The farm's own windows need its data agreement. Windows another loader imported 
 
 - No interpretation across depths or probes (kit README: "No automatic interpretation across depths or probes").
 - It never says water was lost, wasted or leaked, or why a depth did not respond. Each finding lists alternatives (probe placement, late arrival, probe contact) and a next check.
-- No arrival-lag learning (that is `water-arrival`, coming soon).
+- No arrival-lag learning (that is `water-arrival`: built, switched off).
 
 Setting: `FARM_RF2=1`. No outside services.

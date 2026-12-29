@@ -24,6 +24,7 @@ How a feature, scan or report gets from an idea to something customers use. Deci
 - **Approved plan versions never change.** Customers keep the version they bought.
 - **What a scan costs:** each new pass that gave a reading, for the land it covered. History, cloudy passes and failed runs are free.
 - **A plan can include a scan or report in its price** (`plan_capability.included`), so it uses no credits. Buyer portfolio includes crop health (decided 2026-12-17).
+- **An alert kind can have its own email switch** (`platform.alert_kind_email`, 691), shown in that item's "Alert emails" block on the control page. Its alerts always show on screen; they are emailed only while the switch is on, and turning it on does not email the ones already raised. A kind with no switch is emailed as always. `water-late` (water arrival) has one, off (owner, 2026-12-29).
 
 ## Adding a scan
 
