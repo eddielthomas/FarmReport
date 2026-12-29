@@ -114,7 +114,8 @@ export function MapViewport() {
       className="relative overflow-hidden"
       style={{ gridRow: 2, gridColumn: 2 }}
     >
-      <div ref={containerRef} className="absolute inset-0" />
+      {/* Inline: maplibre-gl.css sets position: relative on the map element, beating a class. */}
+      <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
 
       {/* HUD: top-left layer count */}
       <div className="absolute top-2 left-2 z-10 px-2 py-1 panel rounded text-[9px] font-mono uppercase tracking-wider text-[var(--rwr-t2)] pointer-events-none">

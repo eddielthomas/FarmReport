@@ -49,6 +49,7 @@ import { startupProblems, corsOrigin, securityHeaders, publicBody, isDevelopment
 import { readRaw } from './v1/http.mjs';
 import { requiredProblems } from './v1/lib/settings-catalogue.mjs';
 import { geocoderStartupProblems } from './v1/farm/geocoder.mjs';
+import { osmServicesStartupProblems } from './v1/lib/osm-services.mjs';
 import {
   DEADLINES, NOT_ANSWERING_MESSAGE, STREAM_FRAME_MAX, failureAnswer, isStreamRefusal, notAnswering, plainSentence, unreachableAnswer,
 } from './v1/farm/gateway/rules.mjs';
@@ -77,9 +78,11 @@ const cfg = dbConfig();
 const boot = startupProblems(process.env, { signInConfigured: signInConfigured() });
 // Find my farm's address lookup: our own Nominatim, never the public one in production.
 const geoBoot = geocoderStartupProblems(process.env);
-for (const w of [...boot.warnings, ...geoBoot.warnings]) console.warn('[api] warning:', w);
+// Road directions and road lines: our own OSRM and Overpass, never the public ones in production.
+const osmBoot = osmServicesStartupProblems(process.env);
+for (const w of [...boot.warnings, ...geoBoot.warnings, ...osmBoot.warnings]) console.warn('[api] warning:', w);
 // NODE_ENV=production also needs every required setting (lib/settings-catalogue.mjs).
-const bootErrors = [...boot.errors, ...geoBoot.errors, ...requiredProblems(process.env)];
+const bootErrors = [...boot.errors, ...geoBoot.errors, ...osmBoot.errors, ...requiredProblems(process.env)];
 if (bootErrors.length) throw new Error(`refusing to start: ${bootErrors.join('; ')}`);
 
 const PORT = Number(process.env.PORT ?? 5180);

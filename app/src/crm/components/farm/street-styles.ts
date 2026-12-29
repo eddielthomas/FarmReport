@@ -15,6 +15,14 @@
 
 export const OPENFREEMAP_HOST = 'https://tiles.openfreemap.org';
 
+/** Label glyphs for our own map styles (satellite maps with labels of ours). OpenFreeMap serves
+ *  single fonts only ("Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"); a list of two
+ *  fonts, or MapLibre's default "Open Sans Regular,Arial Unicode MS Regular", answers 404 and
+ *  the labels do not draw. So every symbol layer of ours names LABEL_FONT. The MapLibre demo
+ *  server (demotiles.maplibre.org) and fonts.openmaptiles.org are not used (map-tile-terms.md). */
+export const MAP_GLYPHS = `${OPENFREEMAP_HOST}/fonts/{fontstack}/{range}.pbf`;
+export const LABEL_FONT = ['Noto Sans Regular'];
+
 export const STREET_STYLES = {
   /** Light grey streets (the old CARTO "light_all" look). */
   positron: `${OPENFREEMAP_HOST}/styles/positron`,

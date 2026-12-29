@@ -1295,6 +1295,8 @@ export async function handleV1(req, res) {
     // -------- gis ----------------------------------------------------------
     // Customers can upload, list, view, edit, and delete their own layers.
     // Ops/sales/admin can do the same for any tenant they belong to.
+    // Road centre lines for the staff 2D map's pipe layer, through our own Overpass.
+    if (path === '/gis/osm-roads' && method === 'GET') { await (await import('./lib/osm-services.mjs')).roads(req, res, url); return true; }
     {
       const gis = await tryLoad('gis');
       if (path === '/gis/layers' && method === 'POST') {
@@ -1396,6 +1398,8 @@ export async function handleV1(req, res) {
         if (!requireAnyRole(req, res, 'sales:manage','ops:manage')) return true;
       }
     }
+    // /field/route: road directions through our own router (lib/osm-services.mjs)
+    if (path === '/field/route' && method === 'GET') { await (await import('./lib/osm-services.mjs')).route(req, res, url); return true; }
     // /field/jobs + /field/jobs/:id
     {
       const jobs = await tryLoad('field-jobs');
