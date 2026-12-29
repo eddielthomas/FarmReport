@@ -56,7 +56,9 @@ END $$;
 -- supplier tests fail on it). farm.report keeps its rows: reports are kept and stay readable.
 CREATE OR REPLACE FUNCTION farm.apply_archive_scope() RETURNS integer LANGUAGE plpgsql AS $fn$
 DECLARE
-  hidden CONSTANT TEXT := '(SELECT farm.archived_farm_ids())';
+  -- The cast makes it one value worked out once per statement (an InitPlan), not a subquery
+  -- whose rows ALL would compare one by one.
+  hidden CONSTANT TEXT := '(SELECT farm.archived_farm_ids())::uuid[]';
   rule RECORD; n INTEGER := 0;
 BEGIN
   FOR rule IN
