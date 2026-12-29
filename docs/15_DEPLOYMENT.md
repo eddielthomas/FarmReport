@@ -121,8 +121,9 @@ Make every secret new and different: `openssl rand -base64 33`. Never reuse a va
 | `NOMINATIM_DB_PASSWORD` | with the geocoder | The geocoder's own database password (16+ characters, no quotes or backslashes). The image's default is published, so the check refuses it. |
 | `NOMINATIM_US_EXTRAS` | no | `true` also imports US address points (TIGER) and postcodes: better rural US addresses, a bigger and longer import. Default `false`. |
 | `NOMINATIM_SHM_SIZE`, `NOMINATIM_MEMORY_LIMIT` | no | The geocoder's shared memory (default `1g`) and the most memory it may use (default `6g`, so an import cannot starve web and Postgres). Raise both for the whole US. |
+| `EOX_TILE_CACHE_MAX_MB`, `EOX_TILE_FETCH_PER_SEC`, `EOX_TILE_FETCH_CONCURRENCY` | no | The EOX satellite tile cache (switched off until the owner turns it on; `docs/core/eox-tile-cache.md`): its size cap in MB (default 2048; oldest tiles deleted past it), and how many tile requests to EOX may start each second (default 4, 1 to 20) and run at once (default 2, 1 to 8). The check refuses a value outside those ranges, because the app would quietly use the default. **Both limits are per web process**: each process has its own gate, so N processes ask EOX up to N times as much. With more than one, set each to the total you want divided by N (rounded down, at least 1). The stack runs one web process. |
 
-Set by `compose.yml` itself, not in `.env`: `NODE_ENV=production`, `APP_ORIGIN`, `CORS_ORIGIN` and `PUBLIC_BASE_URL` (all `https://APP_DOMAIN`), `OIDC_ISSUER_URL` (`https://AUTH_DOMAIN/realms/report-farm`), `OIDC_CLIENT_ID=report-farm`, `TRUST_PROXY=1` (Caddy replaces any `X-Forwarded-For` a client sends), `RWR_VERTICAL=farm`, `MIGRATE_ON_BOOT=0`, the database logins, and the switches that keep background jobs on the worker. RWR's leak-detection feeds, demo sign-in and the pilot access gate are switched off.
+Set by `compose.yml` itself, not in `.env`: `NODE_ENV=production`, `APP_ORIGIN`, `CORS_ORIGIN` and `PUBLIC_BASE_URL` (all `https://APP_DOMAIN`), `OIDC_ISSUER_URL` (`https://AUTH_DOMAIN/realms/report-farm`), `OIDC_CLIENT_ID=report-farm`, `TRUST_PROXY=1` (Caddy replaces any `X-Forwarded-For` a client sends), `RWR_VERTICAL=farm`, `MIGRATE_ON_BOOT=0`, `EOX_TILE_CACHE_DIR=/srv/eox-tiles` (the `eox_tiles` volume, mounted on web; it keeps cached tiles across restarts and new images), the database logins, and the switches that keep background jobs on the worker. RWR's leak-detection feeds, demo sign-in and the pilot access gate are switched off.
 
 ### Every setting, and the start-up check
 
@@ -133,7 +134,7 @@ The API refuses to start, naming the settings and never their values, when:
 - `NODE_ENV=production` and any required setting is missing or blank: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `APP_ORIGIN`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `JWT_SECRET`, `RWR_LOCAL_KEK`; or `MINIO_ENDPOINT` is set without both keys (`requiredProblems`, in the catalogue file);
 - outside development (anything but `NODE_ENV=development` or `test`): sign-in is not configured, an origin is not https, a development-only setting is set (`ALLOW_DEV_LOGIN`, `DEMO_PORTFOLIO`, `FARM_FEATURES_ONLY`, …), `CORS_ORIGIN` is `*` or a list, or the product is not `farm` (`api/v1/lib/hardening.mjs`, `docs/core/boot-hardening.md`).
 
-Wanted-but-missing settings (`RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `TRIAL_CARD_SECRET`, Turnstile, `NWS_CONTACT`, `WEBHOOKS_SECRET_KEY`, `NOMINATIM_URL`) are logged as warnings saying what does not work. The API also refuses to start when `NOMINATIM_URL` is not an http(s) address, or (outside development) is OpenStreetMap's public server, and `NOMINATIM_PUBLIC_FALLBACK` is a development-only setting (`api/v1/farm/geocoder.mjs`).
+Wanted-but-missing settings (`RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `TRIAL_CARD_SECRET`, Turnstile, `NWS_CONTACT`, `WEBHOOKS_SECRET_KEY`, `NOMINATIM_URL`, `EOX_TILE_CACHE_DIR`) are logged as warnings saying what does not work. The EOX tile cache also checks its folder itself, the first time a map asks for it: if the folder cannot be written (no volume, so the default lies inside the read-only code), the cache stays off, maps keep loading EOX directly, the log says `[eox-tiles] EOX_TILE_CACHE_DIR (...) cannot be written to`, and the status route answers `cache_folder_refused`. It never stops the server, because the cache is a switch the owner may never turn on. The API also refuses to start when `NOMINATIM_URL` is not an http(s) address, or (outside development) is OpenStreetMap's public server, and `NOMINATIM_PUBLIC_FALLBACK` is a development-only setting (`api/v1/farm/geocoder.mjs`).
 
 ## First deploy: from an empty Ubuntu server to a running demo
 
@@ -208,10 +209,12 @@ The approved demo portfolio (seven demo accounts, 14 public reference farms, `do
 - **A. Restore the prepared demo database on the server** (fastest; no code change). The farms, readings and "Public reference property, not a customer" banners come along; the banner is not behind the switch. Staff reach the demo accounts with the ordinary staff switch; the per-plan menu stays off. What else comes along: the development customers (suspended by db-setup), the demo database's switched-on capabilities (review every one on the control page), and queued emails to `.invalid` addresses (deleted below before the worker starts).
 - **B. Allow the switch on a named demo server** (a code change to `hardening.mjs` and `scripts/demo/target.mjs`, with its own review), then run the loader there.
 
-For A, on the development machine (the demo database is `farm_demo_test` on port 5444):
+For A, on the development machine (the demo database is `farm_demo_test` on port 5444). Leave FEMA's building rows out (13 GB of the 13.9 GB; `docs/core/hosted-demo-plan.md`, "Data size", for copying the states the demo needs). Without them the dump was **7.3 MB** (measured 2026-12-29):
 
 ```
-pg_dump -h localhost -p 5444 -U farm -d farm_demo_test -Fc --no-owner --no-acl -f farm-demo.dump
+docker exec farm-postgis pg_dump -U farm -d farm_demo_test -Fc --no-owner --no-acl \
+  --exclude-table-data='platform.fema_structure*' -f /tmp/farm-demo.dump
+docker cp farm-postgis:/tmp/farm-demo.dump . && docker exec farm-postgis rm /tmp/farm-demo.dump
 scp farm-demo.dump <server>:/opt/report-farm/
 ```
 
@@ -222,8 +225,20 @@ docker compose -f deploy/compose.yml stop proxy web worker
 docker compose -f deploy/compose.yml exec -T postgres pg_restore -U farm_owner -d farm --clean --if-exists --no-owner --no-acl < farm-demo.dump
 docker compose -f deploy/compose.yml exec postgres psql -U farm_owner -d farm \
   -c "DELETE FROM email.outbox WHERE status IN ('queued','sending')"
+docker compose -f deploy/compose.yml exec -T postgres \
+  psql -U farm_owner -d farm -v target=farm -f - < deploy/demo-cleanup.sql
 docker compose -f deploy/compose.yml up -d
 ```
+
+`deploy/demo-cleanup.sql` makes the copy fit for a public server, in one transaction, and prints what it changed (run it again: a second run changes nothing). It refuses to run unless `-v target=` names the database it is connected to, and always refuses `farm_demo_test`. What it does, each step explained in the file:
+
+1. The 26 seeded people at `@….demo` and `@….local` (14 of them `platform:admin`, including `admin@demo-plan-*.demo` in every demo account, which db-setup leaves active): made inactive, `platform:admin` removed, any sign-in link and session ended. The demo accounts' own people (`…@demo-plan-….demo-portfolio.invalid`) are kept.
+2. Alert emails switched off for every address under `.invalid`, `.demo` and `.local` (the demo farms' alerts would otherwise go to Resend and bounce; the alerts still show on screen), and mail still queued to them deleted.
+3. The development sales leads: 26 of the 40 deleted. The other 14 stay: development rows in `sales.revenue_record` point at them, and that table is append-only by design. They sit in suspended development customers, so nobody can open them.
+4. The capabilities that are on and call outside services, listed with the reason each stays on (the seven on in the demo copy all read free public data, and are what the demo shows). The assistant (paid), webhooks (send to addresses customers type) and the AlphaGeo relay are paused if a copy has them on, and so is anything calling outside that the file has not reviewed (fail closed; switch it back on from the control page if wanted).
+5. The trial demo account (`demo-plan-trial`, loaded with a trial ending 2027-01-04): when fewer than 7 days are left, its end moves to 14 days from now (`platform.trial_days()`; `-v trial_days=N` and `-v trial_min_days=N` change both). Run the file again after each restore, and every week or so while the demo is up, or the trial ends and the account turns read-only.
+
+Not covered: the account notices to the trial account's owner ("trial ends in 3 days"), which have no per-person switch; keeping the trial from running low avoids them.
 
 `up -d` runs migrate and db-setup again: any newer migrations are applied, `farm_api` gets its grants back and the development customers are suspended. Then do steps 10 and 11 of "First deploy" (the staff account, and checking every switch). Delete `farm-demo.dump` from both machines afterwards. Not tried: whether `pg_restore --clean` as `farm_owner` copes with the PostGIS objects in the dump; if it complains about the extension, restore as `postgres` instead, as in "Backups and restore".
 
@@ -255,6 +270,8 @@ If a migration itself did damage, restore the backup taken before the upgrade (b
 - `uploads-<time>.tar.gz`: the `uploads` volume (files kept on the server's own disk);
 - `files-<time>/`: the field-upload bucket, when `MINIO_ENDPOINT` is set and the MinIO client `mc` is installed on the host (`mc mirror`); otherwise a note says it was not copied. The store's keys must not contain `@`, `:` or `/`;
 - `SHA256SUMS-<time>`.
+
+Not backed up on purpose: the `eox_tiles` volume (the EOX tile cache, up to `EOX_TILE_CACHE_MAX_MB`): every tile can be fetched from EOX again. It is a volume of its own, never under the uploads folder, so the uploads archive cannot pick it up. The geocoder's database is not backed up either (see "Address lookup").
 
 Then everything of those kinds older than 35 days is deleted. A run that fails stops before pruning, so older copies stay. Run it by hand first (`sudo deploy/backup.sh`, then `ls -l /var/backups/report-farm`). To schedule it later, for example nightly at 02:30: `sudo crontab -e` and add `30 2 * * * /opt/report-farm/deploy/backup.sh >> /var/log/report-farm-backup.log 2>&1`. **Copy the folder off the server** too (to a provider and country the owner chooses): a backup on the same disk does not survive the server. The fuller tool, `app/scripts/ops/backup.mjs` (encrypted off-box copies, manifests, restore drills; `docs/core/backups.md`), also keeps 35 days by default, but needs `pg_dump` 16 and a database connection, which this stack offers only inside its internal network; running it in a container on the "data" network is the next step.
 
@@ -298,4 +315,6 @@ Checked on the development machine (2026-12-28):
 - `vite build` of every page into a temporary folder: it builds, with only the usual large-chunk warnings. `privacy.html` was missing from the build entries and has been added.
 - `node scripts/dev/test.mjs "tests/unit/*.test.mjs"`, including `hosting-files.test.mjs` (the settings rules; the Dockerfile's copies and production imports; compose's networks, ports, start order and settings; the Caddyfile routes; the backup script) and `settings-catalogue.test.mjs` (every setting the code reads is catalogued and in `app/.env.example`; the production start-up check).
 
-Not checked, because no image may be built or container started here: the Nominatim image, its import, sizes and times, its health check and its updates; that the image builds (`npm ci`, the Python wheels on Debian bookworm), that Caddy accepts the Caddyfile, Keycloak in production mode with this configuration and its admin console through the tunnel, the healthchecks, certificates, networks and fixed addresses, `deploy/backup.sh` and the restore commands, the demo restore, `grant-access` inside the container, and sign-in end to end.
+Checked on the development machine (2026-12-29): **the app image builds** (`docker build -f app/Dockerfile --build-context config=packages/config app`, runtime target): `npm ci`, `vite build`, the readers' Python wheels on Debian bookworm. 2.25 GB on disk, 543 MB compressed. In a throwaway container with no network: Node 24 starts, the readers import `numpy`, `rasterio`, `shapely` and `requests`, `api/`, `dist/`, `scripts/grant-access.mjs`, `scripts/lib/` and `scripts/data/` are there and `scripts/demo/` is not, the code is not writable by the app, `/srv/app/uploads` and `/srv/eox-tiles` are, and `node api/server.mjs` refuses to start without the production settings (and with `DEMO_PORTFOLIO=1`). `deploy/demo-cleanup.sql` was run twice on a throwaway copy of the demo database (without FEMA's rows): the first run made the changes above, the second changed nothing. `docker compose -f deploy/compose.yml config` with a made-up settings file accepts the file. The `site` image (Caddy) was not built.
+
+Not checked: the `site` image build, that the stack starts, the Nominatim image, its import, sizes and times, its health check and its updates; that Caddy accepts the Caddyfile, Keycloak in production mode with this configuration and its admin console through the tunnel, the healthchecks, certificates, networks and fixed addresses, `deploy/backup.sh` and the restore commands, the demo restore, `grant-access` inside the container, and sign-in end to end.

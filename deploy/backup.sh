@@ -12,6 +12,9 @@
 #   files-<UTC time>/           the field-upload bucket, only when MINIO_ENDPOINT is set
 #                               in deploy/.env and the MinIO client `mc` is installed
 #   SHA256SUMS-<UTC time>       checksums of the files above
+# Left out on purpose: the eox_tiles volume (the EOX satellite tile cache, EOX_TILE_CACHE_DIR):
+# every tile can be fetched from EOX again, and it may hold gigabytes. It is a volume of its
+# own, never under /srv/app/uploads, so the uploads archive below cannot pick it up.
 # Each dump is read back with pg_restore --list before it is kept. Then everything of
 # that kind older than BACKUP_KEEP_DAYS (35 days, the owner's decision) is deleted. A
 # run that fails stops before pruning, so a broken backup never deletes good ones.

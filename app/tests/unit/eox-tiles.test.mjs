@@ -13,7 +13,7 @@ import {
 import { createGate, singleFlight, Busy } from '../../api/v1/farm/features/eox-tiles/limiter.mjs';
 import { createStore } from '../../api/v1/farm/features/eox-tiles/store.mjs';
 import { createTileService } from '../../api/v1/farm/features/eox-tiles/service.mjs';
-import { readSettings, DEFAULT_DIR } from '../../api/v1/farm/features/eox-tiles/settings.mjs';
+import { readSettings, folderProblem, DEFAULT_DIR } from '../../api/v1/farm/features/eox-tiles/settings.mjs';
 import { tinyJpeg } from '../fixtures/eox-tiles-fake.mjs';
 import * as basemap from '../../src/crm/components/farm/basemap.ts';
 import { followTileCache } from '../../src/crm/features/eox-tiles/follow.ts';
@@ -380,6 +380,18 @@ describe('settings', () => {
     const s = readSettings({ EOX_TILE_CACHE_MAX_MB: 'lots', EOX_TILE_FETCH_PER_SEC: '500', EOX_TILE_FETCH_CONCURRENCY: '0' });
     assert.deepEqual([s.maxBytes, s.perSecond, s.concurrency], [2048 * 1024 * 1024, 4, 2]);
     assert.equal(readSettings({ EOX_TILE_CACHE_MAX_MB: '10' }).maxBytes, 10 * 1024 * 1024);
+  });
+  test('the folder is checked by writing to it: made when missing, refused when it cannot be written', async () => {
+    const base = join(APP, 'infra', 'data', `eox-probe-test-${process.pid}`);
+    try {
+      const fresh = join(base, 'a', 'b');
+      assert.equal(folderProblem(fresh), null);
+      assert.deepEqual(await readdir(fresh), [], 'the probe file is removed again');
+      // A path under a plain file can never be a folder, on every system and for every user.
+      await writeFile(join(base, 'file'), 'x');
+      const why = folderProblem(join(base, 'file', 'tiles'));
+      assert.match(why, /EOX_TILE_CACHE_DIR .* cannot be written to \((ENOTDIR|EEXIST)\): the tile cache stays off/);
+    } finally { await rm(base, { recursive: true, force: true }); }
   });
   test('on a Windows laptop, never the C: drive', { skip: process.platform !== 'win32' }, () => {
     assert.match(readSettings({ NODE_ENV: 'development', EOX_TILE_CACHE_DIR: 'C:\\tiles' }).refused, /C:/);

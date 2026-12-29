@@ -50,6 +50,14 @@ describe('settings check', () => {
     }
   });
 
+  test('the tile cache limits must be whole numbers the app accepts (it would quietly use its default)', () => {
+    assert.deepEqual(run({ EOX_TILE_CACHE_MAX_MB: '4096', EOX_TILE_FETCH_PER_SEC: '2', EOX_TILE_FETCH_CONCURRENCY: '1' }).problems, []);
+    assert.deepEqual(run({ EOX_TILE_FETCH_PER_SEC: '' }).problems, [], 'empty means the default');
+    for (const [k, v] of [['EOX_TILE_FETCH_PER_SEC', '21'], ['EOX_TILE_FETCH_PER_SEC', '0'], ['EOX_TILE_FETCH_CONCURRENCY', '9'], ['EOX_TILE_FETCH_CONCURRENCY', '1.5'], ['EOX_TILE_CACHE_MAX_MB', 'lots']]) {
+      assert.ok(has(run({ [k]: v }).problems, new RegExp(`^${k} must be a whole number`)), `${k}=${v}`);
+    }
+  });
+
   test('development values, short and repeated secrets are refused', () => {
     assert.ok(has(run({ OIDC_CLIENT_SECRET: 'farm-dev-secret' }).problems, /OIDC_CLIENT_SECRET is a development value/));
     assert.ok(has(run({ POSTGRES_SUPERUSER_PASSWORD: 'farm' }).problems, /development value/));
@@ -345,6 +353,22 @@ describe('compose.yml', () => {
     assert.doesNotMatch(service('web'), /nominatim:/);
   });
 
+  test('the EOX tile cache keeps its tiles on a volume of its own, on web, where the app may write', () => {
+    assert.match(block(compose, 'x-app-env', 0), /^ {2}EOX_TILE_CACHE_DIR: \/srv\/eox-tiles$/m);
+    assert.match(service('web'), /^ {6}- eox_tiles:\/srv\/eox-tiles$/m);
+    assert.match(block(compose, 'volumes', 0), /^ {2}eox_tiles:$/m);
+    // A new named volume takes its owner from the folder in the image: node, not root.
+    const runtime = dockerfile.slice(dockerfile.lastIndexOf('AS runtime'));
+    assert.match(runtime, /chown node:node [^\n]*\/srv\/eox-tiles/);
+    // Not under uploads, so the backup's uploads archive cannot carry it.
+    assert.doesNotMatch(block(compose, 'x-app-env', 0), /EOX_TILE_CACHE_DIR: \/srv\/app\/uploads/);
+    for (const k of ['EOX_TILE_CACHE_MAX_MB', 'EOX_TILE_FETCH_PER_SEC', 'EOX_TILE_FETCH_CONCURRENCY']) {
+      assert.match(block(compose, 'x-app-env', 0), new RegExp(`^ {2}${k}: \\$\\{${k}:-\\d+\\}$`, 'm'), k);
+    }
+    // The limits are per process: the runbook says how to share them out.
+    assert.match(compose, /PER API PROCESS/);
+  });
+
   test('every file or folder it mounts or builds from exists', () => {
     const paths = [...compose.matchAll(/^\s+- (\.{1,2}\/[^:]+):/gm)].map((m) => m[1]);
     paths.push(...[...compose.matchAll(/^\s+(?:context|config): (\.{1,2}\/\S+)/gm)].map((m) => m[1]));
@@ -402,10 +426,10 @@ describe('Dockerfile and .dockerignore', () => {
     assert.match(dockerfile, /COPY --from=config \. \/srv\/packages\/config/);
   });
 
-  test('the code belongs to root; the app may write only to uploads', () => {
+  test('the code belongs to root; the app may write only to uploads and the tile cache', () => {
     const runtime = dockerfile.slice(dockerfile.lastIndexOf('AS runtime'));
     assert.doesNotMatch(runtime, /--chown/);
-    assert.match(runtime, /chown node:node \/srv\/app\/uploads/);
+    assert.match(runtime, /chown node:node \/srv\/app\/uploads \/srv\/eox-tiles$/m);
   });
 
   test('every file the shipped entry points import is in the image, and every package is a production one', () => {
@@ -417,11 +441,14 @@ describe('Dockerfile and .dockerignore', () => {
       else if (!m[1]) for (const src of m[2].split(/\s+/)) shipped.push(`app/${src}`);
     }
     assert.ok(shipped.includes('app/scripts/lib'), 'scripts/lib ships with grant-access.mjs');
+    assert.ok(shipped.includes('app/scripts/data'), "FEMA's loader ships (docs/core/hosted-demo-plan.md, F2)");
+    assert.ok(!shipped.some((p) => p.startsWith('app/scripts/demo')), 'the demo loader is for the development machine only');
     const inImage = (abs) => { const rel = relative(ROOT, abs).split(sep).join('/'); return shipped.some((p) => rel === p || rel.startsWith(`${p}/`)); };
     const pkg = JSON.parse(read(join(APP, 'package.json')));
     const prod = new Set(Object.keys(pkg.dependencies ?? {}));
     const builtins = new Set(builtinModules);
-    const entries = ['api/server.mjs', 'api/v1/db/migrate.mjs', 'scripts/grant-access.mjs'].map((e) => join(APP, e));
+    const entries = ['api/server.mjs', 'api/v1/db/migrate.mjs', 'scripts/grant-access.mjs',
+      'scripts/data/load-fema-structures.mjs', 'scripts/data/fema-refresh.mjs'].map((e) => join(APP, e));
     const seen = new Set(); const queue = [...entries]; const outside = []; const devOnly = new Set();
     const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)(['"])([^'"\n]+)\1/gm;
     while (queue.length) {
@@ -559,9 +586,31 @@ test('the backup script: 35 days, dumps read back before they are kept, pruning 
   assert.doesNotMatch(sh, /compose[^\n]*\b(down|up|stop|rm|restart)\b|--remove-orphans|docker (rm|stop|kill)/);
 });
 
+test('the demo clean-up: named target, never the development source, one transaction, scoped deletes', () => {
+  const sql = read(join(DEPLOY, 'demo-cleanup.sql'));
+  assert.ok(!sql.includes('\r'), 'Unix line endings');
+  assert.match(sql, /^\\set ON_ERROR_STOP on$/m);
+  assert.match(sql, /current_database\(\) = :'target' AND current_database\(\) <> 'farm_demo_test'/);
+  assert.ok(sql.indexOf('\\if :target_ok') < sql.indexOf('BEGIN;'), 'the target is checked before anything changes');
+  assert.match(sql, /^BEGIN;$/m);
+  assert.match(sql, /^COMMIT;$/m);
+  // Deletes only development leads, undeliverable queued mail: never FEMA, never the ledger.
+  const deletes = [...sql.matchAll(/DELETE FROM (\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(deletes.sort(), ['email.outbox', 'sales.lead']);
+  assert.match(sql, /DELETE FROM sales\.lead x\s+WHERE x\.tenant_id IN \(SELECT id FROM dev_tenant\)/);
+  assert.doesNotMatch(sql, /fema_structure|DISABLE TRIGGER|session_replication_role/);
+  // The development customers are the ones db-setup suspends.
+  const after = read(join(DEPLOY, 'postgres', 'after-migrate.sql'));
+  const dev = /slug IN \(([^)]*)\)/.exec(sql)[1];
+  assert.ok(after.includes(dev), 'same development customers as after-migrate.sql');
+  // Outside callers that must not run on a public server are paused, the rest fail closed.
+  for (const id of ['assistant', 'webhooks', 'gateway-scan']) assert.match(sql, new RegExp(`\\('${id}',\\s+'pause'`), id);
+  assert.match(sql, /COALESCE\(r\.verdict, 'pause'\) = 'pause'/);
+});
+
 test('the hosting files themselves exist where the runbook says', () => {
   for (const p of ['deploy/compose.yml', 'deploy/Caddyfile', 'deploy/production.env.example', 'deploy/check-settings.mjs',
-    'deploy/postgres/bootstrap.sql', 'deploy/backup.sh', 'deploy/postgres/after-migrate.sql', 'deploy/postgres/initdb/10-report-farm.sh',
+    'deploy/postgres/bootstrap.sql', 'deploy/backup.sh', 'deploy/demo-cleanup.sql', 'deploy/postgres/after-migrate.sql', 'deploy/postgres/initdb/10-report-farm.sh',
     'app/Dockerfile', 'app/.dockerignore', 'docs/15_DEPLOYMENT.md']) {
     assert.ok(existsSync(join(ROOT, p)) && statSync(join(ROOT, p)).size > 0, p);
   }

@@ -112,7 +112,7 @@ All optional; listed in `api/v1/lib/settings-catalogue.mjs` and `app/.env.exampl
 
 | Setting | Default | |
 |---|---|---|
-| `EOX_TILE_CACHE_DIR` | `app/infra/data/eox-tiles` (git-ignored) | On a server, give it a lasting volume (see below). On a Windows development machine a folder on C: is refused and the cache stays off |
+| `EOX_TILE_CACHE_DIR` | `app/infra/data/eox-tiles` (git-ignored) | On a server, a lasting volume: `/srv/eox-tiles` in `deploy/compose.yml` (see below). On a Windows development machine a folder on C: is refused and the cache stays off |
 | `EOX_TILE_CACHE_MAX_MB` | 2048 | Size cap |
 | `EOX_TILE_FETCH_PER_SEC` | 4 (1 to 20) | Requests to EOX started per second, per API process |
 | `EOX_TILE_FETCH_CONCURRENCY` | 2 (1 to 8) | Requests to EOX at once, per API process |
@@ -120,12 +120,25 @@ All optional; listed in `api/v1/lib/settings-catalogue.mjs` and `app/.env.exampl
 
 ## Hosting
 
-- **The folder must survive a restart.** Inside the image the default folder is ephemeral.
-  `deploy/compose.yml` was not changed here: add a named volume mounted at the folder (and set
-  `EOX_TILE_CACHE_DIR` to it) before switching on.
+- **The folder survives a restart.** `deploy/compose.yml` sets `EOX_TILE_CACHE_DIR=/srv/eox-tiles`
+  and mounts the named volume `eox_tiles` there on web (the image makes the folder, owned by
+  `node`, so a new volume is writable). The volume is not backed up: every tile can be fetched
+  again (`deploy/backup.sh`).
+- **A folder it cannot write to keeps it off.** The first time a map asks, each process makes the
+  folder if needed and writes and removes a probe file (`settings.folderProblem`). If that fails
+  (for example no volume: the default folder lies inside the image's read-only code), the status
+  says `cache_folder_refused`, maps keep loading EOX directly, and the log says
+  `[eox-tiles] EOX_TILE_CACHE_DIR (...) cannot be written to`. Without this, a switched-on cache
+  with no writable folder would ask EOX for every tile on every view and store none. In
+  production the start-up check also warns when `EOX_TILE_CACHE_DIR` is not set; it never stops
+  the server, because the cache may never be switched on. A fixed folder needs a restart.
 - **Several API processes:** each has its own gate and its own single flight, so the limits
   add up (two processes: up to 8 a second, 4 at once). They can share one folder safely
-  (write-then-rename). Keep the limits at half if you run two.
+  (write-then-rename). **The rule: with N processes, set `EOX_TILE_FETCH_PER_SEC` and
+  `EOX_TILE_FETCH_CONCURRENCY` to the total you want divided by N, rounded down, at least 1.**
+  The stack runs one web process (the proxy sends tile requests to web only), so the defaults
+  hold. Both are passed from `deploy/.env`, and `deploy/check-settings.mjs` refuses values the
+  app would ignore.
 - **CSP:** nothing to change. Tiles from our own origin are covered by `'self'` in `img-src`
   and `connect-src` (`api/v1/lib/hardening.mjs`). `tiles.maps.eox.at` stays listed for when
   the cache is off.
@@ -185,5 +198,5 @@ Not built. For the planned phone app (`docs/mobile/...` still says Esri; the ima
   sign-out; it is refreshed only when the person asks.
 - **Never:** packs from the OSM tile server or CARTO (not allowed, `map-tile-terms.md`); an
   export of raw tiles for use outside the app.
-- **Before building:** the owner's written yes from EOX for packs served from our cache, the
-  persistent volume above, and the phone app's offline store.
+- **Before building:** the owner's written yes from EOX for packs served from our cache, and the
+  phone app's offline store. (The persistent volume is in `deploy/compose.yml` since 2026-12-29.)

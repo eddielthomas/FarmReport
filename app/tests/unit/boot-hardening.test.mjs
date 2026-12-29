@@ -10,7 +10,7 @@ const GOOD = Object.freeze({
   OIDC_CLIENT_ID: 'report-farm', OIDC_CLIENT_SECRET: 's', RWR_VERTICAL: 'farm', TRUST_PROXY: '1',
   RESEND_API_KEY: 'k', EMAIL_FROM: 'a@b.c', TURNSTILE_SECRET_KEY: 't', TURNSTILE_SITE_KEY: 't', NWS_CONTACT: 'ops@b.c',
   RWR_LOCAL_KEK: 'k', WEBHOOKS_SECRET_KEY: 'k'.repeat(32), STRIPE_SECRET_KEY: 'k',
-  TRIAL_CARD_SECRET: 'k'.repeat(32),
+  TRIAL_CARD_SECRET: 'k'.repeat(32), EOX_TILE_CACHE_DIR: '/srv/eox-tiles',
 });
 const problems = (over, facts) => startupProblems({ ...GOOD, ...over }, facts);
 
@@ -124,6 +124,15 @@ describe('starting up', () => {
     assert.equal(warnings.length, 2);
     assert.match(warnings.join('\n'), /RESEND_API_KEY is not set: no email/);
     assert.match(warnings.join('\n'), /TURNSTILE_SECRET_KEY is not set: self sign-up is switched off/);
+  });
+
+  test('no folder for the EOX tile cache warns (its default is inside the read-only code), never stops the server', () => {
+    for (const EOX_TILE_CACHE_DIR of [undefined, '', '  ']) {
+      const { errors, warnings } = problems({ EOX_TILE_CACHE_DIR });
+      assert.deepEqual(errors, []);
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /EOX_TILE_CACHE_DIR is not set: .*stays off/);
+    }
   });
 });
 
