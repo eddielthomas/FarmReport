@@ -32,29 +32,19 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
+import { addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
 
 // ── basemap ─────────────────────────────────────────────────────────────────
 // Satellite imagery for the globe view — uses the same imagery (basemap.ts)
 // as map-2d so the "Satellite Imagery" toggle reads consistently
 // across globe ↔ 2D engine swaps (no more cream-OSM-on-globe vs photo-on-2D
 // surprise). Keyless and CORS-permissive.
-const ATTR_OSM  = '© OpenStreetMap contributors';
-
 const SAT_SOURCE = imageryRasterSource();
 // (The old reference-labels overlay came from the same provider and went with it.)
-// OSM streets fallback — shown when "Satellite Imagery" toggle is OFF, so
-// the globe never goes blank (matches map-2d behaviour).
-const OSM_SOURCE = {
-  type: 'raster',
-  tiles: [
-    'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  ],
-  tileSize: 256,
-  maxzoom: 19,
-  attribution: ATTR_OSM,
-};
+// Streets fallback — shown when "Satellite Imagery" toggle is OFF, so the globe
+// never goes blank (matches map-2d behaviour). OpenFreeMap's positron layers,
+// copied in under the imagery after load (street-styles.ts); they replaced the
+// OpenStreetMap tile server (docs/core/map-tile-terms.md).
 
 const SEV_RGBA = {
   high:   [255,  64,  96, 255],
@@ -70,7 +60,7 @@ const ok = (d) => Number.isFinite(d?.lat) && Number.isFinite(d?.lon);
 function buildGlobeStyle() {
   return {
     version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     projection: { type: 'globe' },
     sky: {
       'sky-color':              '#0a1628',
@@ -89,14 +79,12 @@ function buildGlobeStyle() {
     light: { anchor: 'viewport', color: 'white', intensity: 0.45 },
     sources: {
       satellite: SAT_SOURCE,
-      osm:       OSM_SOURCE,
     },
     layers: [
       { id: 'bg',         type: 'background', paint: { 'background-color': '#000814' } },
       // Satellite stack (default ON).
       { id: 'satellite',  type: 'raster',     source: 'satellite', paint: { 'raster-resampling': 'linear' } },
-      // Streets fallback (default hidden — shown when "Satellite Imagery" is OFF).
-      { id: 'osm',        type: 'raster',     source: 'osm',       layout: { visibility: 'none' } },
+      // Streets fallback: added under 'satellite' after load (addStreetLayers).
     ],
   };
 }
@@ -153,6 +141,8 @@ export async function create({ mount, ds, camera }) {
   map.addControl(attr,  'bottom-right');
   // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
   followUsImagery(map);
+  // The streets fallback, hidden until "Satellite Imagery" is turned off.
+  map.on('style.load', () => { if (map.getLayer('satellite')) addStreetLayers(map, { beforeId: 'satellite' }); });
 
   // ---- deck.gl overlay (AOI polys + leak/POI markers) ---------------------
   let popup = null;
@@ -380,14 +370,14 @@ export async function create({ mount, ds, camera }) {
     };
     // "Satellite Imagery" toggle picks the basemap on the globe:
     //   ON  → satellite imagery (osm hidden)
-    //   OFF → OSM streets fallback (so the globe never goes blank)
+    //   OFF → streets fallback (so the globe never goes blank)
     if (id === 'sat') {
       if (on) {
         setVis('satellite', 'visible');
-        setVis('osm',       'none');
+        setStreetLayersVisible(map, false);
       } else {
         setVis('satellite', 'none');
-        setVis('osm',       'visible');
+        setStreetLayersVisible(map, true);
       }
     }
     refreshOverlay();

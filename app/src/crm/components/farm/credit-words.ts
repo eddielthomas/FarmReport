@@ -59,6 +59,10 @@ export const US_IMAGERY_ATTRIBUTION =
 export const OSM_CREDIT = '© OpenStreetMap contributors';
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 
+// Street maps (docs/core/map-tile-terms.md): OpenFreeMap's credit, word for word from its terms.
+// MapLibre shows it from OpenFreeMap's own tile description; this is the plain-text form.
+export const OPENFREEMAP_CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
+
 /** Whether a Find my farm outline came from OpenStreetMap: our own Nominatim lookup (OSM data,
  *  so still credited), or the gateway's OpenStreetMap land-use suggestion. A plain square
  *  around a dropped pin (source 'pin') holds no OpenStreetMap data. */

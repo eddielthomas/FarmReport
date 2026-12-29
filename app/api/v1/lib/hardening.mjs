@@ -126,13 +126,16 @@ export function corsOrigin(env = process.env) {
 // What the pages would need if the policy were enforced. Sent as Report-Only, so a browser
 // only reports what it would have blocked: maps load tiles and fonts from outside, and the
 // list below is our best reading of the code, not yet checked in a browser.
+// Street maps come from OpenFreeMap (styles, tiles, fonts, sprites: one host); CARTO and the
+// OpenStreetMap a/b/c tile names are gone. tile.openstreetmap.org stays only for the HD 3D
+// "streets" option (Cesium takes raster tiles only; docs/core/map-tile-terms.md).
 export const CSP_REPORT_ONLY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://unpkg.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com https://fonts.openmaptiles.org",
-  "img-src 'self' data: blob: https://cartodb-basemaps-a.global.ssl.fastly.net https://tiles.maps.eox.at https://basemap.nationalmap.gov https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://tiles.openfreemap.org https://s3.amazonaws.com https://unpkg.com",
-  "connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.openfreemap.org https://fonts.openmaptiles.org https://demotiles.maplibre.org https://s3.amazonaws.com https://challenges.cloudflare.com https://cartodb-basemaps-a.global.ssl.fastly.net https://graph.mapillary.com https://overpass-api.de https://router.project-osrm.org",
+  "img-src 'self' data: blob: https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://unpkg.com",
+  "connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://fonts.openmaptiles.org https://demotiles.maplibre.org https://s3.amazonaws.com https://challenges.cloudflare.com https://graph.mapillary.com https://overpass-api.de https://router.project-osrm.org",
   "worker-src 'self' blob:",
   "frame-src https://challenges.cloudflare.com https://www.mapillary.com",
   "object-src 'none'",

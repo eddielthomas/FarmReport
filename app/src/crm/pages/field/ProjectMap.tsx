@@ -9,10 +9,13 @@
 import * as React from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { STREET_STYLES } from '@crm/components/farm/street-styles';
 import { type FieldJob } from '@crm/lib/field-types';
 import { type GeoFix } from '@crm/lib/useGeolocation';
 
-const STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+// OpenFreeMap dark: replaced CARTO Dark Matter (CARTO now needs a key;
+// docs/core/map-tile-terms.md). Credit comes from the style.
+const STYLE_URL = STREET_STYLES.dark;
 
 export function statusColor(status: FieldJob['status']) {
   switch (status) {

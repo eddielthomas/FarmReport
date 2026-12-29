@@ -2,7 +2,8 @@
 // engines/hd-3d.js — premium Cesium HD-3D engine (lazy-loaded)
 // -----------------------------------------------------------------------------
 // No Cesium Ion (defaultAccessToken cleared). Uses the open satellite imagery
-// in basemap.ts as the primary basemap. Free alternates: OSM streets, dark.
+// in basemap.ts as the primary basemap. Alternates: OSM streets, and "dark"
+// (the same imagery, darkened).
 // Cesium's own credit box is hidden, so a small credit line is drawn here.
 //
 // Atmosphere, fog, and HDR exposure are tuned for the cinematic feel.
@@ -35,12 +36,19 @@ import { IMAGERY_CREDIT, OSM_CREDIT } from '../crm/components/farm/credit-words'
 // Disable Ion entirely — keeps the viewer from trying to fetch Ion assets.
 Ion.defaultAccessToken = '';
 
+// Cesium draws raster tiles only, so the OpenFreeMap vector styles used by the
+// MapLibre maps cannot drop in here (docs/core/map-tile-terms.md). "Streets"
+// stays on the OpenStreetMap tile server at the one address its usage policy
+// allows (light interactive use, staff screens only, never offline); "dark" is
+// the EOX imagery darkened, since CARTO's dark tiles now need a key.
 const OSM_TPL    = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DARK_TPL   = 'https://cartodb-basemaps-a.global.ssl.fastly.net/dark_all/{z}/{x}/{y}.png';
+/** How "dark" dims the imagery layer (Cesium ImageryLayer colour adjustments). */
+const DARK_ADJUST = { brightness: 0.45, contrast: 1.25, saturation: 0.35, gamma: 1.0 };
+const NORMAL_ADJUST = { brightness: 1.0, contrast: 1.0, saturation: 1.0, gamma: 1.0 };
 
 /** The credit line for each basemap (always visible: Cesium's own box is hidden). */
-const CREDIT_FOR = { satellite: IMAGERY_CREDIT, streets: OSM_CREDIT, dark: `© CARTO, ${OSM_CREDIT}` };
-const creditFor = (id) => CREDIT_FOR[id] ?? OSM_CREDIT;
+const CREDIT_FOR = { satellite: IMAGERY_CREDIT, streets: OSM_CREDIT, dark: IMAGERY_CREDIT };
+const creditFor = (id) => CREDIT_FOR[id] ?? IMAGERY_CREDIT;
 
 const SEV_HEX = { high: '#ff4060', medium: '#ffb020', low: '#4d9fff' };
 const sevColor      = (s) => Color.fromCssColorString(SEV_HEX[s] ?? SEV_HEX.low);
@@ -75,21 +83,21 @@ const multiPolyToHierarchies = (mp) => {
 // ---- imagery providers ------------------------------------------------------
 
 async function makeBasemapProvider(id) {
-  if (id === 'satellite') {
-    try {
-      return new UrlTemplateImageryProvider({ url: IMAGERY_TILES, maximumLevel: IMAGERY_MAXZOOM });
-    } catch (e) {
-      console.warn('[hd-3d] satellite load failed, falling back to OSM', e);
-      return new UrlTemplateImageryProvider({ url: OSM_TPL, maximumLevel: 19 });
-    }
-  }
   if (id === 'streets') {
     return new UrlTemplateImageryProvider({ url: OSM_TPL, maximumLevel: 19 });
   }
-  if (id === 'dark') {
-    return new UrlTemplateImageryProvider({ url: DARK_TPL, maximumLevel: 19 });
-  }
-  return new UrlTemplateImageryProvider({ url: OSM_TPL, maximumLevel: 19 });
+  // satellite, dark (darkened in setBasemap) and anything unknown: the EOX imagery.
+  return new UrlTemplateImageryProvider({ url: IMAGERY_TILES, maximumLevel: IMAGERY_MAXZOOM });
+}
+
+/** Apply (or undo) the "dark" look on the base imagery layer. */
+function applyAdjust(layer, id) {
+  if (!layer) return;
+  const a = id === 'dark' ? DARK_ADJUST : NORMAL_ADJUST;
+  layer.brightness = a.brightness;
+  layer.contrast   = a.contrast;
+  layer.saturation = a.saturation;
+  layer.gamma      = a.gamma;
 }
 
 // =============================================================================
@@ -303,6 +311,7 @@ export async function create({ mount, ds, camera }) {
       const layers = viewer.imageryLayers;
       const old = layers.get(0);
       const fresh = layers.addImageryProvider(provider, 0);
+      applyAdjust(fresh, id);
       if (old && old !== fresh) layers.remove(old, true);
       credit.textContent = creditFor(id);
     } catch (e) {
