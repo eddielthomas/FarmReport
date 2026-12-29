@@ -1,7 +1,7 @@
 // The land report's rules: what an outline must be, and what the report says and leaves out.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkName, checkOutline, checkSize, isFresh, within, gather, due, compose, MAX_POINTS, MAX_SPAN_DEG, NAME_MAX, SLOPE_CLASSES } from '../../api/v1/farm/features/report-land/rules.mjs';
+import { checkName, checkOutline, checkSize, isFresh, within, gather, due, compose, unreached, MAX_POINTS, MAX_SPAN_DEG, NAME_MAX, SLOPE_CLASSES } from '../../api/v1/farm/features/report-land/rules.mjs';
 
 const ring = (lon = -93.5, lat = 42, d = 0.01) => [[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d], [lon, lat]];
 const square = (...a) => ({ type: 'Polygon', coordinates: [ring(...a)] });
@@ -227,8 +227,29 @@ describe('the report', () => {
     assert.deepEqual(b.missing, ['No soil and drainage: the USDA soil survey could not be reached when this report was made.',
       'No slope and height: the USGS elevation map does not cover this place.', 'Crop history: 4 of the last 10 mapped years could be read for this outline.']);
     assert.equal(b.sources.length, 1, 'only the sources that gave something');
-    assert.equal(b.highlights.at(-1), 'Not in this report: soil and drainage; slope and height. The reason is under "What is missing".');
+    assert.equal(b.highlights.at(-2), 'Not in this report: soil and drainage; slope and height. The reason is under "What is missing".');
     assert.ok(!b.highlights.some((h) => /soil:|slope \d/i.test(h)));
+  });
+  test('a full report is charged', () => {
+    assert.equal(make(ALL).charged, true);
+    assert.ok(!make(ALL).highlights.some((h) => /charged/i.test(h)));
+  });
+  test('a part that could not be reached makes the report free, and it says which part', () => {
+    const b = make({ ...ALL, soil: { failed: true } });
+    assert.equal(b.charged, false);
+    assert.equal(b.highlights.at(-1), 'Not charged: soil and drainage could not be reached, so this report cost no credits. Make it again later for the whole report.');
+    assert.ok(b.missing.includes('No soil and drainage: the USDA soil survey could not be reached when this report was made.'));
+    const two = make({ soil: null, crops: { data: { years: years(10) }, at: AT }, terrain: { failed: true } });
+    assert.equal(two.charged, false);
+    assert.equal(two.highlights.at(-1), 'Not charged: soil and drainage; slope and height could not be reached, so this report cost no credits. Make it again later for the whole report.');
+  });
+  test('an answer the map gave, or an older answer used, is a part that came back: charged', () => {
+    assert.equal(make({ ...ALL, terrain: { none: 'no_map', at: AT } }).charged, true, 'the map said it does not cover this place');
+    assert.equal(make({ ...ALL, crops: { none: 'outline_too_small', at: AT } }).charged, true, 'our reader limit');
+    assert.equal(make({ ...ALL, soil: { data: SOIL, at: '2026-03-02T09:00:00Z', old: true } }).charged, true, 'an earlier answer, dated');
+    assert.equal(make({ ...ALL, terrain: { none: 'no_map', at: '2026-03-02T09:00:00Z', old: true } }).charged, true, 'an earlier "does not cover"');
+    assert.deepEqual(unreached({ ...ALL, crops: { failed: true }, terrain: undefined }), ['crops', 'terrain']);
+    assert.deepEqual(unreached(ALL), []);
   });
   test('each reason a map gives has its own words, and an unknown one is not guessed at', () => {
     const said = (none) => make({ ...ALL, crops: { none, at: AT } }).missing[0];
@@ -263,6 +284,6 @@ describe('the report', () => {
     assert.ok(!JSON.stringify(b).includes('undefined'));
   });
   test('holds nothing but what it was given: no ids, no people', () => {
-    assert.deepEqual(Object.keys(make(ALL)).sort(), ['acres', 'crops', 'highlights', 'missing', 'name', 'near', 'shape', 'soil', 'sources', 'terrain']);
+    assert.deepEqual(Object.keys(make(ALL)).sort(), ['acres', 'charged', 'crops', 'highlights', 'missing', 'name', 'near', 'shape', 'soil', 'sources', 'terrain']);
   });
 });

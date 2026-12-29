@@ -125,7 +125,8 @@ async function build(req, { input }) {
   if (o.error) return { empty: true };
   const parts = await lookUp(req.tenant.id, o);
   const body = compose({ name: named.name, acres: o.acres, near: { lat: o.lat, lon: o.lon }, shape: o.shape, parts });
-  return body ? { title: `${named.name}: soil and land profile`, summary: body.highlights.join(' '), body } : { empty: true };
+  // A part that could not be reached: the report is made and says so, and costs nothing.
+  return body ? { title: `${named.name}: soil and land profile`, summary: body.highlights.join(' '), body, free: !body.charged } : { empty: true };
 }
 
 async function check(req, res) {

@@ -33,7 +33,8 @@ const REPORT_SELECT = `
 // A report kind: its place in the catalogue (who may make it, and its price), whether it
 // is about one farm or the whole account, and what builds it. Features add their own
 // (features.mjs). build(req, { farmId, periodStart, periodEnd, trigger, input }) →
-// { title, summary, body } | { empty: true } | null (no such farm).
+// { title, summary, body, free? } | { empty: true } | null (no such farm). `free: true`: the
+// report is stored but its credits are given back (a land report with a part not reached).
 export async function reportKind(kind) {
   const own = { field: { capability: 'report.field', scope: 'farm', build: buildField, own: true },
     'executive-monthly': { capability: 'report.executive', scope: 'farm', build: buildExecutive, own: true } };
@@ -126,7 +127,8 @@ async function buildField(req, { farmId, periodStart, periodEnd }) {
 // --- MAKE AND STORE -------------------------------------------------------------
 // Used by the page and by the scheduler; `req` needs only `tenant.id`. No database
 // connection is held while waiting for maps or forecasts. Emails to `recipients` are
-// queued together with the report. → the row, null (no such farm) or { empty: true }
+// queued together with the report. → the row, null (no such farm) or { empty: true }.
+// A row the build called free carries `free: true` (not stored, not sent).
 export async function buildAndStoreReport(req, { farmId = null, kind, period, generatedBy = null, trigger = 'on-demand', recipients = [], input = null }) {
   const def = await reportKind(kind);
   if (!def) return null;
@@ -152,12 +154,14 @@ export async function buildAndStoreReport(req, { farmId = null, kind, period, ge
       [req.tenant.id, farmId, String(made.title).slice(0, 200), periodStart, periodEnd, made.summary ?? null, JSON.stringify(body), generatedBy, trigger,
         placed.wholeAccount, placed.supplierId]);
     if (recipients.length) await queueReportEmails(c, req.tenant.id, row, recipients);
+    if (made.free === true) Object.defineProperty(row, 'free', { value: true, enumerable: false });
     return row;
   });
 }
 
 // The same, paid for: credits are set aside first, kept if the report is made and
-// returned if it is not. → { row } (null: no such farm), { empty } or { refused, needed, available }
+// returned if it is not, or if its build called it free (the hold is let go, not taken).
+// → { row } (null: no such farm), { empty } or { refused, needed, available }
 export async function buildPaidReport(req, opts) {
   const capability = (await reportKind(opts.kind))?.capability;
   if (!capability) return { row: null };
@@ -169,7 +173,7 @@ export async function buildPaidReport(req, opts) {
   try {
     row = await buildAndStoreReport(req, opts);
   } finally {
-    await settle(req, held.id, row && !row.empty ? price : 0);
+    await settle(req, held.id, row && !row.empty && row.free !== true ? price : 0);
   }
   return row?.empty ? { empty: true } : { row };
 }

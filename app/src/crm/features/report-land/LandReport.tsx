@@ -13,6 +13,8 @@ interface Soil {
 export interface LandBody {
   name: string; acres: number; near: { lat: number; lon: number } | null; shape: Outline | null;
   highlights: string[]; missing: string[]; sources: string[];
+  /** false: a part could not be reached, so the report cost nothing (the highlights say so). Older reports have none. */
+  charged?: boolean;
   soil: Soil | null;
   crops: { years: { year: number; cover: { name: string; share: number }[] }[] } | null;
   terrain: { low_ft: number; high_ft: number; slope_mean_pct: number; slopes: { label: string; share: number | null }[] } | null;
