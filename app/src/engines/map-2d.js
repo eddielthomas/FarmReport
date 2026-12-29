@@ -23,6 +23,7 @@ import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
 import { STREET_STYLES, addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
 import { TERRAIN_CREDIT } from '../crm/components/farm/credit-words';
+import { liftMapLibreBottomControls } from './map-insets.js';
 
 // ---- basemap definitions ----------------------------------------------------
 
@@ -276,6 +277,8 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   const attr  = new maplibregl.AttributionControl();
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
+  // Keep the credit and scale above any bar the page lays over the map.
+  liftMapLibreBottomControls(map.getContainer());
   // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
   followUsImagery(map);
 

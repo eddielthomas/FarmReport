@@ -33,6 +33,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
 import { addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
+import { liftMapLibreBottomControls } from './map-insets.js';
 
 // ── basemap ─────────────────────────────────────────────────────────────────
 // Satellite imagery for the globe view — uses the same imagery (basemap.ts)
@@ -139,6 +140,8 @@ export async function create({ mount, ds, camera }) {
   map.addControl(nav,   'top-right');
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
+  // Keep the credit and scale above any bar the page lays over the map.
+  liftMapLibreBottomControls(map.getContainer());
   // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
   followUsImagery(map);
   // The streets fallback, hidden until "Satellite Imagery" is turned off.

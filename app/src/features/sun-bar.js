@@ -11,7 +11,13 @@
 // Every change triggers `host.setSun({ hourUTC, brightness, dateISO })`.
 //
 // Style is scoped via the `.sb-sun-…` prefix and injected once per process.
+//
+// The bar is laid over the map, so it measures itself and sets
+// --map-bottom-inset on the element it is positioned in: every map engine lifts
+// its credit (a licence requirement) and scale above the bar by that much.
 // =============================================================================
+
+import { MAP_BOTTOM_INSET_VAR, bottomClearance } from '../engines/map-insets.js';
 
 let stylesInjected = false;
 const STYLE_ID = 'rwr-sun-bar-style';
@@ -194,6 +200,24 @@ export function mountSunBar({
   root.append(icon, timeWrap, brightWrap, dateInput);
   container.appendChild(root);
 
+  // ---- keep map credits above the bar ---------------------------------------
+  // The element the bar is positioned against (the map viewport) gets the
+  // inset; re-measured whenever the bar or the viewport changes size.
+  const insetHost = container.offsetParent || container.parentElement;
+  const updateInset = () => {
+    if (!insetHost) return;
+    const px = bottomClearance(insetHost.getBoundingClientRect(), root.getBoundingClientRect());
+    insetHost.style.setProperty(MAP_BOTTOM_INSET_VAR, `${px}px`);
+  };
+  let insetObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    insetObserver = new ResizeObserver(updateInset);
+    insetObserver.observe(root);
+    if (insetHost) insetObserver.observe(insetHost);
+  }
+  window.addEventListener('resize', updateInset);
+  updateInset();
+
   // ---- wiring -------------------------------------------------------------
   const emit = () => {
     try { host?.setSun?.({ hourUTC, brightness, dateISO: dateStr }); }
@@ -234,6 +258,9 @@ export function mountSunBar({
     timeSlider.removeEventListener('input',   onTime);
     brightSlider.removeEventListener('input', onBright);
     dateInput.removeEventListener('change',   onDate);
+    insetObserver?.disconnect();
+    window.removeEventListener('resize', updateInset);
+    insetHost?.style.removeProperty(MAP_BOTTOM_INSET_VAR);
     root.remove();
   };
 
