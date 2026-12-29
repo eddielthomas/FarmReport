@@ -47,6 +47,20 @@ const growth = (i, compared) => ({
   band: null, position: compared ? ['below', 'within', 'above'][i % 3] : null, by: compared ? (i % 5) / 10 : null, fromLow: null, toHigh: null,
   crop: null, curve: [], series: [], headline: 'Headline.', notes: [],
 });
+const pivotCheck = (i, review_state, title = name(i)) => ({
+  key: `part:1:${i + 1}`, kind: ['ring', 'sector', 'part'][i % 3], through: '2026-12-01', title, observation: 'Observed.', check: 'Check.', parts: [], review_state,
+  review: review_state === 'waiting' ? null : { id: `r${i}`, decision: 'inspect', decided_at: '2026-12-01T00:00:00Z', through_day: '2026-11-30', outcome: null, outcome_at: null },
+});
+const pivot = (i, checks) => ({
+  id: `p${i}`, name: name(i), version: 'v1', source: 'entered', twin: null, zone_id: null, zone_name: null, center: { lng: 0, lat: 0 }, radius_m: 400,
+  arc_from_deg: null, arc_to_deg: null, sector_deg: 30, towers_m: [100], rings_m: null, track_buffer_m: 10, origin: null,
+  result: i % 6 === 0 && !checks.length ? { state: 'unavailable', reason: 'no_data', note: 'No checked figure.' } : { state: 'shown', observation: 'Observed.', inference: null },
+  parts: [], checks, held: [],
+});
+const pivotPage = (pivots) => ({
+  label: 'Needs checking before use', validated: false, certainty: 'thin', consent: true, demo: false,
+  rule: { warm_k: 2, warm_f: 3.6, need: 3, count: 5, window_days: 60, provisional: true }, twins: [], zones: [], pivots,
+});
 
 /**
  * file: the component's source (for the coverage check below). get(m): the component.
@@ -132,6 +146,23 @@ const LISTS = [
     }),
     seed: (qc, zones) => qc.setQueryData(['farm', 'water-iq', FARM, ''], { consent: true, period: { from: '2026-12-01', to: '2026-12-28' }, zones }),
     expect: (xs) => xs },
+  { id: 'pivots', file: 'features/pivot-coverage/index.tsx', get: (m) => m.pivotCoverage.farmPanels[0].Panel, noun: 'pivots', keep: (p) => p.id,
+    items: muddled((i) => pivot(i, i % 5 === 1 ? [pivotCheck(0, 'waiting', 'Ring 1')] : i % 7 === 3 ? [pivotCheck(0, 'reviewed', 'Ring 1')] : [])),
+    seed: (qc, pivots) => qc.setQueryData(['farm', 'pivot-coverage', FARM], pivotPage(pivots)),
+    expect: (xs) => sortBy(xs, (p) => [p.checks.some((c) => c.review_state !== 'reviewed') ? 0 : p.checks.length ? 1 : p.result.state === 'shown' ? 2 : 3]) },
+  { id: 'pivot checks', file: 'features/pivot-coverage/index.tsx', get: (m) => m.pivotCoverage.farmPanels[0].Panel, noun: 'checks',
+    items: muddled((i) => pivotCheck(i, ['waiting', 'reviewed', 'reviewed_earlier', 'waiting'][i % 4])),
+    seed: (qc, checks) => qc.setQueryData(['farm', 'pivot-coverage', FARM], pivotPage([{ ...pivot(0, checks), name: 'Pivot' }])),
+    expect: (xs) => sortBy(xs, (c) => [{ waiting: 0, reviewed_earlier: 1, reviewed: 2 }[c.review_state], { ring: 0, sector: 1, part: 2 }[c.kind]], (c) => c.title) },
+  { id: 'early stress', file: 'features/early-stress/index.tsx', get: (m) => m.earlyStress.farmPanels[0].Panel, nm: (z) => z.zone_name,
+    items: muddled((i) => ({
+      zone_id: `z${i}`, zone_name: name(i), origin: null, episodes: [],
+      offer: i % 4 === 1 ? { start: '2026-12-01', end: '2026-12-01', state: 'holding', basis: 'peers', words: 'Words.', basis_words: 'basis.', review_state: 'waiting', review: null } : null,
+      result: i % 6 === 5 ? { state: 'unavailable', reason: 'no_data', note: 'No checked figure.' } : { state: 'shown', observation: 'Observed.', inference: null },
+    })),
+    seed: (qc, zones) => qc.setQueryData(['farm', 'early-stress', FARM], { label: 'Needs checking before use', validated: false, certainty: 'thin', consent: true, demo: false,
+      rule: { warm_k: 2, warm_f: 3.6, fall: 0.1, lead_max_days: 45, provisional: true }, lead_seen: null, zones }),
+    expect: (xs) => sortBy(xs, (z) => [z.offer ? 0 : z.result.state === 'shown' ? 1 : 2], (z) => z.zone_name) },
 ];
 
 function orchard(blocks, frost) {
@@ -163,6 +194,8 @@ const ENTRY = `
   export { default as growth } from '@crm/features/report-growth/index.tsx';
   export { default as sensors } from '@crm/features/sensor-disagreement/index.tsx';
   export { default as water } from '@crm/features/water-iq/index.tsx';
+  export { default as pivotCoverage } from '@crm/features/pivot-coverage/index.tsx';
+  export { default as earlyStress } from '@crm/features/early-stress/index.tsx';
   export { useAuthStore } from '@crm/lib/auth-store';
   export { CATALOGUE_KEY } from '@crm/lib/catalogue';
   export { renderToStaticMarkup } from 'react-dom/server';
@@ -227,7 +260,7 @@ before(async () => {
 });
 
 const CAPS = ['change-alerts', 'weather-alerts', 'action-cards', 'crop-health', 'zone-rules', 'certainty-labels', 'electrical-iq', 'field-watch', 'ground-iq',
-  'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq'];
+  'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq', 'pivot-coverage', 'early-stress'];
 
 function render(c, state) {
   globalThis.__LIST__ = state;
