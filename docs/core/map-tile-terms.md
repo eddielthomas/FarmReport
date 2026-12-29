@@ -24,7 +24,7 @@ No code was changed: every fix below is the owner's choice.
    CARTO and OSM tiles.
 4. **Offline on the planned phone app:** EOX 2016 allows caching on the device and
    recommends it, but it says nothing direct about offline packs from the free endpoint.
-   Small farm-sized packs look acceptable; a written yes from EOX would settle it. OSM:
+   Until EOX says yes in writing, treat packs from the free endpoint as not allowed; serving them from our own cache of EOX tiles, which EOX recommends, is the safer route. OSM:
    not allowed. CARTO: not allowed (no bulk downloads; no device cache older than 30 days).
    OpenFreeMap: allowed within its limits. USGS: public domain, allowed.
 
@@ -74,7 +74,7 @@ Effort is rough: one person, including the credit line, the CSP list in
 | OpenFreeMap | Staff dashboard styles and 3D buildings | **Allowed.** "Is commercial usage allowed? Yes."; "no limits on the number of map views or requests". Credit "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" (OpenMapTiles and OSM parts required; MapLibre adds it). No SLA; "may discontinue it at any time without notice" | None needed. For a paying customer base, consider OpenFreeMap Custom (own subdomain with SLA, on request) or self-hosting | none |
 | OpenFreeMap | Phone offline packs | **Allowed with conditions:** each download "at most 3,000 tiles and at most 50 MB", at most 4 parallel requests (or MapLibre Native's offline download at default settings), a unique User-Agent; larger areas as several user-started downloads | Use for the phone's street map; keep farm packs within the limits | Part of the phone build |
 | EOX s2cloudless 2016 | Phone ambient cache (tiles kept after viewing) | **Allowed.** EOX's own advice for the free endpoint: "cache tiles on your own CDN or device" and spread requests out | Keep the credit visible (a pop-up or app information is allowed on compact phone screens) | Part of the phone build |
-| EOX s2cloudless 2016 | Phone "download this farm" packs from the free endpoint | **Unclear, leaning allowed for small packs.** The data is CC BY 4.0, which allows copies. The FAQ says offline packs are "fully permitted under the commercial license" but does not say the same for the free 2016 endpoint. It publishes no numeric limit: servers "slow down or temporarily block sudden traffic spikes"; do not send "large batches all at once". A farm at zoom 12-15 is tens of tiles, far below any spike | Either (a) keep packs to the farm outline at zoom 12-15, user-started, a few requests at a time; or (b) better, serve EOX through our own caching proxy, which EOX recommends, so phones download packs from us, not EOX; or (c) the owner asks EOX (`cloudless@eox.at`) for a written yes. Never let users export raw tiles ("Do not resell or redistribute the raw source tiles as a standalone GIS dataset") | (a) none extra. (b) about 1 day (an nginx cache in front of `tiles.maps.eox.at`, the CSP and `basemap.ts`). (c) an email |
+| EOX s2cloudless 2016 | Phone "download this farm" packs from the free endpoint | **Unclear; treat as not allowed until EOX says yes.** The data is CC BY 4.0, which allows copies, but the endpoint has its own rules: the FAQ names a "Fair Use Policy" (not found or read), and the EOX General Terms and Conditions (https://eox.at/terms-conditions/, not read) also apply. The FAQ says offline packs are "fully permitted under the commercial license" but does not say the same for the free 2016 endpoint. It publishes no numeric limit: servers "slow down or temporarily block sudden traffic spikes"; do not send "large batches all at once". A farm at zoom 12-15 is tens of tiles, far below any spike, but that is our reading, not EOX's | Either (a) keep packs to the farm outline at zoom 12-15, user-started, a few requests at a time; or (b) better, serve EOX through our own caching proxy, which EOX recommends, so phones download packs from us, not EOX; or (c) the owner asks EOX (`cloudless@eox.at`) for a written yes. Never let users export raw tiles ("Do not resell or redistribute the raw source tiles as a standalone GIS dataset") | (a) none extra. (b) about 1 day (an nginx cache in front of `tiles.maps.eox.at`, the CSP and `basemap.ts`). (c) an email |
 | USGS imagery | Phone ambient cache and farm packs | **Allowed.** Public domain, "There are no restrictions" (see `data-credits.md`) | Keep the request rate gentle; the same proxy as EOX could serve it | Part of the phone build |
 
 ### Self-hosted alternative (removes every street-map dependency)
@@ -100,6 +100,14 @@ Found in the code or the CSP while looking; terms not read in this check:
   Data; its sources carry their own credit lines.
 - `overpass-api.de` and `router.project-osrm.org` (staff and field screens): public
   community and demo services with their own usage policies.
+
+## Not read
+
+- EOX's "Fair Use Policy" (named in the FAQ, no page found) and the EOX General Terms and
+  Conditions (https://eox.at/terms-conditions/). Either may be the binding text for the free
+  endpoint and could change the offline verdict.
+- CARTO basemap terms sections 18-22 (general legal clauses; the restrictions read were in
+  sections 3, 8, 9, 12 and 13).
 
 ## Smaller notes
 
