@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {
   inUS, boxAround, cleanBuilding, cleanBuildings, summarizeBuildings, isPond, cleanPonds, summarizePonds,
   partView, view, MAX_ACRES, LISTED, OLD_DAYS, MISSING, polygonSize, cleanPlaces, usShare, MAX_POSITIONS, SPAN_MILES,
-  placeState, outlineStates,
+  placeState, outlineStates, PONDS_MAX_ACRES, STATE_NAMES,
 } from '../../api/v1/farm/features/structures/rules.mjs';
-import { readCapped } from '../../api/v1/farm/features/structures/sources.mjs';
+import { readCapped, NotLoaded, MAX_BUILDINGS } from '../../api/v1/farm/features/structures/sources.mjs';
+import { STATES } from '../../scripts/data/fema-structures.mjs';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -231,5 +232,26 @@ describe('the page', () => {
     assert.equal(partView(p, false, NOW).status, 'old');
     assert.equal(partView({ failed: true }, true, NOW).status, 'failed');
     assert.deepEqual(partView({ none: 'too_many', at }, false, NOW), { status: 'none', why: 'too_many' });
+  });
+  test('a state not loaded yet is its own answer, naming the states, never a count', () => {
+    assert.deepEqual(partView({ none: 'not_loaded', missing: ['NE'], loaded: ['IA'], at }, false, NOW),
+      { status: 'not_loaded', missing: [{ state: 'NE', name: 'Nebraska' }], loaded: [{ state: 'IA', name: 'Iowa' }] });
+    assert.deepEqual(partView({ none: 'not_loaded', missing: ['TX'], at }, false, NOW), { status: 'not_loaded', missing: [{ state: 'TX', name: 'Texas' }], loaded: [] });
+    const v = view(farm, { ...stored, buildings: { none: 'not_loaded', missing: ['IA'], loaded: [], at } }, NOW);
+    assert.deepEqual([v.status, v.buildings.status, v.buildings.count, v.ponds.status], ['ok', 'not_loaded', undefined, 'ok']);
+  });
+  test('a big farm: buildings up to MAX_ACRES, ponds only up to PONDS_MAX_ACRES', () => {
+    assert.deepEqual([MAX_ACRES, PONDS_MAX_ACRES, MAX_BUILDINGS], [250_000, 20_000, 50_000]);
+    const v = view({ ...farm, acres: 68_193 }, { ...stored, ponds: { none: 'too_large', at } }, NOW);
+    assert.deepEqual([v.status, v.buildings.status, v.ponds], ['ok', 'ok', { status: 'none', why: 'too_large', max_acres: PONDS_MAX_ACRES }]);
+    assert.equal(view({ ...farm, acres: MAX_ACRES }, stored, NOW).status, 'ok');
+  });
+  test('the state names are the loader\'s', () => {
+    assert.deepEqual({ ...STATE_NAMES }, { ...STATES });
+  });
+  test('"not loaded" says which states are missing and which are loaded', () => {
+    const e = new NotLoaded('x', ['NE'], ['IA']);
+    assert.deepEqual([e.message, e.missing, e.loaded, e instanceof Error], ['x', ['NE'], ['IA'], true]);
+    assert.deepEqual([new NotLoaded('y').missing, new NotLoaded('y').loaded], [[], []]);
   });
 });

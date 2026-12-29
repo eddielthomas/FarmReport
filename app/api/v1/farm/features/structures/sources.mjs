@@ -19,7 +19,10 @@
 const AGENT = 'ReportFarm';
 const TIMEOUT_MS = 60_000;   // a cold box can take close to a minute on these map services
 const PAGES = 5;             // 2,000 a page; a farm needing more is refused, not cut short
-export const MAX_BUILDINGS = PAGES * 2000;   // the ceiling the Esri map had: a farm needing more is refused, not cut short
+// Buildings read from our table for one farm's box. More is refused, not cut short. Measured
+// 2026-12-29: the Ames demo's box holds 21,497 (0.4 s cold); 271,000 in a box over Austin took
+// 7 s and 400 MB, which is a city, not a farm. 50,000 is over twice the busiest real farm.
+export const MAX_BUILDINGS = 50_000;
 const trim = (s) => s.replace(/\/+$/, '');
 const usgs = () => trim(process.env.STRUCTURES_WATER_URL ?? 'https://hydro.nationalmap.gov/arcgis/rest/services/3DHP_all/MapServer/60');
 const noaa = () => trim(process.env.STRUCTURES_PLACES_URL
@@ -69,7 +72,11 @@ async function inBox(url, box, params, what) {
 }
 
 // --- buildings: our copy of FEMA's state files ------------------------------------------
-export class NotLoaded extends Error {}
+// `missing`: the states with no file loaded; `loaded`: the farm's other states. Both empty
+// when the farm's states are not known at all (that is a failure, not "not loaded").
+export class NotLoaded extends Error {
+  constructor(message, missing = [], loaded = []) { super(message); this.missing = missing; this.loaded = loaded; }
+}
 
 const EDITIONS_SQL = `SELECT state, to_char(edition, 'YYYY-MM-DD') AS edition FROM platform.fema_structure_edition WHERE state = ANY($1::bpchar[]) ORDER BY state`;
 // The same row shape the Esri map sent, so rules.cleanBuildings reads both. IMAGE_DATE in
@@ -89,7 +96,7 @@ export async function buildings(c, box, states) {
   if (!Array.isArray(states) || !states.length) throw new NotLoaded('the states this farm lies in are not known');
   const { rows: editions } = await c.query(EDITIONS_SQL, [states]);
   const missing = states.filter((st) => !editions.some((e) => e.state === st));
-  if (missing.length) throw new NotLoaded(`no FEMA buildings file is loaded for ${missing.join(', ')}`);
+  if (missing.length) throw new NotLoaded(`no FEMA buildings file is loaded for ${missing.join(', ')}`, missing, states.filter((st) => !missing.includes(st)));
   const { rows } = await c.query(BUILDINGS_SQL, [states, ...box, MAX_BUILDINGS + 1]);
   if (rows.length > MAX_BUILDINGS) throw new TooMany('the FEMA building map has more than we read for one farm');
   return { rows, editions };

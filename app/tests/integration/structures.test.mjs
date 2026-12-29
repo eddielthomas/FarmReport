@@ -105,8 +105,8 @@ describe('the first look', () => {
   });
   test('more buildings than we read for one farm: said, not cut short', async () => {
     await db.query(`INSERT INTO platform.fema_structure (state, edition, occ_cls, sqfeet, latitude, longitude, geom)
-      SELECT 'IA', '2026-09-13', 'Agriculture', 600, 42.0, -93.69 + i * 0.000001, ST_Multi(ST_MakeEnvelope(-93.69 + i * 0.000001, 42.0, -93.69 + i * 0.000001 + 0.0000005, 42.0000005, 4326))
-        FROM generate_series(1, 10000) i`);
+      SELECT 'IA', '2026-09-13', 'Agriculture', 600, 42.0, -93.69 + i * 0.0000005, ST_Multi(ST_MakeEnvelope(-93.69 + i * 0.0000005, 42.0, -93.69 + i * 0.0000005 + 0.0000002, 42.0000002, 4326))
+        FROM generate_series(1, 50000) i`);
     const r = await look();
     assert.deepEqual(r.buildings, { status: 'none', why: 'too_many' });
     assert.equal(r.ponds.status, 'ok');
@@ -136,14 +136,31 @@ describe('what is missing stays missing', () => {
     assert.deepEqual([r.ponds.status, r.ponds.count, r.ponds.unreadable], ['ok', 2, 1]);
     assert.equal((await kept()).error, null);
   });
-  test('a state whose FEMA file is not loaded: buildings not read, never "none", and the ponds still show', async () => {
+  test('a state whose FEMA file is not loaded: said so by name, never "none" or "failed", and the ponds still show', async () => {
     await loaded(db, 'IA', null);
     const r = await look();
-    assert.deepEqual([r.status, r.buildings.status, r.ponds.status, r.ponds.count], ['ok', 'failed', 'ok', 2]);
-    assert.match((await kept()).error, /^buildings: no FEMA buildings file is loaded for IA/);
+    assert.deepEqual([r.status, r.ponds.status, r.ponds.count], ['ok', 'ok', 2]);
+    assert.deepEqual(r.buildings, { status: 'not_loaded', missing: [{ state: 'IA', name: 'Iowa' }], loaded: [] });
+    assert.equal((await kept()).error, null, 'not a failure');
     assert.equal(asked('buildings'), 0, 'nobody else is asked instead');
-    const [{ minutes }] = await all('SELECT extract(epoch FROM next_try_at - now()) / 60 AS minutes FROM farm.farm_structures WHERE farm_id = $1', [farm]);
-    assert.ok(minutes > 55 && minutes <= 60, 'tried again in an hour');
+    const [{ days }] = await all('SELECT extract(epoch FROM next_try_at - now()) / 86400 AS days FROM farm.farm_structures WHERE farm_id = $1', [farm]);
+    assert.ok(days > 179, 'no retry on a clock: nothing changes until the file is loaded');
+    await unfloor();
+    assert.deepEqual(await look(), r, 'still not loaded: the next visit asks nobody');
+    assert.equal(await refreshFarm(owner.tenant, farm), 'fresh');
+    assert.equal(maps(), 1);
+  });
+  test('"not loaded" clears itself once the state is loaded: on the next visit, or the worker within the hour', async () => {
+    await loaded(db, 'IA', null);
+    assert.equal((await look()).buildings.status, 'not_loaded');
+    await loaded(db, 'IA'); await unfloor();
+    const r = await look();
+    assert.deepEqual([r.buildings.status, r.buildings.count], ['ok', 3]);
+    assert.equal(maps(), 2);
+    await db.query('DELETE FROM farm.farm_structures'); await loaded(db, 'IA', null);
+    await look(); await loaded(db, 'IA'); await unfloor();
+    assert.equal(await refreshFarm(owner.tenant, farm), 'ok', 'the worker\'s claim takes it too');
+    assert.equal((await look()).buildings.count, 3);
   });
   test('an error inside a 200 is a failure, not an empty farm', async () => {
     src.mapError = ['ponds'];
@@ -156,14 +173,14 @@ describe('what is missing stays missing', () => {
     assert.deepEqual([r.buildings.status, r.buildings.count, r.ponds.status], ['ok', 3, 'failed']);
     assert.match((await kept()).error, /^ponds: the USGS water body map answered 503/);
   });
-  test('a farm across a state line needs both states\' files', async () => {
+  test('a farm across a state line needs both states\' files: the missing one is named, and no partial count is shown', async () => {
     src.counties = [{ state: 'IA', box: [-94.2, 41.8, -93.68, 42.3] }, { state: 'NE', box: [-93.68, 41.8, -93.4, 42.3] }];
     const r = await look();
-    assert.equal(r.buildings.status, 'failed');
-    assert.match((await kept()).error, /no FEMA buildings file is loaded for NE/);
+    assert.deepEqual(r.buildings, { status: 'not_loaded', missing: [{ state: 'NE', name: 'Nebraska' }], loaded: [{ state: 'IA', name: 'Iowa' }] });
+    assert.equal((await kept()).error, null);
     assert.deepEqual((await kept()).states, ['IA', 'NE']);
     await setBuildings(db, [], { state: 'NE' });
-    await due();
+    await unfloor();
     const again = await look();
     assert.deepEqual([again.buildings.status, again.buildings.count], ['ok', 3]);
     assert.deepEqual(again.buildings.editions.map((e) => e.state), ['IA', 'NE']);
@@ -265,11 +282,24 @@ describe('where it does not apply', () => {
     assert.equal((await look()).status, 'place_failed');
     assert.equal(maps(), 0);
   });
-  test('a farm too large to look up: told so, and nobody is asked', async () => {
+  test('a big farm: its buildings are read, and USGS is not asked about its ponds', async () => {
     await outline(-93.75, 41.95, -93.55, 42.10);   // the demo's whole box, about 68,000 acres
     const r = await look();
-    assert.deepEqual([r.status, r.max_acres], ['too_large', 20000]);
+    assert.deepEqual([r.status, r.buildings.status, r.buildings.count], ['ok', 'ok', 5], 'the two outside the small outline are inside this one');
+    assert.deepEqual(r.ponds, { status: 'none', why: 'too_large', max_acres: 20000 });
+    assert.deepEqual([asked('places'), asked('ponds')], [1, 0], 'the county map is asked; the water map is not');
+    assert.equal((await kept()).error, null);
+  });
+  test('a farm too large to look up: told so, and nobody is asked', async () => {
+    await outline(-93.90, 41.80, -93.55, 42.15);   // about 280,000 acres, still inside one box
+    const r = await look();
+    assert.deepEqual([r.status, r.max_acres], ['too_large', 250000]);
     assert.equal(src.calls.length, 0);
+  });
+  test('the catalogue says the new limits', async () => {
+    const [{ limits_text: t }] = await all('SELECT limits_text FROM platform.capability WHERE id = $1', [CAP]);
+    assert.match(t, /Farms over 250,000 acres, or spread more than about 20 miles across, are not looked up; on farms over 20,000 acres, ponds are not looked up\./);
+    assert.doesNotMatch(t, /Farms over 20,000 acres, or/);
   });
   test('a long thin farm under the acre limit but too wide for one box: told so, never left waiting', async () => {
     await outline(-93.95, 42.0, -93.55, 42.003);   // about 2,700 acres, 0.4° wide

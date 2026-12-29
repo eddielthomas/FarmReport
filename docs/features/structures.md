@@ -38,12 +38,13 @@ This is a narrower version of the catalogue's original "Buildings and field outl
 - The first visit to the panel starts the lookup and waits up to 8 seconds; the panel asks again every 15 seconds while it is working. A worker (`SCAN_WORKER=1`) looks at every farm whose customer may use it, every hour, and skips farms that are not due.
 - Kept per farm. Looked up again when the outline changes (the old outline's facts are dropped at once and never shown under the new one) and every **180 days**: both maps are updated about once a year.
 - Buildings and ponds stand alone. One that fails keeps what it had, with its date, says "our last try failed", and is tried again in an hour. One with nothing kept says the map could not be reached.
-- **A state whose FEMA file is not loaded** gives the same answer as a failure: buildings "not read", tried again in an hour, never "none on the map" and never asked of anyone else. A farm across a state line needs every one of its states loaded: buildings read from part of the farm are no answer.
+- **A state whose FEMA file is not loaded** (changed 2026-12-29) is its own answer, `not_loaded`, never "failed" and never "none on the map", and nobody else is asked. The panel names the state: "Building outlines for Texas aren't available yet, so no buildings are counted for your farm. They will appear here on their own once Texas's file is loaded." A farm across a state line needs every one of its states loaded; with only some loaded, the panel says which is missing and counts nothing ("We don't count the Iowa part on its own, because a count for only part of your farm would look like the whole"). It is not retried on a clock (the row keeps the usual 180-day date, so USGS is not asked again for nothing): the claim and the page both check `platform.fema_structure_edition`, so the farm is looked up again on its next visit, or by the hourly worker, once every one of its states has a file (still at most once every five minutes). The open panel asks again every 30 minutes. A farm that already had buildings kept for the same outline (a file taken away later) keeps them, shown as a failed look again, tried again in an hour.
 - An answer older than **200 days** is shown with a warning that it may be out of date.
 - A claim (`working_since`, ten minutes) keeps two visitors or two servers from looking up the same farm at once. Running again before it is due asks nobody and changes nothing.
 - **At most one lookup per farm every five minutes** (`started_at`), however often the outline is changed. Until then the new outline shows as being looked up, and the old outline's facts are not shown.
 - A farm whose outline is wider than one box we may ask about (more than 0.37° across, roughly 20 miles) is told so ("spread over more than roughly 20 miles … so nothing is listed") and never waits.
-- A farm with more buildings or ponds in its box than five pages of 2,000 (for buildings, 10,000 rows of our table) is told "we list none rather than part of them. Nothing is counted". This is kept for 180 days like any answer: the map does not change in the meantime, and a changed outline is looked up again at once.
+- A farm with more ponds in its box than five pages of 2,000, or more than 50,000 buildings in its box in our table (`MAX_BUILDINGS`), is told "we list none rather than part of them. Nothing is counted". This is kept for 180 days like any answer: the map does not change in the meantime, and a changed outline is looked up again at once.
+- **Big farms** (changed 2026-12-29). The 20,000-acre limit protected Esri's online service. Buildings now come from our own table, so farms up to **250,000 acres** have their buildings read. Ponds still ask USGS, so USGS is asked only up to **20,000 acres** (`PONDS_MAX_ACRES`); a larger farm shows its buildings and says "Your farm's outline is larger than 20,000 acres, which is more than we ask the USGS water map about at once, so no ponds are listed". NOAA's county map is still asked for every farm, once per outline: it says which states' files to read, and it is one small answer of county outlines within the same 0.37° box. Over 250,000 acres, nothing is looked up. The 0.37° span still applies to every farm, because NOAA is asked with the box: a square 250,000-acre farm fits at Texas's latitude but not in North Dakota, where it is told it is too spread out.
 - Nothing is fetched while the capability is off or paused. Paused keeps what was kept readable; with nothing kept, the panel says it is paused.
 
 ## Outside sources
@@ -105,7 +106,9 @@ node scripts/data/load-fema-structures.mjs --state IA --file D:/data/IA.geojsonl
 
 | Value | Where | Why |
 |---|---|---|
-| 20,000 acres | `MAX_ACRES` | Larger outlines would ask for thousands of buildings in one go. Cautious; the land profile allows 60,000. |
+| 250,000 acres | `MAX_ACRES` | Buildings are read from our own table. Measured 2026-12-29 (below). Larger outlines are refused, not cut short. |
+| 20,000 acres | `PONDS_MAX_ACRES` | USGS is an outside service; the old limit stays for ponds only. |
+| 50,000 buildings in the box | `MAX_BUILDINGS` in `sources.mjs` | Over twice the busiest real farm measured (the Ames demo, 21,497). More is a town, not a farm; refused, not cut short. |
 | 0.37° box span | `MAX_SPAN_DEG` | The same ceiling the water map uses. |
 | 100 listed | `LISTED` | Largest first; all are counted. |
 | 180 days | refresh | Both maps change about yearly. |
@@ -116,6 +119,19 @@ node scripts/data/load-fema-structures.mjs --state IA --file D:/data/IA.geojsonl
 | 1990 | first believable map date | FEMA's and USGS's editions are far newer. |
 | 5 minutes | `FLOOR` in `feature.mjs` | Least time between two lookups of one farm. |
 | 20 MB a page, 500,000 positions | `MAX_BYTES`, `MAX_POSITIONS` | Far above a real farm's answer; stops a broken service from filling memory. |
+
+### How the big-farm limits were chosen (measured 2026-12-29)
+
+Read-only, in `farm_demo_test` (43.4M FEMA buildings for VT IA MA VA NC NY CA TX), on this development computer, through the feature's own steps: the box query in `sources.mjs`, `cleanBuildings`, the inside check (`INSIDE_SQL`) and `summarizeBuildings`. First run (cold) and second run (warm):
+
+| Outline | Acres | In the box | Inside | Cold | Warm |
+|---|---|---|---|---|---|
+| Ames "Demo Corn Farm" (IA) | 68,193 | 21,497 | 21,320 | 0.44 s | 0.20 s |
+| King Ranch, Santa Gertrudis (TX), 9,622-point outline | 59,979 | 595 | 220 | 0.03 s | 0.02 s |
+| Made-up square, rural Texas (Kenedy/Kleberg) | 260,091 | 7,563 | 7,470 | 0.53 s | 0.06 s |
+| Made-up square over Austin (TX), the worst case | 252,970 | 271,120 | 268,399 | 7.2 s | 2.9 s |
+
+What is kept per farm stays about 9 KB whatever the size (`LISTED`, 100 buildings, plus the counts by use). The Austin square shows what the building cap is for: 271,000 rows grew the process by about 400 MB, so the cap is on the rows read, not on acres. At 50,000 rows a look should take about 1.5 s and 70 MB at worst (scaled from the Austin run, not measured). Farms under the old 20,000-acre limit read the same as before. A `psql` count of the two demo farms together took 6.6 s the very first time (cold disk), which the page's 8-second wait covers; a slower look finishes behind the page as before.
 
 ## Left out, and why
 
@@ -164,4 +180,5 @@ node scripts/data/load-fema-structures.mjs --state IA --file D:/data/IA.geojsonl
 - How close to a border the county check is right. County outlines are thinned to about 50 m; a farm right on the border gets a share a little off, which only changes the note's percentage unless it is near half.
 - Whether every US territory's farms pass the first rough-box check (the boxes were drawn by hand; the county map itself covers the territories tried above).
 - The panel was not viewed in a browser: the 390 px layout, the polling and the print layout were judged from the code; only the type-check ran.
-- Whether the 20,000-acre cap, the roughly 20-mile span and the 5-page limit suit real buyer portfolios.
+- Whether the 250,000-acre and 50,000-building limits, the 20,000-acre pond limit, the roughly 20-mile span and the 5-page limit suit real buyer portfolios. The timings above were taken on the development computer, not the server.
+- The `not_loaded` wording in a browser with a real multi-state farm: it was checked with a made-up one in the tests.

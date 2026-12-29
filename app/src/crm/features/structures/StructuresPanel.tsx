@@ -11,7 +11,9 @@ interface Building { kind: string | null; use: string | null; sqft: number | nul
 interface Kind { kind: string | null; count: number; sqft: number | null; unsized: number }
 interface Pond { name: string | null; mapped: string | null; acres: number | null; acres_inside: number; crosses_edge: boolean }
 interface Kept { at: string | null; retrying: boolean }
-type PartOf<T> = { status: 'pending' | 'failed' } | { status: 'none'; why: string } | ({ status: 'ok' | 'old' } & Kept & T);
+interface State { state: string; name: string }
+type PartOf<T> = { status: 'pending' | 'failed' } | { status: 'none'; why: string; max_acres?: number }
+  | { status: 'not_loaded'; missing: State[]; loaded: State[] } | ({ status: 'ok' | 'old' } & Kept & T);
 interface Buildings { count: number; total_sqft: number | null; unsized: number; unplaced: number; by_kind: Kind[]; largest: Building[]; imaged_from: string | null; imaged_to: string | null }
 interface Ponds { count: number; acres_inside: number; largest: Pond[]; unreadable?: number }
 interface Answer {
@@ -30,6 +32,8 @@ const day = (iso: string | null, year = true) => (iso
   : null);
 const acres = (a: number) => (a < 0.1 ? 'under 0.1 acre' : `${a.toLocaleString('en-US', { maximumFractionDigits: 1 })} acre${a === 1 ? '' : 's'}`);
 const kindName = (k: string | null) => k ?? 'Use not given';
+const and = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const SLOW_MS = 30 * 60_000;   // a state's file being loaded is a rare event: look again now and then, not every few seconds
 
 const WHY: Record<Exclude<Status, 'ok' | 'too_large' | 'too_spread_out'>, string> = {
   pending: 'We are looking your farm up on the public maps. This can take a few minutes.',
@@ -47,7 +51,8 @@ function whyNot(a: Answer): string {
 export function StructuresPanel({ farmId }: { farmId: string }) {
   const q = useQuery({
     queryKey: ['farm', 'structures', farmId], queryFn: () => apiGet<Answer>(`/farm/farms/${farmId}/structures`), staleTime: 60 * 60_000,
-    refetchInterval: (s) => (s.state.data?.working || s.state.data?.status === 'pending' ? 15_000 : false),
+    refetchInterval: (s) => (s.state.data?.working || s.state.data?.status === 'pending' ? 15_000
+      : s.state.data?.buildings?.status === 'not_loaded' ? SLOW_MS : false),
   });
   if (q.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   if (q.isError || !q.data) return <p role="alert" className="text-[13px] text-[var(--risk-high)]">Couldn't load your buildings and ponds. Reload the page to try again.</p>;
@@ -75,8 +80,29 @@ export function StructuresPanel({ farmId }: { farmId: string }) {
 function PartNote({ p, what, working }: { p: PartOf<unknown> | undefined; what: string; working: boolean }) {
   if (!p || p.status === 'pending') return <p className={muted}>{working ? `Looking up ${what}. This takes a minute or two.` : `We haven't looked up ${what} yet. Check back shortly.`}</p>;
   if (p.status === 'failed') return <p className={muted}>We couldn't reach the map for {what}. We try again within the hour.</p>;
-  if (p.status === 'none') return <p className={muted}>{p.why === 'too_many' ? `The map shows more ${what} in the area around your farm than we read at once, so we list none rather than part of them. Nothing is counted.` : `We couldn't list ${what} for your farm.`}</p>;
+  if (p.status === 'not_loaded') return <NotLoadedNote p={p} />;
+  if (p.status === 'none') {
+    if (p.why === 'too_many') return <p className={muted}>The map shows more {what} in the area around your farm than we read at once, so we list none rather than part of them. Nothing is counted.</p>;
+    if (p.why === 'too_large') return <p className={muted}>Your farm's outline is larger than {num(p.max_acres ?? 0)} acres, which is more than we ask the USGS water map about at once, so no {what} are listed. Nothing is counted for them.</p>;
+    return <p className={muted}>We couldn't list {what} for your farm.</p>;
+  }
   return null;
+}
+
+// A state the farm lies in has no FEMA file loaded yet. With other states loaded, their part
+// is not counted on its own: a count for part of the farm would read as the whole.
+function NotLoadedNote({ p }: { p: { missing: State[]; loaded: State[] } }) {
+  const missing = and(p.missing.map((s) => s.name));
+  const loaded = and(p.loaded.map((s) => s.name));
+  const files = p.missing.length === 1 ? `${missing}'s file is` : 'those files are';
+  return (
+    <p className={muted}>
+      {p.loaded.length
+        ? `Your farm lies partly in ${missing}, and building outlines for ${missing} aren't available yet. We don't count the ${loaded} part on its own, because a count for only part of your farm would look like the whole.`
+        : `Building outlines for ${missing} aren't available yet, so no buildings are counted for your farm.`}
+      {` They will appear here on their own once ${files} loaded.`}
+    </p>
+  );
 }
 
 function KeptNote({ p }: { p: Kept & { status: 'ok' | 'old' } }) {
