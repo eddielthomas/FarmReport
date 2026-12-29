@@ -1,7 +1,7 @@
 // Map credits stay clear of a bar laid over the map (src/engines/map-insets.js).
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { bottomClearance, bottomInsetCss, liftMapLibreBottomControls, MAP_BOTTOM_INSET_VAR } from '../../src/engines/map-insets.js';
+import { bottomClearance, bottomInsetCss, keepCreditsAbove, liftMapLibreBottomControls, MAP_BOTTOM_INSET_VAR, stackedBottomClearance } from '../../src/engines/map-insets.js';
 
 describe('bottomClearance', () => {
   test('room from the bar top to the host bottom, plus the gap', () => {
@@ -49,5 +49,41 @@ describe('liftMapLibreBottomControls', () => {
   });
   test('tolerates a missing container', () => {
     assert.doesNotThrow(() => liftMapLibreBottomControls(null));
+  });
+});
+
+describe('stackedBottomClearance', () => {
+  test('clears the highest of several bars', () => {
+    // Dashboard 1280x800: viewport bottom 750, sun bar top 714, coordinates box top 705.
+    assert.equal(stackedBottomClearance({ bottom: 750 }, [{ top: 714, height: 28 }, { top: 670, height: 39 }]), 84);
+  });
+  test('ignores hidden or missing bars', () => {
+    assert.equal(stackedBottomClearance({ bottom: 750 }, [{ top: 714, height: 28 }, { top: 0, height: 0 }, null]), 40);
+    assert.equal(stackedBottomClearance({ bottom: 750 }, []), 0);
+    assert.equal(stackedBottomClearance({ bottom: 750 }, null), 0);
+  });
+});
+
+describe('keepCreditsAbove', () => {
+  const el = (rect) => {
+    const props = new Map();
+    return { rect, getBoundingClientRect: () => rect, style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) }, props };
+  };
+  test('sets the inset for the highest bar on every target, and clears it on stop', () => {
+    const host = el({ bottom: 750 });
+    const bar = el({ top: 714, height: 28 });
+    const boxes = el({ top: 670, height: 39 });
+    const a = el({}); const b = el({});
+    const stop = keepCreditsAbove({ host, bars: [bar, boxes, null], targets: [a, null, b] });
+    assert.equal(a.props.get(MAP_BOTTOM_INSET_VAR), '84px');
+    assert.equal(b.props.get(MAP_BOTTOM_INSET_VAR), '84px');
+    stop();
+    assert.equal(a.props.has(MAP_BOTTOM_INSET_VAR), false);
+  });
+  test('falls back to the sun bar when the boxes are hidden', () => {
+    const t = el({});
+    const stop = keepCreditsAbove({ host: el({ bottom: 750 }), bars: [el({ top: 714, height: 28 }), el({ top: 0, height: 0 })], targets: [t] });
+    assert.equal(t.props.get(MAP_BOTTOM_INSET_VAR), '40px');
+    stop();
   });
 });
