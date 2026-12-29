@@ -70,6 +70,18 @@ describe('OpenStreetMap and the satellite imagery', () => {
     assert.equal(screen.OSM_COPYRIGHT_URL, 'https://www.openstreetmap.org/copyright');
     assert.match(read('src/crm/components/farm/FindMyFarm.tsx'), /fromOpenStreetMap\(found\) && <OpenStreetMapCredit/);
   });
+  test('the staff 2D map credits OpenStreetMap while its Pipe Network layer draws OSM roads', () => {
+    assert.equal(screen.OSM_ATTRIBUTION, '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>');
+    const m = read('src/engines/map-2d.js');
+    assert.match(m, /attribution: OSM_ATTRIBUTION/);
+    assert.match(m, /osmRoadsDrawn = showPipes && pipeSource === osmPipesFC && osmPipesFC\.features\.length > 0/);
+    assert.match(m, /'visibility', osmRoadsDrawn \? 'visible' : 'none'/);
+  });
+  test('the staff 2D map shows the whole terrain credit, wrapped and kept short', () => {
+    const m = read('src/engines/map-2d.js');
+    assert.match(m, /attribution: `<span class="rwr-terrain-credit">\$\{TERRAIN_CREDIT\}<\/span>`/);
+    assert.match(m, /\.rwr-terrain-credit\{display:block;max-width:720px;[^}]*max-height:4\.2em;overflow-y:auto/);
+  });
   test('the twin illustration carries the imagery credit, chosen by place like the farm map', () => {
     assert.match(read('src/crm/components/farm/FarmMap.tsx'), /imageryRasterSource\(\)/);
     assert.match(read('src/crm/components/farm/FarmMap.tsx'), /followUsImagery\(map\)/);

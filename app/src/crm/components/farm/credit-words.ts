@@ -58,6 +58,8 @@ export const US_IMAGERY_ATTRIBUTION =
 // copyright page, which names the ODbL.
 export const OSM_CREDIT = '© OpenStreetMap contributors';
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+/** For a MapLibre source's `attribution` (HTML): the short form, linked to the copyright page. */
+export const OSM_ATTRIBUTION = `<a href="${OSM_COPYRIGHT_URL}" target="_blank" rel="noreferrer">${OSM_CREDIT}</a>`;
 
 // Street maps (docs/core/map-tile-terms.md): OpenFreeMap's credit, word for word from its terms.
 // MapLibre shows it from OpenFreeMap's own tile description; this is the plain-text form.
