@@ -73,7 +73,7 @@ const ROUTES = [
   ['*', `^/farm/catalogue(/[^/]+/interest)?$`, null],
   ['GET', `^/farm/farms/${UUID}/crop-health$`, 'crop-health', true],
   ['POST', `^/farm/farms/${UUID}/crop-health/refresh$`, 'crop-health'],
-  ['*', `^/farm/farms(?:/${UUID}(?:/parcels|/zones)?)?$`, 'farm-setup'],
+  ['*', `^/farm/farms(?:/archived|/${UUID}(?:/parcels|/zones|/restore)?)?$`, 'farm-setup'],
   ['GET', `^/farm/observations$`, 'crop-health', true],
   ['GET', `^/farm/farms/${UUID}/zone-rules$`, 'zone-rules', true],
   ['PUT', `^/farm/farms/${UUID}/zone-rules/[0-9a-f-]{36}$`, 'zone-rules'],
@@ -126,9 +126,11 @@ export async function overLimit(client, req) {
   const plan = await planFor(client, req.tenant.id);
   if (!plan) return { limit: 'plan', allowed: 0 };
   // Limits are the whole account's, also when the person sees only one supplier's farms.
+  // Archived farms (693) do not count: their row policy hides them and their zones, and the
+  // farm counts say so as well.
   const { rows: [n] } = await acrossAccount(client, () => client.query(
-    `SELECT (SELECT count(*)::int FROM farm.farm_profile WHERE tenant_id = $1) AS farms,
-            (SELECT COALESCE(sum(total_area_ha), 0) * 2.4710538 FROM farm.farm_profile WHERE tenant_id = $1)::float8 AS farm_acres,
+    `SELECT (SELECT count(*)::int FROM farm.farm_profile WHERE tenant_id = $1 AND archived_at IS NULL) AS farms,
+            (SELECT COALESCE(sum(total_area_ha), 0) * 2.4710538 FROM farm.farm_profile WHERE tenant_id = $1 AND archived_at IS NULL)::float8 AS farm_acres,
             (SELECT count(*)::int FROM farm.zone WHERE tenant_id = $1) AS zones,
             (SELECT COALESCE(sum(ST_Area(geom)), 0) / 4046.8564 FROM farm.zone WHERE tenant_id = $1)::float8 AS zone_acres`,
     [req.tenant.id]));

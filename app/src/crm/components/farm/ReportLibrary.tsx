@@ -78,7 +78,7 @@ export function ReportLibrary({ farm: start }: { farm?: string | null }) {
       {rows.length > 0 && (
         <ul>{rows.map((r) => (
           <li key={r.id} className="border-t border-[var(--border)] py-1.5">
-            <a className="underline-offset-2 hover:underline" href={`/report.html?report=${r.id}`}>{label(r.kind)}, {r.farm_name ?? 'whole account'}{partOf(r) ? `, ${partOf(r)}` : ''}</a>
+            <a className="underline-offset-2 hover:underline" href={`/report.html?report=${r.id}`}>{label(r.kind)}, {r.farm_name ?? (r.farm_archived ? 'an archived farm' : 'whole account')}{partOf(r) ? `, ${partOf(r)}` : ''}</a>
             <span className="text-[var(--fg-muted)]">, {date(r.period_start)} to {date(r.period_end)}, made {date(r.created_at)}</span>
           </li>))}</ul>
       )}

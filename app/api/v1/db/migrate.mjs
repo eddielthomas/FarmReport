@@ -104,6 +104,11 @@ export async function runMigrations(pool, opts = {}) {
     await client.query(`DO $$ BEGIN
       IF to_regprocedure('farm.apply_supplier_scope()') IS NOT NULL THEN PERFORM farm.apply_supplier_scope(); END IF;
     END $$`);
+    // Archived farms: hidden from customers in tables added by later migrations too
+    // (693_core__farm-archive.sql). Safe to run every time.
+    await client.query(`DO $$ BEGIN
+      IF to_regprocedure('farm.apply_archive_scope()') IS NOT NULL THEN PERFORM farm.apply_archive_scope(); END IF;
+    END $$`);
   } finally {
     await client.query(`SELECT pg_advisory_unlock(${LOCK_KEY})`).catch(() => {});
     client.release();

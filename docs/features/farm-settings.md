@@ -16,6 +16,30 @@ Viewers see one line saying a manager or owner can do this. While `farm-setup` i
 
 When a save is refused, the form says why in words that match the answer: the known refusals have their own words; 404 says the farm is no longer one you can change and to reload; 402 and 403 say the account does not allow it and to ask an owner; the "check your connection" message is kept for real network failures.
 
+## Archiving a farm (deleting archives it)
+
+Owner decision, 2026-12-29. **Deleting a farm archives it**; nothing is removed. Built in the platform (`farms.mjs`, `693_core__farm-archive.sql`), offered here as **Archive this farm** in Farm details (managers and owners, with a confirm step), and as an **Archived farms** panel on the start page for owners, with **Restore**.
+
+| Route | Who | Answer |
+|---|---|---|
+| `DELETE /farm/farms/:id` | managers and owners (as before) | `{ id, archived: true, archived_at }`; 404 if it is not the caller's or already archived |
+| `GET /farm/farms/archived` | owners (and staff) | the archived farms, newest first, at most 500: name, crops, supplier, when, by whom, how many reports are kept |
+| `POST /farm/farms/:id/restore` | owners (and staff) | the farm as `GET /farm/farms/:id` gives it; 402 `plan_limit_reached` if the plan is full (nothing changes); 404 if not archived |
+
+All three sit under the `farm-setup` capability. A `PUT /farm/farms/:id` with `status: 'archived'` is refused (400 `invalid_status`): archiving has its own route and record.
+
+**What archiving does.**
+- The farm is marked: `status = 'archived'`, `archived_at`, `archived_by`, and `status_before_archive` (restored on restore). A CHECK keeps `status` and `archived_at` in step.
+- **Hidden from customers everywhere**, and so is everything held about it by `farm_id` (zones, parcels, readings, alerts, schedules, twins, visits and every feature table): a RESTRICTIVE row policy `farm_archive` on `farm.farm_profile` and on every `farm.*` table with a uuid `farm_id`. It can only take rows away, so tenant isolation and the supplier scope are unchanged. The migration runner re-applies it after every run, so tables added later are covered. So the farm list, farm pages and per-farm routes (404), the alert list, the portfolio counts, account reports and plan limits all leave it out.
+- **Workers skip it**: they read through the platform connection and already take only farms with `status = 'active'` (scans, weather, land, history, `farmsWith`, the report scheduler, which claims schedules through the customer's connection).
+- **Reports and credits are kept.** Reports already made stay in the report library, labelled "an archived farm", and open as before; their share links keep working (`farm.report` has no archive policy). Credits used stay used; credit history is the account's.
+- **Plan limits: archived farms do not count** (farms, acres and zones). Credit grants by acre or by supplier farm leave them out too. Staff counts of a customer's farms leave them out.
+- **Restore** (owners only) puts the farm back with everything it had: zones, readings, alerts, schedules (a schedule whose time passed runs at the next tick) and twins. It counts toward the plan again, so a full plan refuses it with 402 and the farm stays archived.
+- **The data export includes archived farms** (status `archived` in `farms.geojson`) and their data: every export connection sets `rwr.show_archived`.
+- **Permanent removal**: only when the account is closed and erased (`iam/close-account.mjs`, unchanged), which removes archived farms with the rest. There is no separate "delete for good".
+
+Decisions taken (as recommended to the owner): archived farms do not count toward plan limits; owners restore; permanent delete only through account close and erase. Managers can archive, as they could delete.
+
 ## Routes
 
 | Route | Who | Capability |
@@ -48,8 +72,7 @@ None.
 
 ## Left out, and why
 
-- **Deleting a farm.** The platform's `DELETE /farm/farms/:id` exists, but what deleting does to the farm's readings, alerts, reports (including shared links and schedules) and credits already used has not been decided by the owner. Not offered.
-- **Changing the outline.** The platform's PUT can change it, but whether an outline may change after readings exist, and what happens to readings, alerts, the land profile and reports made for the old outline, is the owner's decision. Not offered. The panel says both are not available yet.
+- **Changing the outline.** The platform's PUT can change it, but whether an outline may change after readings exist, and what happens to readings, alerts, the land profile and reports made for the old outline, is the owner's decision. Not offered. The panel says it is not available yet.
 - Timezone, farm types and status: nobody asked for them.
 
 ## Decisions taken (cautious, easy to change)
@@ -65,7 +88,7 @@ None.
 
 ## Questions for the owner
 
-1. What should deleting a farm do to its readings, alerts, reports, share links, schedules and credits? Should it be an archive instead?
+1. Answered 2026-12-29: deleting archives (above). Still open: should an owner be able to delete an archived farm for good without closing the account? Should share links of an archived farm's reports stop working (today they keep working)?
 2. May an outline change after readings exist? If so, are the old readings and land facts kept, hidden or redone?
 3. When a farm moves to another supplier, should people limited to the new supplier see its past reports, shared links, schedules and alerts (today they do)? Should account reports made for the old supplier keep it (today they do)? Should a move be allowed at all once reports exist?
 4. Does a supplier move affect credits the way you want (a farm given a supplier brings a yearly grant on per-supplier-farm plans)?
@@ -77,8 +100,9 @@ None.
 ## Files
 
 - `app/api/v1/farm/features/farm-settings/feature.mjs`, `rules.mjs`
-- `app/src/crm/features/farm-settings/index.tsx`, `DetailsPanel.tsx`
-- `app/tests/unit/farm-settings.test.mjs`, `app/tests/integration/farm-settings.test.mjs`
+- `app/src/crm/features/farm-settings/index.tsx`, `DetailsPanel.tsx`, `ArchiveFarm.tsx`
+- Archiving (platform): `app/api/v1/farm/farms.mjs` (`remove`, `listArchived`, `restore`), `app/api/v1/db/sql/693_core__farm-archive.sql`, `app/api/v1/db/migrate.mjs`
+- `app/tests/unit/farm-settings.test.mjs`, `app/tests/integration/farm-settings.test.mjs`, `app/tests/integration/farm-archive.test.mjs`
 
 ## For the platform
 

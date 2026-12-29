@@ -26,7 +26,12 @@ const BUSY = Symbol('export_in_progress');
 
 // limits: { rows, bytes }, the most one file may hold; atOnce, the most downloads the
 // whole server makes at the same time.
-export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn, recordAudit, actor }, limits) {
+// An archived farm is the customer's data too: the export includes it, with status
+// 'archived' (693_core__farm-archive.sql). Its rows are hidden everywhere else.
+export const SHOW_ARCHIVED = `SELECT set_config('rwr.show_archived', 'on', true)`;
+
+export function handlers({ ok, badReq, notFound, forbid, send, withTenantConn: tenantConn, recordAudit, actor }, limits) {
+  const withTenantConn = (req, fn) => tenantConn(req, async (c) => { await c.query(SHOW_ARCHIVED); return fn(c); });
   // Downloads running now, in this process: how many, and for which accounts. A download
   // holds a database connection while it reads and builds its file in memory, so one
   // owner (or many) asking again and again must not slow everyone else down.

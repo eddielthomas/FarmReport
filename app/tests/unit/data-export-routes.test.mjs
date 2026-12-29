@@ -61,6 +61,8 @@ function conn(tenant) {
   let cursor = null;
   return {
     async query(sql, params = []) {
+      // Archived farms are exported too (693): the connection asks to see them, first.
+      if (sql === "SELECT set_config('rwr.show_archived', 'on', true)") { w.shown = (w.shown ?? 0) + 1; return { rows: [] }; }
       w.asked.push(sql.split(/\s+/).slice(0, 2).join(' '));
       if (w.failOn && sql.startsWith(w.failOn)) throw new Error('the database said no');
       const fetch = /^FETCH (\d+) FROM data_export$/.exec(sql);
@@ -188,6 +190,11 @@ describe('a person\'s own satellite builds', () => {
     const reads = seen.filter((sql) => sql.includes('twin_scan_job'));
     assert.ok(reads.length >= 3);
     for (const sql of reads) assert.match(sql, /user_id = \(SELECT NULLIF\(current_setting\('app\.actor_id', true\), ''\)::uuid\)/);
+  });
+  test('every export connection first asks to see archived farms (693)', async () => {
+    w.shown = 0;
+    await askMine('scan-jobs.csv'); await askMine(''); await ask('farms.geojson'); await ask('');
+    assert.equal(w.shown, 4, 'one per connection');
   });
   test('the count: how many they have, and the limits', async () => {
     const res = await askMine('');

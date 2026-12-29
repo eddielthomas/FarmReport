@@ -115,7 +115,7 @@ export async function catalogue(_req, res) {
        FROM platform.alert_kind_email a LEFT JOIN iam.user_profile u ON u.id = a.updated_by ORDER BY a.capability_id, a.kind`);
   const { rows: tenants } = await q(
     `SELECT t.slug, t.display_name AS name, COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name) ORDER BY f.name)
-        FROM farm.farm_profile f WHERE f.tenant_id = t.id), '[]') AS farms
+        FROM farm.farm_profile f WHERE f.tenant_id = t.id AND f.archived_at IS NULL), '[]') AS farms
        FROM iam.tenant t WHERE t.status IN ('active','trial') ORDER BY t.display_name`);
   const by = (list) => Object.fromEntries(list.map((r) => [r.id, r]));
   const [runBy, spendBy] = [by(runs), by(spend)];

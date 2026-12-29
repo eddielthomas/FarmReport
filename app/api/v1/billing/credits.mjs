@@ -50,14 +50,14 @@ async function grantPlanCredits(c, tenantId, plan) {
       `WITH lot AS (
          INSERT INTO billing.credit_lot (tenant_id, source, ref, credits, remaining, expires_at)
          SELECT $1, 'plan', 'plan:' || $2 || ':' || id, $3, $3, date_trunc('year', now()) + interval '13 months'
-           FROM farm.farm_profile WHERE tenant_id = $1 AND supplier_id IS NOT NULL
+           FROM farm.farm_profile WHERE tenant_id = $1 AND supplier_id IS NOT NULL AND archived_at IS NULL
          ON CONFLICT (tenant_id, ref) DO NOTHING RETURNING id, tenant_id, credits)
        INSERT INTO billing.credit_entry (tenant_id, lot_id, kind, delta) SELECT tenant_id, id, 'grant', credits FROM lot`,
       [tenantId, month.slice(0, 4), k.per_supplier_farm_year]);
     return;
   }
   const { rows: [{ acres }] } = await c.query(
-    `SELECT (COALESCE(sum(total_area_ha), 0) * 2.4710538)::float8 AS acres FROM farm.farm_profile WHERE tenant_id = $1`, [tenantId]);
+    `SELECT (COALESCE(sum(total_area_ha), 0) * 2.4710538)::float8 AS acres FROM farm.farm_profile WHERE tenant_id = $1 AND archived_at IS NULL`, [tenantId]);
   const monthly = k.per_month ?? (k.per_month_by_acres ? band(k.per_month_by_acres, acres)
     : k.per_acre_year ? Math.max(k.month_minimum ?? 0, (acres * k.per_acre_year) / 12) : 0);
   return grant(`plan:${month}`, monthly, endOfNextMonth);

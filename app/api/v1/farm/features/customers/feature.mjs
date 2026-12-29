@@ -52,7 +52,7 @@ const ACCOUNTS = `
          p.plan_key, p.name AS plan_name, p.status AS plan_status,
          (SELECT count(*)::int FROM iam.user_profile u
            WHERE u.tenant_id = t.id AND u.status = 'active' AND NOT 'platform:admin' = ANY(u.roles)) AS people,
-         (SELECT count(*)::int FROM farm.farm_profile f WHERE f.tenant_id = t.id) AS farms,
+         (SELECT count(*)::int FROM farm.farm_profile f WHERE f.tenant_id = t.id AND f.archived_at IS NULL) AS farms,   -- archived ones are not (693)
          (SELECT max(u.last_login_at) FROM iam.user_profile u
            WHERE u.tenant_id = t.id AND u.status = 'active' AND NOT 'platform:admin' = ANY(u.roles)) AS last_sign_in,
          (SELECT count(*)::int FROM iam.user_profile u

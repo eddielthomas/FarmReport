@@ -9,7 +9,7 @@ import { creditPrice, useCatalogue } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { Guard, useFeatures, type ReportKind } from '@crm/features/registry';
 
-export interface Row { id: string; kind: string | null; title: string; farm_name: string | null; period_start: string; period_end: string; created_at: string; supplier_id?: string | null; supplier_name?: string | null }
+export interface Row { id: string; kind: string | null; title: string; farm_name: string | null; farm_archived?: boolean; period_start: string; period_end: string; created_at: string; supplier_id?: string | null; supplier_name?: string | null }
 export interface Schedule { id: string; farm_id: string | null; report_type: string; cadence: 'daily' | 'weekly' | 'monthly'; recipients: string[]; next_run_at: string; last_skip_reason: string | null; supplier_id?: string | null; supplier_name?: string | null }
 // An account report or schedule made by someone who sees one supplier's farms covers only those.
 export const partOf = (x: { supplier_id?: string | null; supplier_name?: string | null }) => (x.supplier_id ? `only ${x.supplier_name ?? 'one supplier'}'s farms` : null);

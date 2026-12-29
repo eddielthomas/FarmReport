@@ -193,8 +193,10 @@ twin) but not its insides: it is the person's own notes, shown back only to thei
 
 ## Decided by the owner
 
-- **Deleting a farm** (2026-12-24): its twins and builds are kept on no farm
-  (`ON DELETE SET NULL`, migration 669), so nothing is lost by accident.
+- **Deleting a farm** (2026-12-24, changed 2026-12-29): deleting a farm now archives it
+  (`693_core__farm-archive.sql`, `docs/features/farm-settings.md`). Its twins and builds stay on the
+  farm, hidden with it, and come back when an owner restores it. When a farm row really is removed
+  (the account is erased), they are kept on no farm (`ON DELETE SET NULL`, migration 669).
 - **The data download** (2026-12-26): twins and builds are in it. Builds stay per person: an
   owner's download holds only the builds that owner started, and everyone else in the account
   downloads their own builds from "Your data" (`/farm/data-export/mine/scan-jobs.csv`).
