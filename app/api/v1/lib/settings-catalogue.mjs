@@ -160,6 +160,11 @@ export const SETTINGS = Object.freeze({
   MINIO_REGION: S('optional', 'region (us-east-1)'),
   FIELD_UPLOAD_MAX_BYTES: S('optional', 'largest field upload (50 MB)'),
   FIELD_SPOOFING_DRIFT_M: S('optional', 'metres a field photo may be from its job'),
+  EOX_TILE_CACHE_DIR: S('optional', 'folder for the EOX satellite tile cache (app/infra/data/eox-tiles); give it a lasting volume on a server'),
+  EOX_TILE_CACHE_MAX_MB: S('optional', 'size cap of that cache; oldest tiles deleted past it (2048)'),
+  EOX_TILE_FETCH_PER_SEC: S('optional', 'tile requests to EOX started per second, whole server (4)'),
+  EOX_TILE_FETCH_CONCURRENCY: S('optional', 'tile requests to EOX at once, whole server (2)'),
+  EOX_TILE_UPSTREAM: S('dev', 'EOX stand-in address (tests); ignored outside development'),
 
   // --- development, tests and local scripts ---------------------------------------------------
   ALLOW_DEV_LOGIN: S('dev', 'demo sign-in without a password; refused outside development'),
