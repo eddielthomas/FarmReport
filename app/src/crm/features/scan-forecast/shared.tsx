@@ -13,6 +13,8 @@ export type Harvest = Shown<{ crop: string; from: string; to: string }> | Abstai
 export type Yield = Shown<{ crop: string; unit: string; season: number; low: number; high: number }> | Abstain | Withheld;
 
 export const UNIT_WORDS: Record<string, string> = { 'bu/ac': 'bushels an acre', 'ton/ac': 'tons an acre', 'cwt/ac': 'hundredweight an acre', 't/ha': 'tonnes a hectare', bu: 'bushels', ton: 'tons', cwt: 'hundredweight' };
+/** "corn" → "Corn". */
+export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const day = (d: string, year = false) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 const n = (x: number, places = 0) => x.toLocaleString('en-US', { maximumFractionDigits: places });
 const places = (x: number) => (Math.abs(x) >= 20 ? 0 : Math.abs(x) >= 1 ? 1 : 2);

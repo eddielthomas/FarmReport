@@ -8,7 +8,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
-import { CertaintyNote, GreennessBand, OriginNote, day, rangeWords, type Common, type Greenness, type Harvest, type Yield } from './shared';
+import { CertaintyNote, GreennessBand, OriginNote, cap, day, rangeWords, type Common, type Greenness, type Harvest, type Yield } from './shared';
 
 interface Field { id: string; name: string; acres: number | null; greenness: Greenness; harvest_window: Harvest; yield: Yield }
 interface Answer { available: boolean; note: string | null; draft: string; min_seasons: number; demo: boolean; any: boolean; fields: Field[] }
@@ -39,18 +39,18 @@ function FieldForecast({ f }: { f: Field }) {
         <Part title="Yield">
           {y.state === 'shown'
             ? <><p className="text-[14px] tabular-nums text-[var(--fg)]">Likely {rangeWords(y.low, y.high, y.unit)}</p>
-              <p className={muted}>{y.crop}, {y.season} harvest</p></>
+              <p className={muted}>{cap(y.crop)}, {y.season} harvest</p></>
             : <NotShown p={y} />}
         </Part>
         <Part title="Harvest timing">
           {h.state === 'shown'
-            ? <><p className="text-[14px] tabular-nums text-[var(--fg)]">Likely {day(h.from)} to {day(h.to, true)}</p><p className={muted}>{h.crop}</p></>
+            ? <><p className="text-[14px] tabular-nums text-[var(--fg)]">Likely {day(h.from)} to {day(h.to, true)}</p><p className={muted}>{cap(h.crop)}</p></>
             : <NotShown p={h} />}
         </Part>
         <Part title="Greenness ahead">
           {g.state === 'shown'
             ? <><GreennessBand steps={g.steps} label={`Likely greenness for ${f.name} from ${day(g.horizon.from)} to ${day(g.horizon.to)}, between ${Math.min(...g.steps.map((s) => s.low)).toFixed(2)} and ${Math.max(...g.steps.map((s) => s.high)).toFixed(2)}`} />
-              <p className={muted}>The band is the likely range, {day(g.horizon.from)} to {day(g.horizon.to)}.</p></>
+              <p className={muted}>Likely between {Math.min(...g.steps.map((s) => s.low)).toFixed(2)} and {Math.max(...g.steps.map((s) => s.high)).toFixed(2)}, {day(g.horizon.from)} to {day(g.horizon.to)}. The band is the likely range.</p></>
             : <NotShown p={g} />}
         </Part>
       </div>

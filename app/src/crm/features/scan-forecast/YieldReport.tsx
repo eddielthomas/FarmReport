@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { ReportDoc, ReportSection } from '@crm/components/farm/ReportDoc';
 import type { StoredReport } from '../registry';
-import { CertaintyNote, OriginNote, day, rangeWords, UNIT_WORDS, type Certainty } from './shared';
+import { CertaintyNote, OriginNote, cap, day, rangeWords, UNIT_WORDS, type Certainty } from './shared';
 
 interface Range { unit: string; low: number; high: number }
 interface FieldRow {
@@ -23,8 +23,10 @@ const muted = 'text-[13px] text-[var(--fg-muted)]';
 
 export function YieldReport({ r }: { r: StoredReport }) {
   const b = r.sections as unknown as Body;
+  // A forecast looks ahead: the report is as of the moment it was made, not about a past period.
+  const doc = { ...r, farm_id: null, period_end: b.made_at ?? r.created_at };
   return (
-    <ReportDoc r={r} heading={b.farm.name} kind="Yield estimate" missing={b.missing ?? []} sources={b.sources ?? []}
+    <ReportDoc r={doc} heading={b.farm.name} kind="Yield estimate" missing={b.missing ?? []} sources={b.sources ?? []}
       facts={[b.farm.acres !== null && `${b.farm.acres.toLocaleString('en-US')} acres`, b.issued.from && `forecasts made ${b.issued.from === b.issued.to ? day(b.issued.from, true) : `${day(b.issued.from)} to ${day(b.issued.to!, true)}`}`]}>
       <section className="mt-6 break-inside-avoid border-2 border-[var(--fg)] p-4">
         <h2 className="text-[16px] font-semibold">What this is, and what it is not</h2>
@@ -49,7 +51,7 @@ export function YieldReport({ r }: { r: StoredReport }) {
               <h3 className="text-[15px] font-semibold">{f.name}{f.acres !== null ? <span className="font-normal text-[var(--fg-muted)]"> · {f.acres.toLocaleString('en-US')} acres</span> : null}</h3>
               {f.state === 'shown' && f.per_acre ? (
                 <div className="mt-1 space-y-1">
-                  <p className="tabular-nums">Likely {rangeWords(f.per_acre.low, f.per_acre.high, f.per_acre.unit)}{f.total ? <>, or {rangeWords(f.total.low, f.total.high, f.total.unit)} in all</> : null}. {f.crop}, {f.season} harvest.</p>
+                  <p className="tabular-nums">Likely {rangeWords(f.per_acre.low, f.per_acre.high, f.per_acre.unit)}{f.total ? <>, or {rangeWords(f.total.low, f.total.high, f.total.unit)} in all</> : null}. {cap(f.crop ?? '')}, {f.season} harvest.</p>
                   {f.harvest && <p className={muted}>Harvest likely {day(f.harvest.from)} to {day(f.harvest.to, true)}.</p>}
                   <p className={muted}>Forecast made {f.issued ? day(f.issued, true) : 'on a date not recorded'}{f.model_version ? `, model ${f.model_version}` : ''}{f.seasons != null ? `, from ${f.seasons} past seasons` : ''}.{f.basis?.length ? ` Based on: ${f.basis.join('; ')}.` : ''}</p>
                   <CertaintyNote c={f.certainty ?? undefined} />

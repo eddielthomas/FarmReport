@@ -47,7 +47,8 @@ export default function ContractsPage() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { save.reset(); setForm((f) => ({ ...f, [k]: e.target.value })); };
 
   return (
-    <main className="mx-auto max-w-[960px] space-y-6 px-4 py-6 text-[13px] text-[var(--fg)]">
+    <div className="crm h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)]">
+    <div className="mx-auto max-w-[960px] space-y-6 px-4 py-6 text-[13px] sm:px-8">
       <header>
         <h1 className="text-[22px] font-semibold">Contracted volumes</h1>
         <p className="mt-1 max-w-[75ch] text-[var(--fg-muted)]">What you have contracted from each supplier, by crop and season. The contract and quota risk report compares each one with the forecast range for that supplier's farms. These figures are yours and stay in your account; people who see only one supplier's farms do not see them.</p>
@@ -114,6 +115,7 @@ export default function ContractsPage() {
               )}
             </>
           )}
-    </main>
+    </div>
+    </div>
   );
 }
