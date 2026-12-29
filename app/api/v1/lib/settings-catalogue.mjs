@@ -168,6 +168,8 @@ export const SETTINGS = Object.freeze({
   EOX_TILE_FETCH_PER_SEC: S('optional', 'tile requests to EOX started per second, whole server (4)'),
   EOX_TILE_FETCH_CONCURRENCY: S('optional', 'tile requests to EOX at once, whole server (2)'),
   EOX_TILE_UPSTREAM: S('dev', 'EOX stand-in address (tests); ignored outside development'),
+  FARM_FORECAST_GATEWAY: S('optional', '1 once the gateway owner has confirmed the forecast endpoint (docs/features/scan-forecast.md); off by default'),
+  FARM_FORECAST_ADAPTER: S('dev', 'forecast stand-in adapter file (tests); ignored in production'),
 
   // --- development, tests and local scripts ---------------------------------------------------
   ALLOW_DEV_LOGIN: S('dev', 'demo sign-in without a password; refused outside development'),

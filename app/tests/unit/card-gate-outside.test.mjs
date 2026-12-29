@@ -22,6 +22,7 @@ const GUARDED = {
   'features/assistant/claude.mjs': ['assistant'],                         // Anthropic
   'features/eox-tiles/upstream.mjs': ['eox-tile-cache'],                  // EOX satellite tiles (switch checked in its feature.mjs)
   'features/regional-outlook/sources.mjs': ['scan.regional'],             // Drought Monitor, NOAA
+  'features/scan-forecast/adapter.mjs': ['scan.forecast'],               // the AlphaGeo gateway (forecasts)
   'features/season-weather/power.mjs': ['weather-alerts'],                // NASA POWER
   'features/structures/sources.mjs': ['scan.structures'],                 // USGS, NOAA (buildings are our own copy)
   'features/water-map/sources.mjs': ['water-map'],                        // FEMA, USGS, USDA

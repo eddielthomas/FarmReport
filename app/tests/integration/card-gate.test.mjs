@@ -26,7 +26,7 @@ const db = { query: (...a) => h.db.query(...a) };
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
 
 // Exactly what 625 marks, with the service each calls (the migration lists them).
-const FLAGGED = ['assistant', 'auto-trace', 'eox-tile-cache', 'gateway-scan', 'land-profile', 'report.land', 'scan.optical',
+const FLAGGED = ['assistant', 'auto-trace', 'eox-tile-cache', 'gateway-scan', 'land-profile', 'report.land', 'scan.forecast', 'scan.optical',
   'scan.regional', 'scan.structures', 'water-map', 'weather-alerts', 'webhooks'];
 
 let kc; let outside; let hits = 0;
