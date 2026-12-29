@@ -66,6 +66,7 @@ describe('loading a state', () => {
     const run = await loader(['--state', 'IA', '--file', FIXTURE]);
     assert.equal(run.code, 0, run.out);
     assert.match(run.out, /IA: live\. 5 buildings, edition 2026-09-13/);
+    assert.match(run.out, /IA: size new, [1-9]\d* kB; all states [1-9]\d* kB/, 'the partition\'s size, not the empty parent\'s');
     assert.deepEqual(await edition(), { state: 'IA', edition: '2026-09-13', file_name: 'IA_Structures_20260913.geojson', source_url: null, rows: 5, skipped: 1 });
     assert.deepEqual(await partitions(), ['fema_structure_ia']);
     assert.equal(await leftovers(), 0);
@@ -94,6 +95,35 @@ describe('loading a state', () => {
     assert.deepEqual(await all('SELECT occ_cls, sqfeet, ST_AsText(geom) AS g FROM platform.fema_structure ORDER BY 1, 2, 3'), before);
     assert.deepEqual(await partitions(), ['fema_structure_ia']);
     assert.equal((await edition()).rows, 5);
+    assert.match(run.out, /IA: size \d+ kB, was \d+ kB \([+-]\d+ kB\); all states \d+ kB/);
+  });
+  test('a converted file records the FEMA zip it came from and its address', async () => {
+    const IOWA = 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Iowa/IA_Structures_20260913.zip';
+    const named = await loader(['--state', 'IA', '--file', FIXTURE, '--source-name', 'IA_Structures_20260913.zip']);
+    assert.equal(named.code, 0, named.out);
+    assert.match(named.out, /reading IA_Structures_20260913\.geojson \(edition 2026-09-13, from IA_Structures_20260913\.zip at https:\/\/fema-femadata/);
+    assert.deepEqual(await edition(), { state: 'IA', edition: '2026-09-13', file_name: 'IA_Structures_20260913.zip', source_url: IOWA, rows: 5, skipped: 1 });
+
+    const other = 'https://example.org/mirror/IA_Structures_20260913.zip';
+    const byUrl = await loader(['--state', 'IA', '--file', FIXTURE, '--source-url', other]);
+    assert.equal(byUrl.code, 0, byUrl.out);
+    assert.deepEqual([(await edition()).file_name, (await edition()).source_url], ['IA_Structures_20260913.zip', other]);
+
+    // the edition comes from the zip's name when the converted file's does not say it
+    const plain = join(tmp, 'converted.geojson');
+    await copyFile(FIXTURE, plain);
+    const fromZip = await loader(['--state', 'IA', '--file', plain, '--source-name', 'IA_Structures_20260913.zip']);
+    assert.equal(fromZip.code, 0, fromZip.out);
+    assert.deepEqual([(await edition()).edition, (await edition()).file_name, (await edition()).source_url], ['2026-09-13', 'IA_Structures_20260913.zip', IOWA]);
+
+    const wrong = await loader(['--state', 'IA', '--file', plain, '--source-name', 'Deliverable20250606NC.zip']);
+    assert.equal(wrong.code, 2, wrong.out);
+    assert.match(wrong.out, /NC's file, not IA's/);
+    const clash = await loader(['--state', 'IA', '--file', FIXTURE, '--source-name', 'IA_Structures_20260913.zip', '--source-url', 'https://example.org/IA_Structures_20250101.zip']);
+    assert.equal(clash.code, 2, clash.out);
+    assert.match(clash.out, /different files/);
+    assert.equal((await edition()).source_url, IOWA, 'a refused run changes nothing');
+    assert.equal(await leftovers(), 0);
   });
   test('GeoJSONSeq, and a file without middle fields takes each footprint\'s middle', async () => {
     const line = (lon, lat) => JSON.stringify({ type: 'Feature', properties: { OCC_CLS: 'Agriculture', PRIM_OCC: 'Agriculture', SQFEET: 800 },
