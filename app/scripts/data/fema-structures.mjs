@@ -36,6 +36,9 @@ options:
                     Downloads only with --yes. Files go to --dir (default: the system temp folder).
   --edition <date>  the file's edition (YYYY-MM-DD), when its name does not say (one state only)
   --layer <name>    the layer in the geodatabase, when it has more than one
+  --source-name <n> the FEMA zip the file came from, when --file is a conversion of it (one state only),
+                    e.g. Deliverable20250606VA.zip; also gives the edition and FEMA's address
+  --source-url <u>  FEMA's address of that zip (one state only); worked out from the name when not given
   --allow-older     load an edition older than the one already loaded
   --allow-dev-db    allow the development database "farm" on this computer
   --dry-run         read and check the file(s), write nothing (no database needed)
@@ -51,7 +54,7 @@ const realDay = (y, m, d, from = 2015) => {
 
 // The command line → what to do. Throws `refusing: …` for anything unclear.
 export function loaderArgs(argv) {
-  const out = { states: [], files: [], download: false, yes: false, dir: null, edition: null, layer: null, allowOlder: false, allowDevDb: false, dryRun: false, help: false };
+  const out = { states: [], files: [], download: false, yes: false, dir: null, edition: null, layer: null, sourceName: null, sourceUrl: null, allowOlder: false, allowDevDb: false, dryRun: false, help: false };
   const value = (i, name) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) refuse(`${name} needs a value`);
@@ -65,6 +68,8 @@ export function loaderArgs(argv) {
       case '--dir': out.dir = value(i, a); i++; break;
       case '--edition': { const v = value(i, a); const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); out.edition = m && realDay(+m[1], +m[2], +m[3]); if (!out.edition) refuse(`--edition "${v}" is not a date like 2026-09-13`); i++; break; }
       case '--layer': out.layer = value(i, a); i++; break;
+      case '--source-name': { const v = value(i, a).trim(); if (/[\\/]/.test(v) || !/\.zip$/i.test(v)) refuse(`--source-name "${v}" should be the zip's name only, e.g. IA_Structures_20260913.zip`); out.sourceName = v; i++; break; }
+      case '--source-url': { const v = value(i, a).trim(); let u = null; try { u = new URL(v); } catch { /* refused below */ } if (u?.protocol !== 'https:') refuse(`--source-url "${v}" is not an https address`); out.sourceUrl = u.href; i++; break; }
       case '--download': out.download = true; break;
       case '--yes': out.yes = true; break;
       case '--allow-older': out.allowOlder = true; break;
@@ -81,6 +86,8 @@ export function loaderArgs(argv) {
   if (out.yes && !out.download) refuse('--yes only goes with --download');
   if (out.edition && out.states.length !== 1) refuse('--edition goes with one state only');
   if (out.layer && out.states.length !== 1) refuse('--layer goes with one state only');
+  if ((out.sourceName || out.sourceUrl) && out.download) refuse('--source-name and --source-url go with --file; --download knows its source');
+  if ((out.sourceName || out.sourceUrl) && out.states.length !== 1) refuse('--source-name and --source-url go with one state only');
   return out;
 }
 
@@ -139,10 +146,46 @@ export function newestFor(items, state) {
   if (!files.length) return null;
   files.sort((a, b) => String(b.edition ?? '').localeCompare(String(a.edition ?? '')) || String(b.modified ?? '').localeCompare(String(a.modified ?? '')));
   const f = files[0];
-  return { key: f.key, name: f.name, size: f.size, edition: f.edition, url: `${BUCKET}/${f.key.split('/').map(encodeURIComponent).join('/')}` };
+  return { key: f.key, name: f.name, size: f.size, edition: f.edition, url: bucketUrl(f.key) };
+}
+
+// A key in FEMA's bucket → its address, each part escaped ("New York" → New%20York).
+export const bucketUrl = (key) => `${BUCKET}/${String(key).split('/').map(encodeURIComponent).join('/')}`;
+// Where FEMA keeps a state's zip of this name: …/USA_Structures/<State>/<name>.
+export const sourceUrlFor = (state, name) => bucketUrl(`${PREFIX}${STATES[state]}/${name}`);
+const lastPart = (s) => String(s ?? '').split(/[\\/]/).pop();
+
+// What the edition row records about where a state's buildings came from → { name, url }.
+// The name is --source-name, else the last part of --source-url, else the file's own name.
+// The address is --source-url, else worked out when the name is one of FEMA's zips for this
+// state, else null (a file of our own making has no FEMA address). Throws `refusing: …` when
+// the name and the address disagree, or the name is another state's.
+export function sourceOf({ state, file, sourceName = null, sourceUrl = null }) {
+  let fromUrl = null;
+  if (sourceUrl) {
+    try { fromUrl = decodeURIComponent(lastPart(new URL(sourceUrl).pathname)); } catch { refuse(`--source-url "${sourceUrl}" is not an address`); }
+  }
+  if (sourceName && fromUrl && sourceName !== fromUrl) refuse(`--source-name ${sourceName} and --source-url (${fromUrl}) name different files`);
+  const given = sourceName ?? fromUrl;
+  const name = given ?? lastPart(file);
+  if (given) {
+    const st = stateFromName(given);
+    if (st && st !== state) refuse(`${given} is ${st}'s file, not ${state}'s`);
+  }
+  const fema = /\.zip$/i.test(name) && stateFromName(name) === state;
+  return { name, url: sourceUrl ?? (fema ? sourceUrlFor(state, name) : null) };
 }
 
 export const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+
+// The loader's size line. A partitioned table has no storage of its own
+// (pg_total_relation_size of platform.fema_structure is 0), so sizes are the state's
+// partition and the sum of all partitions. `before` is null when the state was not loaded.
+const bytes = (n) => (n < 1e6 ? `${Math.round(n / 1e3)} kB` : mb(n));
+export function sizeLine(state, { before, after, total }) {
+  const growth = before === null || before === undefined ? `new, ${bytes(after)}` : `${bytes(after)}, was ${bytes(before)} (${after >= before ? '+' : '-'}${bytes(Math.abs(after - before))})`;
+  return `${state}: size ${growth}; all states ${bytes(total)}`;
+}
 
 // --- one feature → one row ------------------------------------------------------------
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -239,3 +282,105 @@ export const partitionOf = (state) => {
   if (!Object.hasOwn(STATES, state)) refuse(`"${state}" is not a state`);
   return { part: `fema_structure_${state.toLowerCase()}`, load: `fema_structure_${state.toLowerCase()}_load` };
 };
+
+// --- the yearly refresh (scripts/data/fema-refresh.mjs) ----------------------------------
+export const REFRESH_USAGE = `usage:
+  node scripts/data/fema-refresh.mjs [--state IA ...]            plan: each state's loaded edition against FEMA's newest file
+  node scripts/data/fema-refresh.mjs --state IA --download       also print the commands that would refresh it
+  node scripts/data/fema-refresh.mjs --state IA --download --yes --dir <folder>
+                                                                 run them: download, convert, load, delete the .geojsonl
+options:
+  --state <XX>      a state to check (repeat). Default: every state in platform.fema_structure_edition.
+  --download        print the download, convert and load commands for states with a newer or no edition
+  --yes             with --download, run them for the named states (needs --state and --dir)
+  --dir <folder>    where the zips and the converted files go (the zips are kept, the .geojsonl deleted)
+  --python <exe>    the Python that has pyogrio (default: "python")
+  --no-db           plan without reading the loaded editions (needs --state)
+  --allow-dev-db    read (and with --yes load) the development database "farm" on this computer
+Without --download --yes it reads the bucket listing and sends HEAD requests only; it never downloads a zip.`;
+
+export function refreshArgs(argv) {
+  const out = { states: [], download: false, yes: false, dir: null, python: null, noDb: false, allowDevDb: false, help: false };
+  const value = (i, name) => {
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith('--')) refuse(`${name} needs a value`);
+    return v;
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    switch (a) {
+      case '--state': { const v = value(i, a).trim().toUpperCase(); if (!Object.hasOwn(STATES, v)) refuse(`"${v}" is not a state or territory FEMA publishes`); if (!out.states.includes(v)) out.states.push(v); i++; break; }
+      case '--dir': out.dir = value(i, a); i++; break;
+      case '--python': out.python = value(i, a); i++; break;
+      case '--download': out.download = true; break;
+      case '--yes': out.yes = true; break;
+      case '--no-db': out.noDb = true; break;
+      case '--allow-dev-db': out.allowDevDb = true; break;
+      case '--help': case '-h': out.help = true; break;
+      default: refuse(`unknown argument "${a}"`);
+    }
+  }
+  if (out.help) return out;
+  if (out.yes && !out.download) refuse('--yes only goes with --download');
+  if (out.yes && !out.states.length) refuse('--download --yes runs only for states named with --state');
+  if (out.yes && !out.dir) refuse('--download --yes needs --dir for the zips and converted files');
+  if (out.yes && out.noDb) refuse('--download --yes loads into the database, so not with --no-db');
+  if (out.noDb && !out.states.length) refuse('--no-db needs --state: without the database there is no list of loaded states');
+  return out;
+}
+
+// Each state → what a refresh would do.
+//   loaded: { XX: { edition, file_name, source_url } } from platform.fema_structure_edition
+//   items:  the bucket listing (parseListing); heads: { url: { ok, status, size, modified } }
+// → [{ state, current, currentFile, newest, edition, size, url, action, note }]; action is
+// 'newer', 'not loaded', 'up to date', 'not in bucket' or 'unreachable'.
+export function refreshPlan({ states, loaded = {}, items = [], heads = {} }) {
+  return states.map((state) => {
+    const had = loaded[state] ?? null;
+    const f = newestFor(items, state);
+    const head = f ? heads[f.url] : null;
+    const row = {
+      state, current: had?.edition ?? null, currentFile: had ? lastPart(had.source_url ? decodeURIComponent(had.source_url) : had.file_name) : null,
+      newest: f?.name ?? null, edition: f?.edition ?? null, size: head?.size ?? f?.size ?? null, url: f?.url ?? null, action: null, note: null,
+    };
+    if (!f) row.action = 'not in bucket';
+    else if (head && !head.ok) { row.action = 'unreachable'; row.note = `HEAD answered ${head.status}`; }
+    else if (!had) row.action = 'not loaded';
+    else if (!f.edition) { row.action = 'up to date'; row.note = 'the newest name does not say its edition: check by hand'; }
+    else row.action = f.edition > had.edition ? 'newer' : 'up to date';
+    if (head?.ok && Number.isFinite(head.size) && head.size !== f.size) row.note = `HEAD says ${head.size} bytes, the listing ${f.size}`;
+    return row;
+  });
+}
+
+// The plan as a table for the terminal.
+export function planTable(rows) {
+  const cols = [['STATE', (r) => r.state], ['LOADED', (r) => r.current ?? '-'], ['LOADED FROM', (r) => r.currentFile ?? '-'],
+    ['NEWEST AT FEMA', (r) => r.newest ?? '-'], ['EDITION', (r) => r.edition ?? '?'], ['SIZE', (r) => (r.size === null ? '-' : mb(r.size))],
+    ['WHAT', (r) => r.action + (r.note ? ` (${r.note})` : '')]];
+  const cells = [cols.map(([h]) => h), ...rows.map((r) => cols.map(([, f]) => String(f(r))))];
+  const w = cols.map((_, i) => Math.max(...cells.map((c) => c[i].length)));
+  return cells.map((c) => c.map((x, i) => (i === c.length - 1 ? x : x.padEnd(w[i]))).join('  ')).join('\n');
+}
+
+// Whether a planned state needs a refresh.
+export const wantsRefresh = (row) => row.action === 'newer' || row.action === 'not loaded';
+
+// The commands that refresh one state, as argument lists, run from app/:
+// download → convert → load → delete the converted file. The zip is kept.
+export function refreshSteps(row, { dir, python = 'python' }) {
+  if (!row.url || !row.newest) refuse(`${row.state}: no FEMA file to refresh from`);
+  const join = (a, b) => `${String(a).replace(/[\\/]+$/, '')}/${b}`;
+  const zip = join(dir, row.newest);
+  const out = join(dir, row.newest.replace(/\.zip$/i, '.geojsonl'));
+  const load = ['node', 'scripts/data/load-fema-structures.mjs', '--state', row.state, '--file', out, '--source-name', row.newest, '--source-url', row.url];
+  if (!editionFromName(row.newest)) load.push('--edition', 'YYYY-MM-DD');
+  return [
+    { what: 'download', cmd: ['curl', '-sS', '-f', '-A', 'ReportFarm', '-o', zip, row.url], zip, size: row.size },
+    { what: 'convert', cmd: [python, '-E', '-P', 'scripts/data/fema-convert.py', zip, out] },
+    { what: 'load', cmd: load },
+    { what: 'delete', cmd: ['rm', '-f', out], file: out },
+  ];
+}
+const shq = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
+export const shellLine = (cmd) => cmd.map(shq).join(' ');

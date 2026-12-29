@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   STATES, FIELDS, loaderArgs, loaderTarget, editionFromName, stateFromName, parseListing, newestFor,
   imageDay, footprint, featureRow, missingFields, lineFeature, ogrArgs, partitionOf, mb,
+  bucketUrl, sourceUrlFor, sourceOf, sizeLine, refreshArgs, refreshPlan, planTable, wantsRefresh, refreshSteps, shellLine,
 } from '../../scripts/data/fema-structures.mjs';
 
 const refused = (fn, re) => assert.throws(fn, (e) => /^refusing: /.test(e.message) && (!re || re.test(e.message)));
@@ -186,5 +187,113 @@ describe('GDAL and tables', () => {
   test('one partition per state, named from the code only', () => {
     assert.deepEqual(partitionOf('IA'), { part: 'fema_structure_ia', load: 'fema_structure_ia_load' });
     refused(() => partitionOf("IA'; DROP TABLE x; --"));
+  });
+});
+
+describe('where a state\'s buildings came from', () => {
+  test('--source-name and --source-url, one state, with --file only', () => {
+    const a = loaderArgs(['--state', 'VA', '--file', 'VA.geojsonl', '--source-name', 'Deliverable20250606VA.zip']);
+    assert.deepEqual([a.sourceName, a.sourceUrl], ['Deliverable20250606VA.zip', null]);
+    assert.equal(loaderArgs(['--state', 'VA', '--file', 'x', '--source-url', 'https://example.org/a/VA.zip']).sourceUrl, 'https://example.org/a/VA.zip');
+    refused(() => loaderArgs(['--state', 'VA', '--file', 'x', '--source-name', 'D:/zips/Deliverable20250606VA.zip']), /name only/);
+    refused(() => loaderArgs(['--state', 'VA', '--file', 'x', '--source-name', 'VA.geojsonl']), /name only/);
+    refused(() => loaderArgs(['--state', 'VA', '--file', 'x', '--source-url', 'http://fema-femadata.s3.amazonaws.com/a.zip']), /not an https/);
+    refused(() => loaderArgs(['--state', 'VA', '--file', 'x', '--source-url', 'nope']), /not an https/);
+    refused(() => loaderArgs(['--state', 'VA', '--state', 'IA', '--file', 'x', '--file', 'y', '--source-name', 'Deliverable20250606VA.zip']), /one state only/);
+    refused(() => loaderArgs(['--state', 'VA', '--download', '--source-name', 'Deliverable20250606VA.zip']), /go with --file/);
+  });
+  test('FEMA\'s address of a state\'s zip, escaped as the bucket wants', () => {
+    assert.equal(sourceUrlFor('VA', 'Deliverable20250606VA.zip'), 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Virginia/Deliverable20250606VA.zip');
+    assert.equal(sourceUrlFor('NC', 'Deliverable20250606NC.zip'), 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/North%20Carolina/Deliverable20250606NC.zip');
+    assert.equal(bucketUrl('Partners/ORNL/USA_Structures/New York/NY_Structures_20260913.zip'), newestFor(parseListing(
+      '<Contents><Key>Partners/ORNL/USA_Structures/New York/NY_Structures_20260913.zip</Key><Size>1</Size></Contents>').items, 'NY').url);
+  });
+  test('a converted file records the zip it came from, and its address', () => {
+    assert.deepEqual(sourceOf({ state: 'VA', file: 'D:\\tmp\\Deliverable20250606VA.geojsonl', sourceName: 'Deliverable20250606VA.zip' }),
+      { name: 'Deliverable20250606VA.zip', url: 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Virginia/Deliverable20250606VA.zip' });
+    assert.deepEqual(sourceOf({ state: 'NY', file: 'NY.geojsonl', sourceUrl: 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/New%20York/NY_Structures_20260913.zip' }),
+      { name: 'NY_Structures_20260913.zip', url: 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/New%20York/NY_Structures_20260913.zip' });
+  });
+  test('FEMA\'s own zip given straight: its address is worked out; a file of our making has none', () => {
+    assert.equal(sourceOf({ state: 'IA', file: '/srv/IA_Structures_20260913.zip' }).url, 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Iowa/IA_Structures_20260913.zip');
+    assert.deepEqual(sourceOf({ state: 'IA', file: '/srv/IA_Structures_20260913.geojsonl' }), { name: 'IA_Structures_20260913.geojsonl', url: null });
+    assert.deepEqual(sourceOf({ state: 'IA', file: 'mine.zip' }), { name: 'mine.zip', url: null });
+  });
+  test('a name and address that disagree, or another state\'s zip, are refused', () => {
+    refused(() => sourceOf({ state: 'VA', file: 'x', sourceName: 'Deliverable20250606VA.zip', sourceUrl: 'https://h/Virginia/Deliverable20250913VA.zip' }), /different files/);
+    refused(() => sourceOf({ state: 'VA', file: 'x', sourceName: 'Deliverable20250606NC.zip' }), /NC's file, not VA's/);
+  });
+  test('the size line adds the partitions up, never the empty parent', () => {
+    assert.equal(sizeLine('VT', { before: null, after: 250_000_000, total: 9_400_000_000 }), 'VT: size new, 250.0 MB; all states 9400.0 MB');
+    assert.equal(sizeLine('IA', { before: 1_300_000_000, after: 1_250_000_000, total: 5e9 }), 'IA: size 1250.0 MB, was 1300.0 MB (-50.0 MB); all states 5000.0 MB');
+    assert.equal(sizeLine('IA', { before: 40_960, after: 49_152, total: 49_152 }), 'IA: size 49 kB, was 41 kB (+8 kB); all states 49 kB');
+  });
+});
+
+describe('the yearly refresh', () => {
+  const listing = parseListing(`<ListBucketResult>
+    <Contents><Key>Partners/ORNL/USA_Structures/Iowa/IA_Structures_20260913.zip</Key><LastModified>2026-09-22T00:00:00.000Z</LastModified><Size>428762152</Size></Contents>
+    <Contents><Key>Partners/ORNL/USA_Structures/Iowa/Deliverable20250606IA.zip</Key><Size>314500000</Size></Contents>
+    <Contents><Key>Partners/ORNL/USA_Structures/Virginia/Deliverable20250606VA.zip</Key><Size>621324154</Size></Contents>
+    <Contents><Key>Partners/ORNL/USA_Structures/Virginia/VA_Structures_20270915.zip</Key><Size>700000000</Size></Contents>
+    <Contents><Key>Partners/ORNL/USA_Structures/Nebraska/NE_Structures_20260913.zip</Key><Size>241800000</Size></Contents>
+    <Contents><Key>Partners/ORNL/USA_Structures/North Carolina/Deliverable20250606NC.zip</Key><Size>913283428</Size></Contents>
+    </ListBucketResult>`).items;
+  const loaded = {
+    IA: { edition: '2026-09-13', file_name: 'IA_Structures_20260913.geojsonl', source_url: null },
+    VA: { edition: '2025-06-06', file_name: 'Deliverable20250606VA.zip', source_url: 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Virginia/Deliverable20250606VA.zip' },
+    NC: { edition: '2025-06-06', file_name: 'Deliverable20250606NC.zip', source_url: null },
+  };
+  test('the command line: a plan by default, commands with --download, a run only with --yes, named states and a folder', () => {
+    assert.deepEqual(refreshArgs([]), { states: [], download: false, yes: false, dir: null, python: null, noDb: false, allowDevDb: false, help: false });
+    assert.deepEqual(refreshArgs(['--state', 'ia', '--state', 'IA', '--download']).states, ['IA']);
+    assert.equal(refreshArgs(['--state', 'IA', '--download', '--yes', '--dir', 'D:/x']).yes, true);
+    refused(() => refreshArgs(['--yes']), /only goes with --download/);
+    refused(() => refreshArgs(['--download', '--yes', '--dir', 'D:/x']), /named with --state/);
+    refused(() => refreshArgs(['--state', 'IA', '--download', '--yes']), /needs --dir/);
+    refused(() => refreshArgs(['--no-db']), /needs --state/);
+    refused(() => refreshArgs(['--state', 'IA', '--no-db', '--download', '--yes', '--dir', 'x']), /not with --no-db/);
+    refused(() => refreshArgs(['--state', 'ZZ']), /not a state/);
+    refused(() => refreshArgs(['--force']), /unknown argument/);
+  });
+  test('each state against FEMA\'s newest file', () => {
+    const vaUrl = 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Virginia/VA_Structures_20270915.zip';
+    const ncUrl = 'https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/North%20Carolina/Deliverable20250606NC.zip';
+    const heads = { [vaUrl]: { ok: true, status: 200, size: 700000000 }, [ncUrl]: { ok: false, status: 403, size: null } };
+    const plan = refreshPlan({ states: ['IA', 'VA', 'NE', 'NC', 'GU'], loaded, items: listing, heads });
+    assert.deepEqual(plan.map((r) => [r.state, r.current, r.currentFile, r.newest, r.edition, r.size, r.action]), [
+      ['IA', '2026-09-13', 'IA_Structures_20260913.geojsonl', 'IA_Structures_20260913.zip', '2026-09-13', 428762152, 'up to date'],
+      ['VA', '2025-06-06', 'Deliverable20250606VA.zip', 'VA_Structures_20270915.zip', '2027-09-15', 700000000, 'newer'],
+      ['NE', null, null, 'NE_Structures_20260913.zip', '2026-09-13', 241800000, 'not loaded'],
+      ['NC', '2025-06-06', 'Deliverable20250606NC.zip', 'Deliverable20250606NC.zip', '2025-06-06', 913283428, 'unreachable'],
+      ['GU', null, null, null, null, null, 'not in bucket'],
+    ]);
+    assert.equal(plan[3].note, 'HEAD answered 403');
+    assert.deepEqual(plan.filter(wantsRefresh).map((r) => r.state), ['VA', 'NE']);
+    const odd = refreshPlan({ states: ['VA'], loaded, items: listing, heads: { [vaUrl]: { ok: true, status: 200, size: 5 } } })[0];
+    assert.equal(odd.note, 'HEAD says 5 bytes, the listing 700000000');
+  });
+  test('the plan as a table', () => {
+    const t = planTable(refreshPlan({ states: ['IA', 'NE'], loaded, items: listing })).split('\n');
+    assert.equal(t.length, 3);
+    assert.match(t[0], /^STATE\s+LOADED\s+LOADED FROM\s+NEWEST AT FEMA\s+EDITION\s+SIZE\s+WHAT$/);
+    assert.match(t[1], /^IA\s+2026-09-13\s+IA_Structures_20260913\.geojsonl\s+IA_Structures_20260913\.zip\s+2026-09-13\s+428\.8 MB\s+up to date$/);
+    assert.match(t[2], /^NE\s+-\s+-\s+NE_Structures_20260913\.zip\s+2026-09-13\s+241\.8 MB\s+not loaded$/);
+    assert.equal(t[1].indexOf('IA_Structures_20260913.zip'), t[0].indexOf('NEWEST'), 'columns line up');
+  });
+  test('the commands: download, convert, load with the source, delete the converted file', () => {
+    const [ne] = refreshPlan({ states: ['NE'], loaded, items: listing });
+    const steps = refreshSteps(ne, { dir: 'D:/data/fema/', python: 'C:/Python314/python.exe' });
+    assert.deepEqual(steps.map((s) => s.what), ['download', 'convert', 'load', 'delete']);
+    assert.deepEqual(steps.map((s) => shellLine(s.cmd)), [
+      'curl -sS -f -A ReportFarm -o D:/data/fema/NE_Structures_20260913.zip https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Nebraska/NE_Structures_20260913.zip',
+      'C:/Python314/python.exe -E -P scripts/data/fema-convert.py D:/data/fema/NE_Structures_20260913.zip D:/data/fema/NE_Structures_20260913.geojsonl',
+      'node scripts/data/load-fema-structures.mjs --state NE --file D:/data/fema/NE_Structures_20260913.geojsonl --source-name NE_Structures_20260913.zip --source-url https://fema-femadata.s3.amazonaws.com/Partners/ORNL/USA_Structures/Nebraska/NE_Structures_20260913.zip',
+      'rm -f D:/data/fema/NE_Structures_20260913.geojsonl',
+    ]);
+    assert.equal(shellLine(['python', 'C:/My Data/a b.zip']), "python 'C:/My Data/a b.zip'");
+    const al = { state: 'AL', newest: 'Deliverable202496AL.zip', url: sourceUrlFor('AL', 'Deliverable202496AL.zip'), size: 1 };
+    assert.deepEqual(refreshSteps(al, { dir: 'x' })[2].cmd.slice(-2), ['--edition', 'YYYY-MM-DD'], 'a name without its edition asks for one');
+    refused(() => refreshSteps({ state: 'GU', newest: null, url: null }, { dir: 'x' }), /no FEMA file/);
   });
 });

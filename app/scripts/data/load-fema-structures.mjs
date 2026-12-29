@@ -5,6 +5,8 @@
 //
 //   PGDATABASE=farm_demo_test node --env-file=.env.local scripts/data/load-fema-structures.mjs --state IA --file D:/data/IA_Structures_20260913.zip
 //   ... --state IA --file IA.geojsonl                       already converted (no GDAL needed)
+//   ... --state VA --file D:/tmp/VA.geojsonl --source-name Deliverable20250606VA.zip
+//                                                           converted by fema-convert.py: records the zip and its address
 //   ... --state IA --state NE --download                    lists the newest file of each, with its size; downloads nothing
 //   ... --state IA --state NE --download --yes --dir D:/data   downloads them, then loads them
 //   node scripts/data/load-fema-structures.mjs --help
@@ -27,7 +29,7 @@ import pg from 'pg';
 import { orExit } from '../lib/safety.mjs';
 import {
   BUCKET, PREFIX, USAGE, DIRECT, NEEDS_GDAL, loaderArgs, loaderTarget, editionFromName, stateFromName,
-  parseListing, newestFor, mb, featureRow, missingFields, lineFeature, ogrArgs, partitionOf,
+  parseListing, newestFor, mb, featureRow, missingFields, lineFeature, ogrArgs, partitionOf, sourceOf, sizeLine,
 } from './fema-structures.mjs';
 
 const NAME = 'load-fema-structures';
@@ -40,7 +42,7 @@ const a = orExit(NAME, () => loaderArgs(process.argv.slice(2)));
 if (a.help) { console.log(USAGE); process.exit(0); }
 
 const hasOgr = spawnSync('ogr2ogr', ['--version'], { encoding: 'utf8' }).status === 0;
-const CONVERT = 'ogr2ogr -f GeoJSONSeq IA.geojsonl /vsizip/IA_Structures_20260913.zip -t_srs EPSG:4326 -dim XY -select OCC_CLS,PRIM_OCC,SQFEET,IMAGE_DATE,LATITUDE,LONGITUDE -lco RS=NO';
+const CONVERT = 'python -E -P scripts/data/fema-convert.py IA_Structures_20260913.zip IA.geojsonl   (or, with GDAL: ogr2ogr -f GeoJSONSeq IA.geojsonl /vsizip/IA_Structures_20260913.zip -t_srs EPSG:4326 -dim XY -select OCC_CLS,PRIM_OCC,SQFEET,IMAGE_DATE,LATITUDE,LONGITUDE -lco RS=NO)';
 
 // ---- what to load -----------------------------------------------------------------------
 async function listBucket() {
@@ -77,7 +79,7 @@ async function download(f, dir) {
 
 async function plan() {
   if (!a.download) {
-    return a.states.map((state, i) => ({ state, file: resolve(a.files[i]), name: basename(a.files[i]), url: null }));
+    return a.states.map((state, i) => ({ state, file: resolve(a.files[i]), ...sourceOf({ state, file: a.files[i], sourceName: a.sourceName, sourceUrl: a.sourceUrl }) }));
   }
   const items = await listBucket();
   const picked = a.states.map((state) => ({ state, f: newestFor(items, state) }));
@@ -94,7 +96,7 @@ async function plan() {
   const out = [];
   for (const { state, f } of picked) out.push({ state, file: await download(f, dir), name: f.name, url: f.url, edition: f.edition });
   if (!hasOgr) {
-    say(`downloaded. ogr2ogr is not on this computer, so the zips cannot be read here. Convert each, e.g.\n  ${CONVERT}\nthen run again with --state <XX> --file <the .geojsonl>.`);
+    say(`downloaded. ogr2ogr is not on this computer, so the zips cannot be read here. Convert each, e.g.\n  ${CONVERT}\nthen run again with --state <XX> --file <the .geojsonl> --source-name <the zip>.`);
     return [];
   }
   return out;
@@ -124,7 +126,7 @@ async function* features(file) {
     return;
   }
   if (!NEEDS_GDAL.test(file)) throw new Error(`refusing: ${basename(file)} is not a file this loader reads (FEMA's .zip or .gdb with ogr2ogr, or .geojson / .geojsonl)`);
-  if (!hasOgr) throw new Error(`refusing: ${basename(file)} needs GDAL's ogr2ogr, which is not on this computer. Convert it where GDAL is (for example the server), e.g.\n  ${CONVERT}\nthen give the .geojsonl with --file.`);
+  if (!hasOgr) throw new Error(`refusing: ${basename(file)} needs GDAL's ogr2ogr, which is not on this computer. Convert it where GDAL is (for example the server), e.g.\n  ${CONVERT}\nthen give the .geojsonl with --file and the zip's name with --source-name.`);
   const child = spawn('ogr2ogr', ogrArgs(file, a.layer), { stdio: ['ignore', 'pipe', 'pipe'] });
   let err = '';
   child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
@@ -146,10 +148,12 @@ const INSERT = (table) => `
 
 async function loadOne(c, job) {
   const { state, file, name } = job;
-  const edition = a.edition ?? job.edition ?? editionFromName(name);
+  const edition = a.edition ?? job.edition ?? editionFromName(name) ?? editionFromName(basename(file));
   if (!edition) throw new Error(`refusing: ${name} does not say its edition. Pass --edition YYYY-MM-DD.`);
-  const named = stateFromName(name);
-  if (named && named !== state) throw new Error(`refusing: ${name} is ${named}'s file, not ${state}'s`);
+  for (const n of new Set([name, basename(file)])) {
+    const named = stateFromName(n);
+    if (named && named !== state) throw new Error(`refusing: ${n} is ${named}'s file, not ${state}'s`);
+  }
   const { part, load } = partitionOf(state);
 
   if (c) {
@@ -160,7 +164,7 @@ async function loadOne(c, job) {
     await c.query(`CREATE TABLE platform.${load} (LIKE platform.fema_structure INCLUDING DEFAULTS INCLUDING CONSTRAINTS)`);
     await c.query(`ALTER TABLE platform.${load} ADD CONSTRAINT ${load}_state CHECK (state = '${state}')`);
   }
-  say(`${state}: reading ${name} (edition ${edition})`);
+  say(`${state}: reading ${basename(file)} (edition ${edition}${name !== basename(file) ? `, from ${name}` : ''}${job.url ? ` at ${job.url}` : ''})`);
   let read = 0; let kept = 0; let skipped = 0; let batch = []; let checked = false;
   const flush = async () => {
     if (!batch.length) return;
@@ -191,6 +195,9 @@ async function loadOne(c, job) {
     say(`${state}: ${kept.toLocaleString('en-US')} buildings loaded beside the live table, ${skipped} skipped; indexing`);
     await c.query(`CREATE INDEX ${load}_geom_idx ON platform.${load} USING gist (geom)`);
     await c.query(`ANALYZE platform.${load}`);
+    const sizeOf = async (table) => Number((await c.query(`SELECT pg_total_relation_size(to_regclass($1)) AS n`, [`platform.${table}`])).rows[0].n ?? 0);
+    const { rows: [{ had: wasLive }] } = await c.query(`SELECT to_regclass($1) IS NOT NULL AS had`, [`platform.${part}`]);
+    const before = wasLive ? await sizeOf(part) : null;
     await c.query('BEGIN');
     try {
       const { rows: [{ live }] } = await c.query(`SELECT to_regclass($1) IS NOT NULL AS live`, [`platform.${part}`]);
@@ -211,6 +218,9 @@ async function loadOne(c, job) {
       await c.query('COMMIT');
     } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
     say(`${state}: live. ${kept.toLocaleString('en-US')} buildings, edition ${edition}`);
+    const { rows: [{ total }] } = await c.query(
+      `SELECT coalesce(sum(pg_total_relation_size(inhrelid)), 0) AS total FROM pg_inherits WHERE inhparent = 'platform.fema_structure'::regclass`);
+    say(sizeLine(state, { before, after: await sizeOf(part), total: Number(total) }));
   } finally {
     if (c) {
       await c.query(`DROP TABLE IF EXISTS platform.${load}`).catch(() => {});
