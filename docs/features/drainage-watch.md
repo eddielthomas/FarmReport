@@ -31,7 +31,13 @@ Drainage watch is that missing half, **measured on the farm**: how long the soil
 - Both read the same USDA soil survey. Drainage watch reads it from the soil and land profile already stored (`landOf`); it asks no outside service itself.
 - A zone the maps call wet-prone and a zone drainage watch lists are separate facts. Neither confirms the other, and drainage watch never combines them into a score.
 
-**Not done, for the owner to decide:** the drainage report could carry a "Measured on your farm" section listing drainage watch's check list when the customer has `drainage-watch`. That needs a change inside `water-map` (`buildDrainage`, `composeReport`, `DrainageReport.tsx`), another feature's folder, which another job (`fema-tidy`) may be editing now, so it was left out. `rules.analyse()` returns the list in a form such a section could print as it is.
+**The "Measured on your farm" section (owner decision, 2026-12-29).** The drainage report carries drainage watch's answer as a section of its own, after the map findings, **only when drainage watch is usable for that customer on that farm**: RF2 on, and `platform.access('drainage-watch', …)` answering `ok` for the customer (asked as the customer, as the route does: staff making the report do not add what the customer did not buy). Otherwise the report has no such section and is exactly as before.
+
+- `rules.reportSection(out)` (pure) turns the route's answer into the section; `feature.mjs measuredSection(req, farmId)` decides whether it is offered and calls the same `measured()` the route uses. `water-map` calls it from `buildDrainage`, stores it as `measured` beside the map part, and adds one line to the sources.
+- The section lists the check-in-person zones in drainage watch's own order, each with the same observation, inference ("This does not say why"), other explanations, uncertainty and next check as the screen; low ground and greenness after the slow-drying spells as separate facts (greenness only when the customer can use crop health); how many zone depths dried about as fast as similar soil and how many could not be judged. Example records (simulated, public research) are labelled, as on the screen. With no consent, no probe records or no zoned probes it says so in a line.
+- **Kept apart, never a score.** It opens with: "This is kept apart from the map findings. The maps say where water is likely to collect; this says how long the soil at your own probes stayed wet after rain or watering, compared with zones on similar soil on this farm. Neither confirms the other, and they are never combined into a score." It adds no highlight, finding or rank to the map part, and the map part adds nothing to it. Unit tests check that the map part is unchanged with the section, and that the section carries no score.
+- A report with nothing from any of the three maps is still not made, even if probes exist: the report is the map report, and this is a section in it.
+- If working the section out fails, the report is made without it (logged), rather than not at all.
 
 ## How each number is made
 
@@ -114,7 +120,7 @@ None. It reads only what is stored. The soil survey and elevation data come from
 - **Weather beyond the farm's own rain gauge.** Evaporation and temperature change how fast all soil dries. Comparing zones after the same wetting on the same days cancels that out, so no weather model is used. NASA POWER daily rain (season-weather) is not used to find rains: it is the average over a square about 35 miles across, and the board asks about this field.
 - **One comparison zone.** Not enough to tell which of two zones is unusual, so it is not used.
 - **Matching exact depths.** Probes are matched by band (shallow or deep), not centimetre by centimetre.
-- **Alerts and a report.** Nothing here is urgent, and the board asks for an in-person check, not a notification. A section in the drainage report is the owner's decision (above).
+- **Alerts and a report of its own.** Nothing here is urgent, and the board asks for an in-person check, not a notification. Its answer is a section of the drainage report (above).
 - **A map.** Zones are named, not drawn. Drawing slow-drying zones on the farm map would need a platform change.
 
 ## Settings
@@ -126,7 +132,7 @@ None. It reads only what is stored. The soil survey and elevation data come from
 - Run only on made-up records: unit tests, integration tests through the farm-instruments import, and a browser check on a throwaway database with simulated records. Never on a real farm's probes, so how often a listed zone turns out to have standing water or soft ground is unknown.
 - All thresholds above are untested starting points.
 - Performance on a farm with many probes reading every 15 minutes for a year was not measured. Readings are averaged per hour in the database first; at the farm-instruments limit of 500,000 readings that is at most 500,000 hourly rows.
-- The relationship with `report.drainage` is explained here but not built into the report.
+- The drainage report's section is tested with unit tests (`reportSection`, `composeReport`) and an integration test of the report; not seen in a browser or on paper.
 
 ## Files
 

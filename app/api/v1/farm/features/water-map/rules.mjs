@@ -353,7 +353,9 @@ const NONE_WORDS = {
 // rain: rainAhead() or null. has: { land, weather } (the customer's own capabilities).
 // more: there are more outlines than the report takes.
 // → the stored report body, or null when not one field has anything from the maps.
-export function composeReport({ farm, fields, rain = null, has = {}, more = false }) {
+// measured: drainage-watch's reportSection() or null. Stored as its own part of the report,
+// beside the map findings: it adds no highlight, no finding and no score to them.
+export function composeReport({ farm, fields, rain = null, has = {}, more = false, measured = null }) {
   const missing = []; const sources = new Set();
   let anything = false;
   const out = (fields ?? []).map((f) => {
@@ -418,6 +420,8 @@ export function composeReport({ farm, fields, rain = null, has = {}, more = fals
     highlights.push(`Forecast: ${amount(rain.next3)} of rain over the next 3 days${seven ? `, ${seven} over 7` : '; the forecast gives no 7-day amount'}.`);
   }
 
-  return { farm: { name: farm.name, acres: isNum(farm.acres) ? Math.round(farm.acres) : null }, highlights, fields: out, rain, missing, sources: [...sources] };
+  if (measured) sources.add(measured.source);
+  return { farm: { name: farm.name, acres: isNum(farm.acres) ? Math.round(farm.acres) : null }, highlights, fields: out, rain, missing, sources: [...sources],
+    ...(measured ? { measured } : {}) };
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);

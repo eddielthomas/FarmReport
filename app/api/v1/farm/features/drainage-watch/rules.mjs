@@ -545,3 +545,64 @@ export function analyse(input) {
     unzoned_probes: probes.length - zoned.length,
   };
 }
+
+// --- the drainage report's "Measured on your farm" section ----------------------------------
+// report.drainage (water-map) prints this as it is. It is built from analyse()'s answer as the
+// route gives it (feature.mjs measured()), only when the customer can use drainage-watch.
+// It stands beside the map findings and is never merged with them: no score, no rank across
+// the two, and nothing here changes what the maps say (docs/features/drainage-watch.md).
+export const SECTION_TITLE = 'Measured on your farm';
+export const SECTION_APART = 'This is kept apart from the map findings. The maps say where water is likely to collect; this says how long the soil at your own probes stayed wet after rain or watering, compared with zones on similar soil on this farm. Neither confirms the other, and they are never combined into a score.';
+export const SECTION_SOURCE = 'Measured: your farm\'s soil probes, rain gauge and waterings, with the USDA soil survey to find similar soil (drainage watch). The settings are provisional and have not been checked on a farm.';
+const SECTION_ORIGIN = Object.freeze({
+  simulated: 'Simulated example: made-up records, never a real farm.',
+  public_reference: 'Public research data, shown as an example.',
+});
+const LOW_WORDS = Object.freeze({
+  low: () => 'Among the lowest zones on the farm, on the USGS elevation map.',
+  not_low: (c) => `About ${c.above_lowest_ft} ft above the lowest zone, on the USGS elevation map.`,
+  level: () => 'The zones are too close in height to tell which is lowest.',
+  unknown: () => 'Height not known.',
+});
+const greenWords = (g, has) => {
+  if (!has?.greenness) return null;
+  if (!g || !g.spells) return 'Crop greenness after these spells: not known.';
+  if (!g.compared) return 'Crop greenness after these spells: no clear satellite reading of this zone and its comparison zones in the 5 to 30 days after.';
+  return `Crop greenness: behind the similar-soil zones by 0.10 or more after ${g.behind} of ${g.compared} slow-drying ${g.compared === 1 ? 'spell' : 'spells'}. A separate fact; it does not change the list.`;
+};
+
+// out: the route's answer, or null → null (nothing to say) or
+// { title, apart, source, state: 'shown' | 'none', zones: [...], steady, not_judged, said }
+export function reportSection(out) {
+  if (!out) return null;
+  const base = { title: SECTION_TITLE, apart: SECTION_APART, source: SECTION_SOURCE };
+  if (out.state !== 'shown') {
+    const said = out.reason === 'no_consent' ? 'Your farm has not agreed to its own probe records being used, so nothing was measured.'
+      : out.reason === 'no_instrument' ? 'There are no soil probe records for this farm, so nothing was measured.'
+      : 'None of the farm\'s probes is in a zone, so nothing could be compared.';
+    return { ...base, state: 'none', zones: [], steady: 0, not_judged: 0, said };
+  }
+  const units = out.units ?? [];
+  const mixed = new Set(units.map((u) => u.origin)).size > 1 || units.some((u) => u.origin !== 'observed');
+  const zones = (out.check ?? []).map((c) => {
+    const flagged = units.filter((u) => u.zone_id === c.zone_id && u.origin === c.origin && u.flagged && u.result?.state === 'shown');
+    const first = flagged[0]?.result ?? null;
+    return {
+      rank: c.rank, zone: c.zone_name ?? 'A zone with no name',
+      example: mixed && Object.hasOwn(SECTION_ORIGIN, c.origin) ? SECTION_ORIGIN[c.origin] : null,
+      observations: flagged.map((u) => u.result.observation),
+      inference: first?.inference ?? null,
+      alternatives: first?.alternatives ?? [],
+      uncertainty: flagged.map((u) => u.result.uncertainty).filter(Boolean),
+      next_check: first?.nextCheck ?? null,
+      low_ground: (LOW_WORDS[c.low_ground] ?? LOW_WORDS.unknown)(c),
+      greenness: greenWords(c.greenness, out.has),
+    };
+  });
+  const steady = units.filter((u) => u.flagged === false).length;
+  const notJudged = units.filter((u) => u.flagged === null).length;
+  const said = zones.length
+    ? `${zones.length === 1 ? 'One zone' : `${zones.length} zones`} to check in person, most evidence first.`
+    : 'No zone dried more slowly than zones on similar soil often enough to be listed.';
+  return { ...base, state: 'shown', zones, steady, not_judged: notJudged, said };
+}

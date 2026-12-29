@@ -338,6 +338,7 @@ describe('the drainage report', () => {
     assert.ok(b.missing.includes('Coming rain: weather warnings are not part of this account, so the forecast is not included.'));
     assert.ok(b.missing.includes('Slope: the soil and land profile is not part of this account.'));
     assert.ok(b.missing.at(-1).startsWith('Where water is now, and how long it stays'));
+    assert.equal('measured' in b, false, 'no "Measured on your farm" section: drainage watch is not usable here');
     assert.equal(b.sources.length, 3);
     const text = JSON.stringify(b);
     for (const id of [farm, zone, owner.tenant, owner.id]) assert.ok(!text.includes(id), 'no ids in a report outsiders may read');
