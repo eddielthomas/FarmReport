@@ -156,7 +156,7 @@ describe('the whole answer', () => {
   });
   test('too few passes: not judged, and said how many there are', () => {
     const r = judgePivot(LAYOUT, passes(weekly(LAST, 3), () => ring4), { today: TODAY, frame });
-    assert.deepEqual([r.result.state, r.checks.length], ['unavailable', 0]);
+    assert.deepEqual([r.result.state, r.checks.length, r.parts.length], ['unavailable', 0, 0]);
     assert.match(r.result.note, /3 so far/);
   });
   test('old passes are stale', () => {
@@ -167,6 +167,12 @@ describe('the whole answer', () => {
     const r = judgePivot(LAYOUT, passes(weekly(LAST, 5), () => ring4, { pixel_m: 100 }), { today: TODAY, frame });
     assert.equal(r.result.state, 'unavailable');
     assert.match(r.result.note, /pixels are larger than its parts/);
+  });
+  test('passes that do not cover the pivot at all: said so', () => {
+    const r = judgePivot({ ...LAYOUT, center: [-96.4, 41.0] }, passes(weekly(LAST, 5), () => ring4), { today: TODAY, frame });
+    assert.equal(r.result.state, 'unavailable');
+    assert.match(r.result.note, /no pixel fell under it/);
+    assert.equal(r.parts.length, 0, 'nothing is drawn while nothing is judged');
   });
   test('a finding in the RF2 frame: provisional, with alternatives and a next check', () => {
     const r = judgePivot(LAYOUT, passes(weekly(LAST, 5), () => ring4), { today: TODAY, frame });

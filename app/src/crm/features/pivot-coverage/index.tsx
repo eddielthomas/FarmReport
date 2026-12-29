@@ -10,6 +10,7 @@ import { useHasRole } from '@crm/lib/auth-store';
 import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ShowAllZones, byNeed, useEditing, useListLimit, useMarkEditing } from '@crm/components/farm/ZoneListLimit';
 import { CertaintyLevel } from '@crm/features/certainty-labels/Certainty';
 import type { FeatureUi } from '../registry';
 import { PivotDrawing } from './PivotDrawing';
@@ -32,6 +33,12 @@ const REVIEW_REFUSED: Record<string, string> = {
 const reviewRefused = (e: unknown) => (e instanceof ApiError && Object.hasOwn(REVIEW_REFUSED, e.message) ? REVIEW_REFUSED[e.message] : refusedWords(e));
 
 type Say = { said: (w: string) => void; failed: (e: unknown) => void; key: readonly unknown[] };
+// Worst first: pivots with checks waiting for review, then with checks, then judged, then not shown.
+const pivotNeed = (p: Pivot) => [p.checks.some((c) => c.review_state !== 'reviewed') ? 0 : p.checks.length ? 1 : p.result.state === 'shown' ? 2 : 3];
+// Checks waiting for review first, then those reviewed before newer passes; rings, then sectors, then single parts.
+const REVIEW_RANK = { waiting: 0, reviewed_earlier: 1, reviewed: 2 } as const;
+const KIND_RANK = { ring: 0, sector: 1, part: 2 } as const;
+const checkNeed = (c: Check) => [REVIEW_RANK[c.review_state], KIND_RANK[c.kind]];
 
 function NeedsChecking({ label }: { label: string }) {
   return (
@@ -62,6 +69,8 @@ function PivotCoveragePanel({ farmId }: { farmId: string }) {
     queryFn: () => apiGet<Page>(`/farm/farms/${farmId}/pivot-coverage`),
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
   });
+  const { editing, mark } = useEditing();
+  const top = useListLimit(React.useMemo(() => byNeed(q.data?.pivots ?? [], pivotNeed, (p) => p.name), [q.data]), undefined, { key: (p) => p.id, editing });
   const say: Say = {
     key,
     said: (w) => { setProblem(''); setSaid(w); void qc.invalidateQueries({ queryKey: key }); },
@@ -89,7 +98,10 @@ function PivotCoveragePanel({ farmId }: { farmId: string }) {
           {canSetup ? 'No pivot is described yet. Add one below: where it is, and where its towers stand.' : 'No pivot is described yet. An owner or manager can add one.'}
         </EmptyNote>
       ) : (
-        <ul className="space-y-5">{page.pivots.map((p) => <PivotCard key={p.id} farmId={farmId} page={page} pivot={p} canSetup={canSetup} canReview={canReview} say={say} />)}</ul>
+        <div>
+          <ul id={top.listId} className="space-y-5">{top.shown.map((p) => <PivotCard key={p.id} farmId={farmId} page={page} pivot={p} canSetup={canSetup} canReview={canReview} say={say} mark={mark} />)}</ul>
+          <ShowAllZones limit={top} noun="pivots" order="those with checks to review first" />
+        </div>
       )}
       <p role="status" className={said ? 'text-[13px] text-[var(--fg)]' : 'sr-only'}>{said}</p>
       {problem && <p role="alert" className="text-[13px] text-[var(--risk-high)]">{problem}</p>}
@@ -106,11 +118,12 @@ function PivotCoveragePanel({ farmId }: { farmId: string }) {
   );
 }
 
-function PivotCard({ farmId, page, pivot: p, canSetup, canReview, say }: {
-  farmId: string; page: Page; pivot: Pivot; canSetup: boolean; canReview: boolean; say: Say;
+function PivotCard({ farmId, page, pivot: p, canSetup, canReview, say, mark }: {
+  farmId: string; page: Page; pivot: Pivot; canSetup: boolean; canReview: boolean; say: Say; mark: (id: string, on: boolean) => void;
 }) {
   const [editing, setEditing] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
+  const checks = useListLimit(React.useMemo(() => byNeed(p.checks, checkNeed, (c) => c.title), [p.checks]));
   const url = `/farm/farms/${farmId}/pivot-coverage/pivots/${p.id}`;
   const change = useMutation({
     mutationFn: (b: PivotBody) => apiPut<Pivot & { changed: boolean }>(url, b),
@@ -122,6 +135,8 @@ function PivotCard({ farmId, page, pivot: p, canSetup, canReview, say }: {
     onSuccess: () => say.said(`Removed ${p.name}. Its reviews are kept as a record.`),
     onError: say.failed,
   });
+  // A pivot being changed or removed stays shown when the list is cut short.
+  useMarkEditing(mark, p.id, editing || removing || change.isPending);
   const origin = p.origin ? ORIGIN[p.origin] : null;
   const where = p.source === 'twin'
     ? (p.twin?.missing ? 'Its Twin Studio drawing is gone or is not a circle.' : `Shape from the Twin Studio pivot ${p.twin?.name ?? ''}`.trim())
@@ -152,7 +167,8 @@ function PivotCard({ farmId, page, pivot: p, canSetup, canReview, say }: {
       {p.checks.length > 0 && (
         <div>
           <h4 className="text-[13px] font-semibold text-[var(--fg)]">Check these on the ground</h4>
-          <ul className="mt-1">{p.checks.map((c) => <CheckRow key={c.key} farmId={farmId} pivotId={p.id} c={c} canReview={canReview} say={say} />)}</ul>
+          <ul id={checks.listId} className="mt-1">{checks.shown.map((c) => <CheckRow key={c.key} farmId={farmId} pivotId={p.id} c={c} canReview={canReview} say={say} />)}</ul>
+          <ShowAllZones limit={checks} noun="checks" order="those waiting for review first" />
         </div>
       )}
       {p.held.length > 0 && (
@@ -208,17 +224,17 @@ function CheckRow({ farmId, pivotId, c, canReview, say }: { farmId: string; pivo
       <details className="mt-1 text-[12px] text-[var(--fg-muted)]">
         <summary className="cursor-pointer">The passes behind it</summary>
         <div className="mt-1 max-w-full overflow-x-auto">
-          <table className="min-w-[22rem] text-left tabular-nums">
-            <thead><tr><th className="pr-3 font-medium">Part</th><th className="pr-3 font-medium">Pass</th><th className="pr-3 font-medium">Warmer than the rest</th><th className="font-medium">Marked</th></tr></thead>
+          <table className="min-w-[26rem] text-left align-top tabular-nums">
+            <caption className="sr-only">Each part, and how much warmer than the rest of the pivot it read on each pass</caption>
+            <thead><tr><th className="pr-3 font-medium">Part</th><th className="pr-3 font-medium">Warm in</th><th className="font-medium">Warmer than the rest, pass by pass</th></tr></thead>
             <tbody>
-              {c.parts.flatMap((pt) => pt.passes.map((ps) => (
-                <tr key={`${pt.ring}:${pt.sector}:${ps.day}`}>
-                  <td className="pr-3">Ring {pt.ring}, sector {pt.sector}</td>
-                  <td className="pr-3">{day(ps.day)}</td>
-                  <td className="pr-3">{ps.excess_f > 0 ? '+' : ''}{ps.excess_f.toFixed(1)} °F ({ps.pixels} pixels)</td>
-                  <td>{ps.warm ? 'Warm' : 'No'}</td>
+              {c.parts.map((pt) => (
+                <tr key={`${pt.ring}:${pt.sector}`} className="align-top">
+                  <td className="whitespace-nowrap pr-3">Ring {pt.ring}, sector {pt.sector}</td>
+                  <td className="whitespace-nowrap pr-3">{pt.warm} of {pt.of}</td>
+                  <td>{pt.passes.map((ps) => `${day(ps.day)}: ${ps.excess_f > 0 ? '+' : ''}${ps.excess_f.toFixed(1)} °F${ps.warm ? '' : ' (not warm)'}`).join(' · ')}</td>
                 </tr>
-              )))}
+              ))}
             </tbody>
           </table>
         </div>

@@ -303,7 +303,8 @@ export function partsOf(s, judged) {
 // One pivot's whole answer. passes: oldest first, of ONE origin, already checked by the
 // science team (QUALIFIED) and one per day. today: 'YYYY-MM-DD'.
 // frame: { finding, unavailable } from _rf2/shared.mjs.
-// → { result, parts, checks, held, rule }
+// → { result, parts, checks, held }. Parts (for the drawing) only with a finding: nothing is drawn
+//   while there is nothing judged to show.
 export function judgePivot(layout, passes, { today, frame }) {
   const { finding, unavailable } = frame;
   const sh = shapeOf(layout);
@@ -327,13 +328,18 @@ export function judgePivot(layout, passes, { today, frame }) {
     set_aside: read.reduce((a, p) => { for (const [k, n] of Object.entries(p.aside)) a[k] = (a[k] ?? 0) + n; return a; }, {}),
   };
   if (!comparable.length) {
-    return { result: unavailable('no_data', { note: `None of the ${passes.length} checked ${passes.length === 1 ? 'pass' : 'passes'} saw at least half of this pivot clearly enough, or the pixels are larger than its parts. Wider sectors or fewer rings may help.`, support }), parts, checks: [], held: [] };
+    // No pixel of any pass fell under the pivot at all: the passes cover somewhere else.
+    const touched = read.some((p) => Object.entries(p.aside).some(([why, n]) => why !== 'outside' && n > 0) || p.parts.size > 0);
+    const note = touched
+      ? `None of the ${passes.length} checked ${passes.length === 1 ? 'pass' : 'passes'} saw at least half of this pivot clearly enough, or the pixels are larger than its parts. Wider sectors or fewer rings may help.`
+      : `None of the ${passes.length} checked ${passes.length === 1 ? 'pass covers' : 'passes cover'} this pivot: no pixel fell under it. Nothing can be said about it yet.`;
+    return { result: unavailable('no_data', { note, support }), parts: [], checks: [], held: [] };
   }
   if (dayNo(today) - dayNo(newest) > STALE_DAYS) {
-    return { result: unavailable('stale', { note: `The newest pass that saw this pivot clearly was on ${say(newest)}, more than ${STALE_DAYS} days ago.`, judged_on: newest, support }), parts, checks: [], held: [] };
+    return { result: unavailable('stale', { note: `The newest pass that saw this pivot clearly was on ${say(newest)}, more than ${STALE_DAYS} days ago.`, judged_on: newest, support }), parts: [], checks: [], held: [] };
   }
   if (!support.judged_parts) {
-    return { result: unavailable('no_data', { note: `No part of this pivot has ${WINDOW_N} comparable passes within ${WINDOW_DAYS} days yet (${comparable.length} so far). It is judged once it has.`, judged_on: newest, support }), parts, checks: [], held: [] };
+    return { result: unavailable('no_data', { note: `No part of this pivot has ${WINDOW_N} comparable passes within ${WINDOW_DAYS} days yet (${comparable.length} so far). It is judged once it has.`, judged_on: newest, support }), parts: [], checks: [], held: [] };
   }
   const checks = checksOf(s, judged);
   const held = judged.filter((j) => j.held).map(evidence);
