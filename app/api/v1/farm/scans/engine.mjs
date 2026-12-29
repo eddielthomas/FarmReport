@@ -54,6 +54,11 @@ export async function startScan(req, scanId, farmId, { days = null, coolDown = n
   if (isStopping()) return { state: 'not_available', reason: 'stopping' };
   const adapter = adapterFor(scanId);
   if (!adapter) return { state: 'not_available', reason: 'not_built' };
+  // A source that cannot answer yet (the radar scans before the gateway is set up).
+  if (adapter.available) {
+    const ready = await adapter.available();
+    if (ready !== true) return { state: 'not_available', reason: typeof ready === 'string' ? ready : 'not_available_yet' };
+  }
   const allowed = await access(req, scanId, { farmId });
   if (allowed !== 'ok') return { state: 'not_available', reason: allowed };
 
@@ -236,7 +241,7 @@ async function run(req, adapter, farmId, runId, job, { zones, cap, holdId }) {
       if (isNew && zone.last && Date.parse(row.acquired_at) > zone.last.getTime()) {
         newAcres.set(row.date, (newAcres.get(row.date) ?? 0) + zone.acres);
       }
-    });
+    }, { tenantId: t, farmId });
     if (count.errors && !count.readings && !count.withheld) error = firstError ?? 'every image failed';
   } catch (e) {
     error = String(e?.message ?? e).slice(0, 500);

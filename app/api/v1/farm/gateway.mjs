@@ -559,3 +559,38 @@ export async function twinInventory(req, { aoiId, projectId } = {}) {
   if (!verdict.ok) logFailure('rf2_twin_inventory', `twin not used: ${verdict.reason} (gateway status ${upstream.status})`);
   return verdict;
 }
+
+// =============================================================================
+// Radar scans (added 2026-12-29, server-side only, no route): farmSignals().
+// -----------------------------------------------------------------------------
+// The scan adapters in scans/gateway-radar.mjs read radar signals through here, so they
+// use the relay's one deadline, size cap, redirect refusal and signed customer claim.
+// The query is built by the server, never taken from a browser.
+//   gatewayReady() → true, or the reason a farm call cannot go out yet:
+//     'gateway_unconfigured' (no origin or token, as the relay's 503) or
+//     'claim_unconfigured' (no ALPHAGEO_FARM_CLAIM_KEY: the gateway refuses every farm call)
+//   farmSignals(tenantId, params) → { ok: true, json } | { ok: false, reason, status? }
+// Nothing about the gateway (host, token, body) reaches the caller but a reason code.
+// =============================================================================
+export function gatewayReady() {
+  if (!configured()) return 'gateway_unconfigured';
+  if (!process.env.ALPHAGEO_FARM_CLAIM_KEY) return 'claim_unconfigured';
+  return true;
+}
+
+export async function farmSignals(tenantId, params = {}) {
+  const ready = gatewayReady();
+  if (ready !== true) return { ok: false, reason: ready };
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v != null) qs.set(k, String(v));
+  const r = await callGateway(`/api/farm/signals-by-bbox${withoutProjectQuery(withoutTenantQuery(`?${qs}`))}`, { tenant: String(tenantId ?? '') });
+  if (r.failed) {
+    logFailure('farm_radar_signals', r.timedOut ? `no answer within ${DEADLINES.callMs} ms` : `unreachable (${r.why})`);
+    return { ok: false, reason: r.timedOut ? 'timeout' : r.why === 'no_customer_for_claim' ? 'not_allowed' : 'unreachable' };
+  }
+  if (!r.ok) {
+    logFailure('farm_radar_signals', `gateway said ${r.status}`);
+    return { ok: false, reason: r.status === 404 ? 'not_found' : 'upstream_refused', status: r.status };
+  }
+  try { return { ok: true, json: JSON.parse(r.text) }; } catch { return { ok: false, reason: 'not_json' }; }
+}
