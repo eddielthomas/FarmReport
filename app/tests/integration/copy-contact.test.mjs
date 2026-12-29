@@ -67,7 +67,9 @@ test('a farm answer is filed under its farm code, and the internal email reads i
   assert.equal(r.status, 201, r.text);
   assert.deepEqual(await row(body.email), { industry: 'buyer', mission_line: 'crop_health', timeline: 'within_30', status: 'new' });
   assert.ok(await logged(/would send → [^\n]*subject=\\?"\[Contact\] Ann Bee · Bee Farms · Crop health\\?"/), serverLog().slice(-2000));
-  assert.ok(await logged(/would send → ann\d+@bee-farms\.example\s+subject=\\?"We received your request — Report\.Farm\\?"/));
+  // The acknowledgement is written, but .example is a reserved domain: it is skipped, never sent.
+  assert.ok(await logged(/skipped ann\d+@bee-farms\.example: a reserved domain[^\n]*subject=\\?"We received your request — Report\.Farm\\?"/));
+  assert.doesNotMatch(serverLog(), /would send → ann\d+@bee-farms\.example/);
   assert.doesNotMatch(serverLog(), /leak loss|leak_loss/);
   assert.equal(seen.at(-1).secret, 'stand-in-secret');
 });
