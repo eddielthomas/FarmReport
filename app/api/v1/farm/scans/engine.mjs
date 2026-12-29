@@ -49,15 +49,19 @@ const open = new Map();
 
 // → { state, … }. 'started' carries `done`, a promise for how the run ended.
 //   not_available | not_found | no_zones | running | too_soon | not_enough_credits | started
+// (not_available carries a reason: not_built, not_available_yet, stopping, or why access said no)
 // While the process is stopping nothing new starts: not_available, reason 'stopping'.
 export async function startScan(req, scanId, farmId, { days = null, coolDown = null } = {}) {
   if (isStopping()) return { state: 'not_available', reason: 'stopping' };
   const adapter = adapterFor(scanId);
   if (!adapter) return { state: 'not_available', reason: 'not_built' };
-  // A source that cannot answer yet (the radar scans before the gateway is set up).
+  // A source that cannot answer yet (a gateway-fed scan before the gateway serves it): no run, no credits.
+  // available() may answer true, a reason string (gateway-radar.mjs) or { ok, reason } (gateway-adapters.mjs).
   if (adapter.available) {
     const ready = await adapter.available();
-    if (ready !== true) return { state: 'not_available', reason: typeof ready === 'string' ? ready : 'not_available_yet' };
+    if (!(ready === true || ready?.ok === true)) {
+      return { state: 'not_available', reason: typeof ready === 'string' ? ready : 'not_available_yet', detail: (typeof ready === 'object' && ready?.reason) || null };
+    }
   }
   const allowed = await access(req, scanId, { farmId });
   if (allowed !== 'ok') return { state: 'not_available', reason: allowed };

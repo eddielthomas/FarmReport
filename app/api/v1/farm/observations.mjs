@@ -46,6 +46,10 @@ export async function list(req, res) {
   if (farmId)      { params.push(farmId);      where += ` AND farm_id = $${params.length}`; }
   if (measurement) { params.push(measurement); where += ` AND measurement = $${params.length}`; }
   if (!setAside)   where += ` AND right(measurement, 8) IS DISTINCT FROM '_invalid'`;   // set aside as impossible
+  // The gateway-fed screens' readings are shown only through their own routes, which keep
+  // their rules (below T1 carries no number, chemistry is never a measurement):
+  // features/_sat/contract.mjs. Never as raw rows here.
+  where += ` AND coalesce(props->>'scan', '') NOT IN ('scan.thermal', 'scan.hyperspectral')`;
 
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(

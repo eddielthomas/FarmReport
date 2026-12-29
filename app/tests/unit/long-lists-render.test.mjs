@@ -36,6 +36,14 @@ const days = (i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString();
 
 const iq = (i) => ({ zone_id: `z${i}`, zone_name: name(i), state: i % 6 === 5 ? 'unavailable' : 'shown', origin: null, note: 'No reading.', observation: 'Observed.', review: i % 4 === 1 });
 const iqRank = (z) => [z.state !== 'shown' ? 2 : z.review ? 0 : 1];
+// The gateway-fed satellite screens (scan-thermal, scan-hyperspectral): worth a look first,
+// then checked, then not yet qualified, then no reading.
+const satState = (i) => (i % 7 === 3 ? 'unavailable' : i % 6 === 5 ? 'not_qualified' : 'shown');
+const sat = (i) => ({ zone_id: `z${i}`, zone_name: name(i), state: satState(i), note: 'No reading.', label: 'Not yet qualified', review: satState(i) === 'shown' && i % 4 === 1, items: [], alternatives: [], nextCheck: null });
+const satRank = (z) => [z.state === 'shown' ? (z.review ? 0 : 1) : z.state === 'not_qualified' ? 2 : 3];
+const chem = (i) => ({ zone_id: `z${i}`, zone_name: name(i), state: satState(i), note: 'No reading.', label: 'Not yet qualified',
+  items: satState(i) === 'shown' ? [{ measurement: 'leaf_nitrogen_hint', title: 'Leaf nitrogen', state: 'shown', words: 'Words.', test: 'Test.', hint: i % 4 === 1 ? 'higher' : 'no_clear_difference', support: '', observedAt: null, ageDays: null, sensor: null, resolution_m: null, origin: null }] : [] });
+const chemRank = (z) => [z.state === 'shown' ? (z.items.some((x) => x.hint === 'higher' || x.hint === 'lower') ? 0 : 1) : z.state === 'not_qualified' ? 2 : 3];
 const alert = (i, status = 'open') => ({
   id: `a${i}`, farm_id: FARM, farm_name: 'Farm', zone_id: `z${i}`, zone_name: name(i), severity: i % 3 === 0 ? 'high' : 'medium',
   category: 'greenness-drop', title: name(i), summary: null, status, close_reason: status === 'resolved' ? 'dealt_with' : null, close_note: null,
@@ -112,6 +120,10 @@ const LISTS = [
     expect: (xs) => sortBy(xs, (z) => (z.result.state === 'shown' && z.latest ? [1, -z.result.ageDays] : [0])) },
   { id: 'ground contrast', file: 'features/ground-iq/index.tsx', get: (m) => m.ground.farmPanels[0].Panel, nm: (z) => z.zone_name,
     items: muddled(iq), seed: (qc, zones) => qc.setQueryData(['farm', 'ground-iq', FARM], { consent: true, demo: false, caveat: 'Caveat.', zones }), expect: (xs) => sortBy(xs, iqRank, (z) => z.zone_name) },
+  { id: 'water use and heat', file: 'features/scan-thermal/index.tsx', get: (m) => m.satThermal.farmPanels[0].Panel, nm: (z) => z.zone_name,
+    items: muddled(sat), seed: (qc, zones) => qc.setQueryData(['farm', 'scan-thermal', FARM], { caveat: 'Caveat.', source: { available: true, note: null }, demo: false, zones }), expect: (xs) => sortBy(xs, satRank, (z) => z.zone_name) },
+  { id: 'chemistry hints', file: 'features/scan-hyperspectral/index.tsx', get: (m) => m.satChem.farmPanels[0].Panel, nm: (z) => z.zone_name,
+    items: muddled(chem), seed: (qc, zones) => qc.setQueryData(['farm', 'scan-hyperspectral', FARM], { caveat: 'Caveat.', tests: [], source: { available: true, note: null }, zones }), expect: (xs) => sortBy(xs, chemRank, (z) => z.zone_name) },
   { id: 'heat contrast', file: 'features/thermal-iq/index.tsx', get: (m) => m.thermal.farmPanels[0].Panel, nm: (z) => z.zone_name,
     items: muddled(iq), seed: (qc, zones) => qc.setQueryData(['farm', 'thermal-iq', FARM], { consent: true, demo: false, caveat: 'Caveat.', zones }), expect: (xs) => sortBy(xs, iqRank, (z) => z.zone_name) },
   { id: 'orchard block vigor', file: 'features/orchard/OrchardPanel.tsx', get: (m) => m.OrchardPanel, noun: 'blocks', nth: 0,
@@ -226,6 +238,8 @@ const ENTRY = `
   export { default as fieldWatch } from '@crm/features/field-watch/index.tsx';
   export { default as ground } from '@crm/features/ground-iq/index.tsx';
   export { default as thermal } from '@crm/features/thermal-iq/index.tsx';
+  export { default as satThermal } from '@crm/features/scan-thermal/index.tsx';
+  export { default as satChem } from '@crm/features/scan-hyperspectral/index.tsx';
   export { default as persistence } from '@crm/features/persistence-iq/index.tsx';
   export { default as regional } from '@crm/features/regional-intel/index.tsx';
   export { default as growth } from '@crm/features/report-growth/index.tsx';
@@ -299,6 +313,7 @@ before(async () => {
 
 const CAPS = ['change-alerts', 'weather-alerts', 'action-cards', 'crop-health', 'zone-rules', 'certainty-labels', 'electrical-iq', 'field-watch', 'ground-iq',
   'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq', 'pivot-coverage', 'early-stress'];
+  'thermal-iq', 'orchard', 'persistence-iq', 'report-growth', 'sensor-disagreement', 'stewardship', 'water-iq', 'scan.thermal', 'scan.hyperspectral'];
 
 function render(c, state) {
   globalThis.__LIST__ = state;

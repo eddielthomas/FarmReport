@@ -33,6 +33,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { radar, lband } from './gateway-radar.mjs';
+import { thermalAdapter, hyperspectralAdapter } from './gateway-adapters.mjs';
 
 const RUN_LIMIT_MS = 45 * 60_000;
 // No output at all for this long and a reader is taken as hung (no CPU, waiting on
@@ -182,9 +183,9 @@ const optical = {
   },
 };
 
-// The radar scans read through the gateway relay (scans/gateway-radar.mjs). While the
-// gateway is not set up they start nothing (adapter.available, scans/engine.mjs).
-const adapters = new Map([[optical.id, optical], [radar.id, radar], [lband.id, lband]]);
+// Gateway-fed scans (gateway-radar.mjs, gateway-adapters.mjs): registered so they can be tested and
+// switched on, but each says "not available yet" until the gateway serves them (adapter.available, engine.mjs).
+const adapters = new Map([[optical.id, optical], [radar.id, radar], [lband.id, lband], [thermalAdapter.id, thermalAdapter], [hyperspectralAdapter.id, hyperspectralAdapter]]);
 
 // Extra adapters from outside this repo (or from a test): a comma-separated list of
 // module files, each with an adapter as its default export.
