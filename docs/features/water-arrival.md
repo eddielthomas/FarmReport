@@ -72,7 +72,7 @@ A worker (`SCAN_WORKER=1`, every 15 minutes, `checkFarm` / `checkAll`) raises on
 - words: the block, the watering's start in the farm's time zone, each late probe with its usual window, "a reason to check, not a diagnosis", and what to check. No coordinates, no ids in the words;
 - it closes itself (`closeAlert`) with `data_changed` when the watering is gone or no longer late, and `passed` when a later qualifying watering in the same block reaches every one of those probes on time or early.
 
-`raiseAlerts` is the platform's alert path: it **also queues the platform's farm-alert email** to the people who get alert emails. So switching this on emails owners and managers about late water. The RF2 contract says notifications stay unsent until approved; the owner should decide that before switching on (see "Left out").
+`raiseAlerts` is the platform's alert path. The notices **always show on screen**. They are **emailed only while the `water-late` email switch is on**: `platform.alert_kind_email` (691), the "Alert emails" block of this item on the control page, which starts **off** (owner, 2026-12-29, following the RF2 rule that nothing is sent until approved). Switching it on is the owner's later decision; it emails only notices raised after that, not the ones already on screen. Other alert kinds are emailed as before.
 
 The notices appear in the platform's alert list only for customers who may read `water-arrival` (`alertKinds`). Action cards and field visits do not take this kind (their list is fixed in `action-cards/checklists.mjs`).
 
@@ -82,7 +82,6 @@ The notices appear in the platform's alert list only for customers who may read 
 - It does not allow for how much water was given, the crop, the season or the soil's starting wetness. A small watering can be late or never arrive.
 - Dry comparison periods (controls) are not used: they have no meter start.
 - No automatic action, ever.
-- The email that `raiseAlerts` sends cannot be turned off from a feature. If notices must stay review-only (RF2 contract), the platform needs a way to raise an alert without email; asked for in the build report.
 
 Settings: `FARM_RF2=1`, `SCAN_WORKER=1` for notices. No outside services.
 

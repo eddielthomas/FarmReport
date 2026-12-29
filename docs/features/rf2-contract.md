@@ -20,9 +20,16 @@ notify.py, gateway.py, fixture.csv, gallipoli.csv). The owner's decisions (2026-
 
 `field-watch`, `persistence-iq`, `thermal-iq`, `electrical-iq`, `water-iq`, `response-iq`,
 `ground-iq`, `farm-instruments`, `farm-consent`, `irrigation-receipt`, `sensor-disagreement`,
-`data-quality-watch`, `review-drafts`. Coming soon (no code): `pivot-coverage`, `water-arrival`,
-`pump-efficiency`, `irrigation-recovery`, `drainage-watch`, `early-stress`, `canal-watch`,
-`regional-intel`. Field visits use the existing `action-cards` capability.
+`data-quality-watch`, `review-drafts`. Built, switched off (each by its own migration, 677 to
+684): `water-arrival`, `irrigation-recovery`, `drainage-watch`, `pump-efficiency`, `canal-watch`,
+`regional-intel`. Coming soon (no code): `pivot-coverage`, `early-stress`. Field visits use the
+existing `action-cards` capability.
+
+Owner's catalogue decisions of 2026-12-29 (`691_catalogue_tweaks.sql`): `drainage-watch` depends
+on `land-profile` as well as `response-iq`; `regional-intel` is in every draft plan; `canal-watch`
+is in exactly the draft plans that have `ground-iq` (Pro and Business). `water-arrival`'s
+`water-late` alerts show on screen and are not emailed until its email switch is turned on
+(`platform.alert_kind_email`, control page; see `docs/14_BUILDING_FEATURES.md`).
 
 ## Tables other packages read (exact columns; the owner package creates them)
 

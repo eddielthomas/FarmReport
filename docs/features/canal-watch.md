@@ -113,7 +113,7 @@ None has been tested against real canals.
 
 - The inventory needs no agreement. Recording elevations and balances, showing them, using them, and using ground figures need the farm's data agreement (`consentOf`, current version only). Without it the inventory still shows, every section says its records are not used, and recording is refused. Removing a record is always allowed.
 - A customer sees and uses only `observed` rows; a demonstration account (`platform.demo_account`) sees all origins, each labelled. No simulated value is used on a customer farm (tested).
-- Plans (draft, 650): `canal-watch` is in Business and Buyer; `ground-iq` is in Pro and Business. A Buyer customer would get the order without ground figures; the page says so.
+- Plans (draft): `canal-watch` is in exactly the plans `ground-iq` is in, Pro and Business (691, owner 2026-12-29; 650 had put it in Business and Buyer). Buyer has neither. If a customer's plan lacks `ground-iq` the order is made without ground figures, and the page says so.
 
 ## What must be validated before switching on
 

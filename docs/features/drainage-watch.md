@@ -1,6 +1,6 @@
 # Drainage watch
 
-**Catalogue id:** `drainage-watch` (RF2 board, combination 8). Depends on `response-iq` in the catalogue.
+**Catalogue id:** `drainage-watch` (RF2 board, combination 8). Depends on `response-iq` and `land-profile` in the catalogue (`land-profile` added by 691, owner 2026-12-29): with the soil and land profile off, this is off too.
 **Server:** `app/api/v1/farm/features/drainage-watch/` (`feature.mjs` route and reads, `rules.mjs` pure rules and words) · **Database:** `679_feat_drainage-watch.sql` (no tables; marks the row built, state left `planned`) · **Screen:** `app/src/crm/features/drainage-watch/index.tsx` (water tab, order 325)
 
 Built 2026-12-29, not switched on.

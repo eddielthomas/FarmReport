@@ -9,6 +9,7 @@
 //   DELETE /platform/capabilities/:id/checks/:gate
 //   POST   /platform/capabilities/:id/testers        {tenant, farm_id?}
 //   DELETE /platform/testers/:id
+//   PUT    /platform/alert-emails/:kind              {emails, reason} one alert kind's email switch
 //   PUT    /platform/plans/:id                       {price, limits, credits, capabilities, included} drafts only
 //   POST   /platform/plans/:id/draft                 a new draft copied from this version
 //   POST   /platform/plans/:id/approve               {confirm: plan name}
@@ -107,6 +108,9 @@ export async function catalogue(_req, res) {
   const { rows: packs } = await q(
     `SELECT k.*, (SELECT sp.stripe_price_id FROM billing.stripe_price sp WHERE sp.pack_id = k.id) AS stripe_price
        FROM platform.credit_pack k ORDER BY k.sort, k.version DESC`);
+  const { rows: alertEmails } = await q(
+    `SELECT a.kind, a.capability_id, a.emails, a.reason, a.updated_at, u.email AS by
+       FROM platform.alert_kind_email a LEFT JOIN iam.user_profile u ON u.id = a.updated_by ORDER BY a.capability_id, a.kind`);
   const { rows: tenants } = await q(
     `SELECT t.slug, t.display_name AS name, COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name) ORDER BY f.name)
         FROM farm.farm_profile f WHERE f.tenant_id = t.id), '[]') AS farms
@@ -115,7 +119,7 @@ export async function catalogue(_req, res) {
   const [runBy, spendBy] = [by(runs), by(spend)];
   ok(res, {
     capabilities: caps.map((c) => ({ ...c, blockers: c.state === 'on' ? [] : blockers(c, ctx), runs: runBy[c.id] ?? null, credits_30d: spendBy[c.id]?.credits ?? 0 })),
-    plans, packs, events, customers: tenants,
+    plans, packs, events, customers: tenants, alert_emails: alertEmails,
   });
 }
 
@@ -192,6 +196,21 @@ export async function update(req, res, id) {
   if (out.status !== 200) return send(res, 409, { success: false, error: 'pause_it_first', blockers: out.blockers });
   recordAudit({ req, action: 'platform.capability.update', resource: 'platform.capability', resourceId: null, payload: { id, ...set } });
   ok(res, { id, ...set });
+}
+
+// One alert kind's email switch (691). On screen the alerts show either way; this only
+// decides whether new ones are also emailed. Kinds without a row are always emailed.
+export async function setAlertEmails(req, res, kind) {
+  const body = (await readBody(req)) || {};
+  const reason = String(body.reason ?? '').trim();
+  if (typeof body.emails !== 'boolean') return badReq(res, 'invalid_emails');
+  if (!reason) return badReq(res, 'reason_required');
+  const { rows } = await q(
+    `UPDATE platform.alert_kind_email SET emails = $2, reason = $3, updated_by = $4, updated_at = now()
+      WHERE kind = $1 RETURNING kind, capability_id, emails`, [kind, body.emails, reason.slice(0, 500), actor(req)]);
+  if (!rows.length) return notFound(res);
+  recordAudit({ req, action: 'platform.alert_email.set', resource: 'platform.alert_kind_email', resourceId: null, payload: { kind, emails: body.emails, reason } });
+  ok(res, rows[0]);
 }
 
 export async function setCheck(req, res, id, gate) {

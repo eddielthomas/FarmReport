@@ -44,7 +44,7 @@ Two sides.
 
 **Points for the owner to decide while reviewing:**
 
-- "that pay for this view" is true of the draft plans (`regional-intel` is in Business and Buyer). Say it differently if that changes.
+- "that pay for this view": since 691 (owner, 2026-12-29) `regional-intel` is in every draft plan, so every paying plan has it. Say it differently if that changes.
 - The words promise the thresholds. Raising them later is fine; lowering them would need new words and a new version.
 - The data agreement v1 already lists "add them into totals for a whole region, where no single farm can be picked out" as use four, and promises "Regional totals leave out any group too small to hide a single farm". This feature keeps that promise, and asks for its own yes as well because v1 also says the records are not shown to other customers. The owner may want to reword v1's fourth use to point here.
 - Whether the farm should be told **which** organizations see trends that include it. Not built: it would show one customer's name to another.
@@ -155,7 +155,7 @@ Staff changes are in the audit log under the account they are about (`farm.regio
 
 ## Needs from the platform and the owner
 
-- **Plans.** `regional-intel` is in the draft Business and Buyer plans only (650). The farm's yes uses the same capability, so a farm on Basic or Pro cannot say yes, and the worker adds no farm whose plan lacks it. Most contributors will be ordinary farms. The owner should decide whether the farm's side belongs in every plan (for example a second capability for the yes, or adding this one to every plan with the organization's page limited by the area permission, which it already is).
+- **Plans.** Decided 2026-12-29: `regional-intel` is in every draft plan (Free trial, Basic, Pro, Business, Buyer; `691_catalogue_tweaks.sql`), so any farm can say yes. The organization's page is still limited by the area permission, which only staff give. The plans are drafts: nothing is charged until the owner approves them.
 - **The screen cannot tell whether `FARM_RF2` is on** (as farm-consent notes). With the flag off and the capability on, the farm panel says the feature is not available here.
 - **Approve or change the words**, then give them a new version and set `draft: false` (see above). Until then this must not be switched on.
 - **A run on real farms**, with real areas, before switching on.

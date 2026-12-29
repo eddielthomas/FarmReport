@@ -96,7 +96,7 @@ These are not style. Each exists because breaking it harms a customer.
 - No new npm packages. `fetch` and the libraries already in `app/package.json` only.
 
 **Alerts and emails.**
-- Raise alerts with `raiseAlerts`, with a `dedupKey` that is the same every time the same thing is seen. Declare the categories in `alertKinds`. Close them with `closeAlert` when the cause is over.
+- Raise alerts with `raiseAlerts`, with a `dedupKey` that is the same every time the same thing is seen. Declare the categories in `alertKinds`. Close them with `closeAlert` when the cause is over. Every alert shows on screen and, by default, is emailed to the people who get alert emails. Pass `email: false` for an alert that is for the screen only. An alert kind that must not be emailed until the owner approves gets a row in `platform.alert_kind_email` (off) in its migration, as `water-late` has (691): it is emailed only once the owner turns that switch on, on the control page. Kinds without a row are emailed as always.
 - One alert per event, not per check. Nobody should get the same news twice.
 - Email only people in the account, through `raiseAlerts` or `queueEmail`. Never an address typed by a user. An email about one farm passes `farmId` to `queueEmail`, so people limited to another supplier's farms are left out.
 
