@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   studioLayout, PHONE_MAX_WIDTH, PHONE_QUERY, studioTools, isEditTool, modeAllowed, phoneToolSplit, MAP_TOOLS,
+  creditClearance, CREDIT_GAP_PX,
 } from '../../src/crm/pages/farm/studio/studio-layout.ts';
 import { rolesCanEditStudio } from '../../src/crm/lib/studio-roles.ts';
 
@@ -65,4 +66,21 @@ test('on a phone: a short bar, the rest in More, nothing lost or shown twice', (
   assert.deepEqual(phoneToolSplit(true).bar, ['select', 'parcel', 'library', 'undo']);
   assert.deepEqual(phoneToolSplit(false).bar, ['select', 'measure', 'isolate']);
   for (const id of [...phoneToolSplit(false).bar, ...phoneToolSplit(false).more]) assert.equal(isEditTool(id), false, id);
+});
+
+test('the bottom stacks sit just above the map credit, however many lines it takes', () => {
+  // One line on a wide map: credit top 20 px above the map's bottom edge.
+  assert.equal(creditClearance(800, 780, 32), 20 + CREDIT_GAP_PX);
+  // Three lines on a phone (measured 2026-12-29 at 390 x 844): 74 px.
+  assert.equal(creditClearance(787, 713, 96), 74 + CREDIT_GAP_PX);
+  // Fractional pixels round up, never into the credit.
+  assert.equal(creditClearance(800.4, 780, 0), 21 + CREDIT_GAP_PX);
+  // A credit below the edge (should not happen) clamps to the gap.
+  assert.equal(creditClearance(800, 810, 0), CREDIT_GAP_PX);
+});
+
+test('not measured yet: the fallback', () => {
+  assert.equal(creditClearance(800, null, 96), 96);
+  assert.equal(creditClearance(800, undefined, 32), 32);
+  assert.equal(creditClearance(NaN, 780, 32), 32);
 });

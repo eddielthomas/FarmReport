@@ -73,3 +73,14 @@ export function phoneToolSplit(canEdit: boolean): { bar: MapToolId[]; more: MapT
   const want = PHONE_BAR[canEdit ? 'editor' : 'viewer'];
   return { bar: tools.filter((t) => want.includes(t)), more: tools.filter((t) => !want.includes(t)) };
 }
+
+/** The gap kept between the map credit and the notes stacked above it, in px. */
+export const CREDIT_GAP_PX = 8;
+/** How far up from the map's bottom edge the bottom stacks start (the soil note and the
+ *  deleted-twin chip on a phone; the chip and the parcel strip on a desktop): just above the
+ *  map credit, which is one line on a wide map and up to three on a narrow one. `fallback`
+ *  until the credit has been measured. */
+export function creditClearance(mapBottom: number, creditTop: number | null | undefined, fallback: number): number {
+  if (creditTop == null || !Number.isFinite(mapBottom) || !Number.isFinite(creditTop)) return fallback;
+  return Math.max(0, Math.ceil(mapBottom - creditTop)) + CREDIT_GAP_PX;
+}
