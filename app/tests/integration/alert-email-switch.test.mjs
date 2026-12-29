@@ -1,6 +1,7 @@
-// Alert email switches and the catalogue changes of 2026-12-29 (691_catalogue_tweaks.sql).
-// An alert kind with its own email switch is shown on screen and emailed only while the
-// switch is on; every other kind is emailed exactly as before. Plans and dependencies
+// Alert email switches and the catalogue changes of 2026-12-29 (691_catalogue_tweaks.sql;
+// 694_feature_decisions.sql turned the water-late emails on). An alert kind with its own
+// email switch is shown on screen and emailed only while the switch is on; every other kind
+// is emailed exactly as before. Plans and dependencies
 // changed only in drafts, nothing switched on or approved.
 //   node scripts/dev/test.mjs tests/integration/alert-email-switch.test.mjs
 import test, { before, after, beforeEach, describe } from 'node:test';
@@ -39,7 +40,7 @@ before(async () => {
 });
 after(stop);
 beforeEach(async () => {
-  await all(`UPDATE platform.alert_kind_email SET emails = false WHERE kind = 'water-late'`);
+  await all(`UPDATE platform.alert_kind_email SET emails = true WHERE kind = 'water-late'`);   // as 694 leaves it
   await all('DELETE FROM farm.alert'); await all('DELETE FROM email.outbox');
 });
 
@@ -58,27 +59,34 @@ describe('alert emails', () => {
     assert.deepEqual((await saved('livestock-heat')).map((r) => r.channels), [[]]);
     assert.deepEqual(await mails(), []);
   });
-  test('water-late starts screen only, and is emailed once its switch is on', async () => {
-    const [row] = await all(`SELECT capability_id, emails FROM platform.alert_kind_email WHERE kind = 'water-late'`);
-    assert.deepEqual(row, { capability_id: 'water-arrival', emails: false });
+  test('water-late is emailed from the start (694); staff can switch it off, and on again', async () => {
+    const [row] = await all(`SELECT capability_id, emails, updated_by, reason FROM platform.alert_kind_email WHERE kind = 'water-late'`);
+    assert.deepEqual([row.capability_id, row.emails, row.updated_by], ['water-arrival', true, null]);
+    assert.match(row.reason, /^Owner, 2026-12-29: emailed as well as shown/);
     assert.equal(await raise('water-late'), 1);
-    assert.deepEqual((await saved('water-late')).map((r) => r.channels), [[]]);
-    assert.deepEqual(await mails(), [], 'saved, not emailed');
+    assert.deepEqual((await saved('water-late')).map((r) => r.channels), [['email']]);
+    assert.ok((await mails()).length >= 1, 'emailed');
 
-    const r = await flip('water-late', true, 'Owner approved the email.');
+    const r = await flip('water-late', false, 'Too many emails this week.');
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.data, { kind: 'water-late', capability_id: 'water-arrival', emails: true });
+    assert.deepEqual(r.data, { kind: 'water-late', capability_id: 'water-arrival', emails: false });
+    await all('DELETE FROM email.outbox');
     assert.equal(await raise('water-late'), 1);
-    assert.deepEqual((await saved('water-late')).map((x) => x.channels), [[], ['email']]);
+    assert.deepEqual((await saved('water-late')).map((x) => x.channels), [['email'], []]);
+    assert.deepEqual(await mails(), [], 'saved, not emailed, while off');
+
+    assert.equal((await flip('water-late', true)).status, 200);
+    await raise('water-late');
     const m = await mails();
     assert.ok(m.length >= 1 && m.every((x) => x.payload.vars.changes.length === 1), 'only the new one, not the one raised while off');
-
-    assert.equal((await flip('water-late', false)).status, 200);
-    await all('DELETE FROM email.outbox');
-    await raise('water-late');
-    assert.deepEqual(await mails(), [], 'off again');
+  });
+  test('694 does not undo a switch staff have set', async () => {
+    assert.equal((await flip('water-late', false, 'Staff turned it off.')).status, 200);
+    await harness.db.query(await readFile(new URL('../../api/v1/db/sql/694_feature_decisions.sql', import.meta.url), 'utf8'));
+    assert.deepEqual(await all(`SELECT emails, reason FROM platform.alert_kind_email WHERE kind = 'water-late'`), [{ emails: false, reason: 'Staff turned it off.' }]);
   });
   test('one call with a quiet kind and an ordinary kind emails only the ordinary one', async () => {
+    await all(`UPDATE platform.alert_kind_email SET emails = false WHERE kind = 'water-late'`);
     await pool.withTenantConn({ tenant: { id: owner.tenant } }, (c) => kit.raiseAlerts(c, { tenantId: owner.tenant, farmId: farm }, [
       { category: 'water-late', title: 'Late', dedupKey: randomUUID() }, { category: 'livestock-heat', title: 'Hot', dedupKey: randomUUID() }]));
     const m = await mails();
@@ -86,16 +94,16 @@ describe('alert emails', () => {
   });
   test('the switch is on the control page, with a reason, and only staff may move it', async () => {
     const cat = await admin.get('/platform/catalogue');
-    assert.ok(cat.data.alert_emails.some((a) => a.kind === 'water-late' && a.capability_id === 'water-arrival' && a.emails === false));
+    assert.ok(cat.data.alert_emails.some((a) => a.kind === 'water-late' && a.capability_id === 'water-arrival' && a.emails === true));
     assert.equal((await admin.put('/platform/alert-emails/water-late', { emails: true })).status, 400, 'a reason is needed');
     assert.equal((await admin.put('/platform/alert-emails/water-late', { emails: 'yes', reason: 'x' })).status, 400);
     assert.equal((await flip('no-such-kind', true)).status, 404);
-    assert.equal((await owner.put('/platform/alert-emails/water-late', { emails: true, reason: 'x' })).status, 403);
-    assert.equal((await raw('PUT', '/platform/alert-emails/water-late', { pass: await passToken(), body: { emails: true, reason: 'x' } })).status, 401);
+    assert.equal((await owner.put('/platform/alert-emails/water-late', { emails: false, reason: 'x' })).status, 403);
+    assert.equal((await raw('PUT', '/platform/alert-emails/water-late', { pass: await passToken(), body: { emails: false, reason: 'x' } })).status, 401);
     const as = (sql) => pool.withTenantConn({ tenant: { id: owner.tenant } }, (c) => c.query(sql));
-    await assert.rejects(as(`UPDATE platform.alert_kind_email SET emails = true`), /permission denied/);
+    await assert.rejects(as(`UPDATE platform.alert_kind_email SET emails = false`), /permission denied/);
     await assert.rejects(as(`INSERT INTO platform.alert_kind_email (kind, capability_id) VALUES ('x', 'water-arrival')`), /permission denied/);
-    assert.equal((await all(`SELECT emails FROM platform.alert_kind_email WHERE kind = 'water-late'`))[0].emails, false);
+    assert.equal((await all(`SELECT emails FROM platform.alert_kind_email WHERE kind = 'water-late'`))[0].emails, true);
   });
 });
 
@@ -116,7 +124,7 @@ describe('catalogue changes of 2026-12-29', () => {
     assert.deepEqual(await plansWith('canal-watch'), await plansWith('ground-iq'));
     assert.deepEqual(await plansWith('canal-watch'), ['enterprise', 'growth']);
   });
-  test('nothing switched on, no plan approved, the water arrival wording says screen only', async () => {
+  test('nothing switched on, no plan approved, the water arrival wording says emailed (694)', async () => {
     const { plans, caps } = await snapshot();
     assert.ok(plans.every((p) => p.status === 'draft' && p.approved_at === null));
     for (const id of ['water-arrival', 'irrigation-recovery', 'drainage-watch', 'pump-efficiency', 'canal-watch', 'regional-intel']) {
@@ -124,8 +132,8 @@ describe('catalogue changes of 2026-12-29', () => {
     }
     const wa = caps.find((c) => c.id === 'water-arrival').limits_text;
     if (wa) {   // written by the feature's own migration, when it is loaded
-      assert.doesNotMatch(wa, /emailed like other alerts/);
-      assert.match(wa, /shown on screen\. It is not emailed until Report\.Farm switches its emails on\./);
+      assert.doesNotMatch(wa, /emailed like other alerts|not emailed/);
+      assert.match(wa, /shown on screen and emailed to the people who get farm alerts\. Report\.Farm can switch these emails off\./);
     }
   });
   test('running it again changes nothing', async () => {
