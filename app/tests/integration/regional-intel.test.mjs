@@ -125,12 +125,12 @@ beforeEach(async () => {
 });
 
 describe('a farm says yes, and stops', () => {
-  test('never given: not given, with the draft words; looking stores nothing', async () => {
+  test('never given: not given, with the approved words; looking stores nothing', async () => {
     const r = await viewer.get(shareUrl());
     assert.equal(r.status, 200, r.text);
     const d = r.data;
     assert.deepEqual([d.state, d.current_version, d.live, d.history, d.adds, d.data_agreement], ['not_given', SHARE_VERSION, null, [], [], false]);
-    assert.deepEqual([d.agreement_text.version, d.agreement_text.draft], [SHARE_VERSION, true]);
+    assert.deepEqual([d.agreement_text.version, d.agreement_text.draft], ['r1', false]);
     assert.match(d.agreement_text.paragraphs[0], /separate from your data agreement/);
     assert.deepEqual([d.rule.min_farms, d.rule.min_customers, d.rule.max_top_share], [5, 3, 0.5]);
     assert.equal((await one('SELECT count(*)::int AS n FROM farm.regional_share')).n, 0);
@@ -168,13 +168,13 @@ describe('a farm says yes, and stops', () => {
     const [logged] = await audits('farm.regional_share.revoked', 1);
     assert.deepEqual([logged.payload.numbers_removed, logged.payload.by_staff], [2, false]);
   });
-  test('a yes to older words is "outdated"; saying yes again replaces it and drops its numbers', async () => {
-    const old = await say(owner.tenant, farm, { version: 'r0-draft' });
+  test('a yes to the draft (r1-draft) is "outdated", not a yes to r1; saying yes again replaces it and drops its numbers', async () => {
+    const old = await say(owner.tenant, farm, { version: 'r1-draft' });
     await add(owner.tenant, farm, old, { value: 0.6 });
     assert.equal((await viewer.get(shareUrl())).data.state, 'outdated');
     assert.equal((await give()).status, 201);
     assert.deepEqual((await all('SELECT version, revoked_at IS NOT NULL AS revoked FROM farm.regional_share ORDER BY given_at')).map((x) => [x.version, x.revoked]),
-      [['r0-draft', true], [SHARE_VERSION, false]]);
+      [['r1-draft', true], [SHARE_VERSION, false]]);
     assert.equal((await one('SELECT count(*)::int AS n FROM farm.regional_contribution')).n, 0);
   });
   test('two yeses at once make one row', async () => {
@@ -222,7 +222,7 @@ describe('who may do what on a farm', () => {
     assert.equal((await owner.get(shareUrl(randomUUID()))).status, 404);
   });
   test('bad input is refused and nothing is stored', async () => {
-    for (const [body, error] of [[{ version: 'r0' }, 'not_the_current_version'], [{}, 'version_must_be_text'], [{ version: 1 }, 'version_must_be_text'],
+    for (const [body, error] of [[{ version: 'r0' }, 'not_the_current_version'], [{ version: 'r1-draft' }, 'not_the_current_version'], [{}, 'version_must_be_text'], [{ version: 1 }, 'version_must_be_text'],
       [[], 'invalid_body'], [null, 'invalid_body'], [SHARE_VERSION, 'invalid_body']]) {
       const r = await give(owner, body);
       assert.deepEqual([r.status, r.json.error], [400, error], JSON.stringify(body));
@@ -346,7 +346,7 @@ describe('each farm\'s own numbers, made in its own account', () => {
   });
   test('only farms that said yes to the current words, of real open accounts, are refreshed', async () => {
     const yes = await placeFarm(customers[0]); await say(yes.tenantId, yes.farmId);
-    const old = await placeFarm(customers[1]); await say(old.tenantId, old.farmId, { version: 'r0-draft' });
+    const old = await placeFarm(customers[1]); await say(old.tenantId, old.farmId, { version: 'r1-draft' });
     const demo = await placeFarm(customers[2]); await say(demo.tenantId, demo.farmId);
     await db.query(`INSERT INTO platform.demo_account (tenant_id, scenario) VALUES ($1, 'business')`, [customers[2]]);
     const ref = await placeFarm(customers[3]); await say(ref.tenantId, ref.farmId);
@@ -367,7 +367,7 @@ describe('each farm\'s own numbers, made in its own account', () => {
   });
   test('the worker\'s pass sweeps numbers made under a withdrawn or outdated yes', async () => {
     const a = await contributor(customers[0], 0.5, { period: await monthsAgo(3) });
-    const b = await contributor(customers[1], 0.5, { version: 'r0-draft', period: await monthsAgo(3) });
+    const b = await contributor(customers[1], 0.5, { version: 'r1-draft', period: await monthsAgo(3) });
     const c = await contributor(customers[2], 0.5, { period: await monthsAgo(3) });
     await db.query('UPDATE farm.regional_share SET revoked_at = now() WHERE id = $1', [c.shareId]);
     await contrib.refreshAll();
@@ -436,7 +436,7 @@ describe('an organization sees only groups that pass the rule', () => {
   test('a yes stopped, or to older words, is left out when adding up, even if its numbers are still there', async () => {
     const made = await makeSix();
     await db.query('UPDATE farm.regional_share SET revoked_at = now() WHERE id = $1', [made[0].shareId]);
-    await db.query(`UPDATE farm.regional_share SET version = 'r0-draft' WHERE id = $1`, [made[2].shareId]);
+    await db.query(`UPDATE farm.regional_share SET version = 'r1-draft' WHERE id = $1`, [made[2].shareId]);
     assert.deepEqual(await groups(), []);   // 4 left
   });
   test('the record measures count only while the farm\'s data agreement is live', async () => {

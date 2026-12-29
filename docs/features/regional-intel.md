@@ -2,7 +2,7 @@
 
 Built 2026-12-29 for RF2 (board row 12: "Opt-in crop-stage cohorts, event coverage and response percentiles. Irrigation districts and cooperatives receive aggregate trends and uncertainty, with small and dominant contributors suppressed."). Catalogue capability: `regional-intel`, named "Regional trends" for customers (added as "Regional intelligence" in 650, renamed in `692_quick_fixes.sql`; the id is unchanged). Behind `FARM_RF2=1`.
 
-**State: built and tested, not switched on. The wording farms say yes to is a DRAFT (version `r1-draft`) and is not approved.** Migration `684_feat_regional-intel.sql` marks the row built; its state stays `planned`.
+**State: built and tested, not switched on. The wording farms say yes to is approved (version `r1`, owner, 2026-12-29).** Migration `684_feat_regional-intel.sql` marks the row built; its state stays `planned`. `694_feature_decisions.sql` takes "the wording is a draft" out of the catalogue limits.
 
 ## What it does
 
@@ -23,12 +23,12 @@ Two sides.
 - **Only from the moment of yes onward.** Readings and waterings before the yes are not used, even in the same month.
 - **Who.** Only an owner of the account, signed in as a person, can say yes (staff and tokens with no person get 403 `owner_must_agree`). Owners and Report.Farm staff can stop it (staff for a farmer who asks). The yes must name the version of the words shown (`not_the_current_version` otherwise).
 - **Stopping works whatever the switch or plan says.** The `DELETE` route has no capability, like farm-consent's, so the platform lets only owners and staff through. It removes every number the farm added in the same transaction, so from that moment the farm is in no result worked out for anyone. Results an organization already looked at cannot be taken back; the words say so.
-- **A draft yes never becomes a real yes.** The version is `r1-draft`. Approving the words means giving them a new version (for example `r1`) and setting `draft: false`. Only a yes to the current version counts, so any yes given to the draft (only possible while testing: the capability is off) stops counting, and the farm's numbers made under it are swept away by the worker.
+- **A draft yes never becomes a real yes.** The draft was version `r1-draft`; the owner approved the same words on 2026-12-29 as version `r1` with `draft: false`. Only a yes to the current version counts, so any yes given to the draft (only possible while testing: the capability was off) reads as "outdated", is left out when adding up, and the farm's numbers made under it are swept away by the worker. The owner has to say yes again, to `r1`. Integration tests check each of these with a real `r1-draft` row.
 - Every yes and stop is in the audit log (`farm.regional_share.given`, `farm.regional_share.revoked`, the stop with how many numbers were removed).
 
-### The words, version r1-draft (DRAFT, not approved)
+### The words, version r1 (approved)
 
-**DRAFT: written 2026-12-29 for the owner to review. Not approved.** The same words are in `app/api/v1/farm/features/regional-intel/agreement.mjs` (`draft: true`), which the screen shows with "Draft wording: not approved yet". A unit test fails if the two differ.
+**Approved by the owner as written, 2026-12-29** (the words of draft `r1-draft`, unchanged). The same words are in `app/api/v1/farm/features/regional-intel/agreement.mjs` (`draft: false`, so the screen no longer says "Draft wording: not approved yet"). A unit test fails if the two differ. Changing their meaning needs a new version.
 
 > **Adding this farm to regional trends**
 >
@@ -42,12 +42,12 @@ Two sides.
 >
 > Only an owner of the account can say yes or stop. Report.Farm staff can stop it for you if you ask. We keep a record of who said yes or stopped, and when.
 
-**Points for the owner to decide while reviewing:**
+**Points the owner looked at while reviewing** (decided 2026-12-29: the words are approved as written):
 
 - "that pay for this view": since 691 (owner, 2026-12-29) `regional-intel` is in every draft plan, so every paying plan has it. Say it differently if that changes.
 - The words promise the thresholds. Raising them later is fine; lowering them would need new words and a new version.
 - The data agreement v1 already lists "add them into totals for a whole region, where no single farm can be picked out" as use four, and promises "Regional totals leave out any group too small to hide a single farm". This feature keeps that promise, and asks for its own yes as well because v1 also says the records are not shown to other customers. The owner may want to reword v1's fourth use to point here.
-- Whether the farm should be told **which** organizations see trends that include it. Not built: it would show one customer's name to another.
+- Whether the farm should be told **which** organizations see trends that include it. **Decided 2026-12-29: no.** Farms are not told; this is how it already works, and it stays so. Naming them would show one customer's name to another.
 - No lawyer has read the words.
 
 ## Cohorts and measures
@@ -120,7 +120,7 @@ All under `/api/v1`. With `FARM_RF2` not `1`, the feature adds no routes and no 
 | Route | Who | What |
 |---|---|---|
 | `GET /farm/farms/:farmId/regional-share` | everyone in the account; still answers while paused | `{ state, current_version, live, history, data_agreement, adds, agreement_text, rule }`. `state` is `given`, `outdated` or `not_given`. `adds` is the farm's own numbers for the last 12 months. |
-| `POST /farm/farms/:farmId/regional-share` | owners, as a person | `{ "version": "r1-draft" }`. Saying it again changes nothing. Over an older version, the older one is stopped (and its numbers removed) in the same step. |
+| `POST /farm/farms/:farmId/regional-share` | owners, as a person | `{ "version": "r1" }`. Saying it again changes nothing. Over an older version, the older one is stopped (and its numbers removed) in the same step. |
 | `DELETE /farm/farms/:farmId/regional-share` | owners and staff; no capability | Stops, and removes the farm's numbers. Again changes nothing. |
 | `GET /farm/regional-intel` | everyone in the account except people limited to one supplier; reading | `{ areas: [{ id, name, kind, acres, created_at }], rule }` |
 | `GET /farm/regional-intel/areas/:areaId` | as above | `{ area, groups: [{ metric, crop, crop_name, stage, stage_name, months: [{ month, farms, low, middle, high }] }], rule, wording_draft }`, months newest first. Another account's area is 404. |
@@ -148,7 +148,7 @@ Staff changes are in the audit log under the account they are about (`farm.regio
 
 - **A staff screen for areas.** Staff use the API. Drawing an outline needs a map editor; the routes are there.
 - **Outlines for counties and districts.** Nothing in the app holds public county or district boundaries, and adding an outside source was not asked for. Staff paste the outline (for example from the district's own map, or the Census Bureau's county files).
-- **Telling a farm which organizations see trends that include it.** See "Points for the owner".
+- **Telling a farm which organizations see trends that include it.** The owner decided not to (2026-12-29). See "Points the owner looked at".
 - **Months before a farm said yes, and past months worked out again.** A month's numbers are the last made during that month; data arriving after the month ends is not added.
 - **Alerts, emails, a report kind, a download.** Not asked for.
 - **Trends in words** ("greener than last month"). The page shows the months side by side and says the farms can differ between months; a sentence comparing two different groups of farms would claim more than the numbers show.
@@ -157,7 +157,7 @@ Staff changes are in the audit log under the account they are about (`farm.regio
 
 - **Plans.** Decided 2026-12-29: `regional-intel` is in every draft plan (Free trial, Basic, Pro, Business, Buyer; `691_catalogue_tweaks.sql`), so any farm can say yes. The organization's page is still limited by the area permission, which only staff give. The plans are drafts: nothing is charged until the owner approves them.
 - **The screen cannot tell whether `FARM_RF2` is on** (as farm-consent notes). With the flag off and the capability on, the farm panel says the feature is not available here.
-- **Approve or change the words**, then give them a new version and set `draft: false` (see above). Until then this must not be switched on.
+- **The words are approved** (`r1`, 2026-12-29). The capability is still not switched on: that is a separate decision.
 - **A run on real farms**, with real areas, before switching on.
 
 ## Files
@@ -165,7 +165,7 @@ Staff changes are in the audit log under the account they are about (`farm.regio
 - `app/api/v1/farm/features/regional-intel/feature.mjs`: routes and the worker.
 - `…/contribute.mjs`: one farm's numbers, made inside its own account; the worker's pass.
 - `…/rules.mjs`: every decision, pure.
-- `…/agreement.mjs`: the draft words.
+- `…/agreement.mjs`: the approved words (`r1`).
 - `app/api/v1/db/sql/684_feat_regional-intel.sql`: the three tables, the function, the catalogue row.
 - `app/src/crm/features/regional-intel/`: `index.tsx`, `SharePanel.tsx`, `TrendsPage.tsx`, `words.ts`.
 - `app/tests/unit/regional-intel.test.mjs`, `app/tests/integration/regional-intel.test.mjs`.
