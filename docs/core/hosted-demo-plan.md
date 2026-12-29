@@ -356,7 +356,7 @@ demo farms are outside any US extract anyway.
 | Missing | Why it matters | Status |
 |---|---|---|
 | **The server** | everything | not bought |
-| **Image build** | the app image (`runtime` target) **built on this computer on 2026-12-29**: 2.25 GB on disk, 543 MB compressed; smoke-tested without a network (node starts, the readers import, the production check refuses to start without its settings). The `site` image (Caddy with the screens) was not built | build both on the server with `docker compose build` |
+| **Image build** | the app image (`runtime` target) **built on this computer on 2026-12-29**: 2.25 GB on disk, 543 MB compressed; smoke-tested without a network (node starts, the readers import, the production check refuses to start without its settings). The `site` image (Caddy with the screens, the compose `proxy` service) was built the same day: 526 MB on disk, 231 MB compressed, all 24 pages present, `caddy validate` passes | build both on the server with `docker compose build` |
 | **Domain and TLS** | two names (`APP_DOMAIN`, `AUTH_DOMAIN`, for example `app.` and `auth.`) pointing at the server; Caddy gets Let's Encrypt certificates by itself once DNS answers; `ACME_EMAIL` | domain not chosen |
 | **Email** | an SMTP account for Keycloak (password setup emails: **without it no prospect can sign in**), and a Resend key plus verified sender for the app's emails; `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_INTERNAL_TO` and the `SMTP_*` settings are required by compose | none set up |
 | **File storage** | MinIO is not in compose. Only the inherited field-upload screens use it; nothing a farm customer sees does. Default: leave `MINIO_*` empty and uploads are simply unavailable | decision: none, or an outside S3 service |
