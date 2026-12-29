@@ -24,6 +24,22 @@
 	}
 }
 
+# The Content Security Policy of the screens. CSP_MODE (deploy/.env; compose passes it here)
+# picks one of the two snippets: report (the default) sends the policy report-only, so a
+# browser only reports what it would block, with framing refused already; enforce sends it
+# enforced. Any other word and Caddy refuses to start (no such snippet or file to import).
+# The text is CSP_POLICY in app/api/v1/lib/hardening.mjs, which the API sends on its own
+# answers; tests/unit/hosting-files.test.mjs fails if the two differ. Only on the screens
+# (below), so API answers carry the API's header alone. docs/core/boot-hardening.md.
+(csp_report) {
+	header Content-Security-Policy "frame-ancestors 'none'"
+	header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://unpkg.com; connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://challenges.cloudflare.com https://graph.mapillary.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com https://www.mapillary.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
+
+(csp_enforce) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://unpkg.com; connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://challenges.cloudflare.com https://graph.mapillary.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com https://www.mapillary.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
+
 {$APP_DOMAIN} {
 	import common_headers
 	encode
@@ -41,6 +57,8 @@
 	# come fresh so a deploy shows at once.
 	handle {
 		root * /srv/site
+		# Report-only or enforced, by CSP_MODE (the snippets above).
+		import csp_{$CSP_MODE:report}
 		@hashed path /assets/*
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
 		@pages path / *.html

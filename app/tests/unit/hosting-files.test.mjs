@@ -8,6 +8,7 @@ import { builtinModules } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSettings, parseEnvFile, REQUIRED, OPTIONAL } from '../../../deploy/check-settings.mjs';
+import { CSP_POLICY, CSP_MODES, securityHeaders } from '../../api/v1/lib/hardening.mjs';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ROOT = join(APP, '..');
@@ -161,6 +162,12 @@ describe('settings check', () => {
     assert.ok(has(run({ ...geo, NOMINATIM_MEMORY_LIMIT: '6 GB' }).problems, /a size such as/));
     assert.deepEqual(run({ ...geo, NOMINATIM_US_EXTRAS: 'true', NOMINATIM_SHM_SIZE: '2g', NOMINATIM_MEMORY_LIMIT: '12g' }).problems, []);
     assert.ok(has(run({ NOMINATIM_URL: 'http://geo.report.farm:8080' }).warnings, /unencrypted/));
+  });
+
+  test('the Content Security Policy mode: report or enforce, empty means report', () => {
+    for (const v of ['report', 'enforce', '']) assert.deepEqual(run({ CSP_MODE: v }).problems, [], v);
+    for (const v of ['Enforce', 'on', 'report-only', '1']) assert.ok(has(run({ CSP_MODE: v }).problems, /^CSP_MODE must be report .* or enforce/), v);
+    assert.ok(!has(run({ CSP_MODE: 'enforce' }).warnings, /CSP_MODE/));
   });
 
   test('self sign-up is a separate choice', () => {
@@ -516,6 +523,34 @@ describe('proxy and database scripts', () => {
     assert.match(auth, /@realm path \/realms\/report-farm \/realms\/report-farm\/\* \/resources\/\* \/admin\/realms\/report-farm \/admin\/realms\/report-farm\/\*/);
     assert.match(auth, /handle \{\s*respond 404/);
     assert.doesNotMatch(auth, /\/admin\/\*|\/realms\/master/);
+  });
+
+  test('the screens get the same Content Security Policy as the API, report-only unless CSP_MODE=enforce', () => {
+    const snippet = (name) => {
+      const m = new RegExp(`^\\(${name}\\) \\{\\n([\\s\\S]*?)^\\}`, 'm').exec(caddyfile);
+      assert.ok(m, `no (${name}) snippet`);
+      return Object.fromEntries([...m[1].matchAll(/^\theader (\S+) "([^"]*)"$/gm)].map((h) => [h[1].toLowerCase(), h[2]]));
+    };
+    // One snippet per mode the API accepts, each sending exactly what the API sends in that mode.
+    assert.deepEqual([...caddyfile.matchAll(/^\(csp_(\w+)\) \{/gm)].map((m) => m[1]).sort(), [...CSP_MODES].sort());
+    for (const mode of CSP_MODES) {
+      const api = Object.fromEntries(Object.entries(securityHeaders({ NODE_ENV: 'production', CSP_MODE: mode })).filter(([k]) => k.startsWith('content-security-policy')));
+      assert.deepEqual(snippet(`csp_${mode}`), api, mode);
+    }
+    assert.equal(snippet('csp_report')['content-security-policy-report-only'], CSP_POLICY);
+    assert.equal(snippet('csp_enforce')['content-security-policy'], CSP_POLICY);
+    // Picked by CSP_MODE (report when unset), on the screens only, so API answers keep the
+    // API's own header and never carry two.
+    const app = caddyfile.slice(caddyfile.indexOf('{$APP_DOMAIN} {'), caddyfile.indexOf('{$AUTH_DOMAIN} {'));
+    const screens = /\thandle \{\n\t\troot \* \/srv\/site\n([\s\S]*?)\n\t\}/.exec(app);
+    assert.ok(screens, 'the screens handle');
+    assert.match(screens[1], /^\t\timport csp_\{\$CSP_MODE:report\}$/m);
+    assert.equal(caddyfile.match(/import csp_/g).length, 1);
+    assert.doesNotMatch(caddyfile.replace(/^#.*$/gm, '').replace(/^\(csp_\w+\) \{[\s\S]*?^\}/gm, ''), /Content-Security-Policy/i, 'no other CSP header');
+    // compose gives the proxy and the app the same setting and never an empty one: Caddy would
+    // look for a snippet called csp_ and refuse to start.
+    assert.match(service('proxy'), /^ {6}CSP_MODE: \$\{CSP_MODE:-report\}$/m);
+    assert.match(block(compose, 'x-app-env', 0), /^ {2}CSP_MODE: \$\{CSP_MODE:-report\}$/m);
   });
 
   test("Keycloak's user-management API answers only web and worker, at their fixed addresses", () => {

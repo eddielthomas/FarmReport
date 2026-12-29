@@ -8,6 +8,7 @@
 //   startupProblems(env)  { errors, warnings }: the server refuses to start on any error.
 //   corsOrigin(env)       the one origin allowed to read answers from another page.
 //   securityHeaders(env)  headers set on every answer (API and pages).
+//   cspMode(env)          'report' (default) or 'enforce': how CSP_POLICY is sent (CSP_MODE).
 //   publicBody(code, body, env)  a 5xx answer without internal text, outside development.
 //   clientIp(req, env)    the caller's address; X-Forwarded-For only with TRUST_PROXY=1.
 //
@@ -88,6 +89,9 @@ export function startupProblems(env = process.env, { signInConfigured = true } =
   if (env.TRUST_PROXY != null && env.TRUST_PROXY !== '' && env.TRUST_PROXY !== '0' && env.TRUST_PROXY !== '1') {
     errors.push('TRUST_PROXY must be 0 or 1');
   }
+  if (env.CSP_MODE != null && env.CSP_MODE !== '' && !CSP_MODES.includes(env.CSP_MODE)) {
+    errors.push(`CSP_MODE must be report or enforce (it is ${String(env.CSP_MODE).slice(0, 20)})`);
+  }
 
   // Test rules (sign-up without a bot check, CORS *, no HSTS) on what looks like a public server.
   if (env.NODE_ENV === 'test' && httpsUrl(env.APP_ORIGIN)) {
@@ -126,18 +130,24 @@ export function corsOrigin(env = process.env) {
   return (own && pick(own)) || pick(env.APP_ORIGIN ?? '') || (isProduction(env) ? '' : '*');
 }
 
-// What the pages would need if the policy were enforced. Sent as Report-Only, so a browser
-// only reports what it would have blocked: maps load tiles and fonts from outside, and the
-// list below is our best reading of the code, not yet checked in a browser.
+// The Content Security Policy of the pages. Checked in a browser on every page on 2026-12-29
+// (docs/core/boot-hardening.md, "Browser check"): no violations, in development and in the
+// production build. How it is sent is CSP_MODE's choice (cspMode below): report-only by
+// default, enforced when the owner says so. On a server the pages come from the proxy, which
+// sends this same text (deploy/Caddyfile; tests/unit/hosting-files.test.mjs compares them);
+// this process sends it on its own answers.
+// No 'unsafe-eval' and no blob: scripts: the build takes both out of Cesium
+// (scripts/vite/cesium-csp.mjs). 'unsafe-inline': the pages' own inline scripts.
+// unpkg.com is only the three-globe textures (pictures), so it is in img-src, not script-src.
 // Street maps come from OpenFreeMap (styles, tiles, fonts, sprites: one host); CARTO and the
 // OpenStreetMap a/b/c tile names are gone. tile.openstreetmap.org stays only for the HD 3D
 // "streets" option (Cesium takes raster tiles only; docs/core/map-tile-terms.md). Map label
 // glyphs come from OpenFreeMap too (not demotiles.maplibre.org or fonts.openmaptiles.org).
 // Road directions and road lines go through our API (lib/osm-services.mjs), so the public
 // OSRM and Overpass servers are not listed. s3.amazonaws.com: the staff map's terrain tiles.
-export const CSP_REPORT_ONLY = [
+export const CSP_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://unpkg.com",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://tiles.maps.eox.at https://basemap.nationalmap.gov https://tiles.openfreemap.org https://tile.openstreetmap.org https://s3.amazonaws.com https://unpkg.com",
@@ -150,14 +160,24 @@ export const CSP_REPORT_ONLY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// CSP_MODE: how the policy is sent. 'report' (the default, also when unset or empty): as
+// Content-Security-Policy-Report-Only, so a browser only reports what it would block, plus an
+// enforced frame-ancestors 'none'. 'enforce': as Content-Security-Policy, so the browser
+// blocks it. Any other word stops the server outside development (startupProblems); in
+// development it means report. Switching a server to enforce is the owner's decision.
+export const CSP_MODES = Object.freeze(['report', 'enforce']);
+export const cspMode = (env = process.env) => (env.CSP_MODE === 'enforce' ? 'enforce' : 'report');
+
 export function securityHeaders(env = process.env) {
   const h = {
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'strict-origin-when-cross-origin',
     'x-frame-options': 'DENY',
-    // Enforced, and only about framing: it cannot break maps or fonts.
-    'content-security-policy': "frame-ancestors 'none'",
-    'content-security-policy-report-only': CSP_REPORT_ONLY,
+    // report: enforced only about framing (it cannot break maps or fonts), the full policy
+    // reported. enforce: the full policy enforced (it includes frame-ancestors 'none').
+    ...(cspMode(env) === 'enforce'
+      ? { 'content-security-policy': CSP_POLICY }
+      : { 'content-security-policy': "frame-ancestors 'none'", 'content-security-policy-report-only': CSP_POLICY }),
     'permissions-policy': 'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)',
   };
   // Browsers remember this, so only where https is certain. No includeSubDomains: we do

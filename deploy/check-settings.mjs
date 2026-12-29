@@ -32,6 +32,7 @@ export const OPTIONAL = [
   'NOMINATIM_URL', 'NOMINATIM_PBF_URL', 'NOMINATIM_REPLICATION_URL', 'NOMINATIM_DB_PASSWORD', 'NOMINATIM_US_EXTRAS',
   'NOMINATIM_SHM_SIZE', 'NOMINATIM_MEMORY_LIMIT',
   'EOX_TILE_CACHE_MAX_MB', 'EOX_TILE_FETCH_PER_SEC', 'EOX_TILE_FETCH_CONCURRENCY',
+  'CSP_MODE',
 ];
 
 // The secrets that must each be different and hard to guess.
@@ -133,6 +134,9 @@ export function checkSettings(env) {
   if (given(env, 'TRIAL_CARD_SECRET')) {
     if (env.TRIAL_CARD_SECRET.length < 32) bad('TRIAL_CARD_SECRET must be at least 32 characters.');
   } else warn('TRIAL_CARD_SECRET is not set: trials cannot check a card, so self sign-up stays off.');
+  // The Content Security Policy on the screens and the API (docs/core/boot-hardening.md). Empty
+  // means report. The proxy refuses to start on any other word; this says why first.
+  if (given(env, 'CSP_MODE') && !/^(report|enforce)$/.test(env.CSP_MODE)) bad('CSP_MODE must be report (the default: browsers only report) or enforce (browsers block what the policy does not allow).');
   if (given(env, 'HEALTH_TOKEN') && env.HEALTH_TOKEN.length < 16) bad('HEALTH_TOKEN must be at least 16 characters (it is compared as a secret).');
   // The file store (field uploads) is outside the stack: all of its connection or none.
   const store = ['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY'];

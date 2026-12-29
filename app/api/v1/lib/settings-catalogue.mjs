@@ -49,6 +49,7 @@ export const SETTINGS = Object.freeze({
   // --- addresses -------------------------------------------------------------------
   APP_ORIGIN: S('required', 'https address of the screens and API'),
   CORS_ORIGIN: S('optional', 'one https origin; unset = APP_ORIGIN; never * in production'),
+  CSP_MODE: S('optional', "report (default) or enforce: the Content Security Policy is only reported, or enforced; any other word stops the server outside development. deploy/compose.yml gives the proxy the same value"),
   PUBLIC_BASE_URL: S('wanted', 'address written into emails and shared links'),
 
   // --- sign-in ---------------------------------------------------------------------

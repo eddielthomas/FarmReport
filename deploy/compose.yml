@@ -79,6 +79,9 @@ x-app-env: &app-env
   TRIAL_CARD_SECRET: ${TRIAL_CARD_SECRET:-}
   # Lets a monitor that sends X-Health-Token see why /readyz says not ready.
   HEALTH_TOKEN: ${HEALTH_TOKEN:-}
+  # report (default) or enforce: the API's own Content-Security-Policy header. The screens'
+  # comes from the proxy, which is given the same setting (docs/core/boot-hardening.md).
+  CSP_MODE: ${CSP_MODE:-report}
   # The file store for field uploads: an S3-compatible service outside this stack, or
   # nothing. Unset, uploads are unavailable and /readyz does not ask it; set, the API
   # refuses to start without its keys and /readyz needs it to answer.
@@ -315,6 +318,9 @@ services:
       APP_DOMAIN: ${APP_DOMAIN}
       AUTH_DOMAIN: ${AUTH_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+      # report (default) or enforce: picks the Content-Security-Policy snippet in the Caddyfile.
+      # Any other word and Caddy refuses to start. Switching to enforce is the owner's decision.
+      CSP_MODE: ${CSP_MODE:-report}
     ports:
       - "80:80"
       - "443:443"
