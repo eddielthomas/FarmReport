@@ -8,7 +8,13 @@
 // =============================================================================
 
 // Starting values, our own choices (docs/features/structures.md):
-export const MAX_ACRES = 20_000;   // a larger outline asks the maps for too much at once; refused, not cut short
+// Buildings come from our own table, so their limit is ours to set: measured 2026-12-29 in
+// farm_demo_test, a 260,000-acre outline in rural Texas read in 0.5 s cold and the 68,000-acre
+// Ames demo (21,000 buildings) in 0.4 s (docs/features/structures.md). Larger: refused, not cut short.
+export const MAX_ACRES = 250_000;
+// Ponds still ask USGS, an outside service: a larger outline is not asked about, and the
+// panel says so, while its buildings are still listed.
+export const PONDS_MAX_ACRES = 20_000;
 export const MAX_SPAN_DEG = 0.37;  // the same ceiling on the box as the water map uses
 export const LISTED = 100;         // buildings and ponds listed by name and size, largest first; all are counted
 export const OLD_DAYS = 200;       // we look again every 180 days; older than this means looking again failed
@@ -184,11 +190,30 @@ export function summarizePonds(measured, unreadable = 0) {
   };
 }
 
+// USPS code → the state's name, for the page's words. The same list as the loader's
+// (scripts/data/fema-structures.mjs STATES; a unit test keeps them equal).
+export const STATE_NAMES = Object.freeze({
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut',
+  DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois',
+  IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana',
+  NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York',
+  NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania',
+  RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah',
+  VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+  AS: 'American Samoa', GU: 'Guam', MP: 'Northern Mariana Islands', PR: 'Puerto Rico', VI: 'Virgin Islands',
+});
+const named = (codes) => (Array.isArray(codes) ? codes.filter((s) => typeof s === 'string').map((s) => ({ state: s, name: STATE_NAMES[s] ?? s })) : []);
+
 // --- the page's answer --------------------------------------------------------------
 // A stored part is { data, at } | { none: why, at } | { failed: true } | null (not looked up yet).
+// For buildings, { none: 'not_loaded', missing, loaded, at }: a state the outline lies in has no
+// FEMA file loaded yet, so nothing is counted, not even the loaded states' part.
 // `failing` is true when the last look failed and an older answer is still shown.
 export function partView(p, failing, now = Date.now()) {
   if (!p) return { status: 'pending' };
+  if (p.none === 'not_loaded') return { status: 'not_loaded', missing: named(p.missing), loaded: named(p.loaded) };
+  if (p.none === 'too_large') return { status: 'none', why: 'too_large', max_acres: PONDS_MAX_ACRES };
   if (p.none) return { status: 'none', why: p.none };
   if (!p.data) return { status: 'failed' };
   const age = Date.parse(p.at);

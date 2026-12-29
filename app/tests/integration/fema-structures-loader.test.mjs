@@ -57,9 +57,10 @@ after(async () => { try { await stop(); } finally { await src.close(); await rm(
 beforeEach(async () => { src.reset(); src.calls.length = 0; await db.query('DELETE FROM farm.farm_structures'); });
 
 describe('loading a state', () => {
-  test('before any file is loaded, the farm\'s buildings are "not read", never "none"', async () => {
+  test('before any file is loaded, the farm\'s buildings are "not loaded", never "none"', async () => {
     const r = await look();
-    assert.deepEqual([r.status, r.buildings.status, r.ponds.status], ['ok', 'failed', 'ok']);
+    assert.deepEqual([r.status, r.buildings.status, r.ponds.status], ['ok', 'not_loaded', 'ok']);
+    assert.deepEqual(r.buildings.missing, [{ state: 'IA', name: 'Iowa' }]);
     assert.equal(src.sent('buildings').length, 0, 'nobody else is asked instead');
   });
   test('the file goes in, with only the fields we use, and the page reads it', async () => {

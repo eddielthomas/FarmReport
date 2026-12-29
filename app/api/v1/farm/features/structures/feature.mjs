@@ -16,6 +16,11 @@
 // had, and never hides the other. Nothing is fetched while the capability is off or paused, and
 // a changed outline is looked up again at most once every five minutes.
 //
+// A farm up to rules.MAX_ACRES has its buildings read; USGS is asked about ponds only up to
+// rules.PONDS_MAX_ACRES. Buildings in a state whose FEMA file is not loaded are "not loaded"
+// (never "failed", never a partial count): not retried on a clock, but looked up again as
+// soon as every state of the farm has its file (LOADED_NOW).
+//
 // It does not find field edges, tunnels or anything else that is not already on these maps:
 // the page says so. Notes: docs/features/structures.md
 // =============================================================================
@@ -30,6 +35,10 @@ const FLOOR = '5 minutes';   // the least time between two lookups of one farm, 
 const VIEW_WAIT_MS = 8_000;   // the page waits no longer than this; a slow map finishes behind it
 const PARTS = ['buildings', 'ponds'];
 
+// A row whose buildings wait for a state's FEMA file, and every state of the farm now has one.
+const LOADED_NOW = (s) => `(${s}.buildings->>'none' = 'not_loaded' AND ${s}.states IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM unnest(${s}.states) st WHERE NOT EXISTS (SELECT 1 FROM platform.fema_structure_edition e WHERE e.state = st)))`;
+
 // The farm's outline, simplified to about a metre (the maps are far coarser), with what we kept.
 const OUTLINE = `
   WITH o AS (
@@ -41,12 +50,14 @@ const OUTLINE = `
   )
   SELECT md5(ST_AsBinary(t.g)) AS shape, (ST_Area(t.g::geography) / 4046.8564)::float8 AS acres, ST_AsGeoJSON(t.g, 6) AS geojson,
          ST_XMin(t.g)::float8 AS west, ST_YMin(t.g)::float8 AS south, ST_XMax(t.g)::float8 AS east, ST_YMax(t.g)::float8 AS north,
-         s.shape AS had_shape, s.buildings, s.ponds, s.us_share, s.states, s.error, s.next_try_at, s.working_since
+         s.shape AS had_shape, s.buildings, s.ponds, s.us_share, s.states, s.error, s.next_try_at, s.working_since,
+         COALESCE(${LOADED_NOW('s')}, false) AS now_loaded
     FROM t LEFT JOIN farm.farm_structures s ON s.farm_id = $1 AND s.tenant_id = $2
    WHERE NOT ST_IsEmpty(t.g)`;
 const outlineOf = async (c, farmId, tenantId) => (await c.query(OUTLINE, [farmId, tenantId])).rows[0] ?? null;
-// Due: a new outline, the time has come, or (a row from before the county check) never checked.
-const isDue = (o, now = new Date()) => o.had_shape !== o.shape || !o.next_try_at || o.next_try_at <= now || (o.us_share === null && !o.error);
+// Due: a new outline, the time has come, (a row from before the county check) never checked,
+// or the FEMA file its buildings waited for is now loaded.
+const isDue = (o, now = new Date()) => o.had_shape !== o.shape || !o.next_try_at || o.next_try_at <= now || (o.us_share === null && !o.error) || o.now_loaded === true;
 const busy = (o, now = Date.now()) => !!o.working_since && now - o.working_since < BUSY_MS;
 const lookable = (farm, o) => rules.inUS(farm.lat, farm.lon) && o && o.acres <= rules.MAX_ACRES && rules.boxAround(o);
 
@@ -133,7 +144,7 @@ export async function refreshFarm(tenantId, farmId) {
          states = ${same} s.states END, error = ${same} s.error END
        WHERE s.tenant_id = EXCLUDED.tenant_id AND (s.working_since IS NULL OR s.working_since < now() - interval '10 minutes')
          AND (s.started_at IS NULL OR s.started_at <= now() - interval '${FLOOR}')
-         AND (s.shape <> EXCLUDED.shape OR s.next_try_at <= now() OR (s.us_share IS NULL AND s.error IS NULL))
+         AND (s.shape <> EXCLUDED.shape OR s.next_try_at <= now() OR (s.us_share IS NULL AND s.error IS NULL) OR ${LOADED_NOW('s')})
        RETURNING buildings, ponds, us_share, states`, [farmId, tenantId, o.shape]);
     return claim ? { o, box, claim } : 'fresh';
   });
@@ -163,15 +174,23 @@ export async function refreshFarm(tenantId, farmId) {
     if (share < rules.US_SHARE_MIN) { await save(null, null, share, states, null); return 'outside_us'; }
   }
 
-  // 2. The buildings (our copy of FEMA's files) and the ponds (USGS's map).
+  // 2. The buildings (our copy of FEMA's files) and the ponds (USGS's map, not asked about a
+  // farm over PONDS_MAX_ACRES).
   const look = { buildings: (c) => lookBuildings(c, o, box, states), ponds: (c) => lookPonds(c, o, box) };
   const got = {}; const failed = [];
   await Promise.all(PARTS.map(async (part) => {
+    const at = new Date().toISOString();
+    if (part === 'ponds' && !(o.acres <= rules.PONDS_MAX_ACRES)) { got.ponds = { none: 'too_large', at }; return; }
     try {
       const data = await withTenantConn(req, (c) => look[part](c));
       got[part] = { data, at: new Date().toISOString() };
     } catch (e) {
-      if (e instanceof sources.TooMany) { got[part] = { none: 'too_many', at: new Date().toISOString() }; return; }
+      if (e instanceof sources.TooMany) { got[part] = { none: 'too_many', at }; return; }
+      // A state not loaded yet: said as such, unless this outline has buildings kept from
+      // before (a file taken away), which stay shown as a failed look again.
+      if (e instanceof sources.NotLoaded && e.missing?.length && !claim[part]?.data) {
+        got[part] = { none: 'not_loaded', missing: e.missing, loaded: e.loaded, at }; return;
+      }
       failed.push(`${part}: ${String(e?.message ?? e).slice(0, 200)}`);
       // What we had before is still true.
       got[part] = claim[part]?.data || claim[part]?.none ? claim[part] : { failed: true };
