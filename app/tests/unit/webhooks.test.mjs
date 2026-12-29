@@ -219,8 +219,10 @@ describe('keeping the secret', () => {
     const sealed = seal('whsec_abc', key);
     assert.equal(open(sealed, sealKey({ WEBHOOKS_SECRET_KEY: 'x'.repeat(32) })), null);
     const [v, iv, tag, text] = sealed.split('.');
-    assert.equal(open([v, iv, tag, `${text.slice(0, -2)}AA`].join('.'), key), null);
-    assert.equal(open([v, iv, `${tag.slice(0, -2)}AA`, text].join('.'), key), null);
+    // Flip one bit of the bytes, so the part is always changed (writing 'AA' over the end was a no-op when it already ended so).
+    const flip = (part) => { const b = Buffer.from(part, 'base64url'); b[b.length - 1] ^= 1; return b.toString('base64url'); };
+    assert.equal(open([v, iv, tag, flip(text)].join('.'), key), null);
+    assert.equal(open([v, iv, flip(tag), text].join('.'), key), null);
     assert.equal(open(['v2', iv, tag, text].join('.'), key), null);
     for (const bad of ['', 'whsec_abc', 'v1...', null, undefined, 7]) assert.equal(open(bad, key), null, String(bad));
     assert.equal(open(sealed, null), null);
