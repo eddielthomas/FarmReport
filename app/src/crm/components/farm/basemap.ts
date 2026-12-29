@@ -19,14 +19,43 @@ export const IMAGERY_TILES = `${IMAGERY_HOST}/wmts/1.0.0/${IMAGERY_LAYER}/defaul
 export const IMAGERY_MAXZOOM = 15;
 export const IMAGERY_TILE_SIZE = 256;
 
-/** One tile's address, for engines that draw tiles themselves (the 3D views). */
-export function imageryTileUrl(z: number, x: number, y: number): string {
-  return IMAGERY_TILES.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x));
+// ---- our own copy of the EOX tiles (features/eox-tiles, docs/core/eox-tile-cache.md) -------------
+// Off until the owner switches 'eox-tile-cache' on. Then src/crm/features/eox-tiles asks the
+// server once per page and calls setImageryCache(), and every EOX tile below comes from our
+// own origin instead of tiles.maps.eox.at: the same 2016 pictures, the same credit, the same
+// zoom range. Off, or before the answer arrives, or if anything fails: straight from EOX.
+/** Path of our cache's tiles. Its order is z/x/y (EOX's own is z/y/x). */
+export const IMAGERY_CACHE_PATH = '/api/v1/farm/tiles/eox/';
+const CACHE_TEMPLATE_RE = /^(https?:\/\/[^/?#\s]+)?\/api\/v1\/farm\/tiles\/eox\/\{z\}\/\{x\}\/\{y\}\.jpg$/;
+let cacheTemplate: string | null = null;
+
+/** Point every EOX tile at our cache (a template on our own path, ideally absolute), or back at EOX
+ *  with null. Anything that is not our cache's path is refused, and EOX is used. */
+export function setImageryCache(template: string | null): boolean {
+  cacheTemplate = template && CACHE_TEMPLATE_RE.test(template) ? template : null;
+  return cacheTemplate !== null;
 }
 
-/** A MapLibre raster source for the imagery, credit included. */
+/** The EOX tile template the maps use now: our cache when it is on, else EOX itself. */
+export function imageryTiles(): string {
+  return cacheTemplate ?? IMAGERY_TILES;
+}
+
+/** Whether a tile template is the EOX imagery, from EOX or from our cache. */
+export function isImageryTiles(url: string): boolean {
+  return url.startsWith(IMAGERY_HOST) || CACHE_TEMPLATE_RE.test(url);
+}
+
+/** One tile's address, for engines that draw tiles themselves (the 3D views). */
+export function imageryTileUrl(z: number, x: number, y: number): string {
+  return imageryTiles().replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x));
+}
+
+/** A MapLibre raster source for the imagery, credit included. `tiles` is read when MapLibre reads
+ *  the style, not when this is called, so a style built when a page loads (FarmMap, StudioMap) still
+ *  follows the cache switch. */
 export function imageryRasterSource(): { type: 'raster'; tiles: string[]; tileSize: number; maxzoom: number; attribution: string } {
-  return { type: 'raster', tiles: [IMAGERY_TILES], tileSize: IMAGERY_TILE_SIZE, maxzoom: IMAGERY_MAXZOOM, attribution: IMAGERY_ATTRIBUTION };
+  return { type: 'raster', get tiles() { return [imageryTiles()]; }, tileSize: IMAGERY_TILE_SIZE, maxzoom: IMAGERY_MAXZOOM, attribution: IMAGERY_ATTRIBUTION };
 }
 
 export { IMAGERY_ATTRIBUTION, IMAGERY_CREDIT, US_IMAGERY_ATTRIBUTION, US_IMAGERY_CREDIT };
@@ -172,7 +201,7 @@ export interface ImageryMap {
 export function eoxLayerId(style: ReturnType<ImageryMap['getStyle']>): string | null {
   for (const l of style?.layers ?? []) {
     if (l.type !== 'raster' || !l.source || l.source === US_IMAGERY_SOURCE_ID || l.layout?.visibility === 'none') continue;
-    if (style?.sources?.[l.source]?.tiles?.some((t) => t.startsWith(IMAGERY_HOST))) return l.id;
+    if (style?.sources?.[l.source]?.tiles?.some((t) => isImageryTiles(t))) return l.id;
   }
   return null;
 }

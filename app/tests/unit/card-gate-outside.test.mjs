@@ -20,6 +20,7 @@ const CALLS_OUT = /\bfetch\s*\(|=\s*fetch\b|\bhttps?\.request\s*\(|from\s+'node:
 // file (relative to api/v1/farm) -> the capabilities whose access() check runs before it is used.
 const GUARDED = {
   'features/assistant/claude.mjs': ['assistant'],                         // Anthropic
+  'features/eox-tiles/upstream.mjs': ['eox-tile-cache'],                  // EOX satellite tiles (switch checked in its feature.mjs)
   'features/regional-outlook/sources.mjs': ['scan.regional'],             // Drought Monitor, NOAA
   'features/season-weather/power.mjs': ['weather-alerts'],                // NASA POWER
   'features/structures/sources.mjs': ['scan.structures'],                 // USGS, NOAA (buildings are our own copy)
