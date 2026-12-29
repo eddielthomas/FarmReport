@@ -188,14 +188,28 @@ describe('what is missing stays missing', () => {
   });
   test('a failed look again keeps what we had, with its date', async () => {
     const first = await look();
-    await due(); src.down.ponds = true; await loaded(db, 'IA', null);
+    await due(); src.down.ponds = true;
     const r = await look();
-    assert.deepEqual([r.buildings.status, r.buildings.count, r.buildings.at, r.buildings.retrying], ['ok', 3, first.buildings.at, true]);
-    assert.deepEqual([r.ponds.status, r.ponds.count, r.ponds.retrying], ['ok', 2, true]);
+    assert.deepEqual([r.buildings.status, r.buildings.count, r.buildings.retrying], ['ok', 3, false]);
+    assert.deepEqual([r.ponds.status, r.ponds.count, r.ponds.at, r.ponds.retrying], ['ok', 2, first.ponds.at, true]);
     assert.equal(asked('places'), 1, 'where the farm is was known already');
-    src.reset(); await loaded(db, 'IA'); await due();
+    src.reset(); await due();
     const back = await look();
     assert.deepEqual([back.buildings.retrying, back.ponds.retrying], [false, false]);
+  });
+  test('a count kept from before, in states not loaded now, is replaced by "not loaded", never shown as current', async () => {
+    // As a real row looked: a zero from the Esri map before our copy, then failing hourly.
+    src.counties = [{ state: 'KS', box: [-94.2, 41.8, -93.68, 42.3] }, { state: 'NE', box: [-93.68, 41.8, -93.4, 42.3] }];
+    await loaded(db, 'NE', null);   // an earlier test loads it
+    await look();
+    const shape = (await kept()).shape;
+    await db.query(`UPDATE farm.farm_structures SET buildings = $2::jsonb, error = 'buildings: no FEMA buildings file is loaded for KS, NE', next_try_at = now()
+      WHERE farm_id = $1`, [farm, JSON.stringify({ at: new Date(Date.now() - 3 * 86_400_000).toISOString(), data: { count: 0, by_kind: [], largest: [], unsized: 0, unplaced: 0, imaged_to: null, total_sqft: null, imaged_from: null } })]);
+    await unfloor();
+    const r = await look();
+    assert.deepEqual(r.buildings, { status: 'not_loaded', missing: [{ state: 'KS', name: 'Kansas' }, { state: 'NE', name: 'Nebraska' }], loaded: [] });
+    const k = await kept();
+    assert.deepEqual([k.shape, k.error, k.states], [shape, null, ['KS', 'NE']]);
   });
   test('an answer kept far longer than we look again is called old', async () => {
     await look();

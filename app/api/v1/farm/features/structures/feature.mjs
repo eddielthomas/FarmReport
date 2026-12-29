@@ -186,9 +186,10 @@ export async function refreshFarm(tenantId, farmId) {
       got[part] = { data, at: new Date().toISOString() };
     } catch (e) {
       if (e instanceof sources.TooMany) { got[part] = { none: 'too_many', at }; return; }
-      // A state not loaded yet: said as such, unless this outline has buildings kept from
-      // before (a file taken away), which stay shown as a failed look again.
-      if (e instanceof sources.NotLoaded && e.missing?.length && !claim[part]?.data) {
+      // A state not loaded yet: said as such, and an older answer is dropped. It came from a
+      // source we no longer read (Esri, before our copy) or from a file since taken away, so
+      // it can no longer be looked at again, and a count kept from it would read as current.
+      if (e instanceof sources.NotLoaded && e.missing?.length) {
         got[part] = { none: 'not_loaded', missing: e.missing, loaded: e.loaded, at }; return;
       }
       failed.push(`${part}: ${String(e?.message ?? e).slice(0, 200)}`);
