@@ -125,6 +125,36 @@ owner or a lawyer; they are listed in "Decisions" below.
 | Only hashes of session and report-link codes | `middleware/session.mjs:22`, `:46-48`; `farm/report-share.mjs:9` |
 | Not SOC 2 audited | `company.html:160`, `:292` (existing public wording) |
 
+## Addresses: only inside the account's area
+
+**Owner rule, 2026-12-29:** "For farming, address data only inside the area the user sets up the account for; none outside it." Audited and implemented on 2026-12-29 (branch `wave20/address-rule`).
+
+**The account's area, in code** (`api/v1/farm/account-area.mjs`, `pointInAccountArea`): the land the account has put into Report.Farm, read as the signed-in person under row-level security:
+
+- each farm's outline (`farm.farm_profile.boundaries`), or its scan box (`aoi_*`) when it has no outline yet;
+- each parcel and each zone;
+- each sourcing region the account has drawn (`farm.sourcing_region.geom`).
+
+There is no margin. Someone limited to one supplier has only that supplier's land. Sign-up records no country, state or region, so a new account has **no area until its first farm is saved**; until then every point counts as outside.
+
+**Onboarding.** Find my farm runs before the farm exists, so a strict "inside only" would leave a new account with nothing. The narrowest reading that keeps it working is this: a lookup made to set up a farm may return **where** the place is (point, box or outline, which becomes the farm being created), but never its **address** unless the place is already inside the area. Only people who may set up a farm (`farm.profile.write` or `farm:onboard`) may look up; viewers are refused (403). A dropped pin outside the area is not looked up at all; the screen gives a square at the pin to trace from. Drawing and importing a boundary are unchanged.
+
+| Touch point | Address data it touches | Inside or outside the area | Change made (2026-12-29) |
+|---|---|---|---|
+| Find my farm, pin (`GET /farm/geo/reverse`, `api/v1/farm/geocoder.mjs`) | the place and address at a point, from our Nominatim | could be anywhere | Owners and managers only. A pin outside the area is never sent. An answer naming a place outside it is dropped (`withheld: outside_account_area`). The browser draws a plain pin square (`src/crm/lib/gateway-parcel.ts`) |
+| Find my farm, typed address (`GET /farm/geo/search`) | the address the person typed; Nominatim's full address text and location | the farm being set up: usually outside until saved | Owners and managers only. The location is kept. `display_name` only when the place is inside, otherwise removed (`withheld: address_outside_account_area`). Re-applied to cached answers |
+| Parcel lookup through AlphaGeo (`/farm/gw/parcel`, `/farm/gw/parcel-by-address`, `api/v1/farm/gateway.mjs` `parcelPost`) | `addressAtPoint`, `twinSeed.config.address`, any site address or `PROP_*` on the parcel | could be anywhere | Owners and managers only. The outline is kept. Every address-carrying key, at any depth, is removed unless the pin and the parcel's middle are inside (`address_withheld: true`). An unreadable answer is not passed on |
+| FEMA USA Structures, our copy (`platform.fema_structure`) | none: six fields and the footprint | n/a | Confirmed: no `PROP_*` or `POP_*` loaded (loader, converter and table); unit test added. The rule for the coming gateway service is recorded in `docs/features/structures.md` |
+| Supplier import (`features/supplier-import`) | an "address" or "zip" column in a customer's file | supplier farms | Confirmed: unknown columns are not read; only their names are said to be unused. Unit test added. No change |
+| Land report for land you do not run (`report.land`) | none: outline to USDA, "near" as coordinates | n/a | Confirmed: no geocoding, no address. Unit test added. No change |
+| Inherited sales screens: organisations (`sales.organization.address`, `/crm/organizations`), leads (`sales.lead.location`, `/sales/leads`) | company and lead addresses typed by Report.Farm staff | Report.Farm's own selling, not farming | Not open to farm roles: owner, manager and viewer get 403 (integration test). No change |
+| Field app (`field.html`; `/field/jobs`, `JobsTab.tsx`, `JobSheet.tsx`) | a job's point (lat/lon); the screens print `address` only if a record has one | n/a | Jobs carry no address column (`field/jobs.mjs` `COLS`), so none is shown. The findings list reads `/api/detections`, an inherited relay for platform administrators only (`server.mjs`), which may carry an `address`; staff only, not changed |
+| Exports and reports | farm, zone and report contents | the account's own land | No report or export reads an address; the data export holds no address. Nothing to change |
+
+**Tests.** `tests/unit/account-area.test.mjs` (address keys, cleaning at any depth, where an answer is, FEMA, supplier import, land report, the permission). `tests/unit/geocoder.test.mjs`, "the address rule" (a pin outside never sent, an answer outside dropped, a search outside without its address, cache, a failed check). `tests/integration/address-rule.test.mjs` (the area from the database, a new account with no area, saving a first farm, someone limited to one supplier, another account, the parcel relay with every kind of address field, viewers refused, sales screens refused).
+
+**Not covered.** The AlphaGeo gateway still receives the typed address or pin for a parcel lookup; that is sending, not showing, and is listed under "Who receives data". What the gateway keeps is the gateway's to answer. Platform-staff screens (`/api/*` legacy relays, staff CRM) are outside this rule.
+
 ## Public data we use and what we send
 
 **DRAFT: wording for the owner to approve.** Asked for by the gateway plan, item R1. Written

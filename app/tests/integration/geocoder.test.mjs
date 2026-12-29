@@ -8,6 +8,8 @@ import http from 'node:http';
 const harness = await import('./harness.mjs');
 const { start, stop, login, fakePort } = harness;
 const GEO_PORT = fakePort(11); const APP_PORT = fakePort(12);
+// demo-buyer's farm is in central Iowa (-93.75..-93.55, 41.95..42.10): pins below are inside it,
+// since a pin outside the account's area is never looked up (tests/integration/address-rule.test.mjs).
 // Before the geocoder is first used (it reads these when it starts).
 process.env.NOMINATIM_URL = `http://127.0.0.1:${GEO_PORT}`;
 process.env.NOMINATIM_PER_MINUTE = '20';
@@ -81,7 +83,7 @@ describe('address lookup through our own geocoder', () => {
   });
 
   test('nothing about the visitor reaches the geocoder', async () => {
-    await call(owner, '/farm/geo/reverse?lat=41.5&lon=-93.5', { cookie: 'session=abc', 'x-forwarded-for': '203.0.113.9' });
+    await call(owner, '/farm/geo/reverse?lat=42.0&lon=-93.65', { cookie: 'session=abc', 'x-forwarded-for': '203.0.113.9' });
     const h = geo.calls[0].headers;
     assert.equal(h.authorization, undefined);
     assert.equal(h.cookie, undefined);
@@ -91,11 +93,11 @@ describe('address lookup through our own geocoder', () => {
   });
 
   test('a pin: rounded to six places, and a repeat is answered from the cache', async () => {
-    const a = await call(owner, '/farm/geo/reverse?lat=41.60000049&lon=-93.6');
+    const a = await call(owner, '/farm/geo/reverse?lat=42.00000049&lon=-93.6');
     assert.equal(a.status, 200, a.text);
     assert.equal(geo.calls[0].path, '/reverse');
-    assert.deepEqual([geo.calls[0].query.get('lat'), geo.calls[0].query.get('lon')], ['41.6', '-93.6']);
-    const b = await call(owner, '/farm/geo/reverse?lat=41.6&lon=-93.6');
+    assert.deepEqual([geo.calls[0].query.get('lat'), geo.calls[0].query.get('lon')], ['42', '-93.6']);
+    const b = await call(owner, '/farm/geo/reverse?lat=42.0&lon=-93.6');
     assert.equal(b.json.data.cached, true);
     assert.equal(geo.calls.length, 1);
   });
@@ -116,7 +118,7 @@ describe('address lookup through our own geocoder', () => {
     geo.answer = (u) => (u.pathname === '/search' ? [200, []] : [200, { error: 'Unable to geocode' }]);
     const s = await call(owner, '/farm/geo/search?q=Nowhere%20at%20all');
     assert.deepEqual([s.status, s.json.data.place], [200, null]);
-    const r = await call(owner, '/farm/geo/reverse?lat=0.5&lon=0.5');
+    const r = await call(owner, '/farm/geo/reverse?lat=42.05&lon=-93.7');
     assert.deepEqual([r.status, r.json.data.place], [200, null]);
   });
 

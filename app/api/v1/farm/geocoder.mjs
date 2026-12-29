@@ -10,8 +10,21 @@
 //   GET /farm/geo/reverse?lat=<lat>&lon=<lon>  the place at a dropped pin
 //
 // Signed-in only, and behind the 'auto-trace' capability like the rest of Find my farm
-// (platform/catalogue.mjs ROUTES). Each account may make NOMINATIM_PER_MINUTE lookups a
-// minute (30); repeated lookups are answered from a short cache (10 minutes, per account).
+// (platform/catalogue.mjs ROUTES). Only people who may set up a farm (farm.profile.write or
+// farm:onboard: owners and managers) may look up: Find my farm is part of setting one up.
+// Each account may make NOMINATIM_PER_MINUTE lookups a minute (30); repeated lookups are
+// answered from a short cache (10 minutes, per account).
+//
+// The address rule (owner, 2026-12-29: address data only inside the area the account is
+// set up for; farm/account-area.mjs says what that area is):
+//   reverse  a pin outside the account's area is not sent to the geocoder at all; an answer
+//            naming a place outside it is dropped. Either way: place null and
+//            withheld 'outside_account_area', and the screen makes a square at the pin.
+//   search   finds where a farm being set up is, so it still answers with the place's point,
+//            box or outline; its address text (display_name) only when the place is inside
+//            the area, otherwise removed (withheld 'address_outside_account_area').
+// The rule is applied after the cache too, so an answer kept from before the area changed
+// follows today's area.
 //
 // Where the lookups go (geocoderMode):
 //   own     NOMINATIM_URL is set: always, in every environment.
@@ -29,6 +42,7 @@
 
 import { send } from '../http.mjs';
 import { isDevelopment } from '../lib/hardening.mjs';
+import { placePoint, withoutAddresses } from './account-area.mjs';
 
 export const PUBLIC_NOMINATIM = 'https://nominatim.openstreetmap.org';
 const PUBLIC_HOST = 'nominatim.openstreetmap.org';
@@ -222,12 +236,18 @@ export function makeGeocoder({ env = process.env, fetchImpl = (...a) => fetch(..
   const limiter = makeLimiter({ perMinute: perMinuteFrom(env), now });
   const spacer = makeSpacer({ now, ...(sleep ? { sleep } : {}) });
 
-  async function lookup(tenantId, q) {
+  // area(lat, lon) → Promise<boolean>: inside the asking account's area. Without one, nothing is inside.
+  async function lookup(tenantId, q, { area = async () => false } = {}) {
     const cfg = geocoderMode(env);
     if (cfg.mode === 'off') return { status: 503, body: { success: false, error: 'geocoder_unconfigured', message: UNCONFIGURED_MESSAGE } };
+    const inside = async (pt) => { try { return pt != null && (await area(pt.lat, pt.lon)) === true; } catch (err) {
+      console.warn('[geo] account area check failed:', err?.message ?? err); return false; } };
+    if (q.kind === 'reverse' && !(await inside({ lat: q.lat, lon: q.lon }))) {
+      return { status: 200, body: { success: true, data: { place: null, withheld: 'outside_account_area' } } };
+    }
     const key = `${tenantId}\n${q.kind}\n${q.kind === 'search' ? q.q.toLowerCase() : `${q.lat},${q.lon}`}`;
     const hit = cache.get(key);
-    if (hit !== undefined) return { status: 200, body: { success: true, data: { place: hit, cached: true } } };
+    if (hit !== undefined) return { status: 200, body: { success: true, data: { ...(await addressRule(q.kind, hit, inside)), cached: true } } };
     const lim = limiter(String(tenantId));
     if (!lim.ok) return { status: 429, body: { success: false, error: 'geo_rate_limited', retry_after: lim.retryAfter, message: BUSY_MESSAGE } };
     if (cfg.mode === 'public' && !(await spacer())) {
@@ -248,9 +268,22 @@ export function makeGeocoder({ env = process.env, fetchImpl = (...a) => fetch(..
       return { status: 502, body: { success: false, error: 'geocoder_unavailable', message: UNAVAILABLE_MESSAGE } };
     }
     cache.set(key, place);
-    return { status: 200, body: { success: true, data: { place } } };
+    return { status: 200, body: { success: true, data: await addressRule(q.kind, place, inside) } };
   }
   return { lookup, cache };
+}
+
+/**
+ * The address rule on one answer. → { place } or { place, withheld }.
+ * inside(point) → Promise<boolean>. See the header and farm/account-area.mjs.
+ */
+export async function addressRule(kind, place, inside) {
+  if (!place) return { place: null };
+  const at = placePoint(place);
+  if (await inside(at)) return { place };
+  if (kind === 'reverse') return { place: null, withheld: 'outside_account_area' };
+  const kept = withoutAddresses(place);
+  return kept.lat || kept.geojson ? { place: kept, withheld: 'address_outside_account_area' } : { place: null, withheld: 'address_outside_account_area' };
 }
 
 let shared;
@@ -260,8 +293,10 @@ const geocoder = () => (shared ??= makeGeocoder());
 // The rules above are pure (unit tested without a database); the permission check is not.
 async function answer(req, res, q) {
   const { farmGate } = await import('./gate.mjs');
-  if (!farmGate(req, res, 'farm.profile.read', 'farm:view')) return;
-  const r = await geocoder().lookup(req.tenant?.id ?? 'none', q);
+  if (!farmGate(req, res, 'farm.profile.write', 'farm:onboard')) return;
+  const { pointInAccountArea } = await import('./account-area.mjs');
+  const area = async (lat, lon) => (await pointInAccountArea(req, lat, lon)).inside;
+  const r = await geocoder().lookup(req.tenant?.id ?? 'none', q, { area });
   if (r.status === 429) res.setHeader?.('retry-after', String(r.body.retry_after));
   send(res, r.status, r.body);
 }

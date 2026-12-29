@@ -5,7 +5,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   geocoderMode, geocoderBase, geocoderStartupProblems, publicUserAgent, checkQuery, checkPoint, upstreamUrl,
-  trimPlace, makeCache, makeLimiter, makeSpacer, makeGeocoder, PUBLIC_NOMINATIM, LIMITS, UNCONFIGURED_MESSAGE,
+  trimPlace, makeCache, makeLimiter, makeSpacer, makeGeocoder, addressRule, PUBLIC_NOMINATIM, LIMITS, UNCONFIGURED_MESSAGE,
 } from '../../api/v1/farm/geocoder.mjs';
 import { startupProblems, DEV_ONLY } from '../../api/v1/lib/hardening.mjs';
 
@@ -145,6 +145,7 @@ describe('the cache, the limit and the spacing', () => {
 
 describe('a lookup', () => {
   const own = { NODE_ENV: 'production', NOMINATIM_URL: 'http://nominatim:8080' };
+  const IN = { area: async () => true };   // every point inside the account's area
   test('off: a 503 with words for people, and nothing is sent', async () => {
     const s = stand(); const g = makeGeocoder({ env: { NODE_ENV: 'production' }, fetchImpl: s.fetchImpl });
     const r = await g.lookup('t1', { kind: 'search', q: 'Ames' });
@@ -156,11 +157,11 @@ describe('a lookup', () => {
   });
   test('own server: asked once, the answer trimmed and kept for the same account', async () => {
     const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
-    const a = await g.lookup('t1', { kind: 'search', q: 'Ames Iowa' });
+    const a = await g.lookup('t1', { kind: 'search', q: 'Ames Iowa' }, IN);
     assert.equal(a.status, 200);
     assert.equal(a.body.data.place.display_name, 'Farm Lane, Ames, Iowa');
     assert.equal(a.body.data.place.osm_id, undefined);
-    const b = await g.lookup('t1', { kind: 'search', q: 'AMES IOWA' });
+    const b = await g.lookup('t1', { kind: 'search', q: 'AMES IOWA' }, IN);
     assert.equal(b.body.data.cached, true);
     assert.equal(s.calls.length, 1);
     assert.equal(s.calls[0].url.origin, 'http://nominatim:8080');
@@ -170,7 +171,7 @@ describe('a lookup', () => {
   });
   test('nothing about the visitor goes out: no cookie, no sign-in, no address', async () => {
     const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
-    await g.lookup('t1', { kind: 'reverse', lat: 41.6, lon: -93.6 });
+    await g.lookup('t1', { kind: 'reverse', lat: 41.6, lon: -93.6 }, IN);
     assert.deepEqual(Object.keys(s.calls[0].init.headers).sort(), ['accept', 'user-agent']);
   });
   test('over the limit: 429 with when to try again, and nothing is sent', async () => {
@@ -197,9 +198,9 @@ describe('a lookup', () => {
   });
   test('no place found is an answer (null), and is kept', async () => {
     const s = stand(() => ({ status: 200, body: { error: 'Unable to geocode' } })); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
-    const r = await g.lookup('t1', { kind: 'reverse', lat: 0, lon: 0 });
+    const r = await g.lookup('t1', { kind: 'reverse', lat: 0, lon: 0 }, IN);
     assert.deepEqual([r.status, r.body.data.place], [200, null]);
-    await g.lookup('t1', { kind: 'reverse', lat: 0, lon: 0 });
+    await g.lookup('t1', { kind: 'reverse', lat: 0, lon: 0 }, IN);
     assert.equal(s.calls.length, 1);
   });
   test('development on the public server: spaced one a second, identified, its own address', async () => {
@@ -210,5 +211,77 @@ describe('a lookup', () => {
     assert.deepEqual(at.map((t) => t - at[0]), [0, 1000, 2000]);
     assert.equal(s.calls[0].url.origin, PUBLIC_NOMINATIM);
     assert.equal(s.calls[0].init.headers['user-agent'], 'Report.Farm development (ops@report.farm)');
+  });
+});
+
+// The owner's rule (2026-12-29): address data only inside the area the account is set up
+// for. The area itself is read from the database (farm/account-area.mjs); here it is a box.
+describe('the address rule', () => {
+  const own = { NODE_ENV: 'production', NOMINATIM_URL: 'http://nominatim:8080' };
+  // The account's area: a box around central Iowa (the demo farm's), nothing else.
+  const box = { w: -93.75, s: 41.95, e: -93.55, n: 42.10 };
+  const area = async (lat, lon) => lon >= box.w && lon <= box.e && lat >= box.s && lat <= box.n;
+  const OUTSIDE = [{ display_name: '9 Other Road, Lincoln, Nebraska', lat: '40.81', lon: '-96.70', boundingbox: ['40.80', '40.82', '-96.71', '-96.69'],
+    geojson: { type: 'Polygon', coordinates: [[[-96.71, 40.80], [-96.69, 40.80], [-96.69, 40.82], [-96.71, 40.80]]] } }];
+
+  test('a pin outside the area is not sent to the geocoder, and no address comes back', async () => {
+    const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const r = await g.lookup('t1', { kind: 'reverse', lat: 40.81, lon: -96.7 }, { area });
+    assert.deepEqual([r.status, r.body.data.place, r.body.data.withheld], [200, null, 'outside_account_area']);
+    assert.equal(s.calls.length, 0);
+  });
+  test('an account with no area yet: a pin is never looked up', async () => {
+    const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const r = await g.lookup('t1', { kind: 'reverse', lat: 42.03, lon: -93.62 });
+    assert.equal(r.body.data.place, null);
+    assert.equal(s.calls.length, 0);
+  });
+  test('a pin inside whose answer names a place outside: the answer is dropped', async () => {
+    const s = stand(() => ({ status: 200, body: OUTSIDE[0] })); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const r = await g.lookup('t1', { kind: 'reverse', lat: 42.0, lon: -93.6 }, { area });
+    assert.equal(s.calls.length, 1);
+    assert.deepEqual([r.body.data.place, r.body.data.withheld], [null, 'outside_account_area']);
+    assert.doesNotMatch(JSON.stringify(r.body), /Other Road|Lincoln/);
+  });
+  test('a pin inside, a place inside: the address is shown', async () => {
+    const s = stand(() => ({ status: 200, body: PLACE[0] })); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const r = await g.lookup('t1', { kind: 'reverse', lat: 42.03, lon: -93.62 }, { area });
+    assert.equal(r.body.data.place.display_name, 'Farm Lane, Ames, Iowa');
+    assert.equal(r.body.data.withheld, undefined);
+  });
+  test('a search finding a place outside: where it is, but never its address', async () => {
+    const s = stand(() => ({ status: 200, body: OUTSIDE })); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const r = await g.lookup('t1', { kind: 'search', q: '9 Other Road Lincoln' }, { area });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.withheld, 'address_outside_account_area');
+    assert.equal(r.body.data.place.display_name, undefined);
+    assert.deepEqual([r.body.data.place.lat, r.body.data.place.lon], ['40.81', '-96.70']);
+    assert.deepEqual(r.body.data.place.geojson, OUTSIDE[0].geojson);
+    assert.doesNotMatch(JSON.stringify(r.body), /Other Road|Lincoln|Nebraska/);
+  });
+  test('a search finding a place inside: its address is shown', async () => {
+    const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const r = await g.lookup('t1', { kind: 'search', q: 'Farm Lane Ames' }, { area });
+    assert.equal(r.body.data.place.display_name, 'Farm Lane, Ames, Iowa');
+  });
+  test('a kept answer follows today\'s area, not the one it was kept under', async () => {
+    const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    await g.lookup('t1', { kind: 'search', q: 'Farm Lane Ames' }, { area });
+    const later = await g.lookup('t1', { kind: 'search', q: 'Farm Lane Ames' }, { area: async () => false });
+    assert.equal(later.body.data.cached, true);
+    assert.equal(later.body.data.place.display_name, undefined);
+    assert.equal(s.calls.length, 1);
+  });
+  test('the area check failing counts as outside', async () => {
+    const s = stand(); const g = makeGeocoder({ env: own, fetchImpl: s.fetchImpl });
+    const broken = { area: async () => { throw new Error('database down'); } };
+    assert.equal((await g.lookup('t1', { kind: 'reverse', lat: 42.03, lon: -93.62 }, broken)).body.data.place, null);
+    assert.equal((await g.lookup('t1', { kind: 'search', q: 'Farm Lane Ames' }, broken)).body.data.place.display_name, undefined);
+    assert.equal(s.calls.length, 1, 'only the search was sent');
+  });
+  test('addressRule: a place with no point and no outline left is no place', async () => {
+    assert.deepEqual(await addressRule('search', null, async () => true), { place: null });
+    assert.deepEqual(await addressRule('search', { display_name: 'x', lat: '1', lon: '1' }, async () => false),
+      { place: { lat: '1', lon: '1' }, withheld: 'address_outside_account_area' });
   });
 });
