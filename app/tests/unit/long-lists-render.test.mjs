@@ -47,6 +47,9 @@ const growth = (i, compared) => ({
   band: null, position: compared ? ['below', 'within', 'above'][i % 3] : null, by: compared ? (i % 5) / 10 : null, fromLow: null, toHigh: null,
   crop: null, curve: [], series: [], headline: 'Headline.', notes: [],
 });
+// Regional trends: what a farm adds (newest first, as the server sends it), and an area's groups (by crop name).
+const regionalRule = { min_farms: 5, min_customers: 3, max_top_share: 0.5, months: 12, bands: ['5 to 9', '10 to 19', '20 to 49', '50 or more'] };
+const regionalArea = { id: 'area-1', name: 'Area', kind: 'district', acres: 1000, created_at: '2026-12-01T00:00:00Z' };
 
 /**
  * file: the component's source (for the coverage check below). get(m): the component.
@@ -110,6 +113,20 @@ const LISTS = [
     items: muddled((i) => ({ zone_id: `z${i}`, name: name(i), flag: [true, null, false][i % 3], window: [], result: { state: 'shown', observation: 'Observed.' } })),
     seed: (qc, zones) => qc.setQueryData(['farm', 'persistence-iq', FARM], { origin: 'observed', as_of: '2026-12-01', history_from: null, zones, rule: { deficit: -0.05, window_days: 60, count: 4, need: 3, min_peers: 3 } }),
     expect: (xs) => sortBy(xs, (z) => [z.flag === true ? 0 : z.flag === null ? 1 : 2]) },
+  { id: 'regional trends: what this farm adds (server order)', file: 'features/regional-intel/SharePanel.tsx', get: (m) => m.regional.farmPanels[0].Panel, noun: 'numbers', nm: (a) => a.crop_name,
+    items: muddled((i) => ({ month: '2026-12-01', crop: `crop-${i}`, crop_name: name(i), stage: 'mid', stage_name: 'Full cover', metric: 'greenness', value: 0.5, acres: 10, zones: 1, support: 1 })),
+    seed: (qc, adds) => qc.setQueryData(['farm', 'regional-share', FARM], {
+      state: 'given', current_version: 'r1-draft', live: { version: 'r1-draft', given_at: '2026-12-01T00:00:00Z', given_by: 'Owner' }, history: [], data_agreement: true,
+      adds, agreement_text: { version: 'r1-draft', draft: true, title: 'Title.', paragraphs: [] }, rule: regionalRule }),
+    expect: (xs) => xs },
+  { id: 'regional trends: crops and stages of a measure (server order)', file: 'features/regional-intel/TrendsPage.tsx', get: (m) => m.regional.views[0].View, noun: 'crops and stages',
+    nm: (g) => g.crop_name, props: () => ({}),
+    items: muddled((i) => ({ metric: 'greenness', crop: `crop-${i}`, crop_name: name(i), stage: 'mid', stage_name: 'Full cover', months: [{ month: '2026-12-01', farms: '5 to 9', low: 0.4, middle: 0.5, high: 0.6 }] })),
+    seed: (qc, groups) => {
+      qc.setQueryData(['farm', 'regional-intel', 'areas'], { areas: [regionalArea], rule: regionalRule });
+      qc.setQueryData(['farm', 'regional-intel', 'area', regionalArea.id], { area: regionalArea, groups, rule: regionalRule, wording_draft: true });
+    },
+    expect: (xs) => xs },
   { id: 'season comparison: compared', file: 'features/report-growth/index.tsx', get: (m) => m.growth.farmPanels[0].Panel,
     items: muddled((i) => growth(i, true)), seed: (qc, zones) => qc.setQueryData(['farm', 'report-growth', FARM], growthBody(zones)),
     expect: (xs) => sortBy(xs, (z) => [{ below: 0, within: 1, above: 2 }[z.position], z.by]) },
@@ -170,6 +187,7 @@ const ENTRY = `
   export { default as ground } from '@crm/features/ground-iq/index.tsx';
   export { default as thermal } from '@crm/features/thermal-iq/index.tsx';
   export { default as persistence } from '@crm/features/persistence-iq/index.tsx';
+  export { default as regional } from '@crm/features/regional-intel/index.tsx';
   export { default as growth } from '@crm/features/report-growth/index.tsx';
   export { default as sensors } from '@crm/features/sensor-disagreement/index.tsx';
   export { default as water } from '@crm/features/water-iq/index.tsx';
