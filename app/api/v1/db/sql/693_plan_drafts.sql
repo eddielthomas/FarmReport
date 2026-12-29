@@ -15,8 +15,10 @@
 --      already in the plan: change-alerts -> zone-rules -> crop-health -> scan.optical, and
 --      crop-health -> scan.optical.
 --   5. Radar moves from Basic to Pro: scan.radar and report.flood leave Basic. Pro,
---      Business and Buyer keep them. The migration stops if anything left in Basic needs
---      either of them.
+--      Business and Buyer keep them. A warning is raised if anything left in Basic needs
+--      either of them (tests/integration/plan-drafts-693.test.mjs checks there is none). Not an
+--      error: a run with only some features' migrations (FARM_FEATURES_ONLY) can still have
+--      older dependencies, such as water-map's before 525 moved it off radar.
 -- Only draft plans change: approved versions never do. Nothing is switched on, no plan is
 -- approved and no price changes. Safe to re-run.
 -- =============================================================================
@@ -69,6 +71,6 @@ BEGIN
     SELECT n.root, d FROM need n JOIN platform.capability k ON k.id = n.id, unnest(k.depends_on) d)
   SELECT string_agg(DISTINCT root, ', ') INTO bad FROM need WHERE id IN ('scan.radar', 'report.flood') AND root <> id;
   IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '693: Basic still has % that needs radar', bad;
+    RAISE WARNING '693: Basic still has % that needs radar', bad;
   END IF;
 END $$;

@@ -136,11 +136,18 @@ describe('693', () => {
     assert.ok((await inPlan('buyer')).includes('fix-check'));
   });
 
-  test('it stops if something left in Basic needs radar', async () => {
+  test('it warns if something left in Basic needs radar, and says nothing otherwise', async () => {
+    const run = async () => {
+      const c = await harness.db.connect(); const said = [];
+      c.on('notice', (n) => said.push(n.message));
+      try { await c.query(await readFile(SQL, 'utf8')); } finally { c.release(); }
+      return said.filter((m) => m.startsWith('693:'));
+    };
+    assert.deepEqual(await run(), []);
     await all(`INSERT INTO platform.capability (sort, id, kind, name, summary, depends_on) VALUES (999, 'test.needs-radar', 'feature', 'x', 'x', '{report.flood}')`);
     await all(`INSERT INTO platform.plan_capability (plan_version_id, capability_id)
                SELECT id, 'test.needs-radar' FROM platform.plan_version WHERE plan_key = 'starter' AND status = 'draft'`);
-    await assert.rejects(harness.db.query(await readFile(SQL, 'utf8')), /Basic still has test\.needs-radar/);
+    assert.deepEqual(await run(), ['693: Basic still has test.needs-radar that needs radar']);
     await all(`DELETE FROM platform.capability WHERE id = 'test.needs-radar'`);
   });
 

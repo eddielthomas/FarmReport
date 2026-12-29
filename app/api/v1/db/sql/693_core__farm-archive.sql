@@ -3,6 +3,7 @@
 -- -----------------------------------------------------------------------------
 -- DELETE /farm/farms/:id no longer removes the farm. It is marked archived:
 --   status 'archived', archived_at, archived_by, and the status it had (to restore).
+--   A trigger keeps status and archived_at in step for every writer.
 -- An archived farm is hidden from customers everywhere, and so is everything held about
 -- it by farm_id (zones, readings, alerts, schedules, twins and so on), by one RESTRICTIVE
 -- row policy per table, 'farm_archive'. Restrictive policies can only take rows away, so
@@ -24,14 +25,24 @@ ALTER TABLE farm.farm_profile
   ADD COLUMN IF NOT EXISTS archived_by UUID NULL,
   ADD COLUMN IF NOT EXISTS status_before_archive TEXT NULL;
 
--- A farm given the status by hand before this existed counts as archived from then.
+-- status 'archived' and archived_at always agree, whoever writes the row: a farm given the
+-- status by any other door (an older script, a test) is archived from then; one given any
+-- other status is no longer archived. The archive and restore routes set both themselves.
 UPDATE farm.farm_profile SET archived_at = updated_at, status_before_archive = 'active'
  WHERE status = 'archived' AND archived_at IS NULL;
-DO $$ BEGIN
-  ALTER TABLE farm.farm_profile ADD CONSTRAINT farm_profile_archived_ck
-    CHECK ((status = 'archived') = (archived_at IS NOT NULL));
-EXCEPTION WHEN duplicate_object THEN NULL;
+CREATE OR REPLACE FUNCTION farm.farm_archive_in_step() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status = 'archived' AND NEW.archived_at IS NULL THEN
+    NEW.archived_at := now();
+    NEW.status_before_archive := COALESCE(NEW.status_before_archive, 'active');
+  ELSIF NEW.status <> 'archived' AND NEW.archived_at IS NOT NULL THEN
+    NEW.archived_at := NULL; NEW.archived_by := NULL; NEW.status_before_archive := NULL;
+  END IF;
+  RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS farm_archive_in_step ON farm.farm_profile;
+CREATE TRIGGER farm_archive_in_step BEFORE INSERT OR UPDATE OF status, archived_at ON farm.farm_profile
+  FOR EACH ROW EXECUTE FUNCTION farm.farm_archive_in_step();
 CREATE INDEX IF NOT EXISTS farm_profile_archived_idx ON farm.farm_profile (tenant_id) WHERE archived_at IS NOT NULL;
 
 -- The current customer's archived farms, worked out once per statement. Empty when the

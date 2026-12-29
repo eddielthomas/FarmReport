@@ -94,6 +94,16 @@ describe('archiving', () => {
     assert.equal((await one('SELECT status FROM farm.farm_profile WHERE id = $1', [other])).status, 'active');
   });
 
+  test('status and archived_at agree whoever writes the row', async () => {
+    const [x] = await all(`INSERT INTO farm.farm_profile (tenant_id, name, status) VALUES ($1, 'Archived by a script', 'archived')
+                           RETURNING archived_at, status_before_archive`, [tenant]);
+    assert.ok(x.archived_at); assert.equal(x.status_before_archive, 'active');
+    const [y] = await all(`UPDATE farm.farm_profile SET status = 'active' WHERE tenant_id = $1 AND name = 'Archived by a script'
+                           RETURNING archived_at, archived_by, status_before_archive`, [tenant]);
+    assert.deepEqual(y, { archived_at: null, archived_by: null, status_before_archive: null });
+    await all(`DELETE FROM farm.farm_profile WHERE tenant_id = $1 AND name = 'Archived by a script'`, [tenant]);
+  });
+
   test('every farm table that names a farm carries the policy, except reports', async () => {
     const missing = await all(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace AND s.nspname = 'farm'
