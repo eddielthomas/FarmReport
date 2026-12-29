@@ -183,15 +183,16 @@
     <p>The crop water estimate is worked out from the National Weather Service forecast we already hold. It is an estimate, not a measurement, and nothing more is sent for it.</p>
 
     <p>The address you type, or the point you drop, in "Find my farm" goes to our own address lookup, which runs on our servers using OpenStreetMap data. It is not sent to OpenStreetMap, and your IP address is not passed on.</p>
-
     <h3>Services your browser contacts directly</h3>
     <ul>
       <li><b>EOX</b> (Austria) satellite map tiles on our maps. EOX sees your IP address and the part of the map you look at.</li>
-      <li>The <b>U.S. Geological Survey</b> aerial map tiles, on maps of farms in the United States when you zoom in close. USGS sees your IP address and the part of the map you look at.</li>
+      <li>The <b>U.S. Geological Survey</b> aerial map tiles, on maps of farms in the United States when you zoom in close. USGS sees your IP address and the part of the map you look at. Whether a map is in the United States is worked out in your browser from US Census state outlines built into the app; nothing is sent for that.</li>
       <li><b>OpenFreeMap</b> street maps and the font files for map labels. OpenFreeMap sees your IP address and, for street maps, the part of the map you look at.</li>
       <li>The <b>National Weather Service</b> page that opens from "See official warnings" receives the farm's point, rounded to about 1 km, which is in the link.</li>
       <li><b>Google Fonts</b> on our pages, including the app, the sign-in pages and shared report pages, and <b>Cloudflare</b> for the bot check.</li>
     </ul>
+    <p>We have built our own copy of the EOX satellite tiles, but it is not switched on. If we switch it on, your browser gets those tiles from our server instead of from EOX. Our server then asks EOX for each tile once, and sends EOX only which tile it wants, not your IP address or anything about you or your account.</p>
+    <p>Some screens are used only by our own staff, not by customers. They also load street tiles from the OpenStreetMap tile server, height tiles for 3D terrain from the Terrain Tiles collection on Amazon Web Services, globe pictures from unpkg.com, and, if a key is set up, street photo points from Mapillary. These services see the staff member's IP address and, apart from the globe pictures, the part of the map being looked at. Road directions and road lines on those screens are worked out on our own servers. <span class="owner">[Owner: confirm no customer role can open these screens.]</span></p>
 
     <h3>People you choose</h3>
     <p>People in your account, people you give a report link to, and webhook addresses you enter. Our staff can open your account to help you.</p>
