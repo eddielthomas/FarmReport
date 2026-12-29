@@ -585,7 +585,8 @@ test('the migration ships it built, worded honestly, not switched on, and runs t
   assert.ok(!/SET\s+state\s*=|state\s*=\s*'on'/i.test(src), 'it never sets state');
   assert.deepEqual([fresh.built, fresh.state], [true, 'planned']);
   assert.match(fresh.limits_text, /at least 5 farms from at least 3 different customers/);
-  assert.match(fresh.limits_text, /draft/);
+  // 684 called the wording a draft; 694 took that out once the owner approved it (r1).
+  assert.doesNotMatch(fresh.limits_text, /draft|not approved/i);
   await db.query(src);
   const [again] = await all('SELECT built, summary FROM platform.capability WHERE id = $1', [CAP]);
   assert.deepEqual([again.built, again.summary], [true, fresh.summary]);
