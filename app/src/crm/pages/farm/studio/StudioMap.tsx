@@ -29,7 +29,7 @@ import { launchScanJob, scanStartFailureText, scanStartUnknown, SCAN_UNKNOWN_HOL
 type ScanMsg = { text: string; failed?: boolean; hold?: boolean };
 import { ScanJobsRunner } from '@crm/components/farm/studio/ScanJobsRunner';
 import { StudioHeader, TwinSaveNote, useTwinsBlocked, useStudioLayout } from './studio-ui';
-import { studioTools, toolGroup, modeAllowed, phoneToolSplit, type MapToolId } from './studio-layout';
+import { studioTools, toolGroup, modeAllowed, phoneToolSplit, creditClearance, type MapToolId } from './studio-layout';
 import { rowObject, ROW_NONE_REASON, pathLengthM, lengthWords } from './studio-draw';
 import { useCanEditStudio } from '@crm/lib/studio-sync';
 import { recordDetails, detailsWords } from '@crm/lib/studio-record';
@@ -577,6 +577,17 @@ export function StudioMap() {
   }, [mayEdit, tool]);
   // Turning the phone or resizing the window: the map takes its new size.
   React.useEffect(() => { if (ready) mapRef.current?.resize(); if (!isPhone) { setSheetOpen(false); setMoreOpen(false); } }, [isPhone, ready]);
+  // How far up the map credit reaches, so the bottom stacks sit just above it (it wraps to more
+  // lines on a narrow map and shrinks when someone collapses it).
+  const [creditUp, setCreditUp] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    const box = containerRef.current; const credit = box?.querySelector('.maplibregl-ctrl-attrib');
+    if (!ready || !box || !credit) return;
+    const measure = () => setCreditUp(creditClearance(box.getBoundingClientRect().bottom, credit.getBoundingClientRect().top, 0));
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(credit); ro.observe(box);
+    return () => ro.disconnect();
+  }, [ready]);
 
   React.useEffect(() => { // property boundary + fly — focus tightly on THIS parcel
     const map = mapRef.current; if (!map || !ready || !property) return;
@@ -762,6 +773,20 @@ export function StudioMap() {
     : isPhone ? `tap corners, then Save · ${verts.length} pt` : `click corners · dbl-click / ⏎ to save · ⌫ undo · ${verts.length} pt`;
   // Where floating notes sit: under the tool bar on a phone, at the top of the map otherwise.
   const topNote = isPhone ? 'top-[3.75rem]' : 'top-4';
+  // The soil note (only while a property is spotlit) and the deleted-twin chip. On a phone both
+  // go in one bottom stack; on a desktop the note is at the top and the chip above the parcel strip.
+  const soilNote = !failed && isolate && property?.boundaries
+    ? <p className={`pointer-events-none text-white/80 ${isPhone ? 'w-full text-left text-[11px]' : 'absolute inset-x-0 top-4 z-10 text-center text-[12px]'}`}>The soil layers are an illustration, not a survey of this farm.</p>
+    : null;
+  const deletedChip = deletedName
+    ? (
+      <div role="status" className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]">
+        <span className="truncate">"{deletedName}" was deleted.</span>
+        <button onClick={() => { undo(); setDeletedName(null); }} className="font-semibold text-[var(--accent)] hover:underline">Undo</button>
+        <button onClick={() => setDeletedName(null)} aria-label="Close" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">×</button>
+      </div>
+    )
+    : null;
   const sheetLabel = tab === 'twin' ? (sel ? `${sel.icon} ${sel.name}` : `Twins (${propertyTwins.length})`) : tab === 'health' ? 'Crop health' : 'Reports';
 
   const panelNav = (
@@ -815,24 +840,22 @@ export function StudioMap() {
             <div className="pointer-events-none absolute inset-0 z-[3]" style={{ background: 'radial-gradient(ellipse at 50% 44%, transparent 52%, rgba(4,5,10,0.5) 100%)' }} aria-hidden />
           )}
 
-          {/* The note and the deleted-object chip sit above the map credit, which wraps to three
-              lines on a phone when both imagery credits show (docs/core/data-credits.md). */}
-          {!failed && isolate && property?.boundaries && (
-            <p className={`pointer-events-none absolute z-10 text-[12px] text-white/80 ${isPhone ? 'bottom-24 left-2 right-16 text-left text-[11px]' : 'inset-x-0 top-4 text-center'}`}>The soil layers are an illustration, not a survey of this farm.</p>
+          {/* PHONE BOTTOM STACK: the soil note and the deleted-twin chip in one column, so either
+              shows alone or both together without covering each other. It sits above the map
+              credit (up to three lines on a phone, docs/core/data-credits.md) and left of the zoom
+              buttons. The map ends above the sheet bar, so the safe-area inset is not under it. */}
+          {isPhone && (soilNote || deletedChip) && (
+            <div className="pointer-events-none absolute left-2 right-16 z-30 flex flex-col items-center gap-2" style={{ bottom: creditUp ?? 96 }}>
+              {soilNote}
+              {deletedChip}
+            </div>
           )}
+          {!isPhone && soilNote}
 
           {!failed && property && unplaced(property) && (
             <div role="status" className={`absolute left-1/2 ${topNote} z-20 w-[min(92%,460px)] -translate-x-1/2 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)]`}>
               <p className="font-semibold">{property.name} has no outline yet</p>
               <p className="mt-1 text-[var(--fg-muted)]">So the map can't show where it is, and the picture behind this note is not this farm. {mayEdit ? "Draw the farm's edge with the parcel tool to place it." : "An owner or manager can draw the farm's edge to place it."}</p>
-            </div>
-          )}
-
-          {deletedName && (
-            <div role="status" className={`absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--fg)] shadow-[var(--shadow-popover)] ${isPhone ? 'bottom-24' : 'bottom-8'}`}>
-              <span className="truncate">"{deletedName}" was deleted.</span>
-              <button onClick={() => { undo(); setDeletedName(null); }} className="font-semibold text-[var(--accent)] hover:underline">Undo</button>
-              <button onClick={() => setDeletedName(null)} aria-label="Close" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">×</button>
             </div>
           )}
 
@@ -907,10 +930,13 @@ export function StudioMap() {
           )}
 
           {/* bottom: parcel strip (on a phone the twins are in the sheet instead) */}
+          {/* On a desktop the deleted-twin chip stacks above the parcel strip, both above the map
+              credit, right of the tool rail and left of the zoom buttons. */}
           {!isPhone && (
-            <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 px-4 pb-3">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 pl-16 pr-12" style={{ paddingBottom: creditUp ?? 32 }}>
+              {deletedChip && <div className="max-w-full self-center">{deletedChip}</div>}
               {propertyTwins.length > 0 && (
-                <div className="flex gap-2 overflow-x-auto pb-1">{propertyTwins.slice(0, 12).map((t) => <button key={t.id} onClick={() => { setSelected(t.id); setTab('twin'); mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs backdrop-blur-xl transition ${selected === t.id ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--surface)_90%,transparent)]' : 'border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)]'}`}><div className="flex items-center gap-2"><span>{t.icon}</span><span className="font-medium text-[var(--fg)]">{t.name}</span></div><div className="mt-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{t.kind}{geomAreaAcres(t.geom) != null ? ` · ${geomAreaAcres(t.geom)!.toFixed(1)} ac` : ''}</div></button>)}</div>
+                <div className="pointer-events-auto flex gap-2 overflow-x-auto pb-1">{propertyTwins.slice(0, 12).map((t) => <button key={t.id} onClick={() => { setSelected(t.id); setTab('twin'); mapRef.current?.flyTo({ center: twinCenter(t), zoom: 16 }); }} className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs backdrop-blur-xl transition ${selected === t.id ? 'border-[var(--accent)] bg-[color-mix(in_oklch,var(--surface)_90%,transparent)]' : 'border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_80%,transparent)]'}`}><div className="flex items-center gap-2"><span>{t.icon}</span><span className="font-medium text-[var(--fg)]">{t.name}</span></div><div className="mt-0.5 text-[10px] uppercase tracking-wider text-[var(--fg-subtle)]">{t.kind}{geomAreaAcres(t.geom) != null ? ` · ${geomAreaAcres(t.geom)!.toFixed(1)} ac` : ''}</div></button>)}</div>
               )}
             </div>
           )}
