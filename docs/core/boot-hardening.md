@@ -82,30 +82,7 @@ API and pages (writeHead adds to them):
 - `Strict-Transport-Security: max-age=15552000` only in production with an https `APP_ORIGIN`.
   No `includeSubDomains` and no preload: we do not know every name under the domain. Raise it
   once the domain layout is settled.
-- `Content-Security-Policy-Report-Only` with the full policy below.
-
-**The report-only policy** (`CSP_REPORT_ONLY` in `hardening.mjs`). Read from the code, not yet
-checked in a browser. What it allows and why:
-
-| Directive | Allows | Because |
-|---|---|---|
-| `script-src` | `'self' 'unsafe-inline' 'wasm-unsafe-eval'`, `challenges.cloudflare.com`, `unpkg.com` | inline scripts in the HTML pages, Turnstile, the three-globe textures page; wasm for map/globe code |
-| `style-src` | `'self' 'unsafe-inline'`, `fonts.googleapis.com` | inline styles, Google Fonts CSS |
-| `font-src` | `'self' data:`, `fonts.gstatic.com`, `fonts.openmaptiles.org` | Google Fonts files, map label glyphs |
-| `img-src` | `'self' data: blob:`, EOX satellite tiles (`tiles.maps.eox.at`), USGS imagery (`basemap.nationalmap.gov`), OpenFreeMap (`tiles.openfreemap.org`: every street map), `tile.openstreetmap.org` (only the HD 3D "streets" option, `src/engines/hd-3d.js`), `s3.amazonaws.com` (terrain tiles), `unpkg.com` | map tiles and textures |
-| `connect-src` | `'self'` (also covers same-host websockets) and the same tile/glyph hosts (MapLibre and Cesium fetch tiles), `demotiles.maplibre.org`, Turnstile, and for older screens `graph.mapillary.com` and `overpass-api.de` (`src/engines/map-2d.js`), `router.project-osrm.org` (`src/crm/pages/field/DirectionsMap.tsx`) | MapLibre fetches tiles and styles; street view, place search, directions |
-| `worker-src` | `'self' blob:` | MapLibre and Cesium workers |
-| `frame-src` | `challenges.cloudflare.com`, `www.mapillary.com` | the Turnstile widget; the dashboard's street-view frame (`dashboard.html`) |
-| `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'` | | |
-
-Before enforcing it: open each screen (map, globe, field app, sign-up with Turnstile, Cesium
-pages) with the browser console open, add what it reports, then rename the header to
-`content-security-policy`. There is no `report-uri` yet, so reports only show in the console.
-Find my farm's address lookup goes to our own API (`/api/v1/farm/geo/*`), so `nominatim.openstreetmap.org` was taken out (2026-12-28).
-CARTO's hosts and the OpenStreetMap a/b/c tile names were taken out when every CARTO map moved to OpenFreeMap (2026-12-29, `map-tile-terms.md`).
-The older-screen hosts (Mapillary, OSRM, Overpass) were
-added after review, from a grep; images Mapillary itself serves from other hosts are not
-known and would show up in the browser check.
+- The Content Security Policy (`CSP_POLICY`), sent as `CSP_MODE` says (below).
 
 **Internal error text (N3, OPS-09).** Outside development:
 - `serverErr` (both `server.mjs` and `v1/http.mjs`) answers `{ error: 'internal_error' }` with
@@ -141,6 +118,156 @@ sign-ups; they still cannot hammer the bot-check service without end. Behind a p
 start-up warning and `.env.example` say so. The numbers are a cautious guess; change them in
 `LIMITS`.
 
+## The Content Security Policy
+
+**Who sends it.** Two places send the same text, and a unit test keeps them the same:
+
+| What answers | Sends | Where |
+|---|---|---|
+| The API process (every `/api/` answer; pages too when `node api/server.mjs` serves them itself, as in development without Vite) | `securityHeaders()` | `app/api/v1/lib/hardening.mjs` |
+| On a server, the screens: Caddy serves the built `dist/` from `/srv/site` and passes only `/api/*` and `/socket.io/*` to web | the `csp_report` or `csp_enforce` snippet, on the screens' `handle` block only | `deploy/Caddyfile` |
+| The Vite development server (5275) | nothing (the browser check adds it, below) | |
+| Keycloak's sign-in pages (`AUTH_DOMAIN`) | Keycloak's own headers | not part of this |
+
+Until 2026-12-29 Caddy sent no policy on the screens, so on a server the report-only policy
+reached only API answers (JSON, where a policy does nothing). Caddy now sends it on every file
+of the screens, the Cesium worker scripts included (a worker loaded from a URL takes the policy
+of its own answer), and not on API answers, so no answer carries two policies.
+`tests/unit/hosting-files.test.mjs` compares each snippet with `securityHeaders()` in that mode.
+
+**`CSP_MODE`** (settings catalogue, `app/.env.example`, `deploy/production.env.example`,
+`deploy/check-settings.mjs`; compose gives the same value to web, worker and the proxy):
+
+| Value | Headers |
+|---|---|
+| `report`, also unset or empty (the default, unchanged) | `Content-Security-Policy: frame-ancestors 'none'` (enforced: framing only, cannot break maps or fonts) and `Content-Security-Policy-Report-Only: <CSP_POLICY>` |
+| `enforce` | `Content-Security-Policy: <CSP_POLICY>` only (it includes `frame-ancestors 'none'`) |
+| anything else | outside development the API refuses to start (`startupProblems`: `CSP_MODE must be report or enforce`), `check-settings.mjs` refuses the file, and Caddy refuses to start (`File to import not found: csp_<word>`); in development it means `report` |
+
+compose writes `${CSP_MODE:-report}`, so an empty value is `report`; Caddy on its own would refuse
+an empty one (`csp_`). Switching a server to `enforce` is the owner's decision
+(`docs/15_DEPLOYMENT.md`, decision 9). There is still no report collector (`report-uri`), so in
+`report` mode the reports show only in each visitor's browser console.
+
+**The policy** (`CSP_POLICY` in `hardening.mjs`). What it allows and why:
+
+| Directive | Allows | Because |
+|---|---|---|
+| `script-src` | `'self' 'unsafe-inline' 'wasm-unsafe-eval'`, `challenges.cloudflare.com` | the pages' own inline scripts; WebAssembly in Cesium's workers; Turnstile. No `'unsafe-eval'` and no `blob:`: the build takes both out of Cesium (below). No `unpkg.com` any more: only pictures come from there |
+| `style-src` | `'self' 'unsafe-inline'`, `fonts.googleapis.com` | inline styles, Google Fonts CSS |
+| `font-src` | `'self' data:`, `fonts.gstatic.com` | Google Fonts files (map label glyphs are fetched, so they are `connect-src`) |
+| `img-src` | `'self' data: blob:`, EOX satellite tiles (`tiles.maps.eox.at`), USGS imagery (`basemap.nationalmap.gov`), OpenFreeMap (`tiles.openfreemap.org`), `tile.openstreetmap.org` (only the HD 3D "streets" option), `s3.amazonaws.com` (terrain tiles), `unpkg.com` (the three-globe textures of the dashboard's globe) | map tiles drawn as pictures, textures |
+| `connect-src` | `'self'` (also same-host websockets) and the same tile hosts, `challenges.cloudflare.com`, `graph.mapillary.com` | MapLibre and Cesium fetch tiles, styles, glyphs and sprites; Turnstile; the dashboard's street-view search (`src/engines/map-2d.js`) |
+| `worker-src` | `'self' blob:` | MapLibre starts its worker from a `blob:`; Cesium's from `/cesium/Workers/` |
+| `frame-src` | `challenges.cloudflare.com`, `www.mapillary.com` | the Turnstile widget; the dashboard's street-view frame (`dashboard.html`) |
+| `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'` | | |
+
+Taken out earlier: `nominatim.openstreetmap.org` (Find my farm asks our own API, 2026-12-28);
+CARTO's hosts, the OpenStreetMap a/b/c tile names, `demotiles.maplibre.org`,
+`fonts.openmaptiles.org`, Overpass and OSRM (2026-12-29, `map-tile-terms.md`; road lines and
+directions go through our API).
+
+**Cesium** (`app/scripts/vite/cesium-csp.mjs`, wired in `vite.config.js`, unit tested in
+`tests/unit/cesium-csp.test.mjs`). Every page but the marketing ones loads `/cesium/Cesium.js`
+(vite-plugin-cesium adds it), and the copy Cesium ships needed two things the policy does not
+allow:
+1. Knockout 3.5.1, bundled in it, finds the global object with `this||(0,eval)("this")`. The file
+   is strict mode, so the eval runs on every page load (`script-src` `eval` on every app page in
+   the build). Enforced, Cesium.js would stop on that line. The build replaces it with
+   `this||globalThis` (the same object). The development pre-bundle of `cesium` gets the same
+   change through an esbuild plugin (`optimizeDeps.esbuildOptions`); there it showed only on the
+   dashboard's HD 3D view.
+2. Cesium.js carries its web workers inside itself (`globalThis.CESIUM_WORKERS`, 1.2 MB of
+   base64) and starts each from a `blob:` that calls `importScripts(blob:)` (27 `script-src-elem`
+   `blob:` reports from HD 3D in the build). The build removes that copy, so Cesium starts its
+   workers as module workers from `/cesium/Workers/*.js`, which vite-plugin-cesium already copies
+   into `dist/` and which the development server already uses. Cesium.js goes from 5.9 MB to
+   4.7 MB.
+The build step runs after vite-plugin-cesium's copy and stops the build if either is still in
+the file, so a Cesium upgrade that moves them fails the build instead of HD 3D. Adding
+`'unsafe-eval'` and `blob:` to `script-src` was the alternative; it would have let any script
+turn a string into code.
+
+**Browser check (2026-12-29).** Every page opened in Microsoft Edge (headless, Playwright) with
+the policy on every answer, exactly as `securityHeaders()` gives it plus a test-only
+`report-uri`. Violations were collected three ways: the page's `securitypolicyviolation` events,
+the `report-uri` reports (these also catch workers) and the console. A control page with three
+deliberate violations (a fetch, a picture, a fetch from a `blob:` worker) came out as three on
+every run. Signed in with locally made tokens for existing demo users (owner of
+demo-plan-pro-160; a staff user with `platform:admin`; a field user); every non-GET API call was
+answered by the test itself and never reached the API. Run against the development server (Vite) and a
+production build (`vite build` served by `vite preview`, the same files Caddy serves), before
+and after the fixes. The dashboard step switched globe, 2D (satellite, streets, dark, liberty,
+terrain) and HD 3D (satellite, streets); the farm page went through every tab. The sign-up and
+contact pages were also opened with their config answer replaced by one carrying Cloudflare's
+published always-pass test site key, so the real Turnstile widget loaded (development has no
+key, so normally no widget is drawn).
+
+| Page | Who | Before, development | Before, build | After, development | After, build |
+|---|---|---|---|---|---|
+| index | visitor | not loaded (harness stall) | not loaded (harness stall) | none | none |
+| solutions | visitor | none | none | none | none |
+| industries | visitor | none | none | none | none |
+| platform | visitor | none | none | none | none |
+| company | visitor | none | none | none | none |
+| contact | visitor | none | none | none | none |
+| privacy | visitor | none | `script-src` eval (Cesium) | none | none |
+| access | visitor | none | none | none | none |
+| login | visitor | none | none | none | none |
+| signup | visitor | none | none | none | none |
+| register | visitor | none | none | none | none |
+| signup, Turnstile drawn | visitor | not run | not run | none | none |
+| contact, Turnstile drawn | visitor | not run | not run | none | none |
+| operations (farm list) | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: one farm, every tab | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: command | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: features | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: team | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: reports | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: billing | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: onboard | owner | none | `script-src` eval (Cesium) | none | none |
+| operations: data-export | owner | none | `script-src` eval (Cesium) | none | none |
+| studio | owner | none | `script-src` eval (Cesium) | none | none |
+| report | owner | none | `script-src` eval (Cesium) | none | none |
+| customer | staff | none | `script-src` eval (Cesium) | none | none |
+| field | field | none | `script-src` eval (Cesium) | none | none |
+| dashboard: globe, 2D, HD 3D | staff | `script-src` eval (Cesium, in HD 3D) | `script-src` eval (Cesium); `script-src-elem` blob: (Cesium workers, 27) | none | none |
+| dashboard-react (sends staff on to tenants) | staff | none | `script-src` eval (Cesium) | none | none |
+| sales | staff | none | `script-src` eval (Cesium) | none | none |
+| pm | staff | none | `script-src` eval (Cesium) | none | none |
+| analytics | staff | none | `script-src` eval (Cesium) | none | none |
+| tenants | staff | none | `script-src` eval (Cesium) | none | none |
+| tenants: billing | staff | none | `script-src` eval (Cesium) | none | none |
+| tenants: platform control | staff | none | `script-src` eval (Cesium) | none | none |
+| staff | staff | none | `script-src` eval (Cesium) | none | none |
+| vendor | staff | none | `script-src` eval (Cesium) | none | none |
+| operations (as staff) | staff | none | `script-src` eval (Cesium) | none | none |
+
+The marketing pages (index, solutions, industries, platform, company, contact, access, login,
+register, signup) do not load Cesium (`vite.config.js` strips it), which is why they were clean
+in the build before the fix while privacy and every app page were not. "Harness stall": in this
+harness a first navigation now and then never reached DOMContentLoaded (the same page loads in
+under 2 s alone); the check retries in a fresh context, and every page was seen after the fix.
+
+Then with the policy **enforced** (`CSP_MODE=enforce` headers on the build): the dashboard
+(globe, 2D, HD 3D), sign-up with the Turnstile widget, the studio and the field app had no
+violations and no script errors; HD 3D drew EOX imagery with 27 Cesium module workers from
+`/cesium/Workers/`, and Turnstile drew its widget and passed.
+
+Not covered by the check: Mapillary street view (`www.mapillary.com` frame and
+`graph.mapillary.com`: the dashboard needs a Mapillary image near a detection; the hosts stay
+in the policy from the code), the field app's offline service worker in use, PDF and print
+views, email links, every feature panel of every plan (the farm page was opened for one farm of
+one Pro plan), Keycloak's own pages, and browsers other than Edge (Chromium). Pages that only
+appear after a click not made here could still load something new: open the browser console
+on a page that changes and look for "Content Security Policy" before switching to `enforce`.
+
+To run the check again: start Vite (or `vite preview` on a build) with a wrapper config whose
+plugin sets `securityHeaders()` on every answer and appends `; report-uri /__csp-report`, with a
+small middleware that keeps the posted reports; then open each page in a browser and read them.
+The scripts used for this check were not added to the repository (they mint sign-in tokens from
+the development database).
+
 ## `app/.env.example`
 
 Every setting the API reads (checked with a grep of `process.env` and `env.X` across
@@ -158,6 +285,9 @@ whoever owns this file rather than edit it.
   "never skip the contact captcha" part of P1 is in that file too.
 - `/readyz` in `server.mjs` belongs to the readiness change; its database error is now kept
   out of the answer by the `json()` helper, without editing it.
+- No collector for Content Security Policy reports (`report-uri` / `report-to`): it would be an
+  unauthenticated endpoint taking posts from any browser (rate limits, size caps, storage). Until
+  there is one, `report` mode tells only each visitor's console.
 - socket.io answers do not carry the security headers (socket.io answers its own path before
   `handle()`); they are JSON/polling, not pages.
 - The other test stand-in addresses (`NWS_BASE_URL`, `NASA_POWER_BASE_URL`, `SOIL_DATA_URL`,
@@ -185,6 +315,6 @@ run's open transaction holds it back (not proven). Nothing in this change touche
 
 ## Settings this change reads
 
-`NODE_ENV`, `APP_ORIGIN`, `CORS_ORIGIN`, `TRUST_PROXY`, `TURNSTILE_VERIFY_URL`,
+`NODE_ENV`, `APP_ORIGIN`, `CORS_ORIGIN`, `TRUST_PROXY`, `TURNSTILE_VERIFY_URL`, `CSP_MODE`,
 `RWR_VERTICAL`/`OPERATIONSOS_VERTICAL`, the development-only list above, and (for warnings)
 the production list above.
