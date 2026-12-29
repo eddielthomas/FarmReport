@@ -10,6 +10,15 @@ section "Public data we use and what we send" (draft wording for the owner, with
 for each source), a check of the credits shown on screen, and the line references for the
 public sources read again. Again nothing was run.
 
+Updated 2026-12-29 on branch `wave19/privacy-eox`: every outside host in the browser code, the
+server code and the CSP (`api/v1/lib/hardening.mjs`, `CSP_REPORT_ONLY`) checked again against
+the code (see "Outside hosts: CSP and code check" below). New since the last update: OpenFreeMap
+for street maps and label fonts (CARTO, the MapLibre demo server and the OpenMapTiles font host
+are gone), the OpenStreetMap tile server only on the staff HD 3D "streets" view, AWS Terrain
+Tiles, Mapillary and unpkg.com on staff screens only, OSRM and Overpass behind our API, the EOX
+tile cache (built, off), and the Census state outline used to choose the US imagery. Nothing
+was run apart from the unit tests.
+
 Every statement on the page is listed below with the code it rests on. Paths are under
 `app/` unless they start with `docs/`. Yellow `[...]` boxes on the page are decisions for the
 owner or a lawyer; they are listed in "Decisions" below.
@@ -74,7 +83,10 @@ owner or a lawyer; they are listed in "Decisions" below.
 | For most requests we identify as ReportFarm; no name, email, farm name or account id | User-agent `ReportFarm` in the Node sources (e.g. `land/sources.mjs:14`); the Python readers send library defaults, no ReportFarm agent (`services/crop-reader/crop_reader.py:104` `requests.post(SEARCH, json=body, ...)` with no headers, `:164`, `:182` `rasterio.open`; `services/land-reader/land_reader.py:63`); "No customer details are sent anywhere" `land/sources.mjs:5-6`; "Never a name, an id..." `water-map/sources.mjs:9-11`, `structures/sources.mjs:11-12`, `regional-outlook/sources.mjs:8-9` |
 | Browser: EOX satellite tiles on every imagery map | `src/crm/components/farm/basemap.ts` (one tile address, used by every map) |
 | Browser: USGS aerial tiles on maps of US farms at field zoom (z11 and closer) | `src/crm/components/farm/basemap.ts` (`US_IMAGERY_AREAS`, `followUsImagery`, `imageryAt`), `us-outline.ts` |
-| Browser: MapLibre and OpenMapTiles fonts | `src/crm/components/farm/FarmMap.tsx:27`, `src/crm/pages/farm/studio/StudioMap.tsx:51` |
+| Browser: OpenFreeMap street maps and the font files for map labels | `src/crm/components/farm/street-styles.ts` (style addresses and `MAP_GLYPHS`, `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf`); used by `FarmMap.tsx`, `StudioMap.tsx`, the customer portal (`CustomerConsole.tsx`, `customer-scenes.ts`) and the staff maps (`docs/core/data-credits.md`, OpenFreeMap and glyph rows) |
+| Browser: the US imagery choice is made in the browser from Census state outlines built into the app; nothing sent | `src/crm/components/farm/us-outline.ts` (generated offline by `scripts/data/us-imagery-outline.py` from `api/v1/farm/features/partner-shelf/us-states.json`, Census TIGERweb states already in the repo); `basemap.ts` (`US_IMAGERY_AREAS`). No call to a Census server anywhere in the app |
+| EOX tile cache: built, switched off; when on, our server asks EOX for each tile once, with only the tile address | `api/v1/farm/features/eox-tiles/upstream.mjs:1-8` ("Nothing about the customer is sent: no cookie, no referrer, no account. We identify as ReportFarm"), `:18-21` (headers `user-agent: ReportFarm`, `accept` only); `rules.mjs:143` (`SWITCH = 'eox-tile-cache'`); `docs/core/eox-tile-cache.md` ("The switch": shipped as `planned`, nobody uses it) |
+| Staff-only screens: OpenStreetMap tiles, AWS Terrain Tiles, unpkg.com globe pictures, Mapillary (only with a key); road directions and road lines through our API | `src/engines/hd-3d.js` (OSM tiles, "streets" option), `src/engines/map-2d.js:111` (Terrain Tiles), `:530-546` (Mapillary key, empty unless `VITE_MAPILLARY_KEY` or `window.__RWR_CONFIG__.mapillaryKey`), `:599-603` (Mapillary request: token, view box, limit); `dashboard.html:1753-1756` and `src/engines/globe-three.js:18` (unpkg textures); `dashboard.html:2931` (Mapillary viewer frame); `api/v1/lib/osm-services.mjs:1-24` (OSRM, Overpass). Who can open them: `docs/core/map-tile-terms.md` (staff only, `ops:manage`, `dashboard:view`); **to confirm** in a browser with each customer role |
 | Find my farm: the typed address or dropped pin goes to our own API and our own Nominatim server (owner decision 2026-12-28), never from the browser to OpenStreetMap; the geocoder gets the query only, no visitor IP, cookie or account | `src/crm/lib/gateway-parcel.ts` (`/farm/geo/search`, `/farm/geo/reverse` through `apiGet`; after the AlphaGeo parcel lookup has no outline); `api/v1/farm/geocoder.mjs` (`upstreamUrl` sends only fixed parameters and the checked query; headers `accept` and `user-agent` only). So in most lookups the address goes to AlphaGeo and to our own geocoder |
 | Browser: Google Fonts on our pages, including the app, sign-in and shared reports | `contact.html:35-37`, `company.html:34-36`, `operations.html:11-14`, `studio.html:11-14`, `report.html:15-18`, `login.html:8-11`, `signup.html:8-11`, `register.html:8-11` (and this page; other HTML files in `app/` also load it) |
 | Staff can open your account | `api/v1/farm/features/data-export/handlers.mjs:36-39` |
@@ -171,7 +183,8 @@ draft wording).
 >
 > Your browser also contacts some services directly: EOX (Austria) for the satellite map (it sees the
 > part of the map you look at), the U.S. Geological Survey for the sharper aerial map of farms in
-> the United States (it sees the same), and the National Weather Service
+> the United States (it sees the same), OpenFreeMap for street maps and map label fonts (it sees
+> the same for street maps), and the National Weather Service
 > if you open "See official warnings" (the link holds the farm's point, rounded to about
 > 1 km).
 >
@@ -207,7 +220,29 @@ From the visitor's browser (our server is not involved):
 |---|---|---|---|---|
 | **EOX IT Services GmbH** (Austria), EOxCloudless 2016, `tiles.maps.eox.at` (replaced Esri World Imagery 2026-12-28) | Satellite base map tiles | The tile coordinates of the area on screen (at field zoom, the farm itself) and the visitor's IP address | `src/crm/components/farm/basemap.ts`, used by every map that shows imagery (farm maps, Find my farm, Studio, twin illustration, inherited dashboard screens and engines) | Licence (CC BY 4.0) and EOX's commercial-use terms for the free 2016 endpoint read 2026-12-28: `docs/core/data-credits.md` |
 | **U.S. Geological Survey** (US government), The National Map USGSImageryOnly, `basemap.nationalmap.gov` (added 2026-12-28) | Aerial imagery tiles (mostly 1 m USDA NAIP) over US farms, from zoom 11 | The tile coordinates of the area on screen (the farm itself) and the visitor's IP address. Only while the map's centre is inside the US areas in `basemap.ts` (the lower-48 outline, which runs about half a km past the land borders, and the island boxes); never for a farm outside them | `src/crm/components/farm/basemap.ts` (`followUsImagery` on every MapLibre imagery map; `imageryAt` for the twin illustration). Not used by the Cesium 3D view or the `dashboard.html` fallback globe, which keep EOX | Public domain, no restrictions, acknowledgement requested: https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map; read 2026-12-28, `docs/core/data-credits.md` |
-| **MapLibre** demo tiles, `demotiles.maplibre.org`, and **OpenMapTiles** fonts, `fonts.openmaptiles.org` | Font files for map labels | The visitor's IP. No location: only font names and character ranges | `src/crm/components/farm/FarmMap.tsx:27`; `src/crm/pages/farm/studio/StudioMap.tsx:51` | Terms to confirm |
+| **OpenFreeMap**, `tiles.openfreemap.org` (replaced CARTO, the MapLibre demo server and the OpenMapTiles font host on 2026-12-29) | Street map styles, vector tiles and sprites; the font files for map labels | Street maps: the tile coordinates of the area on screen and the visitor's IP. Fonts: the IP only (font names and character ranges, no location) | `src/crm/components/farm/street-styles.ts` (styles, `MAP_GLYPHS`, `LABEL_FONT`) | Commercial use allowed, no request limit, credit required, no SLA: https://openfreemap.org/tos/ (read 2026-12-29, `docs/core/data-credits.md`, `docs/core/map-tile-terms.md`) |
+| **Google Fonts**, `fonts.googleapis.com`, `fonts.gstatic.com` | Page fonts (Urbanist, JetBrains Mono) | The visitor's IP and the page address as referrer | `<link>` in most HTML pages (see "Who receives data") | Google's own policy; **to confirm** whether to self-host the fonts instead |
+| **Cloudflare Turnstile**, `challenges.cloudflare.com` | Bot check on the contact and sign-up forms | What the widget collects in the browser | `contact.html`, `src/crm/pages/Signup.tsx` | Cloudflare's own terms; cookies **to confirm** (decision 12) |
+
+Staff-only screens (`dashboard.html` and the engines in `src/engines/`; staff roles per
+`docs/core/map-tile-terms.md`, **to confirm** with each customer role in a browser):
+
+| Provider | What the app takes | Location data sent | Where in code | Terms page |
+|---|---|---|---|---|
+| **OpenStreetMap tile server**, `tile.openstreetmap.org` | Raster street tiles, HD 3D globe "streets" option and its fallback only | Tile coordinates viewed, staff IP | `src/engines/hd-3d.js` | Tile usage policy, read 2026-12-29 (`data-credits.md`) |
+| **Terrain Tiles** (AWS Open Data), `s3.amazonaws.com/elevation-tiles-prod` | Height tiles for 3D terrain on the staff 2D map | Tile coordinates viewed, staff IP | `src/engines/map-2d.js:111` | joerd attribution list, read 2026-12-29 (`data-credits.md`); AWS's own hosting terms not read |
+| **unpkg.com** | Globe textures (three-globe example pictures) | Staff IP only; no location | `dashboard.html:1753-1756`, `src/engines/globe-three.js:18` | Not read. **Finding:** the CSP also lists unpkg.com in `script-src`, but no script is loaded from it (grep of `*.html` and `src/`), so that entry could be dropped |
+| **Mapillary** (Meta), `graph.mapillary.com`, viewer frame `www.mapillary.com` | Street photo points and the photo viewer, on the staff 2D map's optional layer | The view box (rounded only by the map), our Mapillary token, staff IP. Only when a key is set; `.env.example` leaves `VITE_MAPILLARY_KEY` empty | `src/engines/map-2d.js:530-546`, `:599-603`; `dashboard.html:1485-1490`, `:2931` | **Not read: to confirm** before a key is set in production. The photos themselves come from Mapillary hosts the CSP does not list (`docs/core/boot-hardening.md:106-107`) |
+
+Server side, not in the tables above:
+
+| Provider | What | Sent | Where in code |
+|---|---|---|---|
+| **EOX**, `tiles.maps.eox.at`, from our server (EOX tile cache) | One tile per address, stored; **switched off** (catalogue row `eox-tile-cache`, shipped `planned`) | z/x/y of a tile not yet stored (where customers' maps look, but not who looks); user agent `ReportFarm`; no cookie, referrer or account | `api/v1/farm/features/eox-tiles/upstream.mjs`, `rules.mjs`; `docs/core/eox-tile-cache.md` |
+| **OSRM** (road directions) | Driving route between two points, for the inherited field directions map | The two points. Production: our own OSRM (`OSRM_URL`) or nothing (straight line); the public demo router (`router.project-osrm.org`) only in development | `api/v1/lib/osm-services.mjs` |
+| **Overpass** (road lines) | Road centre lines for the staff 2D map's pipe fallback | A box. Production: our own Overpass (`OVERPASS_URL`) or off; the public `overpass-api.de` only in development | `api/v1/lib/osm-services.mjs` |
+| **Nominatim**, public server, development only | Address lookup when `NOMINATIM_PUBLIC_FALLBACK=1` and no `NOMINATIM_URL` | The typed address or pin, user agent with `NOMINATIM_CONTACT`; a production server refuses to start with this switch | `api/v1/farm/geocoder.mjs:17-34` |
+| **FEMA's public bucket**, `fema-femadata.s3.amazonaws.com` | USA Structures state files, downloaded by our loader once a year (`--download --yes` only) | The file name only, nothing about a customer. The owner plans for the AlphaGeo gateway to host this copy later | `scripts/data/load-fema-structures.mjs`, `fema-refresh.mjs` |
 | **NOAA** NWS forecast page, `forecast.weather.gov` | Nothing: a link the person may open ("See official warnings") | The farm's point rounded to 2 decimals, in the link | `api/v1/farm/weather/weather.mjs:160`; `src/crm/components/farm/WeatherPanel.tsx:74` | https://www.weather.gov/disclaimer |
 
 Also checked:
@@ -228,7 +263,7 @@ The table is the state found by the review. The owner decided on 2026-12-26 to a
 | EOxCloudless 2016 satellite imagery (was Esri World Imagery until 2026-12-28) | "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0" on every map that shows it (`IMAGERY_ATTRIBUTION` / `IMAGERY_CREDIT`, `credit-words.ts`) | Met: `docs/core/data-credits.md` |
 | USGS The National Map aerial imagery (US farms, from 2026-12-28) | "USDA, USGS The National Map: Orthoimagery. Map services and data available from U.S. Geological Survey, National Geospatial Program" while its tiles are drawn (`US_IMAGERY_ATTRIBUTION` / `US_IMAGERY_CREDIT`, `credit-words.ts`); shown beside the EOX credit when both are on screen | Met: `docs/core/data-credits.md` |
 | OpenStreetMap (Nominatim) | Nothing. Find my farm says the outline is "approximate" (`src/crm/components/farm/FindMyFarm.tsx:205-209`) | **No OpenStreetMap credit** where its outline is drawn. Its terms are not quoted anywhere in this repo: terms to confirm |
-| MapLibre and OpenMapTiles fonts | Nothing | Terms to confirm |
+| MapLibre and OpenMapTiles fonts (replaced by OpenFreeMap fonts 2026-12-29) | Nothing | Resolved: OpenFreeMap's credit covers its fonts (`data-credits.md`, glyph row) |
 | USDA soil, USDA crops, USGS elevation | Land panel: "Sources: USDA Natural Resources Conservation Service, SSURGO; USDA National Agricultural Statistics Service, Cropland Data Layer; U.S. Geological Survey, National Geospatial Program." (`src/crm/components/farm/LandPanel.tsx:96`) | The panel's soil credit is shorter than the citation Soil Data Access asks for (with the date read, `docs/features/report-land.md:81`); the land report's source line follows the full citation |
 | FEMA flood, USDA wet soils, USGS water | Water panel names each with its date (`src/crm/features/water-map/WaterPanel.tsx:70`, `:93`, `:114`) | None found |
 | FEMA and ORNL buildings, USGS ponds, NOAA counties | Structures panel lists each with its licence and a link (`src/crm/features/structures/StructuresPanel.tsx:207-212`; `api/v1/farm/features/structures/rules.mjs:195-199`) | None found |
@@ -237,7 +272,7 @@ The table is the state found by the review. The owner decided on 2026-12-26 to a
 | NASA POWER | "Source: NASA POWER", linked (`src/crm/features/season-weather/index.tsx:127`) | POWER's guide asks for its reference "in any work product or publication" (`docs/features/season-weather.md:84-86`); the panel names and links it but does not print the reference sentence. Owner to decide whether a panel counts |
 | Gallipoli research data (CC BY 4.0) | The RF2 screens label the farm "Public research data, an example" (for example `src/crm/features/farm-instruments/index.tsx:30`). The full credit is stored on the farm as `custom_context.citation` and sent with the farm (`api/v1/farm/farms.mjs:40`) | **No screen draws the credit, the licence link or the changes made**, which CC BY 4.0 asks for (`docs/core/rf2-demo-data.md:75-76`). Demo accounts only |
 
-Inherited RWR screens (CARTO, OpenFreeMap, OSM tiles, Mapillary, OSRM, Overpass) were not checked: see the note under the table below.
+Inherited RWR screens: checked 2026-12-29 in `docs/core/map-tile-terms.md` and `docs/core/data-credits.md` (CARTO removed; OpenFreeMap, OSM tiles, Terrain Tiles, OSRM and Overpass credited or moved behind our API). Mapillary's terms are still not read.
 
 ## Every outside service: purpose and what it receives
 
@@ -262,7 +297,15 @@ Inherited RWR screens (CARTO, OpenFreeMap, OSM tiles, Mapillary, OSRM, Overpass)
 | NASA POWER (`power.larc.nasa.gov`) | Weather history | server | Point 2 decimals |
 | EOX EOxCloudless (`tiles.maps.eox.at`) | Satellite base map on every imagery map | browser | Visitor IP, tile coordinates viewed |
 | USGS The National Map (`basemap.nationalmap.gov`) | Sharper aerial map over US farms, zoom 11 and closer | browser | Visitor IP, tile coordinates viewed (US only) |
-| MapLibre demo tiles / OpenMapTiles fonts | Map label glyphs | browser | Visitor IP |
+| OpenFreeMap (`tiles.openfreemap.org`) | Street maps (customer portal, field maps, staff maps) and map label fonts on every map | browser | Visitor IP; tile coordinates viewed for street maps |
+| National Weather Service page (`forecast.weather.gov`) | "See official warnings" link | browser, when the person opens it | Farm point, 2 decimals, in the link |
+| EOX (`tiles.maps.eox.at`) from our server: EOX tile cache, **off** | Our own copy of the satellite tiles | server (`farm/features/eox-tiles/upstream.mjs`) | Tile z/x/y only, user agent `ReportFarm` |
+| OSRM: our own (`OSRM_URL`); public demo router in development only | Road directions, inherited field directions map | server (`lib/osm-services.mjs`) | Two points |
+| Overpass: our own (`OVERPASS_URL`); public server in development only | Road lines, staff 2D map | server (`lib/osm-services.mjs`) | A box |
+| OpenStreetMap tile server (`tile.openstreetmap.org`) | HD 3D "streets" | browser, staff only | Staff IP, tiles viewed |
+| Terrain Tiles on AWS (`s3.amazonaws.com/elevation-tiles-prod`) | 3D terrain, staff 2D map | browser, staff only | Staff IP, tiles viewed |
+| unpkg.com | Globe textures | browser, staff only | Staff IP |
+| Mapillary (`graph.mapillary.com`, `www.mapillary.com`) | Street photo layer, only with a key | browser, staff only | Staff IP, view box, our token |
 | Our own Nominatim (OpenStreetMap data) | Find-my-farm address lookup, used whenever the gateway finds no outline or fails (common: no cadastral table loaded) | server (`api/v1/farm/geocoder.mjs`; our own host, `deploy/compose.yml` profile `geocoder`). In development only, with `NOMINATIM_PUBLIC_FALLBACK=1`, the public `nominatim.openstreetmap.org` from our server | Typed address, or pin lat/lon rounded to 6 places; never the visitor IP |
 | Google Fonts | Fonts on public pages, app pages, sign-in pages, shared report pages | browser | Visitor IP, page referrer (including anyone opening a report link) |
 | ASTERRA Recover API | Inherited RWR leak ingest; dormant until `ASTERRA_*` set | server (`api/asterra-client.mjs`, `api/ingest-asterra.mjs`) | Our ASTERRA login only; pulls data in, sends no customer data. Not on the page |
@@ -270,13 +313,47 @@ Inherited RWR screens (CARTO, OpenFreeMap, OSM tiles, Mapillary, OSRM, Overpass)
 | Upload object store (`MINIO_ENDPOINT`) | Uploaded files | server (`api/v1/lib/minio.mjs`; erased by `iam/close-account.mjs:220-224`) | Every file a customer uploads. **Provider and country unknown: owner decision (see 4).** |
 | Off-box backup store (`BACKUP_S3_*`) | Backups | ops script | Encrypted dumps of all data and Keycloak hashes (`docs/core/backups.md`). **Not on the page: provider not chosen.** |
 
-Also in the CSP and inherited (RWR) screens, not reached from the farm pages I read:
-CARTO basemaps, OpenFreeMap, OpenStreetMap tiles, Mapillary, Overpass, OSRM, and unpkg.com
-(globe textures in `dashboard.html:1748-1751` and `src/engines/globe-three.js:18`; in CSP
-`script-src` and `img-src`, `hardening.mjs:113`, `:116`)
-(`api/v1/lib/hardening.mjs:116-119`, `src/engines/*`, `src/crm/pages/field/*`,
-`src/crm/pages/CustomerConsole.tsx`). Left off the page; confirm whether customers can reach
-those screens.
+Inherited (RWR) screens: since 2026-12-29 the page has a short paragraph on the staff-only
+screens (OpenStreetMap tiles, Terrain Tiles, unpkg.com, Mapillary, and road directions and
+lines on our own servers), with a yellow box to confirm that no customer role can open them.
+The customer portal (`CustomerConsole.tsx`, `customer:view`) uses OpenFreeMap and EOX, which
+the page already lists.
+
+## Outside hosts: CSP and code check (2026-12-29)
+
+Method: every `https://host` written in `app/src`, `app/api`, `app/services`, `app/scripts`,
+`app/*.html`, `app/marketing` and `app/public` (grep, test files and example hosts left out),
+every directive of `CSP_REPORT_ONLY` (`api/v1/lib/hardening.mjs:138-147`), and every
+`*_URL` / `*_ORIGIN` / `*_ENDPOINT` setting in `api/v1/lib/settings-catalogue.mjs`. No page
+builds a host from a variable (grep for `https://${`). Stripe, Resend and Keycloak are reached
+through their SDK or a setting, not a written host.
+
+| CSP host | Directive | Explained in |
+|---|---|---|
+| `challenges.cloudflare.com` | script, connect, frame | Cloudflare Turnstile (page, services table) |
+| `unpkg.com` | script, img | Staff-only screens (globe textures). Nothing loads a script from it: the `script-src` entry looks unused |
+| `fonts.googleapis.com`, `fonts.gstatic.com` | style, font | Google Fonts (page) |
+| `tiles.maps.eox.at` | img, connect | EOX (page) |
+| `basemap.nationalmap.gov` | img, connect | USGS aerial map (page) |
+| `tiles.openfreemap.org` | img, connect | OpenFreeMap (page) |
+| `tile.openstreetmap.org` | img, connect | Staff-only screens (page) |
+| `s3.amazonaws.com` | img, connect | Terrain Tiles, staff-only (page) |
+| `graph.mapillary.com`, `www.mapillary.com` | connect, frame | Staff-only screens, only with a key (page) |
+
+Hosts in code and not in the CSP are all called from our server (they need no CSP entry):
+the public data sources above, `api.anthropic.com` (assistant, off), `recover-api.asterra.io`
+(inherited ASTERRA ingest, dormant, sends no customer data), `nominatim.openstreetmap.org`,
+`router.project-osrm.org` and `overpass-api.de` (development only), `fema-femadata.s3.amazonaws.com`
+(loader), `earth-search.aws.element84.com` (crop reader). Other hosts in the code are links
+on pages (credits, licences, extension guides), not requests.
+
+**Not explained in any privacy document before this update:** Mapillary (named only in
+`boot-hardening.md` as a CSP entry), unpkg.com (named only as "inherited" here), AWS Terrain
+Tiles and the OpenStreetMap tile server (credited in `data-credits.md` but not on the privacy
+page), OpenFreeMap (not on the page's draft wording here), the EOX tile cache's server-side
+call, and the Census outline (no call, but how the US imagery is chosen). Stale elsewhere:
+`docs/core/boot-hardening.md:96` still lists `demotiles.maplibre.org` in `connect-src`, which
+the CSP no longer has.
 
 ## Decisions for the owner or a lawyer
 
@@ -314,6 +391,14 @@ those screens.
     - The visits list in action cards (`src/crm/features/action-cards/Visits.tsx`, end of `VisitsPanel`) carries the same Gallipoli credit when a visit's origin is `public_reference`.
     - **Not done**: other greenness screens (alerts, persistence, fix check, action cards) still do not name the source, as before. The NASA POWER reference sentence and the shorter soil credit on the land panel (table above) were not in this decision.
 21. **Terms checked (2026-12-28)**: the Esri, OpenStreetMap, Nominatim, Copernicus and Gallipoli (CC BY 4.0) credits were read against each provider's own terms and fixed where they fell short; the table, source links and owner decisions are in `docs/core/data-credits.md`. In short: the Esri line now reads "Powered by Esri | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community" and stays open on wide maps; Find my farm's address lookups now go to our own Nominatim through our API (the public server is used only in development, a second apart); the Copernicus and Gallipoli credits already met their terms. Decided since (2026-12-28, see that file): Esri tiles replaced by EOxCloudless 2016 (CC BY 4.0) with the credit on every imagery screen, inherited ones included; our own Nominatim. Still not quoted anywhere in this repo: terms for Element 84 Earth Search, the Amazon Web Services file hosts (Sentinel-2 and USGS elevation files), the MapLibre demo tiles and the OpenMapTiles fonts. FEMA (checked 2026-12-28, same file): the flood layer is a US government work on FEMA's own server, commercial use allowed; USA Structures' data is fine and its credit now matches the item, but its host is Esri's ArcGIS Online, whose site terms are an owner decision. Commercial use of the USDA soil survey is still marked unclear in `docs/features/water-map.md` and `docs/features/report-land.md`.
+22. **Outside hosts checked 2026-12-29** (section "Outside hosts: CSP and code check"). To confirm:
+    - that no customer role can open the staff-only screens (page yellow box);
+    - Mapillary's terms before any key is set in production, and the unpkg.com textures' licence;
+    - whether to drop `unpkg.com` from the CSP's `script-src` (nothing uses it there);
+    - EOX's written answer on the tile cache and offline packs (draft email
+      `docs/core/eox-offline-packs-email.md`) before the cache is switched on;
+    - whether the page should keep naming staff-only services at all (a lawyer may prefer a
+      separate staff notice).
 
 ## Not verified
 
@@ -321,10 +406,12 @@ those screens.
 - Which outside services each deployed environment actually points to (every base URL can be overridden by an env var).
 - What Keycloak itself stores (login events, its own cookies, its SMTP sender for the password email).
 - What Stripe, Resend, Cloudflare, Anthropic and the public services keep of what they receive (their own policies).
-- That the inherited screens using CARTO, OpenFreeMap, OSM tiles, Mapillary, OSRM are unreachable by customers.
+- That the staff-only screens (`dashboard.html`: OSM tiles, Terrain Tiles, unpkg.com, Mapillary) cannot be opened by a customer role. Taken from `map-tile-terms.md`, not tried in a browser.
+- Mapillary's terms and what it keeps; whether a Mapillary key is set in any deployment.
 - `210_farm_rls.sql` was not opened; RLS is cited from the reference to it and the per-feature policies read.
 - Line numbers marked "around" were located by reading, not by exact grep.
-- The terms pages of Element 84 Earth Search, Amazon Web Services, Esri, OpenStreetMap Nominatim, the MapLibre demo tiles and OpenMapTiles were not read (2026-12-26).
+- The terms pages of Element 84 Earth Search and Amazon Web Services (as host of the Sentinel-2, USGS elevation and Terrain Tiles files) were not read. Nominatim, OpenFreeMap, the OSM tile server, Terrain Tiles' attribution, OSRM and Overpass were read on 2026-12-28/29 (`data-credits.md`, `map-tile-terms.md`); Esri, the MapLibre demo server and OpenMapTiles are no longer used.
+- EOX's Fair Use Policy and General Terms and Conditions were not read; a draft email asking EOX is in `docs/core/eox-offline-packs-email.md` (for the owner to send).
 - What the image file hosts can tell from the parts of files we read is worked out from the code (byte ranges of a window), not measured.
 - The credits check is from code only: no screen was opened, so how MapLibre's compact credit looks on each screen size was not seen. The credits added under item 20 were checked by type check and tests, not by opening the screens in a browser.
 

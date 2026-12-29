@@ -170,7 +170,8 @@ All optional; listed in `api/v1/lib/settings-catalogue.mjs` and `app/.env.exampl
   customers, for their maps.
 - **Not read** (as in `map-tile-terms.md`): EOX's "Fair Use Policy" named in the FAQ, and the
   EOX General Terms and Conditions. Either could change this. The owner may want a written yes
-  from EOX (`cloudless@eox.at`) before switching on, and must have one before offline packs.
+  from EOX (`cloudless@eox.at`) before switching on, and must have one before offline packs. A draft
+  email for the owner to send is in `docs/core/eox-offline-packs-email.md`.
 
 ## Offline packs ("download this farm"): design only
 
