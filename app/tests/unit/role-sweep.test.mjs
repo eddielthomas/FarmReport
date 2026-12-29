@@ -25,3 +25,17 @@ test('the billing page asks for invoices only for people the server shows them t
   assert.match(index, /const ownInvoices = path === '\/billing\/invoices' && \(req\.user\.roles \?\? \[\]\)\.includes\('account:owner'\);/);
   assert.match(index, /if \(!requireRole\(req, res, 'sales:manage'\)\) return true;/);
 });
+
+test('a sign-in with no farm access is told so, not asked to reload', async () => {
+  // Someone given only ops:manage starts on the farm console; every farm call answers 403.
+  const { farmsLoadError, NO_FARM_ACCESS, FARMS_FAILED } = await import('../../src/crm/lib/farm-access.ts');
+  assert.equal(farmsLoadError({ status: 403, message: 'missing_permission:farm.profile.read' }), NO_FARM_ACCESS);
+  assert.doesNotMatch(NO_FARM_ACCESS, /reload/i);
+  for (const e of [{ status: 500 }, { status: 0 }, new Error('Failed to fetch'), null, undefined]) assert.equal(farmsLoadError(e), FARMS_FAILED);
+  for (const p of ['pages/farm/MyFarms.tsx', 'pages/farm/PortfolioDashboard.tsx']) {
+    const s = await src(p);
+    assert.match(s, /import \{ farmsLoadError \} from '@crm\/lib\/farm-access';/, p);
+    assert.match(s, /\{farmsLoadError\((q|farms)\.error\)\}/, p);
+    assert.doesNotMatch(s, /Couldn't load your farms\. Reload/, p);
+  }
+});

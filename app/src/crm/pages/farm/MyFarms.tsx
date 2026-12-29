@@ -1,6 +1,7 @@
 // The start page for customers whose plan has no supplier portfolio: their own farms.
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
+import { farmsLoadError } from '@crm/lib/farm-access';
 import { useHasRole } from '@crm/lib/auth-store';
 import { AlertList, useAlertFeatures } from '@crm/components/farm/AlertList';
 import { HomePanels } from '@crm/components/farm/Panel';
@@ -24,7 +25,7 @@ export function MyFarms() {
           {!!q.data?.length && add}
         </header>
         {q.isLoading && <p className="mt-8 text-[13px] text-[var(--fg-muted)]">Loading…</p>}
-        {q.isError && <p role="alert" className="mt-8 text-[13px] text-[var(--risk-high)]">Couldn't load your farms. Reload the page to try again.</p>}
+        {q.isError && <p role="alert" className="mt-8 text-[13px] text-[var(--risk-high)]">{farmsLoadError(q.error)}</p>}
         {q.data?.length === 0 && (
           <div className="mt-8 rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] p-6">
             <p className="text-[15px] font-semibold">No farms yet</p>
