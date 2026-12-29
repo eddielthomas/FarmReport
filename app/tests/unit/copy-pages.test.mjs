@@ -112,7 +112,9 @@ for (const p of PAGES) {
     const page = html[p];
     for (const s of ['./marketing/site.js', './marketing/reveal.js']) assert.ok(scriptsIn(page).includes(s), `${p} loads ${s}`);
     for (const src of scriptsIn(page)) assert.ok(existsSync(APP + src.replace(/^\.?\//, '')), `${p}: ${src} exists`);
-    for (const m of page.matchAll(/<link rel="stylesheet" href="(\.?\/[^"]+)"/g)) assert.ok(existsSync(APP + m[1].replace(/^\.?\//, '')), `${p}: ${m[1]} exists`);
+    // A root path ("/fonts/fonts.css") may also be a file Vite serves from public/.
+    const served = (href) => existsSync(APP + href.replace(/^\.?\//, '')) || (href.startsWith('/') && existsSync(APP + 'public' + href));
+    for (const m of page.matchAll(/<link rel="stylesheet" href="(\.?\/[^"]+)"/g)) assert.ok(served(m[1]), `${p}: ${m[1]} exists`);
     assert.doesNotMatch(page, /<video\b/);
     assert.doesNotMatch(page, /marketing-videos\.js/);
     assert.doesNotMatch(page, /dashboard\.html/);

@@ -12,12 +12,7 @@
          GET /farm/reports/:id call enforces farm:view server-side (403 → "not
          found"), and api.ts redirects to /login on 401 — so auth is still
          enforced without a surface-keyed gate that would misroute e.g. growers. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
     <style>
       html, body, #root { min-height: 100%; margin: 0; padding: 0; background: #F0F1F3; color: #0A0A0A; }
       body { font-family: 'Urbanist', 'Inter', sans-serif; }
