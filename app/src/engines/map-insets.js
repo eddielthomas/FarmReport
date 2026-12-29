@@ -14,6 +14,14 @@ export const MAP_BOTTOM_INSET_VAR = '--map-bottom-inset';
 export const bottomInsetCss = (extraPx = 0) =>
   extraPx ? `calc(var(${MAP_BOTTOM_INSET_VAR}, 0px) + ${extraPx}px)` : `var(${MAP_BOTTOM_INSET_VAR}, 0px)`;
 
+/** The CSS variable a page sets (in px) to keep the bottom-right credit clear of a
+ *  toolbar it runs down the map's right edge (the dashboard's map toolbar). */
+export const MAP_RIGHT_INSET_VAR = '--map-right-inset';
+
+/** CSS `right` value: the page's right inset plus `extraPx`. */
+export const rightInsetCss = (extraPx = 0) =>
+  extraPx ? `calc(var(${MAP_RIGHT_INSET_VAR}, 0px) + ${extraPx}px)` : `var(${MAP_RIGHT_INSET_VAR}, 0px)`;
+
 /**
  * How far up from the host's bottom edge the map credits must sit to clear a
  * bar: the distance from the bar's top to the host's bottom, plus a gap.
@@ -41,8 +49,9 @@ export function liftMapLibreBottomControls(container) {
   if (left)  left.style.bottom  = bottomInsetCss();
   if (right) {
     right.style.bottom = bottomInsetCss();
-    // Room for the scale (maxWidth 120 + its 10px margin) and a small gap.
-    right.style.maxWidth = left ? 'calc(100% - 140px)' : '100%';
+    right.style.right  = rightInsetCss();
+    // Room for the scale (maxWidth 120 + its 10px margin), a small gap and the page's right inset.
+    right.style.maxWidth = left ? `calc(100% - 140px - ${rightInsetCss()})` : `calc(100% - ${rightInsetCss()})`;
   }
 }
 

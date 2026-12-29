@@ -1,7 +1,7 @@
 // Map credits stay clear of a bar laid over the map (src/engines/map-insets.js).
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { bottomClearance, bottomInsetCss, keepCreditsAbove, liftMapLibreBottomControls, MAP_BOTTOM_INSET_VAR, stackedBottomClearance } from '../../src/engines/map-insets.js';
+import { bottomClearance, bottomInsetCss, keepCreditsAbove, liftMapLibreBottomControls, MAP_BOTTOM_INSET_VAR, MAP_RIGHT_INSET_VAR, rightInsetCss, stackedBottomClearance } from '../../src/engines/map-insets.js';
 
 describe('bottomClearance', () => {
   test('room from the bar top to the host bottom, plus the gap', () => {
@@ -25,6 +25,13 @@ describe('bottomClearance', () => {
   });
 });
 
+describe('rightInsetCss', () => {
+  test('falls back to the map edge when the page sets no right inset', () => {
+    assert.equal(rightInsetCss(), `var(${MAP_RIGHT_INSET_VAR}, 0px)`);
+    assert.equal(rightInsetCss(4), `calc(var(${MAP_RIGHT_INSET_VAR}, 0px) + 4px)`);
+  });
+});
+
 describe('bottomInsetCss', () => {
   test('falls back to no lift when the page sets no inset', () => {
     assert.equal(bottomInsetCss(), `var(${MAP_BOTTOM_INSET_VAR}, 0px)`);
@@ -40,12 +47,13 @@ describe('liftMapLibreBottomControls', () => {
     liftMapLibreBottomControls(container);
     assert.equal(left.style.bottom, bottomInsetCss());
     assert.equal(right.style.bottom, bottomInsetCss());
-    assert.equal(right.style.maxWidth, 'calc(100% - 140px)');
+    assert.equal(right.style.right, rightInsetCss());
+    assert.equal(right.style.maxWidth, `calc(100% - 140px - var(${MAP_RIGHT_INSET_VAR}, 0px))`);
   });
-  test('no scale corner: the credit may use the full width', () => {
+  test('no scale corner: the credit may use the full width left of the right inset', () => {
     const right = corner();
     liftMapLibreBottomControls({ querySelector: (sel) => (sel.endsWith('bottom-right') ? right : null) });
-    assert.equal(right.style.maxWidth, '100%');
+    assert.equal(right.style.maxWidth, `calc(100% - var(${MAP_RIGHT_INSET_VAR}, 0px))`);
   });
   test('tolerates a missing container', () => {
     assert.doesNotThrow(() => liftMapLibreBottomControls(null));
