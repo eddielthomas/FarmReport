@@ -28,9 +28,28 @@ function lngLatToTile(lng: number, lat: number, z: number) {
   return { x, y, z };
 }
 
+// How much of a loaded tile is see-through: 'none', 'some' or 'all'. A canvas that cannot be read
+// counts as 'some', so EOX is drawn under it.
+function clearness(img: HTMLImageElement): 'none' | 'some' | 'all' {
+  try {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || 256; c.height = img.naturalHeight || 256;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return 'some';
+    g.drawImage(img, 0, 0);
+    const a = g.getImageData(0, 0, c.width, c.height).data;
+    let clear = 0;
+    for (let i = 3; i < a.length; i += 4) if (a[i] < 250) clear++;
+    return clear === 0 ? 'none' : clear === a.length / 4 ? 'all' : 'some';
+  } catch {
+    return 'some';
+  }
+}
+
 // Compose a 4×4 grid of satellite tiles into a single canvas texture: USGS aerial tiles (z16) for a
 // US farm, EOX (z15) elsewhere (basemap.ts imageryAt). A USGS tile that fails is filled with the
-// EOX tile that covers it, so the top never shows a hole.
+// EOX tile that covers it, and one that is clear in part (past the border, USGS sends a PNG that
+// is clear beyond its coverage) is drawn over that EOX tile, so the top never shows a hole.
 function buildSatelliteTexture(center: [number, number], onReady: (t: THREE.Texture, drawn: { us: boolean; eox: boolean }) => void) {
   const [lng, lat] = center;
   const src = imageryAt(lng, lat);
@@ -59,17 +78,24 @@ function buildSatelliteTexture(center: [number, number], onReady: (t: THREE.Text
       const img = new Image();
       img.crossOrigin = 'anonymous';
       const tx = originX + gx, ty = originY + gy;
-      img.onload = () => { if (!cancelled) { ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); drawn[src.us ? 'us' : 'eox'] = true; } if (++loaded === total) finish(); };
-      img.onerror = () => {
-        if (!src.us || cancelled) { if (++loaded === total) finish(); return; }
-        // The EOX tile one level up holds this tile in one quarter of it.
+      const done = () => { if (++loaded === total) finish(); };
+      // The EOX tile one level up holds this tile in one quarter of it; then() runs either way.
+      const drawEox = (then: () => void) => {
         const up = new Image();
         up.crossOrigin = 'anonymous';
         const dz = zoom - eox.maxzoom, k = 2 ** dz;
-        up.onload = () => { if (!cancelled) { ctx.drawImage(up, (tx % k) * (TILE / k), (ty % k) * (TILE / k), TILE / k, TILE / k, gx * TILE, gy * TILE, TILE, TILE); drawn.eox = true; } if (++loaded === total) finish(); };
-        up.onerror = () => { if (++loaded === total) finish(); };
+        up.onload = () => { if (!cancelled) { ctx.drawImage(up, (tx % k) * (TILE / k), (ty % k) * (TILE / k), TILE / k, TILE / k, gx * TILE, gy * TILE, TILE, TILE); drawn.eox = true; } then(); };
+        up.onerror = then;
         up.src = eox.tileUrl(eox.maxzoom, Math.floor(tx / k), Math.floor(ty / k));
       };
+      const drawTile = () => { ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); drawn[src.us ? 'us' : 'eox'] = true; };
+      img.onload = () => {
+        if (cancelled) { done(); return; }
+        const clear = src.us ? clearness(img) : 'none';
+        if (clear === 'none') { drawTile(); done(); return; }
+        drawEox(() => { if (!cancelled && clear === 'some') drawTile(); done(); });
+      };
+      img.onerror = () => { if (!src.us || cancelled) { done(); return; } drawEox(done); };
       img.src = src.tileUrl(zoom, tx, ty);
     }
   }

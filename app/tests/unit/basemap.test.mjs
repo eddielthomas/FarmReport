@@ -60,13 +60,55 @@ describe('basemap.ts: USGS aerial imagery for US farms', () => {
   };
   for (const [name, [lng, lat]] of Object.entries(IN)) test(`USGS for ${name}`, () => assert.ok(basemap.usImageryBoxAt(lng, lat), name));
   for (const [name, [lng, lat]] of Object.entries(OUT)) test(`EOX for ${name}`, () => assert.equal(basemap.usImageryBoxAt(lng, lat), null, name));
-  test('every box is a real box with a name', () => {
-    for (const b of basemap.US_IMAGERY_BOXES) {
-      assert.equal(b.length, 5);
-      assert.ok(b[0] < b[2] && b[1] < b[3], b[4]);
-      assert.ok(b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90, b[4]);
-      assert.ok(typeof b[4] === 'string' && b[4].length > 2);
+  // Farms right at the border, within a few km of it, on the US side: each was a gap when the
+  // lower 48 was cut into boxes (2026-12-28) and gets USGS from the outline.
+  const BORDER_IN = {
+    'Lynden, Washington (Fraser lowland)': [-122.45, 48.99], 'Sumas, Washington': [-122.26, 48.995], 'Point Roberts': [-123.06, 48.98],
+    'Oroville, Washington': [-119.43, 48.985], 'Sweetgrass, Montana': [-111.96, 48.99], 'Portal, North Dakota': [-102.55, 48.99],
+    'Pembina, North Dakota': [-97.24, 48.99], 'Roseau, Minnesota': [-95.76, 48.98], 'Northwest Angle': [-95.07, 49.35],
+    'Sault Ste Marie, Michigan': [-84.35, 46.49], 'Detroit riverfront': [-83.05, 42.335], 'Port Huron': [-82.43, 42.98],
+    'Lewiston, New York (Niagara)': [-79.04, 43.17], 'Massena, New York': [-74.89, 44.99], 'Champlain, New York': [-73.45, 44.99],
+    'Derby Line, Vermont': [-72.1, 44.995], 'Fort Kent, Maine': [-68.6, 47.25], 'Madawaska, Maine': [-68.33, 47.35],
+    'Houlton, Maine': [-67.85, 46.13], 'Calais, Maine': [-67.28, 45.18], 'Eastport, Maine': [-66.99, 44.905],
+    'San Ysidro, California': [-117.04, 32.55], 'Calexico, California': [-115.5, 32.675], 'San Luis, Arizona': [-114.78, 32.495],
+    'Nogales, Arizona': [-110.94, 31.345], 'Douglas, Arizona': [-109.55, 31.35], 'Columbus, New Mexico': [-107.64, 31.79],
+    'El Paso valley (Ysleta)': [-106.32, 31.69], 'Presidio, Texas': [-104.37, 29.565], 'Del Rio, Texas': [-100.9, 29.37],
+    'Eagle Pass, Texas': [-100.49, 28.715], 'Laredo, Texas': [-99.5, 27.52], 'Hidalgo, Texas (Rio Grande Valley)': [-98.26, 26.11],
+    'Brownsville, Texas': [-97.5, 25.91], 'Homestead, Florida': [-80.48, 25.47], 'Key West': [-81.78, 24.56],
+  };
+  // Just over the border: Canadian and Mexican towns a km or two from it.
+  const BORDER_OUT = {
+    'Abbotsford, BC': [-122.3, 49.03], 'White Rock, BC': [-122.8, 49.025], 'Emerson, Manitoba': [-97.21, 49.01],
+    'Sault Ste Marie, Ontario': [-84.33, 46.52], 'Sarnia, Ontario': [-82.39, 42.97], 'Amherstburg, Ontario': [-83.11, 42.1],
+    'Fort Erie, Ontario': [-78.93, 42.9], 'Stanstead, Quebec': [-72.1, 45.03], 'Edmundston, New Brunswick': [-68.33, 47.37],
+    'San Luis Rio Colorado': [-114.78, 32.46], 'Ojinaga': [-104.41, 29.55], 'Piedras Negras': [-100.52, 28.69],
+    'Nuevo Laredo': [-99.52, 27.48], 'Matamoros': [-97.5, 25.87],
+  };
+  for (const [name, [lng, lat]] of Object.entries(BORDER_IN)) test(`USGS at the border: ${name}`, () => assert.ok(basemap.usImageryBoxAt(lng, lat), name));
+  for (const [name, [lng, lat]] of Object.entries(BORDER_OUT)) test(`EOX over the border: ${name}`, () => assert.equal(basemap.usImageryBoxAt(lng, lat), null, name));
+  test('every area has a name and real bounds; an outline sits inside its bounds', () => {
+    for (const a of basemap.US_IMAGERY_AREAS) {
+      const b = a.bounds;
+      assert.ok(typeof a.name === 'string' && a.name.length > 2);
+      assert.ok(b[0] < b[2] && b[1] < b[3], a.name);
+      assert.ok(b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90, a.name);
+      if (!a.ring) continue;
+      assert.equal(a.ring.length % 2, 0, a.name);
+      for (let i = 0; i < a.ring.length; i += 2) assert.ok(a.ring[i] >= b[0] && a.ring[i] <= b[2] && a.ring[i + 1] >= b[1] && a.ring[i + 1] <= b[3], `${a.name} point ${i / 2}`);
     }
+  });
+  test('the lower-48 outline stays small and fast', () => {
+    const lower = basemap.US_IMAGERY_AREAS.find((a) => a.name === 'Lower 48');
+    assert.ok(lower.ring.length / 2 < 1200, `${lower.ring.length / 2} points`);
+    const t0 = performance.now();
+    for (let i = 0; i < 2000; i++) basemap.usImageryBoxAt(-125 + (i % 60), 25 + (i % 25));
+    assert.ok(performance.now() - t0 < 500, 'two thousand look-ups well under half a second');
+  });
+  test('inRing: the even-odd rule on a flat ring', () => {
+    const sq = [0, 0, 2, 0, 2, 2, 0, 2];
+    assert.equal(basemap.inRing(sq, 1, 1), true);
+    assert.equal(basemap.inRing(sq, 3, 1), false);
+    assert.equal(basemap.inRing(sq, 1, -0.1), false);
   });
   test('usesUsImagery takes a point, a {lng, lat} or a bbox (judged by its centre); nonsense is no', () => {
     assert.equal(basemap.usesUsImagery([-93.63, 42.03]), true);
