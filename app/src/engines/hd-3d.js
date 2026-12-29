@@ -33,7 +33,7 @@ import {
 } from 'cesium';
 import { IMAGERY_TILES, IMAGERY_MAXZOOM } from '../crm/components/farm/basemap';
 import { IMAGERY_CREDIT, OSM_CREDIT } from '../crm/components/farm/credit-words';
-import { bottomInsetCss } from './map-insets.js';
+import { bottomInsetCss, rightInsetCss } from './map-insets.js';
 
 // Disable Ion entirely — keeps the viewer from trying to fetch Ion assets.
 Ion.defaultAccessToken = '';
@@ -155,7 +155,7 @@ export async function create({ mount, ds, camera }) {
   credit.setAttribute('data-credit', '');
   // Lifted above any bar the page lays over the map (map-insets.js); the
   // 10px matches the MapLibre credit margin.
-  credit.style.cssText = `position:absolute;right:4px;bottom:${bottomInsetCss(10)};z-index:2;max-width:calc(100% - 8px);`
+  credit.style.cssText = `position:absolute;right:${rightInsetCss(4)};bottom:${bottomInsetCss(10)};z-index:2;max-width:calc(100% - 8px - ${rightInsetCss()});`
     + 'padding:1px 6px;border-radius:3px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);'
     + 'font:11px/1.35 system-ui,sans-serif;pointer-events:none;';
   credit.textContent = creditFor('satellite');

@@ -635,9 +635,11 @@ html, body {
   .topnav .brand-name { font-size: 11px !important; letter-spacing: 1.1px !important; }
   .left, .right { box-shadow: 0 0 40px rgba(0,0,0,0.45) !important; }
 
-  /* Viewport tools collapse to icon-only and stack vertically on the right
-     edge so they don't crowd the small canvas. */
-  .vp-bar { top: 60px !important; right: 6px !important; left: auto !important; }
+  /* Viewport tools collapse to icon-only and stack vertically in the top-right
+     corner so they don't crowd the small canvas. The Save Scene button and the
+     Field chip sit to their left, the map toolbar below them (dashboard.html,
+     "Top-right stack"). */
+  .vp-bar { top: 6px !important; right: 6px !important; left: auto !important; }
   .vp-tools { flex-direction: column !important; gap: 4px !important; }
 
   .right {

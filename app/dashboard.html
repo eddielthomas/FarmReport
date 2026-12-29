@@ -237,9 +237,16 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 .view-all-btn:hover{border-color:var(--cyan);color:var(--cyan)}
 
 /* CENTER */
-.viewport{grid-row:2;grid-column:2;position:relative;overflow:hidden;background:#000}
+.viewport{grid-row:2;grid-column:2;position:relative;overflow:hidden;background:#000;
+  /* The map toolbar runs down the right edge (right 14px + 38px wide): the
+     bottom-right credits keep left of it (map-insets.js rightInsetCss). */
+  --map-right-inset:52px}
+/* Top-right stack: utility tools, Save Scene, Field chip, then the map toolbar centred
+   in the band left below them and above the coordinates row (its bottom comes from
+   keepCreditsAbove). --mt-top is the stack's height at each width. */
+#viewport > .rwr-mt-root{top:var(--mt-top,128px);bottom:var(--map-bottom-inset,0px)}
 #gc{width:100%;height:100%}
-.gc-credit{position:absolute;right:4px;bottom:calc(var(--map-bottom-inset, 0px) + 4px);z-index:2;max-width:calc(100% - 8px);padding:1px 6px;border-radius:3px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);font:11px/1.35 system-ui,sans-serif;pointer-events:none}
+.gc-credit{position:absolute;right:calc(var(--map-right-inset, 0px) + 4px);bottom:calc(var(--map-bottom-inset, 0px) + 4px);z-index:2;max-width:calc(100% - 8px);padding:1px 6px;border-radius:3px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);font:11px/1.35 system-ui,sans-serif;pointer-events:none}
 .scanline{position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,200,255,0.12),transparent);z-index:5;animation:scanmove 8s linear infinite;opacity:.3;pointer-events:none}
 @keyframes scanmove{0%{top:0}100%{top:100%}}
 .vp-bar{position:absolute;top:6px;left:6px;right:6px;display:flex;justify-content:flex-end;align-items:flex-start;pointer-events:none;z-index:20}
@@ -247,7 +254,9 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 .vp-tool{width:32px;height:32px;border-radius:6px;border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(12px);color:var(--t2);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s}
 .vp-tool:hover{border-color:var(--borderH);color:var(--cyan)}
 .vp-tool.a{border-color:var(--cyan);color:var(--cyan);background:rgba(0,200,255,0.05)}
-.vp-bottom{position:absolute;bottom:6px;left:6px;right:6px;display:flex;justify-content:space-between;pointer-events:none;z-index:20}
+/* Coordinates + telemetry sit just above the sun bar (it sets --map-bottom-inset);
+   the map credits are lifted above these boxes in turn (keepCreditsAbove). */
+.vp-bottom{position:absolute;bottom:max(6px, calc(var(--map-bottom-inset, 0px) + 2px));left:6px;right:6px;display:flex;justify-content:space-between;pointer-events:none;z-index:20}
 .vp-coords{padding:5px 9px;border-radius:5px;border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(12px);font-size:11px;font-family:var(--mono);color:var(--t2)}
 .vp-telem{display:flex;gap:10px;padding:5px 10px;border-radius:5px;border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(12px)}
 .telem-item{display:flex;flex-direction:column;align-items:center}
@@ -260,7 +269,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
      rwr-field-hud (field count)   = 22
      map-canvas-tools (layers/bm)  = 24  (top-LEFT — own slot, no collision)
      slide-panel / overlays        = 30+ */
-.rwr-field-hud{position:absolute;top:52px;right:8px;z-index:22;display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;border:1px solid var(--border);background:var(--glass,rgba(8,14,28,0.7));backdrop-filter:blur(14px);font-family:var(--mono,monospace);font-size:11px;color:var(--cyan,#66ffed);box-shadow:0 6px 18px -8px rgba(0,0,0,0.45)}
+.rwr-field-hud{position:absolute;top:88px;right:8px;z-index:22;display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;border:1px solid var(--border);background:var(--glass,rgba(8,14,28,0.7));backdrop-filter:blur(14px);font-family:var(--mono,monospace);font-size:11px;color:var(--cyan,#66ffed);box-shadow:0 6px 18px -8px rgba(0,0,0,0.45)}
 .rwr-field-hud[hidden]{display:none}
 .rwr-field-hud-dot{width:8px;height:8px;border-radius:50%;background:var(--green,#2fcb73);box-shadow:0 0 0 3px rgba(47,203,115,0.25),0 0 0 6px rgba(47,203,115,0.1);animation:rwr-field-hud-pulse 1800ms ease-in-out infinite}
 .rwr-field-hud-label{text-transform:uppercase;letter-spacing:.12em;color:var(--t3,#7b7e86);font-weight:700}
@@ -276,7 +285,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 .zoom-badge{position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:5px;border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(12px);z-index:20;pointer-events:none;text-align:center}
 .zoom-lvl{font-size:12px;font-weight:800;font-family:var(--mono);color:var(--cyan)}
 .zoom-desc{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px}
-.orbit-badge{position:absolute;top:42px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:12px;border:1px solid;z-index:20;pointer-events:all;cursor:pointer;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;transition:all .2s;backdrop-filter:blur(12px)}
+.orbit-badge{position:absolute;top:52px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:12px;border:1px solid;z-index:20;pointer-events:all;cursor:pointer;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;transition:all .2s;backdrop-filter:blur(12px)}
 .orbit-badge.rot{border-color:rgba(0,230,138,0.15);color:var(--green);background:rgba(0,230,138,0.04)}
 .orbit-badge.lock{border-color:rgba(255,176,32,0.15);color:var(--amber);background:rgba(255,176,32,0.04)}
 .orbit-dot{width:5px;height:5px;border-radius:50%}
@@ -411,11 +420,16 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 
 /* BOTTOM PANEL */
 .bottom{grid-row:3;grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 280px;background:linear-gradient(180deg,rgba(7,11,20,0.98),rgba(5,9,16,0.99));border-top:1px solid var(--border);z-index:60;position:relative;overflow:hidden}
-.bot-collapse-btn{position:absolute;top:-22px;right:14px;z-index:200;height:22px;padding:0 12px;border-radius:11px 11px 0 0;border:1px solid var(--borderH);border-bottom:none;background:linear-gradient(180deg,rgba(0,200,255,0.18),rgba(8,14,28,0.95));color:var(--cyan);font-size:11px;font-weight:800;font-family:var(--mono);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .15s;line-height:1;letter-spacing:1px;text-transform:uppercase;box-shadow:0 -2px 8px rgba(0,200,255,0.18)}
+/* The toggle sits inside the panel's own top-right corner. It used to hang 22px
+   above the panel, where .bottom's overflow:hidden clipped it and the right
+   rail (or the phone dock) took its clicks. */
+.bot-collapse-btn{position:absolute;top:3px;right:8px;z-index:200;height:22px;padding:0 12px;border-radius:11px;border:1px solid var(--borderH);background:linear-gradient(180deg,rgba(0,200,255,0.18),rgba(8,14,28,0.95));color:var(--cyan);font-size:11px;font-weight:800;font-family:var(--mono);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .15s;line-height:1;letter-spacing:1px;text-transform:uppercase;box-shadow:0 -2px 8px rgba(0,200,255,0.18)}
 .bot-collapse-btn:hover{border-color:var(--cyan);color:#fff;background:linear-gradient(180deg,rgba(0,200,255,0.32),rgba(8,14,28,0.95))}
 .bottom::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,200,255,0.06),transparent);pointer-events:none}
 .bot-section{padding:8px 10px;border-right:1px solid var(--border);display:flex;flex-direction:column}
 .bot-section:last-child{border-right:none}
+/* Keep the last section's label line clear of the collapse toggle. */
+.bot-section:last-child > .bot-label{padding-right:84px}
 .bot-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:6px;display:flex;align-items:center;gap:6px}
 .bot-label::after{content:'';flex:1;height:1px;background:var(--border)}
 /* Detection Timeline: sleek horizontal heat-strip. We pin the chart-area to
@@ -604,11 +618,20 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 .save-scene-btn:hover:not(:disabled){border-color:var(--cyan);color:var(--cyan)}
 .save-scene-btn:disabled{opacity:.5;cursor:not-allowed}
 .save-scene-btn .ssb-ico{font-family:var(--mono);font-size:14px;line-height:1}
+/* 769-900: the tools are a row of 44px touch targets (6..50px), so the stack moves down. */
+@media (max-width:900px){
+  .save-scene-btn{top:58px}
+  .rwr-field-hud{top:100px}
+  #viewport{--mt-top:140px}
+}
+/* <=768: the tools stand as a column in the corner (6..194px); Save Scene and the
+   Field chip sit to its left, the map toolbar below it. */
 @media (max-width:768px){
-  .save-scene-btn{top:42px;right:6px;height:32px;padding:5px 10px;font-size:11px}
+  .save-scene-btn{top:6px;right:56px;height:32px;padding:5px 10px;font-size:11px}
+  #viewport{--mt-top:202px}
 }
 @media (max-width:540px){
-  .save-scene-btn{top:40px;right:4px;padding:5px 8px}
+  .save-scene-btn{top:6px;right:56px;padding:5px 8px}
   .save-scene-btn .ssb-lbl{display:none}
   .save-scene-btn .ssb-ico{font-size:15px}
 }
@@ -764,7 +787,15 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
   .app.bot-collapsed{grid-template-rows:48px 1fr 28px 22px !important}
   /* The viewport MUST have explicit non-zero height in case any flex/grid
      descendant collapses.  Use dvh so mobile browser chrome doesn't eat it. */
-  .viewport{min-height:200px;height:100%}
+  /* The grid is one column here: the viewport must move into it (its desktop
+     grid-column:2 made an implicit zero-width column, so no map showed). */
+  .viewport{grid-column:1;min-height:200px;height:100%}
+  /* The left dock floats 8px above the bottom rows, over the map; lift the sun
+     bar above it (dock 64px + 8px + 6px gap). The bar re-measures itself, so the
+     coordinates and map credits follow. */
+  #sunBarMount{bottom:78px !important}
+  /* One column: the label line of the first (visible) section yields to the toggle. */
+  .bottom > .bot-section:first-of-type > .bot-label{padding-right:84px}
   #engineMount{position:absolute;inset:0;height:100%;width:100%}
   .topnav{padding:0 8px;height:48px;gap:6px;flex-wrap:nowrap;overflow:hidden}
   .brand{margin-right:6px;gap:5px;flex-shrink:0}
@@ -987,6 +1018,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
   .app.bot-collapsed{grid-template-rows:48px 1fr 28px 22px !important}
   .left{bottom:100px;height:60px}
   .app.bot-collapsed .left{bottom:58px}
+  #sunBarMount{bottom:74px !important}
   .kpi-tile{flex:0 0 150px}
   .kpi-tile-val{font-size:15px}
   .surface-link{padding:0 9px;font-size:11px;height:28px}
@@ -1020,6 +1052,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
   .nav-right{flex:0 0 auto}
   .left{height:56px;bottom:94px}
   .app.bot-collapsed .left{bottom:58px}
+  #sunBarMount{bottom:70px !important}
   .kpi-tile{flex:0 0 140px}
   .kpi-grid{gap:4px}
 }
@@ -1125,7 +1158,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
    (touch target) and the popover converts to a bottom-sheet. */
 @media (max-width: 768px) {
   /* Field HUD on narrow screens stacks tighter (vp-bar shrinks too). */
-  .rwr-field-hud{top:48px;right:6px;padding:5px 8px;font-size:11px}
+  .rwr-field-hud{top:46px;right:56px;padding:5px 8px;font-size:11px}
   /* Map-canvas tools stay top-left but slightly inset. */
   .map-canvas-tools{top:6px;left:6px;gap:6px}
   .map-canvas-tools .map-canvas-btn{width:44px;height:44px;font-size:18px}
@@ -1146,7 +1179,8 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:var(--sans);backgro
 /* Very narrow phones — stack the field HUD vertically under both the
    vp-bar and (when shown) below the map-canvas-tools dock. */
 @media (max-width: 480px) {
-  .rwr-field-hud{top:46px;right:4px;left:auto;max-width:calc(100% - 60px)}
+  /* Below the zoom and orbit badges, which sit centred at the top (6..76px). */
+  .rwr-field-hud{top:82px;right:56px;left:auto;max-width:calc(100% - 110px)}
   .map-canvas-tools{top:4px;left:4px}
   .map-canvas-tools .map-canvas-btn{width:42px;height:42px;font-size:17px}
 }
@@ -1497,6 +1531,7 @@ window.__RWR_CONFIG__.mapillaryKey = window.__RWR_CONFIG__.mapillaryKey
 // Thermal (Cesium HD 3D, lazy-loaded).
 import { createEngineHost } from './src/engines/index.js';
 import { mountSunBar } from './src/features/sun-bar.js';
+import { keepCreditsAbove } from './src/engines/map-insets.js';
 import { mountWorkspaceTabs } from './src/features/workspace-tabs.js';
 import { mountHeaderControls } from './src/features/header-controls.js';
 import { mountViewportTools } from './src/features/viewport-tools.js';
@@ -2866,6 +2901,15 @@ mountMapToolbar({
   container: document.getElementById('viewport'),
   host,
   engineHost,
+});
+
+// The coordinates + telemetry boxes sit just above the sun bar; lift the map
+// credits and scale above both, so the credit stays fully visible. The map
+// toolbar's band ends there too, so it never covers the boxes.
+keepCreditsAbove({
+  host: document.getElementById('viewport'),
+  bars: [document.querySelector('#sunBarMount .sb-sun-bar'), document.querySelector('#viewport .vp-bottom')],
+  targets: [document.getElementById('engineMount'), document.getElementById('gcCredit'), document.querySelector('#viewport > .rwr-mt-root')],
 });
 
 // Harvest refresh control — sits at the bottom of the Layer Stack panel.

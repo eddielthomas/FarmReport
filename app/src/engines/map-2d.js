@@ -22,7 +22,7 @@ import { GeoJsonLayer, ScatterplotLayer, PathLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
 import { STREET_STYLES, addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
-import { TERRAIN_CREDIT } from '../crm/components/farm/credit-words';
+import { OSM_ATTRIBUTION, TERRAIN_CREDIT } from '../crm/components/farm/credit-words';
 import { liftMapLibreBottomControls } from './map-insets.js';
 
 // ---- basemap definitions ----------------------------------------------------
@@ -112,8 +112,29 @@ const TERRAIN_SOURCE = {
   encoding: 'terrarium',
   tileSize: 256,
   maxzoom: 15,
-  attribution: TERRAIN_CREDIT,
+  // Wrapped so the credit box can size the long list (.rwr-terrain-credit, below):
+  // still shown in full, never folded behind the (i) button.
+  attribution: `<span class="rwr-terrain-credit">${TERRAIN_CREDIT}</span>`,
 };
+
+// The terrain list is about 800 characters. Unwrapped it filled the width of the
+// credit box in six or more lines over the bottom of the map. It now keeps the
+// other credits' type, wraps at 720px at most and stands three lines tall; the
+// rest scrolls inside the credit (mouse wheel or touch), never behind a button.
+const TERRAIN_CREDIT_CSS_ID = 'rwr-terrain-credit-style';
+function injectTerrainCreditCss() {
+  if (typeof document === 'undefined' || document.getElementById(TERRAIN_CREDIT_CSS_ID)) return;
+  const st = document.createElement('style');
+  st.id = TERRAIN_CREDIT_CSS_ID;
+  st.textContent = '.maplibregl-ctrl-attrib .rwr-terrain-credit{display:block;max-width:720px;margin-left:auto;max-height:4.2em;overflow-y:auto;line-height:1.4;scrollbar-width:thin;overscroll-behavior:contain}';
+  document.head.appendChild(st);
+}
+
+// The Pipe Network layer can draw OpenStreetMap roads (api/v1/gis/osm-roads) with deck.gl,
+// which the attribution control cannot see. An empty MapLibre source carries the OSM credit;
+// its (invisible) layer is shown exactly while those roads are drawn, so the credit is too.
+const OSM_ROADS_CREDIT_SOURCE_ID = 'rwr-osm-roads-credit';
+const OSM_ROADS_CREDIT_LAYER_ID  = 'rwr-osm-roads-credit';
 
 // ---- severity colors ---------------------------------------------------------
 
@@ -275,6 +296,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   // Not compact: the imagery credit stays readable on wide screens (folds to an
   // (i) button only on narrow ones, MapLibre's default).
   const attr  = new maplibregl.AttributionControl();
+  injectTerrainCreditCss();
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
   // Keep the credit and scale above any bar the page lays over the map.
@@ -653,6 +675,23 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   let osmPipesFetchTimer  = 0;
   let osmPipesFetchToken  = 0;
   let pipesEnabled        = false;
+  let osmRoadsDrawn       = false;
+
+  // Show the OSM credit exactly while OSM roads are drawn (OSM_ROADS_CREDIT_SOURCE_ID above).
+  // Re-added after a basemap swap: refreshOverlay runs from the styledata handler.
+  const syncOsmRoadsCredit = () => {
+    try {
+      if (!map.getSource(OSM_ROADS_CREDIT_SOURCE_ID)) {
+        if (!osmRoadsDrawn) return;
+        if (!map.isStyleLoaded()) { map.once('idle', syncOsmRoadsCredit); return; }
+        map.addSource(OSM_ROADS_CREDIT_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: OSM_ATTRIBUTION });
+      }
+      if (!map.getLayer(OSM_ROADS_CREDIT_LAYER_ID)) {
+        map.addLayer({ id: OSM_ROADS_CREDIT_LAYER_ID, type: 'line', source: OSM_ROADS_CREDIT_SOURCE_ID, paint: { 'line-opacity': 0 } });
+      }
+      map.setLayoutProperty(OSM_ROADS_CREDIT_LAYER_ID, 'visibility', osmRoadsDrawn ? 'visible' : 'none');
+    } catch (e) { console.warn('[map-2d] OSM roads credit failed', e); }
+  };
 
   const fetchOsmPipes = async () => {
     const z = map.getZoom();
@@ -859,6 +898,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     const pipeSource = (dsPipesAreSynthetic || !(ds?.pipes?.features?.length))
       ? osmPipesFC
       : ds?.pipes;
+    osmRoadsDrawn = showPipes && pipeSource === osmPipesFC && osmPipesFC.features.length > 0;
     const allPipePaths = pipesToPaths(pipeSource);
 
     // Split paths into urgent (overlapping a detected leak) vs regular. A
@@ -1466,6 +1506,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
 
   const refreshOverlay = () => {
     const split = buildLayers();
+    syncOsmRoadsCredit();
     overlayHeat.setProps({    layers: split.heat });
     overlayMarkers.setProps({ layers: split.markers });
     // Native heatmap path — independent of deck.gl, runs every refresh.

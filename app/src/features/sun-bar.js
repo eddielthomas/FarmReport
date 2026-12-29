@@ -52,6 +52,9 @@ function injectStyles() {
       border-bottom: 1px solid rgba(255,255,255,0.06);
       user-select: none;
       z-index: 50;
+      /* The page may mount the bar in a click-through layer over the map
+         (pointer-events:none); the bar's own controls still take the mouse. */
+      pointer-events: auto;
     }
     .sb-sun-icon { font-size: 14px; line-height: 1; filter: drop-shadow(0 0 4px rgba(255,200,80,0.7)); }
     .sb-sun-time-wrap, .sb-sun-bright-wrap { display: flex; align-items: center; gap: 6px; }
@@ -105,6 +108,16 @@ function injectStyles() {
       color-scheme: dark;
     }
     .sb-sun-label { color: rgba(216,227,241,0.65); letter-spacing: 0.06em; text-transform: uppercase; }
+    /* Phones: the full strip is wider than the screen, so the sliders and
+       readouts give up room and the date shrinks; every control stays. */
+    @media (max-width: 540px) {
+      .sb-sun-bar { gap: 6px; padding: 0 8px; }
+      .sb-sun-time-wrap   { min-width: 96px; }
+      .sb-sun-bright-wrap { min-width: 72px; flex: 0 1 auto; }
+      .sb-sun-readout { min-width: 0; }
+      .sb-sun-label { display: none; }
+      .sb-sun-date { width: 92px; padding: 2px 3px; font-size: 10px; }
+    }
   `;
   document.head.appendChild(style);
   stylesInjected = true;
