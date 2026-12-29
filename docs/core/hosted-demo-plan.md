@@ -17,6 +17,23 @@ here. Option B changes safety code to win one staff-only menu that visitors neve
 
 Decisions for you are listed at the end.
 
+## Owner decisions of 2026-12-29 (hosting)
+
+Written into the config and `docs/15_DEPLOYMENT.md` on branch `wave21/hosting-privacy`; nothing
+was deployed or started.
+
+| Decision | Where it is now |
+|---|---|
+| **The server is the AlphaGeo gateway machine**, the demo next to the gateway | `deploy/compose.gateway-host.yml` (added to `compose.yml` there); `docs/15_DEPLOYMENT.md`, "Next to the AlphaGeo gateway": ports, networks and names checked against the gateway's 2026-10-22 inventory. **80 and 443 were taken there** (the gateway's Caddy on 443, its nginx on 80), so a choice is still open: one Caddy for both (recommended), the gateway's Caddy for both, or another machine |
+| **Two names on one domain**, `app.<domain>` and `auth.<domain>` | `deploy/production.env.example`: `app.example.com`, `auth.example.com` as placeholders (the check refuses them until replaced) |
+| **Resend for all email**; Keycloak through Resend's SMTP | `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_STARTTLS=true`, `SMTP_USER=resend`, `SMTP_PASSWORD=` a Resend API key (empty in the file); the check enforces these with Resend. Port 465 is not wired (the realm has no `ssl` switch) |
+| **Uploads: the gateway machine's MinIO** | `MINIO_ENDPOINT=minio`, `MINIO_PORT=9000`, `MINIO_SSL=false` (its Docker network; the traffic stays on the machine), a MinIO user and policy of Report.Farm's own (commands in `docs/15_DEPLOYMENT.md`) |
+| **Address lookup: our own Nominatim with Geofabrik's US Midwest** | `NOMINATIM_PBF_URL=https://download.geofabrik.de/north-america/us-midwest/us-midwest-latest.osm.pbf` (2.4 GB), `NOMINATIM_REPLICATION_URL=…/us-midwest/updates`, memory 12 GB and shared memory 2 GB; about 60 GB of disk (estimate). The demo farms themselves are outside the Midwest; the lookup is for new farms |
+| **Stripe test keys** | placeholders and steps in the example file and `docs/15_DEPLOYMENT.md`; the owner pastes `sk_test_…` and `whsec_…` on the server. No publishable key is needed |
+| **Backups leave FEMA out** | `deploy/backup.sh`: the farm dump keeps every FEMA table's definition but none of its rows (`platform.fema_structure*`, the edition table included). How to reload FEMA after a restore: `docs/15_DEPLOYMENT.md`, "Backups and restore" |
+| **Content Security Policy enforced at launch** | a server enforces unless `CSP_MODE=report`; development stays on report |
+| **Fonts self-hosted** | no Google Fonts call from any page; the CSP lists no Google host |
+
 ## What "demo mode" is today, in the code
 
 Five checks keep the demo on this computer. Found with `grep` on the code:
@@ -320,9 +337,10 @@ Not recommended.
 
 **Leaving Iowa out** saves 684 MB; no demo farm is there. Load it later if a pilot is there.
 
-**Backups carry FEMA too.** `deploy/backup.sh` dumps the whole `farm` database every run, so with
-F1 or F2 each backup grows by the several GB of FEMA dump. FEMA can be reloaded from FEMA at any
-time, so a later small change to `backup.sh` could leave its rows out (as above). Decision below.
+**Backups leave FEMA out** (owner decision 2026-12-29). `deploy/backup.sh` now dumps the `farm`
+database without FEMA's rows (same pattern as above, plus `--exclude-table-data-and-children`), so
+F1 or F2 no longer makes every backup several GB bigger. After a restore, load the states again
+(F1 or F2; `docs/15_DEPLOYMENT.md`, "Backups and restore").
 
 ## Server sizing
 
@@ -357,10 +375,10 @@ demo farms are outside any US extract anyway.
 |---|---|---|
 | **The server** | everything | not bought |
 | **Image build** | the app image (`runtime` target) **built on this computer on 2026-12-29**: 2.25 GB on disk, 543 MB compressed; smoke-tested without a network (node starts, the readers import, the production check refuses to start without its settings). The `site` image (Caddy with the screens, the compose `proxy` service) was built the same day: 526 MB on disk, 231 MB compressed, all 24 pages present, `caddy validate` passes | build both on the server with `docker compose build` |
-| **Domain and TLS** | two names (`APP_DOMAIN`, `AUTH_DOMAIN`, for example `app.` and `auth.`) pointing at the server; Caddy gets Let's Encrypt certificates by itself once DNS answers; `ACME_EMAIL` | domain not chosen |
-| **Email** | an SMTP account for Keycloak (password setup emails: **without it no prospect can sign in**), and a Resend key plus verified sender for the app's emails; `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_INTERNAL_TO` and the `SMTP_*` settings are required by compose | none set up |
-| **File storage** | MinIO is not in compose. Only the inherited field-upload screens use it; nothing a farm customer sees does. Default: leave `MINIO_*` empty and uploads are simply unavailable | decision: none, or an outside S3 service |
-| **Stripe test keys** | without them billing is off and self sign-up stays off; the demo accounts' plans are set directly and need no Stripe. Test keys (`sk_test_…`) give a start-up warning and no real payments | optional for the demo |
+| **Domain and TLS** | two names on one domain (`app.<domain>`, `auth.<domain>`; decided 2026-12-29) pointing at the gateway machine; Caddy gets Let's Encrypt certificates by itself once DNS answers and it holds 80 and 443; `ACME_EMAIL` | domain not named; ports 80 and 443 taken on the gateway machine (2026-10-22) |
+| **Email** | Resend for both (decided 2026-12-29): Keycloak through `smtp.resend.com:587` (password setup emails: **without it no prospect can sign in**), the app through the Resend API; a domain verified with Resend, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_INTERNAL_TO`, `SMTP_FROM`, `SMTP_PASSWORD` | Resend domain and key not set up |
+| **File storage** | the gateway machine's MinIO (decided 2026-12-29), through `deploy/compose.gateway-host.yml`; only the inherited field-upload screens use it | MinIO user, policy and bucket to make; network name to confirm |
+| **Stripe test keys** | decided 2026-12-29: test keys, pasted by the owner on the server (`sk_test_…`, webhook `whsec_…`). The demo accounts' plans are set directly and need no Stripe | owner to paste |
 | **`NOMINATIM_CONTACT`** | **not needed on the server.** It is only for OpenStreetMap's public server (`NOMINATIM_PUBLIC_FALLBACK`), which production refuses. The server uses our own Nominatim, which needs `NOMINATIM_PBF_URL`, `NOMINATIM_REPLICATION_URL`, `NOMINATIM_DB_PASSWORD`, then `NOMINATIM_URL=http://nominatim:8080` | nothing to do; it matters only for the development public lookup |
 | **`NWS_CONTACT`** | the US weather service asks for a contact; start-up warns without it | a website or email address |
 | **Secrets** | new values for every secret in `deploy/.env`, kept in a password manager | not made |
@@ -398,13 +416,15 @@ looks as you want it on this computer: with A, later changes mean another dump a
    prospect. Recommended: both; viewer logins only for prospects who ask.
 4. **The trial account:** its trial ends 2027-01-04. Move the date forward on the server, or
    show the trial plan by talking through it.
-5. **The server:** 4 CPU, 16 GB, 160 GB SSD, and where (separate host, or next to the AlphaGeo
-   gateway if ports 80 and 443 are free there).
-6. **Domain names** for the app and for sign-in, and the email address for certificates.
-7. **Email:** which SMTP service for Keycloak, and the Resend sender address.
-8. **Which states Nominatim imports** (for new farms in Find my farm), and whether one regional
-   file is acceptable.
-9. **File storage:** none (recommended for the demo) or an outside S3 service.
-10. **Stripe test keys:** add them now, or leave billing off for the demo.
-11. **Backups:** keep FEMA in every backup, or change `backup.sh` to leave it out (it can be
-    reloaded from FEMA); and where backups go off the server.
+5. **The server:** decided 2026-12-29: next to the AlphaGeo gateway. Still open: who holds
+   ports 80 and 443 there (`docs/15_DEPLOYMENT.md`, "Next to the AlphaGeo gateway": A, B or C),
+   and whether the machine has the memory and disk free (the Midwest geocoder alone wants about
+   12 GB while importing and 60 GB of disk).
+6. **Domain names:** decided: `app.<domain>` and `auth.<domain>`. Still open: the domain itself,
+   and the email address for certificates.
+7. **Email:** decided: Resend for both. Still open: the sender addresses.
+8. **Nominatim region:** decided: Geofabrik's US Midwest (one regional file).
+9. **File storage:** decided: the gateway machine's MinIO.
+10. **Stripe:** decided: test keys, pasted by the owner.
+11. **Backups:** decided: FEMA left out of every backup. Still open: where backups go off the
+    server.

@@ -1,0 +1,30 @@
+# =============================================================================
+# Report.Farm next to the AlphaGeo gateway, on the same machine (owner decision 2026-12-29).
+# Used together with compose.yml, never alone:
+#
+#   docker compose -f deploy/compose.yml -f deploy/compose.gateway-host.yml up -d
+#
+# What it adds: web and worker join the gateway machine's MinIO network, so field uploads go
+# to that MinIO (MINIO_ENDPOINT=minio, MINIO_PORT=9000, MINIO_SSL=false in deploy/.env). The
+# traffic stays on this machine's Docker network; MinIO keeps publishing only to 127.0.0.1.
+# Nothing else changes: same ports (80 and 443 on the proxy, 127.0.0.1:8290 for Keycloak's
+# console), same networks. Read docs/15_DEPLOYMENT.md, "Next to the AlphaGeo gateway",
+# before the first start: 80 and 443 may already be taken by the gateway.
+#
+# The network name is the one the gateway machine had on 2026-10-22 (the gateway's DR
+# inventory: MinIO's compose project "minio", network "minio_default", subnet 172.18.0.0/16).
+# Check it first with `docker network ls`; if it differs, change it below.
+# =============================================================================
+
+services:
+  web:
+    networks:
+      minio: {}
+  worker:
+    networks:
+      minio: {}
+
+networks:
+  minio:
+    external: true
+    name: minio_default

@@ -6,10 +6,11 @@ Everything needed to run Report.Farm on one server is in the repository. **Nothi
 |---|---|
 | `app/Dockerfile`, `app/.dockerignore` | One image with the API, the built screens and the Python crop and land readers. Used for both the web and the worker process. A second, small target (`site`) is Caddy with the built screens. |
 | `deploy/compose.yml` | The whole stack on one host: proxy (Caddy, TLS), web, worker, a one-shot migrate step, a one-shot database set-up step, PostGIS and Keycloak; and, only with `--profile geocoder`, our own Nominatim for Find my farm's address lookup. |
+| `deploy/compose.gateway-host.yml` | Added to `compose.yml` on the AlphaGeo gateway machine (owner decision 2026-12-29): puts web and worker on the gateway's MinIO network for field uploads. See "Next to the AlphaGeo gateway". |
 | `deploy/Caddyfile` | The proxy: HTTPS certificates, the screens, `/api/` and `/socket.io/` to the web process, the sign-in pages to Keycloak. |
 | `deploy/production.env.example` | Every setting the stack reads, with a line on each. Copy to `deploy/.env`. |
 | `deploy/check-settings.mjs` | Checks `deploy/.env` before a deploy, without printing any value. |
-| `deploy/backup.sh` | Backs up both databases and the uploaded files, keeps 35 days. Not scheduled. |
+| `deploy/backup.sh` | Backs up both databases (without the rows of FEMA's buildings) and the uploaded files, keeps 35 days. Not scheduled. |
 | `deploy/postgres/bootstrap.sql` | Creates the database logins and databases, once. |
 | `deploy/postgres/after-migrate.sql` | After every migration run: what the API login may do, and the development demo customers suspended. |
 | `app/api/v1/lib/settings-catalogue.mjs` | Every setting the code reads (about 150), which a production server needs, which are secrets. A unit test fails when the code reads one it does not list. |
@@ -72,15 +73,19 @@ The migrations always seed four development customers (`demoville-a`, `acme-wate
 
 Nothing below has been bought, created or asked for. Each is needed before the first start unless marked optional.
 
-1. **A server**: Ubuntu 24.04 (or any Linux with Docker Engine 24+ and the compose plugin), at least 4 CPU, 8 GB memory and 80 GB disk, a fixed public IPv4 address, SSH access. The image build alone needs about 4 GB of memory for the screens. Co-locating with the AlphaGeo gateway (decision D4's default) works only if ports 80 and 443 are free there; otherwise use a separate host or put this stack behind the existing proxy.
-2. **A domain** and access to its DNS: two host names (for example `app.` and `auth.`) pointing at the server, and an email address for Let's Encrypt.
-3. **Email sending**, on a domain whose SPF and DKIM are set up:
-   - an SMTP account for Keycloak (invitations, password resets): host, port, sender address, login;
-   - a Resend API key and a verified sender for the app's own emails (alerts, reports, notices), plus a reply-to and an internal address for staff notices.
-4. **Stripe keys** (optional for a demo): a secret key and a webhook signing secret. Use test-mode keys until payments are switched on for real; the webhook endpoint is `https://APP_DOMAIN/api/v1/billing/webhook`.
+1. **A server**: Ubuntu 24.04 (or any Linux with Docker Engine 24+ and the compose plugin), at least 4 CPU, 8 GB memory and 80 GB disk, a fixed public IPv4 address, SSH access. The image build alone needs about 4 GB of memory for the screens. **Owner decision 2026-12-29: the demo runs on the AlphaGeo gateway machine, next to the gateway.** Ports 80 and 443 were taken there on 2026-10-22; read "Next to the AlphaGeo gateway" before the first start.
+2. **A domain** and access to its DNS (owner decision 2026-12-29: two names on one domain, `app.<domain>` and `auth.<domain>`), both pointing at the gateway machine, and an email address for Let's Encrypt.
+3. **Email sending: Resend for both** (owner decision 2026-12-29), on a domain verified with Resend (its SPF and DKIM records added in DNS):
+   - Keycloak (invitations, password resets) uses Resend's SMTP: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_STARTTLS=true`, `SMTP_AUTH=true`, `SMTP_USER=resend`, `SMTP_PASSWORD=` a Resend API key, `SMTP_FROM=` an address on the verified domain. Port 465 (TLS from the first byte) would need an `ssl` switch the realm file does not have, so 587 it is; the check refuses 465 with Resend;
+   - the app's own emails (alerts, reports, notices) use the Resend API: `RESEND_API_KEY`, a sender on the verified domain, a reply-to and an internal address for staff notices.
+   One key may serve both, or make a second key for sign-in mail so either can be revoked alone. The real key goes only into `deploy/.env` on the server.
+4. **Stripe test keys** (owner decision 2026-12-29: test mode for the demo; the owner pastes them into the server's `deploy/.env`):
+   1. In the Stripe Dashboard switch to test mode. Developers > API keys: copy the secret key (`sk_test_...`) into `STRIPE_SECRET_KEY`. The publishable key (`pk_test_...`) is not needed: payment and the trial card check use Stripe's hosted page, and the app reads only the secret key.
+   2. Developers > Webhooks > Add endpoint: `https://APP_DOMAIN/api/v1/billing/webhook`, with the events the app handles (`app/api/v1/billing/handlers.mjs`, `packs.mjs`; read from the code 2026-12-29): `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`, `invoice.updated`, `invoice.upcoming`. Copy its signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
+   3. `node deploy/check-settings.mjs deploy/.env` notes "a test key: no real payments", as it should. Pay with Stripe's test cards (4242 4242 4242 4242).
 5. **The AlphaGeo gateway** (optional): its `https://` origin and the token it issued for Report.Farm, and this server's outbound IP added to the gateway's allow-list.
-6. **Address lookup for Find my farm** (owner decision 2026-12-28: our own Nominatim, not the public server): which region to import, and a server big enough for it (see "Address lookup" below). Without it address search says it is not set up; a dropped pin and drawing still work.
-7. **Optional extras**: Cloudflare Turnstile keys (contact form and self sign-up), an Anthropic API key (the farm assistant), a contact for the US weather service, an S3-compatible file store for field uploads, and an off-server place for backups.
+6. **Address lookup for Find my farm** (owner decision 2026-12-28: our own Nominatim, not the public server; 2026-12-29: the Geofabrik US Midwest extract): room for it on the gateway machine, about 60 GB of disk and 12 GB of memory while importing (see "Address lookup" below). Without it address search says it is not set up; a dropped pin and drawing still work.
+7. **Optional extras**: Cloudflare Turnstile keys (contact form and self sign-up), an Anthropic API key (the farm assistant), a contact for the US weather service, a MinIO user for field uploads (owner decision 2026-12-29: the gateway machine's MinIO), and an off-server place for backups.
 8. **A password manager entry** to keep the generated secrets in (at least `RWR_LOCAL_KEK`, the database passwords and the Keycloak admin password), separate from the server.
 
 ### `deploy/.env`
@@ -99,11 +104,11 @@ Make every secret new and different: `openssl rand -base64 33`. Never reuse a va
 | `KEYCLOAK_DB_PASSWORD` | yes | Keycloak's own database login. |
 | `KEYCLOAK_ADMIN_PASSWORD` | yes | The first Keycloak administrator (`admin`), created on its first start. Change it in the console afterwards. |
 | `OIDC_CLIENT_SECRET` | yes | Shared by Keycloak's `report-farm` client and the API. Read into Keycloak when the realm is first imported. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | yes | The mail server Keycloak sends invitations and password resets through. |
-| `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS` | usually | Signing in to that mail server. `SMTP_STARTTLS` defaults to `true` (port 587). The realm file has no setting for port-465 SSL. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | yes | The mail server Keycloak sends invitations and password resets through: Resend's, `smtp.resend.com` port `587` (owner decision 2026-12-29), from an address on the domain verified with Resend. |
+| `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS` | usually | Signing in to that mail server. For Resend: `true`, `resend`, a Resend API key (`re_...`), `true`. The check enforces those four with `smtp.resend.com`. The realm file has no setting for port-465 SSL. Keycloak reads these when the realm is first imported; to change them later, use the admin console (realm settings, Email). |
 | `JWT_SECRET` | yes | At least 32 characters. Signs the pilot access pass. |
 | `RWR_LOCAL_KEK` | yes | 32 random bytes in base64 (`openssl rand -base64 32`). Encrypts stored connection tokens. **Keep a copy with the backups**: without it those tokens cannot be read. |
-| `RESEND_API_KEY` | yes | The app's own emails go through Resend. Without it they are kept as failed. |
+| `RESEND_API_KEY` | yes | The app's own emails go through Resend. Without it they are kept as failed. The check notes a value that does not start with `re_`. |
 | `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_INTERNAL_TO` | yes | Sender (on a domain verified with Resend), reply address, and where contact-form messages and staff notices go. |
 | `WEBHOOKS_SECRET_KEY` | no | At least 32 characters. Without it customers cannot add webhook addresses. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | no | Cloudflare Turnstile, both or neither. Without them the contact form refuses every message in production and self sign-up stays off. The contact and sign-up pages read the site key from the server. |
@@ -111,18 +116,18 @@ Make every secret new and different: `openssl rand -base64 33`. Never reuse a va
 | `TRIAL_CARD_SECRET` | no | At least 32 characters. The trial card check; without it self sign-up stays off (invited people and paid plans are unaffected). |
 | `NWS_CONTACT` | no | A website or email the US National Weather Service can reach us at; they ask for one. |
 | `ANTHROPIC_API_KEY` | no | The farm assistant. Without it the assistant says it is unavailable. |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Card payments; both or neither. A test key gives a warning (no real payments). |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Card payments; both or neither. Test mode for the demo (`sk_test_...`, `whsec_...`; owner decision 2026-12-29); a test key gives a warning (no real payments). No publishable key: the app uses Stripe's hosted page. |
 | `ALPHAGEO_GATEWAY_ORIGIN`, `ALPHAGEO_HARVEST_TOKEN` | no | The AlphaGeo gateway (`https://host`, no path) and its token; both or neither. Without them the features that relay to it answer "not available". |
 | `HEALTH_TOKEN` | no | At least 16 characters. A monitor sending it as `X-Health-Token` sees why `/readyz` says 503. |
-| `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | no | An S3-compatible file store for field uploads (host name only), all three or none. With an endpoint the API refuses to start without the keys (otherwise the client would fall back to the development login), and `/readyz` needs the store to answer. |
-| `MINIO_PORT`, `MINIO_SSL`, `MINIO_FIELD_BUCKET` | no | Its port (default 443), `true`/`false` for https (default `true`), and the bucket (default `report-farm-field-uploads`, made on first use). |
+| `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | no | The file store for field uploads, all three or none. Owner decision 2026-12-29: the gateway machine's MinIO, `MINIO_ENDPOINT=minio` (its Docker service name, reached through `compose.gateway-host.yml`; see "Next to the AlphaGeo gateway"), with a MinIO user of Report.Farm's own. Otherwise a full host name. With an endpoint the API refuses to start without the keys (otherwise the client would fall back to the development login), and `/readyz` needs the store to answer. |
+| `MINIO_PORT`, `MINIO_SSL`, `MINIO_FIELD_BUCKET` | no | Its port (default 443; `9000` for the gateway's MinIO), `true`/`false` for https (default `true`; `false` for the gateway's MinIO, whose traffic never leaves the machine), and the bucket (default `report-farm-field-uploads`, made on first use). |
 | `NOMINATIM_URL` | no | Find my farm's address lookup: `http://nominatim:8080` once the geocoder is imported (see "Address lookup"). Unset, address search says it is not set up. The check refuses OpenStreetMap's public server here. |
-| `NOMINATIM_PBF_URL`, `NOMINATIM_REPLICATION_URL` | with the geocoder | The Geofabrik extract to import (`https://…-latest.osm.pbf`) and its daily changes (`…/updates`). The PBF is required when `NOMINATIM_URL` is `http://nominatim:8080`. |
+| `NOMINATIM_PBF_URL`, `NOMINATIM_REPLICATION_URL` | with the geocoder | The Geofabrik extract to import and its daily changes. Owner decision 2026-12-29: US Midwest, `https://download.geofabrik.de/north-america/us-midwest/us-midwest-latest.osm.pbf` and `https://download.geofabrik.de/north-america/us-midwest/updates`. The PBF is required when `NOMINATIM_URL` is `http://nominatim:8080`. |
 | `NOMINATIM_DB_PASSWORD` | with the geocoder | The geocoder's own database password (16+ characters, no quotes or backslashes). The image's default is published, so the check refuses it. |
 | `NOMINATIM_US_EXTRAS` | no | `true` also imports US address points (TIGER) and postcodes: better rural US addresses, a bigger and longer import. Default `false`. |
-| `NOMINATIM_SHM_SIZE`, `NOMINATIM_MEMORY_LIMIT` | no | The geocoder's shared memory (default `1g`) and the most memory it may use (default `6g`, so an import cannot starve web and Postgres). Raise both for the whole US. |
+| `NOMINATIM_SHM_SIZE`, `NOMINATIM_MEMORY_LIMIT` | no | The geocoder's shared memory (default `1g`) and the most memory it may use (default `6g`, so an import cannot starve web and Postgres). `2g` and `12g` for the US Midwest; more for the whole US. |
 | `EOX_TILE_CACHE_MAX_MB`, `EOX_TILE_FETCH_PER_SEC`, `EOX_TILE_FETCH_CONCURRENCY` | no | The EOX satellite tile cache (switched off until the owner turns it on; `docs/core/eox-tile-cache.md`): its size cap in MB (default 2048; oldest tiles deleted past it), and how many tile requests to EOX may start each second (default 4, 1 to 20) and run at once (default 2, 1 to 8). The check refuses a value outside those ranges, because the app would quietly use the default. **Both limits are per web process**: each process has its own gate, so N processes ask EOX up to N times as much. With more than one, set each to the total you want divided by N (rounded down, at least 1). The stack runs one web process. |
-| `CSP_MODE` | no | `report` (the default) or `enforce`: how the screens (sent by Caddy) and the API send the Content Security Policy. `report`: browsers only report what it would block (in their own console; there is no report collector). `enforce`: browsers block it. The check, the API and Caddy each refuse any other word. Every page was checked in a browser with no violations (`docs/core/boot-hardening.md`, "Browser check"). Switching to `enforce` is the owner's decision 9. |
+| `CSP_MODE` | no | `enforce` (the default on a server, owner decision 2026-12-29) or `report`: how the screens (sent by Caddy) and the API send the Content Security Policy. `enforce`: browsers block what it does not allow. `report`: browsers only report it (in their own console; there is no report collector), the way back while a broken page is fixed; the check notes it. Unset or empty means `enforce` in compose, in the Caddyfile and in the API on a server; development and tests stay on `report`. The check, the API and Caddy each refuse any other word. Decision 9. |
 
 Set by `compose.yml` itself, not in `.env`: `NODE_ENV=production`, `APP_ORIGIN`, `CORS_ORIGIN` and `PUBLIC_BASE_URL` (all `https://APP_DOMAIN`), `OIDC_ISSUER_URL` (`https://AUTH_DOMAIN/realms/report-farm`), `OIDC_CLIENT_ID=report-farm`, `TRUST_PROXY=1` (Caddy replaces any `X-Forwarded-For` a client sends), `RWR_VERTICAL=farm`, `MIGRATE_ON_BOOT=0`, `EOX_TILE_CACHE_DIR=/srv/eox-tiles` (the `eox_tiles` volume, mounted on web; it keeps cached tiles across restarts and new images), the database logins, and the switches that keep background jobs on the worker. RWR's leak-detection feeds, demo sign-in and the pilot access gate are switched off.
 
@@ -147,7 +152,7 @@ Run as a user with `sudo`. Commands below are for the server unless they say oth
 4. **The code.** `sudo mkdir -p /opt/report-farm && sudo chown $USER /opt/report-farm && git clone <repository> /opt/report-farm && cd /opt/report-farm && git checkout <release tag or commit>`. All later commands run from `/opt/report-farm`.
 5. **Settings.** `cp deploy/production.env.example deploy/.env && chmod 600 deploy/.env`, fill it in (secrets with `openssl rand -base64 33`; `RWR_LOCAL_KEK` with `openssl rand -base64 32`), then `node deploy/check-settings.mjs deploy/.env` until it says the settings are complete. Copy the secrets to the password manager now.
 6. **Build.** `docker compose -f deploy/compose.yml build`. This makes `report-farm-app:<version>` (API, workers, migrator) and `report-farm-site:<version>` (Caddy with the built screens).
-7. **Start.** `docker compose -f deploy/compose.yml up -d`. On this first start:
+7. **Start.** `docker compose -f deploy/compose.yml up -d` (on the AlphaGeo gateway machine: first read "Next to the AlphaGeo gateway", then add `-f deploy/compose.gateway-host.yml` to this and every later `docker compose` command). On this first start:
    - Postgres creates the logins and databases (`deploy/postgres/initdb/10-report-farm.sh` runs `bootstrap.sql`);
    - **migrate** applies every migration as `farm_owner`, then **db-setup** grants `farm_api` its rights and suspends the development customers;
    - **Keycloak imports the realm** from `app/infra/auth/realm/report-farm.json` (`--import-realm`, first start only: later changes to that file are not imported; make them in the console, or drop and re-import the realm on a server with no real accounts), with the theme from `app/infra/auth/theme/report-farm`;
@@ -198,16 +203,19 @@ Find my farm turns a typed address, or a dropped pin, into a starting outline. *
 | Region | Extract (`.osm.pbf`) | Database on disk | Memory for the import | Import time | Server for the whole stack |
 |---|---|---|---|---|---|
 | One farm state (Iowa 129 MB, Kansas 113 MB, Nebraska 97 MB, North Dakota 123 MB, Illinois 351 MB) | 0.1 to 0.4 GB | about 2 to 5 GB (estimate) | 4 to 6 GB (the default limit) | about 15 minutes to 2 hours (estimate) | 4 CPU, **16 GB**, 120 GB disk |
+| **US Midwest** (owner decision 2026-12-29; `north-america/us-midwest/us-midwest-latest.osm.pbf`) | 2.4 GB (2,566,806,681 bytes on 2026-12-29) | about 30 to 40 GB (estimate); keep **60 GB free** for the database, the downloaded extract and growth from the daily changes | about 12 GB: osm2pgsql needs 2 GB plus a node cache about the size of the extract, beside Postgres's shared buffers and maintenance memory (Nominatim's import notes); `NOMINATIM_MEMORY_LIMIT=12g`, `NOMINATIM_SHM_SIZE=2g` | about 2 to 6 hours (estimate) | the gateway machine: check it has the memory and disk free beside the gateway ("Next to the AlphaGeo gateway") |
 | Whole US (`us-latest.osm.pbf`) | 11.5 GB | about 150 to 250 GB (estimate), more with `NOMINATIM_US_EXTRAS` | 32 GB or more; mount a flatnode volume (below) | about 12 to 24 hours (estimate) | 8+ CPU, **64 GB**, 500 GB NVMe |
 | Planet | not checked | at least 1 TB, growing (Nominatim) | 64 GB minimum, 128 GB strongly recommended (Nominatim) | about 2.5 days on NVMe, 4 to 5 days on ordinary SSDs (Nominatim) | not on this server: a machine of its own |
 
 The base stack alone needs 8 GB (see "What the owner must provide"); a state geocoder adds about 6 GB of memory while importing and less after. For the whole US, raise `NOMINATIM_MEMORY_LIMIT` (e.g. `40g`) and `NOMINATIM_SHM_SIZE` (the image advises about half the memory for big imports), raise the four `POSTGRES_*` values in `compose.yml`, and add `- nominatim_flatnode:/nominatim/flatnode` under its volumes (and `nominatim_flatnode:` under `volumes:`): the image then uses a flatnode file, which it advises for imports this size. If the import stops with exit code 137, it ran out of memory: raise the limit (not tried here: the import tool sizes its cache from the memory it sees, which may be the host's rather than the limit).
 
+**The Midwest extract** (checked 2026-12-29). Geofabrik moved its regional files into a folder per region: `https://download.geofabrik.de/north-america/us-midwest/us-midwest-latest.osm.pbf` (a redirect to that day's dated file, 2.4 GB) and `https://download.geofabrik.de/north-america/us-midwest/updates` (its `state.txt` answered, sequence 5017 of 2026-12-28). The old addresses (`…/north-america/us-midwest-latest.osm.pbf`, `…/us-midwest-updates`) answer only with a permanent redirect, so the example file uses the new ones. Geofabrik's Midwest is the Census Bureau's Midwest region (Illinois, Indiana, Iowa, Kansas, Michigan, Minnesota, Missouri, Nebraska, North Dakota, Ohio, South Dakota, Wisconsin): **not read from Geofabrik's page**, which did not load; its outline is `us-midwest.poly` in the same folder. Farms outside those states get no address answer (a dropped pin and drawing still work). With the extract this size, think twice before `NOMINATIM_US_EXTRAS=true`: TIGER covers the whole country and makes the import much bigger.
+
 **Import** (after "First deploy"; the app keeps working meanwhile):
 
-1. In `deploy/.env`: `NOMINATIM_PBF_URL` (e.g. `https://download.geofabrik.de/north-america/us/iowa/iowa-latest.osm.pbf`), `NOMINATIM_REPLICATION_URL` (e.g. `https://download.geofabrik.de/north-america/us/iowa/updates`), `NOMINATIM_DB_PASSWORD` (`openssl rand -base64 33`), and leave `NOMINATIM_URL` empty for now. `node deploy/check-settings.mjs deploy/.env`.
+1. In `deploy/.env`: `NOMINATIM_PBF_URL` and `NOMINATIM_REPLICATION_URL` (the Midwest addresses above, already in the example file), `NOMINATIM_SHM_SIZE=2g` and `NOMINATIM_MEMORY_LIMIT=12g`, `NOMINATIM_DB_PASSWORD` (`openssl rand -base64 33`), and leave `NOMINATIM_URL` empty for now (the example file has it set: empty it until the import is done). `node deploy/check-settings.mjs deploy/.env`.
 2. `docker compose -f deploy/compose.yml --profile geocoder up -d nominatim`, then `docker compose -f deploy/compose.yml logs -f nominatim` until the import finishes and the server starts.
-3. `docker compose -f deploy/compose.yml exec nominatim curl -fsS 'http://127.0.0.1:8080/search?q=Ames&format=jsonv2&limit=1'` should answer a place.
+3. `docker compose -f deploy/compose.yml exec nominatim curl -fsS 'http://127.0.0.1:8080/search?q=Ames&format=jsonv2&limit=1'` should answer a place (Ames, Iowa is in the Midwest extract).
 4. Set `NOMINATIM_URL=http://nominatim:8080`, check the settings again, and `docker compose -f deploy/compose.yml --profile geocoder up -d`. From then on pass `--profile geocoder` on every `up`.
 5. Sign in, open Find my farm, type an address in the imported region.
 
@@ -223,6 +231,91 @@ The base stack alone needs 8 GB (see "What the owner must provide"); a state geo
 Tests: `tests/unit/account-area.test.mjs`, `tests/unit/geocoder.test.mjs` ("the address rule"), `tests/integration/address-rule.test.mjs`. Notes: `docs/core/privacy-draft.md`, "Addresses: only inside the account's area".
 
 **Credit and privacy.** Answers are OpenStreetMap data, so Find my farm still shows "© OpenStreetMap contributors" with an outline from it (`docs/core/data-credits.md`). What people type now stays on our server (`docs/core/privacy-draft.md`).
+
+## Next to the AlphaGeo gateway (owner decision 2026-12-29)
+
+The demo runs on the same machine as the AlphaGeo gateway. What was checked, from the files in this repository and the gateway's own repository (`D:\Projects\alphageoserver`), **not on the machine**: the newest picture of the machine is the gateway's disaster-recovery inventory captured on 2026-10-22 (`dr_rebuild_pack_20261022/inventory/d03_raw/`). Things may have changed since.
+
+| What this stack needs | What the gateway machine had on 2026-10-22 | Clash? |
+|---|---|---|
+| Ports **80 and 443** on all addresses (proxy: certificates, screens, sign-in) | `alphageo-caddy` publishes `0.0.0.0:443`; `alphageo-public-api` (nginx) publishes `0.0.0.0:80`. The gateway's repository also stages a Caddy on 80 and 443 (`phases/phase50_reverse_proxy/tls/`) | **Yes, both.** See "If 80 and 443 are taken" below |
+| `127.0.0.1:8290` (Keycloak's admin console, for the SSH tunnel) | nothing on 8290 found | no |
+| Nothing else published (Postgres, web, worker, Nominatim publish no port) | the gateway's services on `127.0.0.1` (MinIO 9000 and 9001, its reverse proxy 8080, monitoring 3000, 3100, 9090, 9100, 9121, 9187; cAdvisor also asks for 8080) | no (theirs, not ours: their reverse proxy and cAdvisor both ask for `127.0.0.1:8080`) |
+| Docker network `edge` on the fixed subnet `172.30.10.0/24` (web .10, worker .11, used by the Caddyfile's Keycloak rule) | gateway networks on `172.18.0.0/16` to `172.28.0.0/16` | no, if nothing took `172.30.x` since. If it clashes, change the subnet in the three places `compose.yml` names |
+| Networks `data`, `geo` (Docker picks their subnets) | Docker's pool | no |
+| Container, volume and network names: compose project `report-farm`, so everything is `report-farm-…` | the gateway's fixed names `alphageo-…`, `minio`, `postgis`, … | no |
+| Its own Postgres (in the stack, no port) | the gateway's `postgis` (its own) | no: two separate databases; ours is not the gateway's |
+| Memory and disk: the stack about 8 GB, the Midwest geocoder about 12 GB while importing and 60 GB of disk | not measured here (the gateway runs its own Postgres, Neo4j, Redis, MinIO, Ollama and about 30 workers) | **check** with `free -g` and `df -h` before importing |
+
+**What the owner checks on the machine before the first start:**
+
+1. `sudo ss -ltnp '( sport = :80 or sport = :443 or sport = :8290 )'` and `docker ps --format '{{.Names}}\t{{.Ports}}'`: who holds 80, 443 and 8290 today.
+2. `docker network ls` and `docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}}{{end}}'`: that no network uses `172.30.10.0/24`, and the exact name of MinIO's network (`minio_default` on 2026-10-22; `deploy/compose.gateway-host.yml` names it).
+3. `free -g`, `df -h /var/lib/docker`: room for this stack and the geocoder.
+4. The gateway's allow-list: this stack calls the gateway at `ALPHAGEO_GATEWAY_ORIGIN` like any other client.
+
+**Field uploads to the gateway's MinIO.** MinIO publishes only on `127.0.0.1:9000` and speaks plain http inside Docker, so web cannot reach it by a public name. `deploy/compose.gateway-host.yml` puts web and worker on MinIO's Docker network instead; then `MINIO_ENDPOINT=minio`, `MINIO_PORT=9000`, `MINIO_SSL=false` (the example file has these), and the traffic never leaves the machine. Start every time with both files:
+
+```
+docker compose -f deploy/compose.yml -f deploy/compose.gateway-host.yml up -d
+```
+
+Give Report.Farm its own MinIO user, never MinIO's root login, limited to its bucket. With MinIO's client on the machine, signed in to it as an administrator (`mc alias set gw http://127.0.0.1:9000 <root user> <root password>`):
+
+```
+mc mb gw/report-farm-field-uploads
+cat > /tmp/rf-policy.json <<'JSON'
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::report-farm-field-uploads"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::report-farm-field-uploads/*"]}]}
+JSON
+mc admin policy create gw report-farm /tmp/rf-policy.json
+mc admin user add gw <MINIO_ACCESS_KEY> <MINIO_SECRET_KEY>
+mc admin policy attach gw report-farm --user <MINIO_ACCESS_KEY>
+```
+
+Make the bucket first, as above: the app makes it on first use only if its user may, and this policy does not allow that. `deploy/backup.sh` mirrors the bucket through `127.0.0.1:9000` (a one-word endpoint means this machine). Not tried: the policy, and the app's uploads with it. The check notes that `minio` needs the second compose file.
+
+**If 80 and 443 are taken** (they were on 2026-10-22). Only one program can hold each port, and Caddy needs both for its certificates. Choose one:
+
+- **A. One Caddy fronts both (recommended).** Ours takes 80 and 443 and also serves the gateway's public name(s); the gateway's `alphageo-caddy` and `alphageo-public-api` stop publishing 80 and 443. This changes the gateway, so it is the gateway owner's decision, made together, with a short outage while the ports move. Ours joins the gateway's network and passes the gateway's name on to it. Two files beside `compose.yml` (written and checked with `docker compose config` on 2026-12-29, not added to the repository, not started):
+
+  `deploy/compose.gateway-front.yml`:
+  ```yaml
+  services:
+    proxy:
+      command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.front", "--adapter", "caddyfile"]
+      environment:
+        ALPHAGEO_GATEWAY_DOMAIN: ${ALPHAGEO_GATEWAY_DOMAIN:?the gateway's public host name}
+      volumes:
+        - ./Caddyfile.front:/etc/caddy/Caddyfile.front:ro
+      networks:
+        gateway: {}
+        edge:
+          aliases:
+            - ${APP_DOMAIN}
+            - ${AUTH_DOMAIN}
+            # web and worker reach the gateway through this proxy, inside the machine.
+            - ${ALPHAGEO_GATEWAY_DOMAIN}
+  networks:
+    gateway:
+      external: true
+      name: alphageo-api-gateway_default
+  ```
+
+  `deploy/Caddyfile.front`:
+  ```
+  import /etc/caddy/Caddyfile
+
+  {$ALPHAGEO_GATEWAY_DOMAIN} {
+  	encode
+  	# Copy here whatever the gateway's own Caddyfile does today (it is not in either
+  	# repository). The gateway's SSE-safe nginx listens on 8080 on that network:
+  	reverse_proxy alphageo-reverse-proxy:8080
+  }
+  ```
+
+  Start with `docker compose -f deploy/compose.yml -f deploy/compose.gateway-host.yml -f deploy/compose.gateway-front.yml up -d`, and set `ALPHAGEO_GATEWAY_ORIGIN=https://<that name>`. `ALPHAGEO_GATEWAY_DOMAIN` is not a setting the check knows, so it notes it as unknown. The gateway's plain-http service on port 80 (`alphageo-public-api`, with a password file) would need a home of its own (a name behind this Caddy, or another port). Not checked: Caddy reading `Caddyfile.front` (`caddy validate` needs a container, not started here), and what the gateway's Caddyfile holds.
+- **B. The gateway's Caddy fronts both.** Its Caddyfile gets `app.<domain>` and `auth.<domain>`, passed to our proxy on other ports. Not recommended: our Caddyfile then has to give up its own certificates and its rules on who may reach Keycloak's user API depend on addresses that change behind a second proxy. Needs Caddyfile changes not made here.
+- **C. Another machine** for Report.Farm, as `docs/06_DECISIONS.md` D4 allows (remote over TLS).
 
 ## The hosted demo (owner decision needed first)
 
@@ -293,7 +386,9 @@ If a migration itself did damage, restore the backup taken before the upgrade (b
 - `files-<time>/`: the field-upload bucket, when `MINIO_ENDPOINT` is set and the MinIO client `mc` is installed on the host (`mc mirror`); otherwise a note says it was not copied. The store's keys must not contain `@`, `:` or `/`;
 - `SHA256SUMS-<time>`.
 
-Not backed up on purpose: the `eox_tiles` volume (the EOX tile cache, up to `EOX_TILE_CACHE_MAX_MB`): every tile can be fetched from EOX again. It is a volume of its own, never under the uploads folder, so the uploads archive cannot pick it up. The geocoder's database is not backed up either (see "Address lookup").
+Not backed up on purpose (owner decision 2026-12-29): **the rows of our copy of FEMA's USA Structures**. The farm dump runs with `--exclude-table-data='platform.fema_structure*'` and `--exclude-table-data-and-children='platform.fema_structure'`, which leaves out the rows of `platform.fema_structure`, every state partition (`fema_structure_ia`, …), a half-loaded `fema_structure_<state>_load` table and `platform.fema_structure_edition`, and keeps every table's definition, grants and indexes. It is public data, the same for every customer, many gigabytes (Texas alone is 12.3 million buildings), and FEMA keeps the originals. The edition table is left out with the rows on purpose: restored with no buildings but with its rows, the panel would say a state is loaded and show none; empty, it says "not read yet", which is true.
+
+Also not backed up: the `eox_tiles` volume (the EOX tile cache, up to `EOX_TILE_CACHE_MAX_MB`): every tile can be fetched from EOX again. It is a volume of its own, never under the uploads folder, so the uploads archive cannot pick it up. The geocoder's database is not backed up either (see "Address lookup").
 
 Then everything of those kinds older than 35 days is deleted. A run that fails stops before pruning, so older copies stay. Run it by hand first (`sudo deploy/backup.sh`, then `ls -l /var/backups/report-farm`). To schedule it later, for example nightly at 02:30: `sudo crontab -e` and add `30 2 * * * /opt/report-farm/deploy/backup.sh >> /var/log/report-farm-backup.log 2>&1`. **Copy the folder off the server** too (to a provider and country the owner chooses): a backup on the same disk does not survive the server. The fuller tool, `app/scripts/ops/backup.mjs` (encrypted off-box copies, manifests, restore drills; `docs/core/backups.md`), also keeps 35 days by default, but needs `pg_dump` 16 and a database connection, which this stack offers only inside its internal network; running it in a container on the "data" network is the next step.
 
@@ -311,6 +406,19 @@ docker compose -f deploy/compose.yml exec -T postgres pg_restore -U postgres -d 
 docker compose -f deploy/compose.yml run --rm --no-deps -T --entrypoint sh web -c 'rm -rf /srv/app/uploads/* && tar -C /srv/app/uploads -xzf -' < $B/uploads-$T.tar.gz
 ```
 
+**Reloading FEMA after a restore.** A restored database has the FEMA tables but no buildings, and each farm's buildings panel says they are not read yet until its state is loaded again. Load the states the customers need, as `farm_owner` against the production database, from a checkout of the same release (Node 18+, and GDAL's `ogr2ogr` or the Python converter; `docs/features/structures.md`, "Loading FEMA's files"):
+
+```
+# which states have farms: one row per state code
+docker compose -f deploy/compose.yml exec -T postgres psql -U farm_owner -d farm -Atc "SELECT DISTINCT unnest(states) FROM farm.farm_structures ORDER BY 1"
+# list what would be downloaded (downloads nothing), then download and load each state
+cd app && node scripts/data/load-fema-structures.mjs --state IA --download
+FARM_SCRIPT_ALLOW_REMOTE_DB=1 PGHOST=<postgres address> PGPORT=5432 PGDATABASE=farm PGUSER=farm_owner PGPASSWORD=<FARM_OWNER_PASSWORD> \
+  node scripts/data/load-fema-structures.mjs --state IA --download --yes --dir /var/tmp/fema
+```
+
+Postgres publishes no port, so run the loader where it can reach the database: in a throwaway container on the stack's `data` network built from the app image (`docker compose -f deploy/compose.yml run --rm --no-deps -e FARM_SCRIPT_ALLOW_REMOTE_DB=1 -e PGUSER=farm_owner -e PGPASSWORD=… web node scripts/data/load-fema-structures.mjs …`), or through an SSH tunnel to a temporarily published port. **Not tried**: neither way has been run against the stack, and the image may lack `ogr2ogr` (convert on another machine and load with `--file`). A state is swapped in at once, so customers see the old answer or the new one. Texas took 208 s to convert on the development computer; loading time on the server is not measured.
+
 For the bucket, with `mc` set up as in the script: `mc mirror --overwrite $B/files-$T rfbackup/<bucket>`. Then set `REPORT_FARM_VERSION` to the version that made the backup and `docker compose -f deploy/compose.yml up -d`. The restore runs as the superuser so it can replace objects owned by `farm_owner` and leave the PostGIS extension alone; db-setup gives `farm_api` its grants again on start. Try a restore on a spare server before relying on any of this.
 
 ## Outbound access the server needs
@@ -323,13 +431,19 @@ Each has a cautious default already written into the files.
 
 1. **Server and domain**: see "What the owner must provide".
 2. **Managed or self-run Postgres.** Default: self-run in the stack, with a volume, no port published. For a managed Postgres: remove the `postgres` service and the `depends_on` entries that name it, point `PGHOST` (and db-setup's `-h`) and Keycloak's `KC_DB_URL` at it, set `PGSSLMODE=verify-full` for the app, and run `bootstrap.sql` yourself. Check first that the provider allows a login with `BYPASSRLS` and the `postgis` extension.
-3. **File storage.** Default: none. MinIO stopped publishing its free community images in late 2025, so the stack does not run one. Only the inherited field-upload screens use a file store; nothing a farm customer sees does. If wanted, point `MINIO_*` at an S3-compatible service the owner trusts (a managed one, or a self-built store on another host).
+3. **File storage.** Decided 2026-12-29: the MinIO already on the AlphaGeo gateway machine, reached on its Docker network (`deploy/compose.gateway-host.yml`, "Next to the AlphaGeo gateway"), with a user and bucket of Report.Farm's own. The stack still does not run a MinIO of its own (MinIO stopped publishing its free community images in late 2025). Only the inherited field-upload screens use a file store; nothing a farm customer sees does.
 4. **Self sign-up.** Default: off (`SELF_SIGNUP=0`). Turning it on needs `SELF_SIGNUP=1`, Turnstile, Stripe and `TRIAL_CARD_SECRET`.
 5. **The hosted demo**: A or B in "The hosted demo".
 6. **Backups off the server**: where, and who pays.
 7. **Source maps** are deleted from the build, so browser error reports point into minified code.
-8. **Address lookup region**: which extract the geocoder imports (one or a few states, or the whole US), which sets the server size (see "Address lookup"), and whether to add the US address points (`NOMINATIM_US_EXTRAS`). Default: none imported, address search off.
-9. **Enforcing the Content Security Policy.** Default: report only (`CSP_MODE=report`). Every page was checked in a browser on 2026-12-29, in development and in the production build, with no violations, and the maps, HD 3D, the studio, the field app and the Turnstile check were checked working with the policy enforced (`docs/core/boot-hardening.md`, "Browser check"). `CSP_MODE=enforce` then makes browsers refuse anything the policy does not allow, which is what stops injected scripts from loading code or sending data elsewhere. The risk: a host added later (a new map source, a new outside service) that nobody adds to `CSP_POLICY` breaks that part of the page, and with no report collector nobody hears of it. Change both with `CSP_MODE` in `deploy/.env` and `docker compose -f deploy/compose.yml up -d` (the proxy and web restart; no rebuild).
+8. **Address lookup region.** Decided 2026-12-29: Geofabrik's US Midwest extract ("Address lookup"). Still open: whether to add the US address points (`NOMINATIM_US_EXTRAS`, default off).
+9. **Enforcing the Content Security Policy.** Decided 2026-12-29: **enforced at launch.** A server with `CSP_MODE` unset or empty enforces (compose `${CSP_MODE:-enforce}`, the Caddyfile's `csp_{$CSP_MODE:enforce}`, and the API's own default outside development and tests); development stays on report. The example file says `CSP_MODE=enforce`; `CSP_MODE=report` is the way back while a broken page is fixed, and the check notes it. Before: Every page was checked in a browser on 2026-12-29, in development and in the production build, with no violations, and the maps, HD 3D, the studio, the field app and the Turnstile check were checked working with the policy enforced (`docs/core/boot-hardening.md`, "Browser check"). `CSP_MODE=enforce` then makes browsers refuse anything the policy does not allow, which is what stops injected scripts from loading code or sending data elsewhere. The risk: a host added later (a new map source, a new outside service) that nobody adds to `CSP_POLICY` breaks that part of the page, and with no report collector nobody hears of it. Change both with `CSP_MODE` in `deploy/.env` and `docker compose -f deploy/compose.yml up -d` (the proxy and web restart; no rebuild).
+
+10. **Domains.** Decided 2026-12-29: two names on one domain, `app.<domain>` and `auth.<domain>`. The domain itself is still to be named (placeholders `app.example.com`, `auth.example.com` in the example file, which the check refuses).
+11. **Email.** Decided 2026-12-29: Resend for both the app and Keycloak (Keycloak through `smtp.resend.com:587`). See "What the owner must provide", item 3.
+12. **Stripe.** Decided 2026-12-29: test keys for the demo, pasted by the owner on the server. See item 4.
+13. **FEMA in backups.** Decided 2026-12-29: left out (tables kept, rows not); reloaded after a restore ("Backups and restore").
+14. **Where.** Decided 2026-12-29: on the AlphaGeo gateway machine. Open: which of A, B or C in "Next to the AlphaGeo gateway" if 80 and 443 are still taken.
 
 ## What has and has not been checked
 
@@ -342,4 +456,6 @@ Checked on the development machine (2026-12-29): **the app image builds** (`dock
 
 Checked on the development machine (2026-12-29, later): **the `site` image builds** the way compose defines it (`docker compose -f deploy/compose.yml --env-file <made-up settings> build proxy`; compose calls the service `proxy`, the Dockerfile target `site`): Caddy 2.11.9 on Alpine with the built screens in `/srv/site`. 526 MB on disk, 231 MB compressed; `/srv/site` is 218 MB, of which `media/` (the marketing videos) is 188 MB. In throwaway containers with no network: all 24 pages of the build are there, with no source maps and no `.env` file; `caddy validate` accepts `deploy/Caddyfile` with `CSP_MODE` unset, `report` and `enforce`, and refuses any other word or an empty one; Caddy serving the real Caddyfile on plain-http addresses sends the Content Security Policy report-only (or enforced) on the pages and on `/cesium/` files, and none on `/api/` answers; `/srv/site/cesium/Cesium.js` has neither the eval nor the embedded workers (4.7 MB; `docs/core/boot-hardening.md`, "Cesium"). The Content Security Policy was checked in a browser on every page, in development and in the production build, with no violations (same document, "Browser check").
 
-Not checked: that the stack starts, the Nominatim image, its import, sizes and times, its health check and its updates; Keycloak in production mode with this configuration and its admin console through the tunnel, the healthchecks, certificates, networks and fixed addresses, `deploy/backup.sh` and the restore commands, the demo restore, `grant-access` inside the container, and sign-in end to end.
+Checked on the development machine (2026-12-29, wave 21): `docker compose -f deploy/compose.yml --env-file <made-up settings> config` accepts the stack with the new defaults (`CSP_MODE` unset gives `enforce` to web, worker and the proxy), with `-f deploy/compose.gateway-host.yml` added (web and worker on `minio_default`), with `--profile geocoder` and the Midwest settings (`mem_limit` 12 GB, `shm_size` 2 GB), and with the variant A file in "Next to the AlphaGeo gateway". `node deploy/check-settings.mjs` on the made-up file: complete. The Geofabrik Midwest addresses answered (HEAD and `state.txt`). The co-location table is from the gateway's 2026-10-22 inventory, not from the machine.
+
+Not checked: anything on the gateway machine (ports, networks, memory, MinIO's network name, the MinIO policy), Resend's SMTP with Keycloak, Stripe test mode end to end, the FEMA reload against the stack, `backup.sh` with the FEMA options and the gateway's MinIO; that the stack starts, the Nominatim image, its import, sizes and times, its health check and its updates; Keycloak in production mode with this configuration and its admin console through the tunnel, the healthchecks, certificates, networks and fixed addresses, `deploy/backup.sh` and the restore commands, the demo restore, `grant-access` inside the container, and sign-in end to end.

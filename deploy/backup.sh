@@ -6,13 +6,20 @@
 #   deploy/backup.sh [folder]        default: $BACKUP_DIR or /var/backups/report-farm
 #
 # Writes, all readable by root only:
-#   farm-<UTC time>.dump        pg_dump -Fc of the farm database (as farm_owner)
+#   farm-<UTC time>.dump        pg_dump -Fc of the farm database (as farm_owner), without
+#                               the rows of FEMA's buildings (below)
 #   keycloak-<UTC time>.dump    pg_dump -Fc of Keycloak's database (accounts, passwords)
 #   uploads-<UTC time>.tar.gz   the uploads volume (files kept on the server's own disk)
 #   files-<UTC time>/           the field-upload bucket, only when MINIO_ENDPOINT is set
 #                               in deploy/.env and the MinIO client `mc` is installed
 #   SHA256SUMS-<UTC time>       checksums of the files above
-# Left out on purpose: the eox_tiles volume (the EOX satellite tile cache, EOX_TILE_CACHE_DIR):
+# Left out on purpose: the rows of our copy of FEMA's USA Structures (platform.fema_structure,
+# its state partitions, any half-loaded _load table and platform.fema_structure_edition; owner's
+# decision, 2026-12-29). Their tables are kept (the schema is in the dump), so a restore gives
+# empty tables and every state reads "not read yet" until FEMA's files are loaded again
+# (docs/15_DEPLOYMENT.md, "Backups and restore": reloading FEMA). Public data, the same for
+# every customer, many gigabytes (Texas alone is 12 million buildings), and FEMA keeps it.
+# Also left out: the eox_tiles volume (the EOX satellite tile cache, EOX_TILE_CACHE_DIR):
 # every tile can be fetched from EOX again, and it may hold gigabytes. It is a volume of its
 # own, never under /srv/app/uploads, so the uploads archive below cannot pick it up.
 # Each dump is read back with pg_restore --list before it is kept. Then everything of
@@ -40,9 +47,10 @@ dc() { docker compose -f compose.yml "$@"; }
 setting() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -n 1 | sed "s/^['\"]//; s/['\"]\$//"; }
 
 made=()
-dump() {   # database login
+dump() {   # database login [more pg_dump options]
   local db="$1" login="$2" tmp="$DIR/.tmp-$1-$STAMP.dump" out="$DIR/$1-$STAMP.dump"
-  dc exec -T postgres pg_dump -U "$login" -d "$db" -Fc > "$tmp"
+  shift 2
+  dc exec -T postgres pg_dump -U "$login" -d "$db" -Fc "$@" > "$tmp"
   dc exec -T postgres pg_restore --list < "$tmp" > /dev/null
   mv "$tmp" "$out"
   made+=("$(basename "$out")")
@@ -50,7 +58,12 @@ dump() {   # database login
 }
 trap 'rm -f "$DIR"/.tmp-*-"$STAMP".*' EXIT
 
-dump farm farm_owner
+# FEMA's buildings: tables kept, rows left out (above). The pattern takes the parent, the
+# state partitions, a _load table and the edition table; -and-children (pg_dump 16) also
+# takes any partition whatever its name.
+dump farm farm_owner \
+  --exclude-table-data='platform.fema_structure*' \
+  --exclude-table-data-and-children='platform.fema_structure'
 dump keycloak keycloak
 
 # Files on the server's own disk (UPLOAD_DIR, GIS_UPLOAD_DIR under /srv/app/uploads).
@@ -67,7 +80,11 @@ if [ -n "$endpoint" ]; then
     port="$(setting MINIO_PORT)"; ssl="$(setting MINIO_SSL)"
     scheme=https; [ "${ssl:-true}" = "true" ] || scheme=http
     bucket="$(setting MINIO_FIELD_BUCKET)"; bucket="${bucket:-report-farm-field-uploads}"
-    MC_HOST_rfbackup="$scheme://$(setting MINIO_ACCESS_KEY):$(setting MINIO_SECRET_KEY)@$endpoint:${port:-443}" \
+    # A one-word endpoint is a Docker service on this machine (the gateway's MinIO, joined by
+    # compose.gateway-host.yml). This script runs on the host, where that name means nothing:
+    # MinIO publishes the same port on 127.0.0.1 there.
+    case "$endpoint" in *.*) host="$endpoint" ;; *) host=127.0.0.1 ;; esac
+    MC_HOST_rfbackup="$scheme://$(setting MINIO_ACCESS_KEY):$(setting MINIO_SECRET_KEY)@$host:${port:-443}" \
       mc mirror --quiet "rfbackup/$bucket" "$DIR/files-$STAMP"
     echo "mirrored bucket $bucket"
   else
