@@ -132,6 +132,16 @@ const LISTS = [
     }),
     seed: (qc, zones) => qc.setQueryData(['farm', 'water-iq', FARM, ''], { consent: true, period: { from: '2026-12-01', to: '2026-12-28' }, zones }),
     expect: (xs) => xs },
+  { id: 'drainage watch: other zones and depths', file: 'features/drainage-watch/index.tsx', get: (m) => m.drainage.farmPanels[0].Panel, noun: 'zones and depths',
+    items: muddled((i) => ({ zone_id: `z${i}`, name: name(i), origin: 'observed', band: i % 4 === 3 ? 'deep' : 'shallow', depths: [i % 4 === 3 ? 60 : 30], probes: 1,
+      soil: { state: 'none', why: 'not_looked_up' }, peer_basis: null, judged: 0, slower: 0, flagged: i % 3 === 0 ? false : null, compared: [],
+      result: i % 3 === 0 ? { state: 'shown', observation: 'Observed.' } : { state: 'unavailable', say: 'Not judged.' } })),
+    seed: (qc, units) => qc.setQueryData(['farm', 'drainage-watch', FARM], {
+      consent: true, state: 'shown', zones: units.map((u) => ({ id: u.zone_id, name: u.name })), has: { soil: true, greenness: true }, origins: ['observed'],
+      check: [], units, zones_without_probes: 0, unzoned_probes: 0, gauges: 1,
+      settings: { rain_event_mm: 6.35, slower_ratio: 1.5, slower_min_h: 12, min_peers: 2, min_events: 3, window: 6, need: 3, follow_h: 168, max_gap_h: 6 },
+    }),
+    expect: (xs) => sortBy(xs, (u) => [u.flagged === false ? 0 : 1, u.band === 'shallow' ? 0 : 1]) },
 ];
 
 function orchard(blocks, frost) {
@@ -163,6 +173,7 @@ const ENTRY = `
   export { default as growth } from '@crm/features/report-growth/index.tsx';
   export { default as sensors } from '@crm/features/sensor-disagreement/index.tsx';
   export { default as water } from '@crm/features/water-iq/index.tsx';
+  export { default as drainage } from '@crm/features/drainage-watch/index.tsx';
   export { useAuthStore } from '@crm/lib/auth-store';
   export { CATALOGUE_KEY } from '@crm/lib/catalogue';
   export { renderToStaticMarkup } from 'react-dom/server';
