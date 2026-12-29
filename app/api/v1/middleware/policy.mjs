@@ -120,7 +120,9 @@ const LEGACY_ROLE_TO_PERMS = {
   // Field technician — dev-login seeds this bundle into user_profile.roles[]
   // (no iam.user_role row), so without this shim entry the demo/bundle field
   // user resolves to ZERO permissions and 403s on every field action. Mirrors
-  // the field.technician grants in migration 144.
+  // the field.technician grants in migration 144. Spelled with a dot, like the
+  // iam.role key; the page gate (role-gate.js and the role pack) spells it the
+  // same way and knows no `field:technician` either (tests/unit/role-spelling).
   'field.technician': new Set([
     'field.job.read','field.location.write','field.checkin',
     'field.upload.write','field.upload.read','field.task.complete',
@@ -141,6 +143,21 @@ const LEGACY_ROLE_KEY_MAP = {
   'customer:view':   'customer.viewer',
   'vendor:view':     'vendor.viewer',
 };
+
+// What the roles[] on a sign-in grant by themselves, before the database adds the
+// iam.user_role grants. A role this shim does not know grants nothing.
+export function legacyGrants(roles) {
+  const perms = new Set();
+  const roleKeys = new Set();
+  for (const r of roles ?? []) {
+    const bundle = LEGACY_ROLE_TO_PERMS[r];
+    if (bundle) for (const p of bundle) perms.add(p);
+    const canonical = LEGACY_ROLE_KEY_MAP[r];
+    if (canonical) roleKeys.add(canonical);
+    else if (typeof r === 'string') roleKeys.add(r); // already canonical
+  }
+  return { perms, roleKeys };
+}
 
 async function loadFromDb(userId) {
   // Role-based permissions via user_role -> role -> role_permission. Skips
@@ -217,16 +234,7 @@ export async function hydratePermissions(req) {
   }
 
   // Compat shim: seed perms from legacy roles[] array on the token.
-  const legacy = req.user.roles ?? [];
-  const merged = new Set();
-  const roleKeySet = new Set();
-  for (const r of legacy) {
-    const bundle = LEGACY_ROLE_TO_PERMS[r];
-    if (bundle) for (const p of bundle) merged.add(p);
-    const canonical = LEGACY_ROLE_KEY_MAP[r];
-    if (canonical) roleKeySet.add(canonical);
-    else if (typeof r === 'string') roleKeySet.add(r); // already canonical
-  }
+  const { perms: merged, roleKeys: roleKeySet } = legacyGrants(req.user.roles);
 
   let scopeGrants = [];
   let clearance  = 'internal';

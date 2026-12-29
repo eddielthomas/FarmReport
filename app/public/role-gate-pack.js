@@ -22,10 +22,6 @@ window.__RWR_ROLE_PACK = {
       "field.html"
     ],
     [
-      "field:technician",
-      "field.html"
-    ],
-    [
       "ops:manage",
       "operations.html"
     ],
@@ -48,10 +44,6 @@ window.__RWR_ROLE_PACK = {
     [
       "customer:view",
       "customer.html"
-    ],
-    [
-      "dashboard:view",
-      "dashboard.html"
     ]
   ],
   "roleSurfaceAllowList": [
@@ -79,12 +71,6 @@ window.__RWR_ROLE_PACK = {
     ],
     [
       "field.technician",
-      [
-        "field.html"
-      ]
-    ],
-    [
-      "field:technician",
       [
         "field.html"
       ]

@@ -85,11 +85,13 @@ surfaces:
 #   7. analytics:view -> analytics only
 #   8. customer:view alone -> the old customer portal
 # login.html is implicitly added to every non-admin bundle by the consumer.
+# Role names are spelled as the API spells them (api/v1/middleware/policy.mjs): the
+# field role is field.technician only. A colon spelling the API does not know opens
+# no page here either (tests/unit/role-spelling.test.mjs).
 roleSurfaceAllowList:
   "*admin": [tenants.html, staff.html, sales.html, pm.html, analytics.html, operations.html, customer.html, vendor.html, field.html, dashboard.html, login.html]
   "vendor:*": [vendor.html]
   "field.technician": [field.html]
-  "field:technician": [field.html]
   "ops:manage": [operations.html, dashboard.html, pm.html, analytics.html]
   "sales:manage": [sales.html, analytics.html]
   "farm.portfolio.view": [operations.html]
@@ -98,19 +100,20 @@ roleSurfaceAllowList:
   "customer:view": [customer.html]
 
 # primarySurfaceByRole — first matching key (in this object's order) wins.
-# 'vendor:*' matches any vendor:* role.
+# 'vendor:*' matches any vendor:* role. Every start page here is one the same role may
+# visit above: dashboard:view alone opens no page (the S12 demotion), so it has no
+# start page either; sending it to dashboard.html, which it may not visit, reloaded
+# that page for ever.
 primarySurfaceByRole:
   "platform:admin": tenants.html
   "vendor:*": vendor.html
   "field.technician": field.html
-  "field:technician": field.html
   "ops:manage": operations.html
   "sales:manage": sales.html
   "farm.portfolio.view": operations.html
   "farm:view": operations.html
   "analytics:view": analytics.html
   "customer:view": customer.html
-  "dashboard:view": dashboard.html
 
 # --- Lever 3: Basemaps -------------------------------------------------------
 # A subset of the S13 catalogue (ids the dashboard engine already renders),
