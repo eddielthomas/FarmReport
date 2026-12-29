@@ -25,7 +25,7 @@ process.env.EMAIL_DRAIN_DISABLED = '1';
 let handleV1;
 const db = { query: (...a) => harness.db.query(...a) };
 const one = async (sql, args) => (await db.query(sql, args)).rows[0];
-const CAPS = ['auto-trace'];
+const CAPS = ['auto-trace', 'farm-setup'];
 
 const IN = { lat: 42.0, lon: -93.65 };          // inside the demo farm
 const OUT = { lat: 40.81, lon: -96.7 };         // Lincoln, Nebraska
