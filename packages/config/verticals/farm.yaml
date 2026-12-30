@@ -99,19 +99,24 @@ roleSurfaceAllowList:
   "analytics:view": [analytics.html]
   "customer:view": [customer.html]
 
-# primarySurfaceByRole — first matching key (in this object's order) wins.
-# 'vendor:*' matches any vendor:* role. Every start page here is one the same role may
-# visit above: dashboard:view alone opens no page (the S12 demotion), so it has no
-# start page either; sending it to dashboard.html, which it may not visit, reloaded
-# that page for ever.
+# primarySurfaceByRole — the first matching key (in this object's order) whose page the
+# person may visit (roleSurfaceAllowList above) wins, so a start page is never one the
+# gate would send them away from. 'vendor:*' matches any vendor:* role. dashboard:view
+# alone opens no page (the S12 demotion), so it has no start page either; sending it to
+# dashboard.html, which it may not visit, reloaded that page for ever.
+# Where people land after sign-in (owner, 2026-12-29): anyone with customer farm access
+# (farm.portfolio.view or farm:view: account owners, managers, viewers, growers, and a
+# customer's own operations people) lands on the farm console; Report.Farm's internal
+# operations staff (ops:manage with no farm access) land on the staff dashboard. Nothing
+# here grants a page: the allow list above is unchanged.
 primarySurfaceByRole:
   "platform:admin": tenants.html
   "vendor:*": vendor.html
   "field.technician": field.html
-  "ops:manage": operations.html
-  "sales:manage": sales.html
   "farm.portfolio.view": operations.html
   "farm:view": operations.html
+  "ops:manage": dashboard.html
+  "sales:manage": sales.html
   "analytics:view": analytics.html
   "customer:view": customer.html
 

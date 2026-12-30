@@ -1,22 +1,25 @@
 // =============================================================================
-// regional-intel/agreement.mjs: the words a farm's owner says yes to. DRAFT.
+// regional-intel/agreement.mjs: the words a farm's owner says yes to. Approved (r1).
 // -----------------------------------------------------------------------------
 // This is NOT the data agreement (farm-consent v1) and is never read as covering it, or
 // as being covered by it. That agreement says "We do not show them to other customers";
 // regional trends are shown to other organizations, so they need their own yes.
 //
-// The wording has NOT been approved by the owner. The version names a draft on purpose:
-// a yes given to these words never counts once the words are approved, because approving
-// means setting `version` to a new name (for example 'r1') and `draft` to false, and only a
-// yes to the current version counts. The same text is in docs/features/regional-intel.md,
-// where the owner reviews it; a unit test checks that the two agree.
+// The owner approved these words as written on 2026-12-29. The draft was version
+// 'r1-draft'; the approved words are 'r1' with `draft` false. Only a yes to the current
+// version counts, so a yes given to the draft never counts as a yes to these words: it
+// reads as "outdated" and its numbers are swept away (test: regional-intel). The same text
+// is in docs/features/regional-intel.md; a unit test checks that the two agree. Changing the
+// meaning of the text needs a new version again.
 // =============================================================================
 
-export const SHARE_VERSION = 'r1-draft';
+export const SHARE_VERSION = 'r1';
+// The draft these words replaced. A yes to it is never a yes to the current words.
+export const DRAFT_VERSIONS = Object.freeze(['r1-draft']);
 
 export const AGREEMENT = Object.freeze({
   version: SHARE_VERSION,
-  draft: true,
+  draft: false,
   title: 'Adding this farm to regional trends',
   paragraphs: Object.freeze([
     'This is separate from your data agreement. It is about one thing: adding numbers from this farm into trends for a whole area, such as a county, an irrigation district or a cooperative. Report.Farm shows those trends to other organizations that pay for this view, such as irrigation districts and cooperatives.',

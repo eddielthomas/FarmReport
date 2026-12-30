@@ -91,32 +91,33 @@ describe('the clock', () => {
 });
 
 describe('notices', () => {
-  test('one per late watering, only once, on screen, with no coordinates; not emailed while its email switch is off', async () => {
-    await upload(harness, s.manager, s.farm, lateTenth());
-    assert.equal(await checkFarm(s.manager.tenant, s.farm, after10), 'raised');
-    assert.equal(await checkFarm(s.manager.tenant, s.farm, after10), 'ok', 'running again changes nothing');
-    const [n, ...more] = await notices();
-    assert.deepEqual(more, []);
-    assert.deepEqual([n.status, n.zone_id, n.evidence.origin, n.evidence.probes.length], ['open', s.zone, 'observed', 6]);
-    assert.match(n.title, /later than usual reaching the probes in Center Pivot A/);
-    assert.match(n.summary, /6 probes did not rise in the usual time/);
-    assert.match(n.summary, /reason to check, not a diagnosis/);
-    assert.doesNotMatch(`${n.title} ${n.summary}`, /°|\blat\b|\blon\b|wast|leak/i);
-    assert.deepEqual(await s.all(`SELECT payload FROM email.outbox WHERE kind = 'farm_alert'`), [], 'the owner has not switched its emails on (2026-12-29)');
-    const listed = await s.viewer.get(`/farm/alerts?farm_id=${s.farm}`);
-    assert.ok(listed.data.some((a) => a.category === 'water-late'), 'customers who have the clock see its notices');
-  });
-  test('emailed through the alert path once the water-late email switch is on', async () => {
-    await harness.db.query(`UPDATE platform.alert_kind_email SET emails = true WHERE kind = 'water-late'`);
+  test('one per late watering, only once, on screen, with no coordinates; not emailed once staff switch its emails off', async () => {
+    await harness.db.query(`UPDATE platform.alert_kind_email SET emails = false WHERE kind = 'water-late'`);
     try {
       await upload(harness, s.manager, s.farm, lateTenth());
       assert.equal(await checkFarm(s.manager.tenant, s.farm, after10), 'raised');
-      const [n] = await notices();
-      const mails = await s.all(`SELECT payload FROM email.outbox WHERE kind = 'farm_alert'`);
-      assert.ok(mails.length >= 1 && mails.every((m) => m.payload.vars.changes[0].title === n.title));
+      assert.equal(await checkFarm(s.manager.tenant, s.farm, after10), 'ok', 'running again changes nothing');
+      const [n, ...more] = await notices();
+      assert.deepEqual(more, []);
+      assert.deepEqual([n.status, n.zone_id, n.evidence.origin, n.evidence.probes.length], ['open', s.zone, 'observed', 6]);
+      assert.match(n.title, /later than usual reaching the probes in Center Pivot A/);
+      assert.match(n.summary, /6 probes did not rise in the usual time/);
+      assert.match(n.summary, /reason to check, not a diagnosis/);
+      assert.doesNotMatch(`${n.title} ${n.summary}`, /°|\blat\b|\blon\b|wast|leak/i);
+      assert.deepEqual(await s.all(`SELECT payload FROM email.outbox WHERE kind = 'farm_alert'`), [], 'its emails are switched off');
+      const listed = await s.viewer.get(`/farm/alerts?farm_id=${s.farm}`);
+      assert.ok(listed.data.some((a) => a.category === 'water-late'), 'customers who have the clock see its notices');
     } finally {
-      await harness.db.query(`UPDATE platform.alert_kind_email SET emails = false WHERE kind = 'water-late'`);
+      await harness.db.query(`UPDATE platform.alert_kind_email SET emails = true WHERE kind = 'water-late'`);
     }
+  });
+  test('emailed through the alert path as well: its email switch is on from the start (694)', async () => {
+    assert.deepEqual(await s.all(`SELECT emails FROM platform.alert_kind_email WHERE kind = 'water-late'`), [{ emails: true }]);
+    await upload(harness, s.manager, s.farm, lateTenth());
+    assert.equal(await checkFarm(s.manager.tenant, s.farm, after10), 'raised');
+    const [n] = await notices();
+    const mails = await s.all(`SELECT payload FROM email.outbox WHERE kind = 'farm_alert'`);
+    assert.ok(mails.length >= 1 && mails.every((m) => m.payload.vars.changes[0].title === n.title));
   });
   test('closed when a later watering reaches the same probes on time', async () => {
     await upload(harness, s.manager, s.farm, lateTenth());
@@ -194,6 +195,7 @@ describe('who may do what', () => {
     assert.deepEqual([fresh.state, fresh.built], ['planned', true]);
     assert.match(fresh.limits_text, /provisional/);
     assert.match(fresh.limits_text, /reason to check, not a diagnosis/);
-    assert.match(fresh.limits_text, /raise a farm alert, shown on screen\. It is not emailed until Report\.Farm switches its emails on\./);
+    assert.match(fresh.limits_text, /raise a farm alert, shown on screen and emailed to the people who get farm alerts\. Report\.Farm can switch these emails off\./);
+    assert.doesNotMatch(fresh.limits_text, /not emailed/);
   });
 });

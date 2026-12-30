@@ -77,7 +77,9 @@
     }
 
     // --- 2) primarySurfaceForRoles ---------------------------------------
-    // Pack-driven first-match (mirrors auth-store.ts); hardcoded RWR fallback.
+    // Pack-driven first-match (mirrors auth-store.ts); hardcoded RWR fallback. With the
+    // pack, the first matching entry whose page the person may visit wins, so the start
+    // page is never one this gate sends them away from (no redirect loop).
     function primaryFromPack(rs) {
       if (rs.indexOf('platform:admin') >= 0) {
         for (var a = 0; a < PACK.primarySurfaceByRole.length; a++) {
@@ -86,10 +88,11 @@
         }
         return 'tenants.html';
       }
+      var mayVisit = allowedFromPack(rs);
       for (var i = 0; i < PACK.primarySurfaceByRole.length; i++) {
         var k = PACK.primarySurfaceByRole[i][0];
         if (k === 'platform:admin' || k === '*admin') continue;
-        if (roleMatches(k, rs)) return PACK.primarySurfaceByRole[i][1];
+        if (roleMatches(k, rs) && mayVisit[PACK.primarySurfaceByRole[i][1]]) return PACK.primarySurfaceByRole[i][1];
       }
       return 'login.html';
     }

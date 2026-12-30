@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 delete process.env.FARM_RF2;
 Object.assign(process.env, { PGHOST: '127.0.0.1', PGPORT: '9', PGUSER: 'nobody', PGPASSWORD: 'none', PGDATABASE: 'nothing_test' });
 const R = await import('../../api/v1/farm/features/regional-intel/rules.mjs');
-const { AGREEMENT, SHARE_VERSION } = await import('../../api/v1/farm/features/regional-intel/agreement.mjs');
+const { AGREEMENT, SHARE_VERSION, DRAFT_VERSIONS } = await import('../../api/v1/farm/features/regional-intel/agreement.mjs');
 const { CONSENT_VERSION } = await import('../../api/v1/farm/features/_rf2/shared.mjs');
 const feature = await import('../../api/v1/farm/features/regional-intel/feature.mjs');
 
@@ -167,7 +167,7 @@ describe('a farm\'s own numbers', () => {
 describe('saying yes', () => {
   test('the yes must name the current words', () => {
     assert.deepEqual(R.readGive({ version: SHARE_VERSION }, SHARE_VERSION), {});
-    for (const [body, error] of [[{ version: 'v1' }, 'not_the_current_version'], [{ version: 'r1' }, 'not_the_current_version'], [{}, 'version_must_be_text'],
+    for (const [body, error] of [[{ version: 'v1' }, 'not_the_current_version'], [{ version: 'r1-draft' }, 'not_the_current_version'], [{}, 'version_must_be_text'],
       [{ version: 1 }, 'version_must_be_text'], [{ version: 'x'.repeat(33) }, 'version_must_be_text'], [[], 'invalid_body'], [null, 'invalid_body'], ['r1-draft', 'invalid_body']]) {
       assert.deepEqual(R.readGive(body, SHARE_VERSION), { error }, JSON.stringify(body));
     }
@@ -179,13 +179,22 @@ describe('saying yes', () => {
     assert.equal(R.standing({ id: 'k0', version: 'r0', given_at: '2026-01-01T00:00:00Z' }, [], SHARE_VERSION).state, 'outdated');
     assert.deepEqual(R.standing(null, [], SHARE_VERSION), { state: 'not_given', current_version: SHARE_VERSION, live: null, history: [] });
   });
+  test('a yes given to the draft wording is not a yes to the approved words', () => {
+    assert.deepEqual([...DRAFT_VERSIONS], ['r1-draft']);
+    for (const v of DRAFT_VERSIONS) {
+      assert.notEqual(v, SHARE_VERSION);
+      assert.equal(R.standing({ id: 'k1', version: v, given_at: '2026-12-20T10:00:00Z' }, [], SHARE_VERSION).state, 'outdated', v);
+      assert.deepEqual(R.readGive({ version: v }, SHARE_VERSION), { error: 'not_the_current_version' }, v);
+    }
+  });
 });
 
 describe('the words', () => {
-  test('a draft of their own, never the data agreement\'s version', () => {
-    assert.equal(AGREEMENT.draft, true);
+  test('approved as r1 (owner, 2026-12-29), their own version, never the data agreement\'s', () => {
+    assert.equal(AGREEMENT.draft, false);
     assert.equal(AGREEMENT.version, SHARE_VERSION);
-    assert.match(SHARE_VERSION, /draft/);
+    assert.equal(SHARE_VERSION, 'r1');
+    assert.doesNotMatch(SHARE_VERSION, /draft/);
     assert.notEqual(SHARE_VERSION, CONSENT_VERSION);
     assert.match(AGREEMENT.paragraphs[0], /separate from your data agreement/);
   });
@@ -197,11 +206,12 @@ describe('the words', () => {
     assert.ok(all.includes('You can stop at any time'));
     assert.ok(all.includes('remove this farm\'s numbers straight away'));
   });
-  test('the notes carry the same words, marked as a draft', () => {
+  test('the notes carry the same words, marked as approved', () => {
     assert.ok(DOC.includes(`version ${SHARE_VERSION}`));
     assert.ok(DOC.includes(`**${AGREEMENT.title}**`));
     for (const p of AGREEMENT.paragraphs) assert.ok(DOC.includes(`> ${p}`), `missing from the notes: ${p.slice(0, 60)}…`);
-    assert.match(DOC, /DRAFT/);
+    assert.ok(DOC.includes('### The words, version r1 (approved)'));
+    assert.doesNotMatch(DOC, /DRAFT/);
   });
   test('no promise of savings, yield or safety', () => {
     assert.doesNotMatch(AGREEMENT.paragraphs.join(' '), /sav(e|ing)|yield|safe|guarantee|anonymous/i);

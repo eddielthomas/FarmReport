@@ -142,15 +142,15 @@ const LISTS = [
   { id: 'regional trends: what this farm adds (server order)', file: 'features/regional-intel/SharePanel.tsx', get: (m) => m.regional.farmPanels[0].Panel, noun: 'numbers', nm: (a) => a.crop_name,
     items: muddled((i) => ({ month: '2026-12-01', crop: `crop-${i}`, crop_name: name(i), stage: 'mid', stage_name: 'Full cover', metric: 'greenness', value: 0.5, acres: 10, zones: 1, support: 1 })),
     seed: (qc, adds) => qc.setQueryData(['farm', 'regional-share', FARM], {
-      state: 'given', current_version: 'r1-draft', live: { version: 'r1-draft', given_at: '2026-12-01T00:00:00Z', given_by: 'Owner' }, history: [], data_agreement: true,
-      adds, agreement_text: { version: 'r1-draft', draft: true, title: 'Title.', paragraphs: [] }, rule: regionalRule }),
+      state: 'given', current_version: 'r1', live: { version: 'r1', given_at: '2026-12-01T00:00:00Z', given_by: 'Owner' }, history: [], data_agreement: true,
+      adds, agreement_text: { version: 'r1', draft: false, title: 'Title.', paragraphs: [] }, rule: regionalRule }),
     expect: (xs) => xs },
   { id: 'regional trends: crops and stages of a measure (server order)', file: 'features/regional-intel/TrendsPage.tsx', get: (m) => m.regional.views[0].View, noun: 'crops and stages',
     nm: (g) => g.crop_name, props: () => ({}),
     items: muddled((i) => ({ metric: 'greenness', crop: `crop-${i}`, crop_name: name(i), stage: 'mid', stage_name: 'Full cover', months: [{ month: '2026-12-01', farms: '5 to 9', low: 0.4, middle: 0.5, high: 0.6 }] })),
     seed: (qc, groups) => {
       qc.setQueryData(['farm', 'regional-intel', 'areas'], { areas: [regionalArea], rule: regionalRule });
-      qc.setQueryData(['farm', 'regional-intel', 'area', regionalArea.id], { area: regionalArea, groups, rule: regionalRule, wording_draft: true });
+      qc.setQueryData(['farm', 'regional-intel', 'area', regionalArea.id], { area: regionalArea, groups, rule: regionalRule, wording_draft: false });
     },
     expect: (xs) => xs },
   { id: 'season comparison: compared', file: 'features/report-growth/index.tsx', get: (m) => m.growth.farmPanels[0].Panel,

@@ -14,8 +14,8 @@
 // probe later than its usual window, only on the farm's own observed records, only with the
 // agreement, only for waterings of the last 14 days, and only where the customer may use this
 // capability (farmsWith). raiseAlerts is the platform's alert path. The notices always show
-// on screen; they are emailed only while the 'water-late' email switch is on (platform.
-// alert_kind_email, 691), which starts off (owner, 2026-12-29). It closes them when the
+// on screen and are emailed while the 'water-late' email switch is on (platform.
+// alert_kind_email, 691), on since 694 (owner, 2026-12-29); staff may switch it off. It closes them when the
 // records change or a later watering reaches the same probes on time. The whole RF2 family
 // answers 404 unless FARM_RF2=1.
 // =============================================================================

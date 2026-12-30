@@ -192,6 +192,10 @@ function roleMatches(key: string, roles: ReadonlyArray<string>): boolean {
   return roles.includes(key);
 }
 
+// The first matching entry whose page the person may visit wins, so the start page is never
+// one role-gate.js sends them away from. Internal operations staff (ops:manage, no farm
+// access) land on the staff dashboard; anyone with farm access on the farm console (farm pack,
+// owner 2026-12-29).
 export function primarySurfaceForRoles(roles: ReadonlyArray<string>): string {
   const pack = activeClientPack ?? RWR_CLIENT_PACK;
   // platform:admin always wins (super-user) regardless of pack ordering.
@@ -200,9 +204,10 @@ export function primarySurfaceForRoles(roles: ReadonlyArray<string>): string {
     if (adminEntry) return adminEntry[1];
     return 'tenants.html';
   }
+  const mayVisit = allowedSurfacesForRoles(roles);
   for (const [key, surface] of pack.primarySurfaceByRole) {
     if (key === 'platform:admin' || key === '*admin') continue;
-    if (roleMatches(key, roles)) return surface;
+    if (roleMatches(key, roles) && mayVisit.has(surface)) return surface;
   }
   return 'login.html';
 }
