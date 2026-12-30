@@ -34,6 +34,81 @@ was deployed or started.
 | **Content Security Policy enforced at launch** | a server enforces unless `CSP_MODE=report`; development stays on report |
 | **Fonts self-hosted** | no Google Fonts call from any page; the CSP lists no Google host |
 
+## Resource request for the gateway owner
+
+**Nothing of this stack starts on the gateway machine until the gateway's coordinator has
+checked it for clashes and confirmed.** That machine runs scheduled research jobs, keeps a
+memory floor free, and has a degraded NVMe mirror (the root runs on one disk). This request is
+what the coordinator needs to decide; Report.Farm's side does not contact the coordinator
+directly. No `docker compose up`, `build`, `pull` or `run` on that machine before the yes,
+and none outside a time the coordinator agrees.
+
+Figures marked *estimate* were not measured. Measured ones say where from.
+
+**1. Ports**
+
+| Where | Port | Who | Needed? |
+|---|---|---|---|
+| Host, all addresses | **80/tcp** | proxy (Caddy): Let's Encrypt HTTP check, redirect to https | **Yes** for Caddy's certificates, unless the gateway's proxy fronts us (option B) |
+| Host, all addresses | **443/tcp, 443/udp** | proxy: the screens, the API, sign-in (HTTP/3 on udp) | **Yes**: the only public entry. 443/udp may be left out (HTTP/3 only) |
+| Host, 127.0.0.1 only | **8290/tcp** | Keycloak's admin console, for an SSH tunnel | Yes (or another free loopback port; change it in `compose.yml`) |
+| Inside Docker only | 4100 (web), 8080 and 9000 (Keycloak HTTP and health), 5432 (our Postgres), 8080 (Nominatim) | our own networks `edge`, `data`, `geo`; nothing published | no host port |
+| Gateway's network | 9000 on MinIO (`minio_default`) | web and worker, through `compose.gateway-host.yml` | joins an existing network; no new port |
+| Docker subnet | `172.30.10.0/24` (fixed, `edge`); `data` and `geo` from Docker's pool | | must not overlap the gateway's networks |
+
+On 2026-10-22, 80 and 443 were held by the gateway's own proxies: a choice from A, B or C
+in `docs/15_DEPLOYMENT.md`, "Next to the AlphaGeo gateway", is part of this request.
+
+**2. Memory** (*estimates* unless marked; compose caps only Nominatim today, see the caps file below)
+
+| Service | Steady | Peak | Proposed cap |
+|---|---|---|---|
+| web (Node API) | 0.5 to 1 GB | 2 GB | 2 GB |
+| worker (Node, plus Python crop and land readers during scans) | 1 GB | 3 GB during scans | 3 GB |
+| postgres (demo data plus seven FEMA states) | 1 to 2 GB | 4 GB | 4 GB |
+| keycloak (Java) | about 1 GB | 1.5 GB | 1.5 GB |
+| proxy (Caddy) | under 0.1 GB | 0.25 GB | 0.25 GB |
+| nominatim, after the import | 1 to 3 GB | | 12 GB (`NOMINATIM_MEMORY_LIMIT`) |
+| nominatim, **US Midwest import** (once, a few hours) | | **12 GB** (the cap; Nominatim's notes: 2 GB for osm2pgsql plus a node cache about the extract's 2.4 GB, plus Postgres's buffers and maintenance memory) | 12 GB |
+| Building the two images on the machine (once per release) | | about 4 GB (measured on the development machine: the screens' build) | |
+| **Total** | **about 5 to 8 GB** | **about 23 GB** if everything peaks at once, with the caps below: 10.75 GB of stack caps (2 + 3 + 4 + 1.5 + 0.25) plus 12 GB for the import. **Ask:** 11 GB with the import done and no build running; 23 GB during the one-off import (or 12 GB if the import runs before the rest starts); 4 GB more while an image builds | |
+
+Ways to keep it lower, if the coordinator prefers: import Nominatim before the rest starts
+(about 12 GB for a few hours, then 1 to 3 GB), and build the images on another machine and
+copy them over (`docker save` / `docker load`) so no build runs on the gateway machine.
+
+**3. Disk** (put every data volume on the zpool, **not on the single root disk**)
+
+| Volume or item | Size | Where |
+|---|---|---|
+| `pgdata`: demo database | under 1 GB (dump 7.3 MB measured, 75 MB in the database) | zpool |
+| `pgdata`: FEMA, seven demo states (CA, TX, NY, NC, VA, MA, VT) | **12.5 GB** (measured on `farm_demo_test`, tables and indexes); a state reload briefly holds old and new copies (up to 3.7 GB more for Texas) | zpool |
+| `pgdata`: total to plan | **about 25 GB** (*estimate*, with Postgres's write-ahead log and growth) | zpool |
+| `nominatim_data`: US Midwest | about 30 to 40 GB (*estimate*); **plan 60 GB** | zpool |
+| Nominatim's downloaded extract | 2.4 GB (measured, Geofabrik 2026-12-29); where the image keeps it was not checked (it may be in the container's own layer, which is on Docker's disk) | to confirm |
+| `eox_tiles` | capped at 2 GB (`EOX_TILE_CACHE_MAX_MB`; the cache is switched off as shipped) | zpool |
+| `uploads` | small (field uploads go to MinIO) | zpool |
+| `caddy_data`, `caddy_config` | under 0.1 GB (certificates) | zpool |
+| MinIO bucket `report-farm-field-uploads` | small for the demo; only inherited field screens upload | the gateway's MinIO (already on the zpool, `/zpool_archive/minio`) |
+| Backups (`deploy/backup.sh`, FEMA left out) | under 1 GB a run (*estimate*), 35 days kept | zpool: run it as `deploy/backup.sh /zpool_archive/report-farm/backups` |
+| Images: our app (2.25 GB) and site (0.53 GB) measured; PostGIS, Keycloak and Nominatim images (*estimate* 1 to 2 GB each); build cache a few GB | about 8 to 12 GB | Docker's own disk (`/var/lib/docker`, the root disk unless the gateway moved it): **to confirm with the coordinator** |
+| **Total on the zpool** | **about 90 GB** with room (25 + 60 + 2 + backups) | |
+
+Postgres on ZFS was not tuned or tried here (record size, compression); the coordinator may
+have a standard for that.
+
+**4. CPU** (*estimates*): 2 to 4 cores in steady use (the API, scans in the worker); the
+Nominatim import can use every core for hours, so the caps file limits it to 4. An image
+build uses several cores for 5 to 15 minutes.
+
+**5. MinIO**: one bucket, `report-farm-field-uploads`; one MinIO user with access to that
+bucket only (policy in `docs/15_DEPLOYMENT.md`, "Next to the AlphaGeo gateway"), not MinIO's root login; web and worker join MinIO's Docker network
+(`minio_default` on 2026-10-22, to confirm); no new port, no TLS (traffic stays on the
+machine); the backup reads the bucket through `127.0.0.1:9000` with the MinIO client `mc`.
+Expected volume: small (megabytes) for the demo.
+
+**The caps and zpool file** (memory caps per service, data volumes bound to zpool datasets): written out and checked with `docker compose config` in `docs/15_DEPLOYMENT.md`, "Resource request for the gateway owner". Not tried under load.
+
 ## What "demo mode" is today, in the code
 
 Five checks keep the demo on this computer. Found with `grep` on the code:
