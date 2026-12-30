@@ -1594,6 +1594,14 @@ export async function handleV1(req, res) {
         if (method === 'GET')  { farms ? await farms.list(req, res)   : notImpl(res, 'farm.farms.list');   return true; }
         if (method === 'POST') { farms ? await farms.create(req, res) : notImpl(res, 'farm.farms.create'); return true; }
       }
+      // Archived farms (693): the list, and restoring one. Owners only.
+      if (path === '/farm/farms/archived' && method === 'GET') {
+        farms ? await farms.listArchived(req, res) : notImpl(res, 'farm.farms.archived'); return true;
+      }
+      const mfRestore = path.match(/^\/farm\/farms\/([0-9a-f-]{36})\/restore$/i);
+      if (mfRestore && method === 'POST') {
+        farms ? await farms.restore(req, res, mfRestore[1]) : notImpl(res, 'farm.farms.restore'); return true;
+      }
       const mfSub = path.match(/^\/farm\/farms\/([0-9a-f-]{36})(\/parcels|\/zones)?$/i);
       if (mfSub) {
         const fid = mfSub[1]; const sub = mfSub[2];

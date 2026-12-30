@@ -33,7 +33,7 @@ const farms = (who = owner) => all(
   `SELECT f.name, s.name AS supplier, r.name AS region, f.crops, f.total_area_ha::float8 AS ha, f.boundaries IS NOT NULL AS drawn,
           (f.custom_context -> 'import' ->> 'file_acres')::float8 AS file_acres, f.status, f.timezone
      FROM farm.farm_profile f LEFT JOIN farm.supplier s ON s.id = f.supplier_id LEFT JOIN farm.sourcing_region r ON r.id = s.sourcing_region_id
-    WHERE f.tenant_id = $1 AND f.name <> 'Demo Corn Farm' ORDER BY f.created_at, f.id`, [who.tenant]);
+    WHERE f.tenant_id = $1 AND f.name <> 'Demo Corn Farm' AND f.archived_at IS NULL ORDER BY f.created_at, f.id`, [who.tenant]);   // deleting archives (693)
 const check = async (text, who = owner) => { const r = await who.post(CHECK, { text }); assert.equal(r.status, 200, r.text); return r.data; };
 const problems = (d) => d.rows.map((r) => r.problems.map((p) => p.code));
 // The audit trail cannot be emptied, so each test reads only what was written since it began.

@@ -18,6 +18,7 @@
 // =============================================================================
 
 import { withTenantConn, ok, notFound, access, farmOf, landOf, forecastOf, farmsWith } from '../../kit.mjs';
+import { measuredSection } from '../drainage-watch/feature.mjs';
 import * as sources from './sources.mjs';
 import * as rules from './rules.mjs';
 
@@ -207,6 +208,9 @@ async function buildDrainage(req, { farmId }) {
     fields: fields.map((f) => ({ name: f.name, acres: f.acres, flood: stored(f, 'flood'), soil: stored(f, 'soil'), water: stored(f, 'water'),
       terrain: terrain.find((t) => t.id === f.id)?.terrain ?? null })),
     rain: rules.rainAhead(forecast), has, more: fields.more,
+    // Drainage watch's probe evidence, when this customer can use it: its own section, never
+    // merged with the map findings (docs/features/drainage-watch.md).
+    measured: await measuredSection(req, farmId).catch((e) => { console.error('[water-map] measured section', farmId, e?.message ?? e); return null; }),
   });
   return body ? { title: `Water and drainage: ${farm.name}`, summary: body.highlights.join(' '), body } : { empty: true };
 }

@@ -80,7 +80,9 @@ export async function list(req, res) {
 
   const { rows } = await withTenantConn(req, (client) => client.query(
     `SELECT r.id, r.farm_id, f.name AS farm_name, r.type, r.title, r.period_start, r.period_end, r.status, r.summary, r.sections->>'kind' AS kind, r.created_at,
-            r.whole_account, r.supplier_id, s.name AS supplier_name
+            r.whole_account, r.supplier_id, s.name AS supplier_name,
+            -- A report kept from an archived farm (693): the farm is hidden, so it has no name here.
+            (r.farm_id IS NOT NULL AND f.id IS NULL) AS farm_archived
        FROM farm.report r LEFT JOIN farm.farm_profile f ON f.id = r.farm_id AND f.tenant_id = r.tenant_id
        LEFT JOIN farm.supplier s ON s.id = r.supplier_id AND s.tenant_id = r.tenant_id
       WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.farm_id = $2) AND ($3::text IS NULL OR r.sections->>'kind' = $3)

@@ -243,6 +243,17 @@ describe('the drainage report', () => {
   const terrain = { data: { slope_mean_pct: 1.4, slope_shares: [0.7, 0.2, 0.1, 0, 0] } };
   const farm = { name: 'Home farm', acres: 2689.6 };
 
+  test('the measured section is stored as its own part, beside the map findings, never merged', () => {
+    const fields = [{ name: 'North', acres: 123.456, flood, soil, water, terrain }];
+    const plain = r.composeReport({ farm, fields, has: { land: true } });
+    assert.equal('measured' in plain, false, 'none when drainage watch is not usable');
+    const measured = { title: 'Measured on your farm', apart: 'kept apart', source: 'Measured: probes.', state: 'shown', zones: [{ rank: 1, zone: 'North' }], steady: 2, not_judged: 0, said: 'One zone to check in person.' };
+    const b = r.composeReport({ farm, fields, has: { land: true }, measured });
+    assert.deepEqual(b.measured, measured);
+    assert.deepEqual([b.highlights, b.fields, b.missing], [plain.highlights, plain.fields, plain.missing], 'the map part is unchanged');
+    assert.deepEqual(b.sources, [...plain.sources, 'Measured: probes.']);
+  });
+
   test('nothing from any map: no report, so nobody is charged', () => {
     assert.equal(r.composeReport({ farm, fields: [{ name: 'North', acres: 10, flood: { failed: true }, soil: null, water: { none: 'no_map' } }], has: {} }), null);
     assert.equal(r.composeReport({ farm, fields: [], has: {} }), null);

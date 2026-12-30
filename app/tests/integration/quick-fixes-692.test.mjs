@@ -50,7 +50,7 @@ describe('692', () => {
     const { plans, caps } = await snapshot();
     assert.ok(plans.every((p) => p.status === 'draft' && p.approved_at === null));
     const trial = plans.find((p) => p.plan_key === 'trial');
-    assert.deepEqual([trial.price, trial.credits], [{ free_days: 14, card_required: true }, { once: 50 }]);
+    assert.deepEqual([trial.price, trial.credits], [{ free_days: 14, card_required: true }, { once: 100 }]);   // 100 since 693
     for (const id of ['change-alerts', 'action-cards', 'regional-intel']) assert.equal(caps.find((c) => c.id === id).state, 'planned', id);
   });
   test('running it again changes nothing, and it puts back only what it adds', async () => {

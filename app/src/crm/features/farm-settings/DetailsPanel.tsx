@@ -1,6 +1,6 @@
 // "Farm details" on a farm's Overview tab: its name, crops and supplier, and, for managers
-// and owners, a form to change them. The outline and removing a farm are not offered:
-// what those do to readings, alerts and reports is still to be decided.
+// and owners, a form to change them, and archiving the farm (ArchiveFarm.tsx). The outline
+// is not offered: what that does to readings, alerts and reports is still to be decided.
 // docs/features/farm-settings.md
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { useCapability } from '@crm/lib/catalogue';
 import { Button } from '@crm/components/ui/button';
 import { Input, Label } from '@crm/components/ui/input';
 import { EmptyNote } from '@crm/components/farm/Panel';
+import { ArchiveFarm } from './ArchiveFarm';
 
 interface Supplier { id: string; name: string | null }
 interface Details { name: string; crops: string[]; supplier: Supplier | null; suppliers: Supplier[]; suppliers_cut: boolean; may_move: boolean }
@@ -132,8 +133,9 @@ function Details({ farmId }: { farmId: string }) {
         {done && <p role="status" className="text-[12px] text-[var(--fg-muted)]">{done}</p>}
         {paused && <p className="text-[12px] text-[var(--fg-muted)]">Farm setup is paused for your account, so details can't be changed right now.</p>}
         {!loading && !usable && !paused && <p className="text-[12px] text-[var(--fg-muted)]">Details can't be changed right now. Reload the page to try again; if it stays like this, ask an owner of the account.</p>}
+        {usable && <ArchiveFarm farmId={farmId} name={d.name} />}
         <p className="max-w-[75ch] text-[12px] text-[var(--fg-muted)]">
-          Changing the farm's outline or removing the farm isn't available here yet.
+          Changing the farm's outline isn't available here yet.
         </p>
       </div>
     );

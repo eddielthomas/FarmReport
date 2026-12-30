@@ -69,6 +69,22 @@ export async function records(c, tenantId, farmId, origins, since) {
 async function show(req, res, { farmId }) {
   const query = new URL(req.url, 'http://x').searchParams;
   if ([...query.keys()].length) return badReq(res, 'unknown_parameter');
+  const out = await measured(req, farmId);
+  if (!out) return notFound(res);
+  ok(res, out);
+}
+
+// The drainage report's "Measured on your farm" section (water-map), or null when this
+// customer cannot use drainage watch on this farm (RF2 off, not released, not in the plan,
+// paused for new work...) or the farm is not theirs. Asked as the customer, like the route.
+export async function measuredSection(req, farmId) {
+  if (!rf2On()) return null;
+  if ((await access({ tenant: req.tenant }, CAP, { farmId, reading: true, looking: true })) !== 'ok') return null;
+  return rules.reportSection(await measured(req, farmId));
+}
+
+// What the route shows, or null when the farm is not the caller's.
+export async function measured(req, farmId) {
   const tenantId = req.tenant.id;
   // What the customer may use, as the customer: staff looking must not see what they did not buy.
   const me = { tenant: req.tenant };
@@ -105,8 +121,7 @@ async function show(req, res, { farmId }) {
       gauges: got.gauges.length,
     };
   });
-  if (!out) return notFound(res);
-  ok(res, out);
+  return out;
 }
 
 export const ROUTES = Object.freeze([

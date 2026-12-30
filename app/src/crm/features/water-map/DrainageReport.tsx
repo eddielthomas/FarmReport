@@ -12,6 +12,47 @@ interface DrainageBody {
   highlights: string[]; missing: string[]; sources: string[];
   fields: { name: string; acres: number | null; flood: Flood | null; soil: Soil | null; water: Water | null; slope: { mean_pct: number | null; level_share: number | null } | null; findings: string[] }[];
   rain: { issued_at: string | null; next3: Rain; next7: Rain; top_chance: number | null } | null;
+  /** drainage-watch's reportSection(): only when the customer could use drainage watch. */
+  measured?: Measured;
+}
+interface Measured {
+  title: string; apart: string; source: string; state: 'shown' | 'none'; said: string; steady: number; not_judged: number;
+  zones: { rank: number; zone: string; example: string | null; observations: string[]; inference: string | null; alternatives: string[];
+    uncertainty: string[]; next_check: string | null; low_ground: string; greenness: string | null }[];
+}
+
+// The probe evidence, in its own section after the map findings. Never merged with them.
+function MeasuredSection({ m }: { m: Measured }) {
+  return (
+    <ReportSection title={m.title}>
+      <p className="text-[13px] text-[var(--fg-muted)]">{m.apart}</p>
+      <p className="mt-2 text-[13px]">{m.said}</p>
+      {m.zones.length > 0 && (
+        <ol className="mt-2 space-y-3">
+          {m.zones.map((z) => (
+            <li key={`${z.rank}-${z.zone}`} className={`break-inside-avoid pt-2 text-[13px] ${row}`}>
+              <h3 className="text-[14px] font-semibold">{z.rank}. {z.zone}: stays wet longer than similar soil</h3>
+              {z.example && <p className="text-[12px] font-medium">{z.example}</p>}
+              {z.observations.map((o) => <p key={o} className="mt-1">{o}</p>)}
+              {z.inference && <p className="mt-1">{z.inference}</p>}
+              {z.alternatives.length > 0 && <><p className="mt-1 text-[12px] text-[var(--fg-muted)]">Other explanations:</p>
+                <ul className="list-disc pl-5 text-[12px] text-[var(--fg-muted)]">{z.alternatives.map((a) => <li key={a}>{a}</li>)}</ul></>}
+              <p className="mt-1 text-[12px] text-[var(--fg-muted)]">{z.low_ground}{z.greenness ? ` ${z.greenness}` : ''}</p>
+              {z.uncertainty.map((u) => <p key={u} className="mt-1 text-[12px] text-[var(--fg-muted)]">{u}</p>)}
+              {z.next_check && <p className="mt-1"><span className="font-semibold">Check in person: </span>{z.next_check}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {m.state === 'shown' && (m.steady > 0 || m.not_judged > 0) && (
+        <p className="mt-2 text-[12px] text-[var(--fg-muted)]">
+          {m.steady > 0 && `${m.steady} zone ${m.steady === 1 ? 'depth' : 'depths'} dried about as fast as similar soil.`}
+          {m.steady > 0 && m.not_judged > 0 && ' '}
+          {m.not_judged > 0 && `${m.not_judged} could not be judged yet; the farm's Water tab says why.`}
+        </p>
+      )}
+    </ReportSection>
+  );
 }
 const row = 'border-t border-[var(--border)]';
 const Absent = ({ what }: { what: string }) => <p className="text-[13px] text-[var(--fg-muted)]">No {what} for this field. The reason is under "What is missing", below.</p>;
@@ -91,6 +132,8 @@ export function DrainageReport({ r }: { r: StoredReport }) {
           </div>
         </ReportSection>
       ))}
+
+      {b.measured && <MeasuredSection m={b.measured} />}
     </ReportDoc>
   );
 }

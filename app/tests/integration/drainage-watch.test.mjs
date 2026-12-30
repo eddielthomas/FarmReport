@@ -194,3 +194,39 @@ describe('who may do what', () => {
     assert.match(fresh.summary, /same or similar soil/);
   });
 });
+
+// The drainage report's "Measured on your farm" section (water-map's report.drainage, 2026-12-29).
+describe('the drainage report section', () => {
+  const section = async () => {
+    const { measuredSection } = await import('../../api/v1/farm/features/drainage-watch/feature.mjs');
+    return measuredSection({ tenant: { id: s.manager.tenant } }, s.farm);
+  };
+  test('usable: the same check list, in words, kept apart from the maps', async () => {
+    await upload(harness, s.manager, s.farm, records());
+    const m = await section();
+    assert.deepEqual([m.title, m.state, m.zones.length, m.zones[0].zone, m.steady], ['Measured on your farm', 'shown', 1, 'North', 3]);
+    assert.match(m.zones[0].observations[0], /took longer to dry half-way back than in 3 zones on the same soil/);
+    assert.match(m.apart, /never combined into a score/);
+    assert.equal(m.zones[0].example, null);
+  });
+  test('not usable for this customer: no section', async () => {
+    await upload(harness, s.manager, s.farm, records());
+    await state(harness, 'planned', [CAP]);
+    assert.equal(await section(), null, 'not released');
+    await switchOn(harness, NEEDED);
+    const { rows: had } = await harness.db.query(`DELETE FROM platform.plan_capability WHERE capability_id = $1 RETURNING plan_version_id`, [CAP]);
+    try {
+      assert.equal(await section(), null, 'not in the plan');
+    } finally {
+      for (const { plan_version_id: p } of had) await harness.db.query('INSERT INTO platform.plan_capability (plan_version_id, capability_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [p, CAP]);
+    }
+    process.env.FARM_RF2 = '0';
+    try { assert.equal(await section(), null, 'RF2 off'); } finally { process.env.FARM_RF2 = '1'; }
+  });
+  test('another customer\'s farm: no section', async () => {
+    const { measuredSection } = await import('../../api/v1/farm/features/drainage-watch/feature.mjs');
+    await upload(harness, s.manager, s.farm, records());
+    const m = await measuredSection({ tenant: { id: s.rival.tenant } }, s.farm);
+    assert.ok(m === null || m.zones.length === 0, 'nothing of this farm reaches them');
+  });
+});

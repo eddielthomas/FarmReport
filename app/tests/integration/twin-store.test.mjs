@@ -553,13 +553,17 @@ describe("builds are each person's own, in the database too", () => {
     assert.equal((await owner.del('/farm/twin-scans/sj_owner_only')).status, 200);
   });
 
-  test("deleting a farm still moves everyone's builds on it to no farm", async () => {
+  test("deleting a farm archives it: everyone's builds stay on it; removing it for good moves them to no farm", async () => {
     const made = await owner.post('/farm/farms', { name: 'Farm that goes too', boundaries: square(-93.2, 42.4) });
     assert.equal(made.status, 201, made.text);
     const gone = made.data.id;
     assert.equal((await manager.put('/farm/twin-scans/sj_mgr_on_gone', { farmId: gone, data: {} })).status, 200);
     const r = await owner.del(`/farm/farms/${gone}`);
     assert.equal(r.status, 200, r.text);
+    // Archived (693): kept on the farm, and restored with it.
+    assert.deepEqual(await one('SELECT farm_id FROM farm.twin_scan_job WHERE tenant_id = $1 AND id = $2', [tenant, 'sj_mgr_on_gone']), { farm_id: gone });
+    // Removed for good (as when the account is erased): 669 still moves them to no farm.
+    await harness.db.query('DELETE FROM farm.farm_profile WHERE id = $1', [gone]);
     assert.deepEqual(await one('SELECT farm_id FROM farm.twin_scan_job WHERE tenant_id = $1 AND id = $2', [tenant, 'sj_mgr_on_gone']), { farm_id: null });
     assert.equal((await manager.del('/farm/twin-scans/sj_mgr_on_gone')).status, 200);
   });

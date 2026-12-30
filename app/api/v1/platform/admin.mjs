@@ -102,6 +102,8 @@ export async function catalogue(_req, res) {
                             WHERE pc.plan_version_id = p.id), '[]') AS capabilities,
             COALESCE((SELECT json_agg(pc.capability_id ORDER BY pc.capability_id) FROM platform.plan_capability pc
                        WHERE pc.plan_version_id = p.id AND pc.included), '[]') AS included,
+            COALESCE((SELECT json_object_agg(pc.capability_id, pc.note) FROM platform.plan_capability pc
+                       WHERE pc.plan_version_id = p.id AND pc.note <> ''), '{}') AS notes,
             (SELECT count(*)::int FROM billing.subscription s WHERE s.plan_version_id = p.id AND s.status IN ('active','trialing','past_due')) AS subscribers,
             COALESCE((SELECT json_object_agg(sp.slot, sp.stripe_price_id) FROM billing.stripe_price sp WHERE sp.plan_version_id = p.id), '{}') AS stripe_prices
        FROM platform.plan_version p ORDER BY p.sort, p.version DESC`);
@@ -113,7 +115,7 @@ export async function catalogue(_req, res) {
        FROM platform.alert_kind_email a LEFT JOIN iam.user_profile u ON u.id = a.updated_by ORDER BY a.capability_id, a.kind`);
   const { rows: tenants } = await q(
     `SELECT t.slug, t.display_name AS name, COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name) ORDER BY f.name)
-        FROM farm.farm_profile f WHERE f.tenant_id = t.id), '[]') AS farms
+        FROM farm.farm_profile f WHERE f.tenant_id = t.id AND f.archived_at IS NULL), '[]') AS farms
        FROM iam.tenant t WHERE t.status IN ('active','trial') ORDER BY t.display_name`);
   const by = (list) => Object.fromEntries(list.map((r) => [r.id, r]));
   const [runBy, spendBy] = [by(runs), by(spend)];

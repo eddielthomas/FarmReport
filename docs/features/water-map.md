@@ -16,11 +16,12 @@ The **drainage report** (`POST /farm/reports/generate { type: 'drainage', farm_i
 
 - slope from the land profile (average slope, and the share that is nearly level), only when the account has `land-profile`;
 - the rain the National Weather Service forecasts for the next 3 and 7 days, only when the account has `weather-alerts` and a fresh forecast is stored;
-- a list of what is missing and the sources.
+- a list of what is missing and the sources;
+- **"Measured on your farm"**: drainage watch's probe evidence (how long the soil stayed wet after rain, against similar soil on the same farm), only when the customer can use `drainage-watch` on that farm. It is a separate section after the fields, stored as `measured`, never merged with the map findings or turned into a score (`docs/features/drainage-watch.md`, "How it relates to `report.drainage`").
 
 A report with nothing from any of the three maps is not made and costs nothing. The catalogue gives it no price.
 
-**What it does not do:** say where water is now, or how long it stays after rain. That needs radar images (`scan.radar`), which are not built. The page, the report and the catalogue wording all say so. The catalogue row had promised "where water collects and how long it stays" and depended on `scan.radar`; the migration narrows the wording and changes `depends_on` to `{scan.land}`, as the task asked.
+**What it does not do:** say where water is now, or how long it stays after rain, from the maps. That needs radar images (`scan.radar`), which are not built. (Where the farm has soil probes and drainage watch, the report's measured section says how long the soil at the probes stayed wet; that is the farm's own measurement, not the maps'.) The page, the report and the catalogue wording all say so. The catalogue row had promised "where water collects and how long it stays" and depended on `scan.radar`; the migration narrows the wording and changes `depends_on` to `{scan.land}`, as the task asked.
 
 ## How each number is made
 

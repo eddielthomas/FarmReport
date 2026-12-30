@@ -11,7 +11,9 @@
 //
 // Routes (dispatched from api/v1/index.mjs):
 //   GET/POST                 /farm/farms
-//   GET/PUT/DELETE           /farm/farms/:id
+//   GET/PUT/DELETE           /farm/farms/:id       (DELETE archives the farm: 693)
+//   GET                      /farm/farms/archived  owners: the archived farms
+//   POST                     /farm/farms/:id/restore  owners
 //   GET/POST                 /farm/farms/:id/parcels
 //   GET/POST                 /farm/farms/:id/zones
 // =============================================================================
@@ -220,7 +222,12 @@ export async function update(req, res, id) {
         fields.push(`farm_types = $${i++}::text[]`); params.push(strArray(body.farmTypes ?? body.farm_types));
       }
       if ('crops' in body) { fields.push(`crops = $${i++}::text[]`); params.push(strArray(body.crops)); }
-      if ('status' in body) { fields.push(`status = $${i++}`); params.push(strOrNull(body.status, 32) ?? 'active'); }
+      if ('status' in body) {
+        // Archiving has its own door (DELETE) and its own record; restoring is an owner's.
+        const st = strOrNull(body.status, 32) ?? 'active';
+        if (st === 'archived') return { kind: 'invalid', field: 'status' };
+        fields.push(`status = $${i++}`); params.push(st);
+      }
       if ('supplier_id' in body) {
         fields.push(`supplier_id = $${i++}`);
         params.push(UUID_RE.test(String(body.supplier_id ?? '')) ? body.supplier_id : null);
@@ -268,20 +275,88 @@ export async function update(req, res, id) {
   }
 }
 
-// --- DELETE -----------------------------------------------------------------
+// --- DELETE: archive ---------------------------------------------------------
+// Deleting a farm archives it (owner decision 2026-12-29, 693_core__farm-archive.sql). The
+// farm and everything held about it stay, hidden from customers (row policy farm_archive)
+// and skipped by workers (status 'archived'). Reports already made and credits are kept.
+// An owner can restore it. It is removed for good only when the account is closed and
+// erased (iam/close-account.mjs), as before.
 export async function remove(req, res, id) {
   if (!farmGate(req, res, 'farm.profile.write', 'farm:onboard')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_farm_id');
-  const deleted = await withTenantConn(req, async (client) => {
+  const by = UUID_RE.test(String(req.user?.sub ?? '')) ? req.user.sub : null;
+  const archived = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `DELETE FROM farm.farm_profile WHERE id = $1 AND tenant_id = $2 RETURNING id`,
-      [id, req.tenant.id]);
+      `UPDATE farm.farm_profile
+          SET status_before_archive = status, status = 'archived', archived_at = now(), archived_by = $3, updated_at = now()
+        WHERE id = $1 AND tenant_id = $2 AND archived_at IS NULL
+        RETURNING id, name, archived_at`,
+      [id, req.tenant.id, by]);
     return r.rows[0] ?? null;
   });
-  if (!deleted) return notFound(res);
-  recordAudit({ req, action: 'farm.profile.delete', resource: 'farm.farm_profile',
-    resourceId: id, payload: {} });
-  ok(res, { id, deleted: true });
+  if (!archived) return notFound(res);
+  recordAudit({ req, action: 'farm.profile.archive', resource: 'farm.farm_profile',
+    resourceId: id, payload: { name: archived.name } });
+  ok(res, { id, archived: true, archived_at: archived.archived_at });
+}
+
+const isOwner = (req) => (req.user?.roles ?? []).includes('account:owner') || (req.user?.roles ?? []).includes('platform:admin')
+  || !!req.user?.permissions?.has?.('platform.admin.all');
+// Inside the transaction: see archived farms too, until it ends or seeArchived(c, false).
+export const seeArchived = (client, on = true) =>
+  client.query(`SELECT set_config('rwr.show_archived', $1, true)`, [on ? 'on' : 'off']);
+
+// --- archived farms (owners) ---------------------------------------------------
+export async function listArchived(req, res) {
+  if (!isOwner(req)) return send(res, 403, { success: false, error: 'account_owner_required' });
+  const rows = await withTenantConn(req, async (client) => {
+    await seeArchived(client);
+    const r = await client.query(
+      `SELECT fp.id, fp.name, fp.crops, fp.total_area_ha, fp.archived_at, s.name AS supplier_name,
+              (SELECT u.display_name FROM iam.user_profile u WHERE u.id = fp.archived_by AND u.tenant_id = fp.tenant_id) AS archived_by_name,
+              (SELECT count(*)::int FROM farm.report r WHERE r.farm_id = fp.id AND r.tenant_id = fp.tenant_id) AS reports
+         FROM farm.farm_profile fp
+         LEFT JOIN farm.supplier s ON s.id = fp.supplier_id AND s.tenant_id = fp.tenant_id
+        WHERE fp.tenant_id = $1 AND fp.archived_at IS NOT NULL
+        ORDER BY fp.archived_at DESC, fp.id
+        LIMIT 500`,
+      [req.tenant.id]);
+    return r.rows;
+  });
+  ok(res, rows);
+}
+
+// Puts an archived farm back as it was, with everything held about it. It counts toward
+// the plan's limits again, so a plan that is already full refuses it (402, nothing changes).
+export async function restore(req, res, id) {
+  if (!isOwner(req)) return send(res, 403, { success: false, error: 'account_owner_required' });
+  if (!UUID_RE.test(id)) return badReq(res, 'invalid_farm_id');
+  try {
+    const row = await withTenantConn(req, async (client) => {
+      await seeArchived(client);
+      const r = await client.query(
+        `UPDATE farm.farm_profile
+            SET status = COALESCE(NULLIF(status_before_archive, 'archived'), 'active'), status_before_archive = NULL,
+                archived_at = NULL, archived_by = NULL, updated_at = now()
+          WHERE id = $1 AND tenant_id = $2 AND archived_at IS NOT NULL
+          RETURNING id, name`,
+        [id, req.tenant.id]);
+      if (!r.rows.length) return null;
+      // Counted as the account is now: archived farms (others) are not.
+      await seeArchived(client, false);
+      await withinPlan(client, req);
+      return r.rows[0];
+    });
+    if (!row) return notFound(res);
+    recordAudit({ req, action: 'farm.profile.restore', resource: 'farm.farm_profile',
+      resourceId: id, payload: { name: row.name } });
+    const full = await withTenantConn(req, async (client) => (await client.query(
+      `SELECT ${FARM_SELECT} ${FARM_FROM} WHERE fp.id = $1 AND fp.tenant_id = $2`, [id, req.tenant.id])).rows[0] ?? null);
+    return ok(res, full ? shaped(full) : { id });
+  } catch (err) {
+    if (err instanceof OverLimit) return refuseLimit(res, err.over, req);
+    throw err;
+  }
 }
 
 // --- references must belong to the caller ------------------------------------

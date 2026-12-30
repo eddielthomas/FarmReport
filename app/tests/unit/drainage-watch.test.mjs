@@ -310,3 +310,56 @@ describe('the whole farm', () => {
     assert.equal(R.hoursWords(168, true), 'more than 7 days');
   });
 });
+
+// The drainage report's "Measured on your farm" section (water-map's report.drainage).
+describe('the report section', () => {
+  const route = (out, extra = {}) => ({ state: 'shown', has: { soil: true, greenness: true }, ...out, ...extra });
+  test('nothing from the route: no section', () => {
+    assert.equal(R.reportSection(null), null);
+  });
+  test('a listed zone: the same words as the screen, the check to make, and separate facts beside it', () => {
+    const height = R.heights(['n', 's', 'e', 'w'], new Map([['n', { low_ft: 900, high_ft: 902 }], ['s', { low_ft: 915, high_ft: 925 }], ['e', { low_ft: 914, high_ft: 920 }], ['w', { low_ft: 918, high_ft: 926 }]]));
+    const out = farm({ zones: FOUR, height });
+    const s = R.reportSection(route(out));
+    assert.deepEqual([s.title, s.state, s.zones.length, s.steady, s.not_judged], ['Measured on your farm', 'shown', 1, 3, 0]);
+    const [z] = s.zones;
+    const north = out.units.find((u) => u.zone_id === 'n').result;
+    assert.deepEqual([z.rank, z.zone, z.observations, z.inference, z.next_check, z.uncertainty], [1, 'North', [north.observation], north.inference, north.nextCheck, [north.uncertainty]]);
+    assert.equal(z.example, null, 'observed records carry no example label');
+    assert.match(z.low_ground, /lowest zones/);
+    assert.match(z.greenness, /not known/);
+    assert.match(s.said, /^One zone to check in person/);
+  });
+  test('kept apart from the maps: no score, said in words, and nothing about why', () => {
+    const s = R.reportSection(route(farm({ zones: FOUR })));
+    assert.match(s.apart, /never combined into a score/);
+    assert.match(s.source, /provisional/);
+    const words = JSON.stringify(s);
+    assert.doesNotMatch(words, /"score"|risk score|\bscore":/i);
+    assert.doesNotMatch(words, /tile damage|broken tile|damaged|clogged|blocked drain/i);
+    assert.ok(!('score' in s) && s.zones.every((z) => !('score' in z)));
+  });
+  test('greenness is left out when crop health is not available; it never changes the list', () => {
+    const out = farm({ zones: FOUR });
+    const without = R.reportSection(route(out, { has: { soil: true, greenness: false } }));
+    assert.equal(without.zones[0].greenness, null);
+    assert.equal(R.reportSection(route(out)).zones.length, without.zones.length);
+  });
+  test('nobody listed, or nothing to compare: said plainly', () => {
+    const none = R.reportSection(route(farm({ zones: FOUR.slice(0, 2) })));
+    assert.deepEqual([none.state, none.zones, none.not_judged], ['shown', [], 2]);
+    assert.match(none.said, /No zone dried more slowly/);
+    assert.match(R.reportSection({ state: 'unavailable', reason: 'no_consent' }).said, /has not agreed/);
+    assert.match(R.reportSection({ state: 'unavailable', reason: 'no_instrument' }).said, /no soil probe records/);
+    assert.equal(R.reportSection({ state: 'unavailable', reason: 'no_instrument' }).state, 'none');
+  });
+  test('example records are labelled when they are shown', () => {
+    const out = farm({ zones: FOUR });
+    const sim = { ...out, units: out.units.map((u) => ({ ...u, origin: 'simulated' })), check: out.check.map((c) => ({ ...c, origin: 'simulated' })) };
+    assert.match(R.reportSection(route(sim)).zones[0].example, /Simulated example/);
+  });
+  test('the section is offered only while RF2 is on', async () => {
+    const mod = await import('../../api/v1/farm/features/drainage-watch/feature.mjs');
+    assert.equal(await mod.measuredSection({ tenant: { id: 'x' } }, 'f'), null);
+  });
+});

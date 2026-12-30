@@ -73,7 +73,7 @@ const ROUTES = [
   ['*', `^/farm/catalogue(/[^/]+/interest)?$`, null],
   ['GET', `^/farm/farms/${UUID}/crop-health$`, 'crop-health', true],
   ['POST', `^/farm/farms/${UUID}/crop-health/refresh$`, 'crop-health'],
-  ['*', `^/farm/farms(?:/${UUID}(?:/parcels|/zones)?)?$`, 'farm-setup'],
+  ['*', `^/farm/farms(?:/archived|/${UUID}(?:/parcels|/zones|/restore)?)?$`, 'farm-setup'],
   ['GET', `^/farm/observations$`, 'crop-health', true],
   ['GET', `^/farm/farms/${UUID}/zone-rules$`, 'zone-rules', true],
   ['PUT', `^/farm/farms/${UUID}/zone-rules/[0-9a-f-]{36}$`, 'zone-rules'],
@@ -126,9 +126,11 @@ export async function overLimit(client, req) {
   const plan = await planFor(client, req.tenant.id);
   if (!plan) return { limit: 'plan', allowed: 0 };
   // Limits are the whole account's, also when the person sees only one supplier's farms.
+  // Archived farms (693) do not count: their row policy hides them and their zones, and the
+  // farm counts say so as well.
   const { rows: [n] } = await acrossAccount(client, () => client.query(
-    `SELECT (SELECT count(*)::int FROM farm.farm_profile WHERE tenant_id = $1) AS farms,
-            (SELECT COALESCE(sum(total_area_ha), 0) * 2.4710538 FROM farm.farm_profile WHERE tenant_id = $1)::float8 AS farm_acres,
+    `SELECT (SELECT count(*)::int FROM farm.farm_profile WHERE tenant_id = $1 AND archived_at IS NULL) AS farms,
+            (SELECT COALESCE(sum(total_area_ha), 0) * 2.4710538 FROM farm.farm_profile WHERE tenant_id = $1 AND archived_at IS NULL)::float8 AS farm_acres,
             (SELECT count(*)::int FROM farm.zone WHERE tenant_id = $1) AS zones,
             (SELECT COALESCE(sum(ST_Area(geom)), 0) / 4046.8564 FROM farm.zone WHERE tenant_id = $1)::float8 AS zone_acres`,
     [req.tenant.id]));
@@ -227,11 +229,13 @@ export async function entitlements(req, res) {
   ok(res, { plan_key: plan?.plan_key ?? null, plan_label: plan?.name ?? 'No plan', features: rows.map((r) => r.id) });
 }
 
-// Plans as shown to buyers: approved ones only, listing only what is switched on.
+// Plans as shown to buyers: approved ones only, listing only what is switched on. `note` is
+// the plan's own words about an item (platform.plan_capability.note), e.g. 'Needs a credit
+// pack' (693), or null.
 export async function sellablePlans({ includeDrafts = false } = {}) {
   const { rows } = await q(
     `SELECT p.plan_key AS key, p.name, p.audience, p.status, p.price, p.limits, p.credits,
-            COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name) ORDER BY c.sort)
+            COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'note', NULLIF(pc.note, '')) ORDER BY c.sort)
                         FROM platform.plan_capability pc JOIN platform.capability c ON c.id = pc.capability_id
                        WHERE pc.plan_version_id = p.id AND c.state = 'on' AND c.visible AND c.kind <> 'scan'), '[]') AS includes
        FROM platform.plan_version p
