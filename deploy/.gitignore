@@ -1,0 +1,4 @@
+# The real production settings never go into git.
+.env
+*.env
+!production.env.example

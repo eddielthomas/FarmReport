@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@crm/lib/utils';
 import { geometryBbox, geometryAreaHa, geometryVertexCount } from '@crm/components/farm/BoundaryImport';
+import { sizeText } from '@crm/components/farm/farm-words';
+import { followUsImagery, imageryRasterSource } from './basemap';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 type Ring = [number, number][];
@@ -34,16 +36,11 @@ type Tool = 'edit' | 'move' | 'draw' | 'freehand';
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: 'Esri, Maxar, Earthstar Geographics',
-    },
+    imagery: imageryRasterSource(),
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#0B0A08' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -152,11 +149,12 @@ export function BoundaryEditorMap({ value, onChange, height = 460, className }: 
   React.useEffect(() => {
     const el = containerRef.current; if (!el || mapRef.current) return;
     let map: maplibregl.Map;
-    try { map = new maplibregl.Map({ container: el, style: SATELLITE_STYLE, center: [-30, 12], zoom: 1.4, attributionControl: { compact: true }, maxPitch: 0 }); }
+    try { map = new maplibregl.Map({ container: el, style: SATELLITE_STYLE, center: [-30, 12], zoom: 1.4, attributionControl: {}, maxPitch: 0 }); }
     catch (e) { console.warn('[BoundaryEditorMap] WebGL unavailable', e); setFailed(true); return; }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('error', (ev) => console.warn('[BoundaryEditorMap] map error', ev?.error ?? ev));
     mapRef.current = map;
+    followUsImagery(map);
 
     map.on('load', () => {
       for (const s of ['bnd', 'verts', 'mids', 'draft']) map.addSource(s, { type: 'geojson', data: EMPTY_FC });
@@ -307,7 +305,7 @@ export function BoundaryEditorMap({ value, onChange, height = 460, className }: 
 
       {/* Tool rail */}
       <div className="absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[color-mix(in_oklch,var(--surface)_88%,transparent)] p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl">
-        <Tool2 active={tool === 'edit'} onClick={() => setTool('edit')} title="Edit — drag a vertex · click an edge dot to add · right-click to delete" icon={MousePointer2} />
+        <Tool2 active={tool === 'edit'} onClick={() => setTool('edit')} title="Edit — drag a corner · click an edge dot to add one · right-click a corner to delete it" icon={MousePointer2} />
         <Tool2 active={tool === 'move'} onClick={() => setTool('move')} title="Move the whole boundary" icon={Move} />
         <Tool2 active={tool === 'draw'} onClick={() => setTool('draw')} title="Redraw — click corners, double-click / ⏎ to finish" icon={Spline} />
         <Tool2 active={tool === 'freehand'} onClick={() => setTool('freehand')} title="Freehand — hold + drag to trace an outline" icon={PenTool} />
@@ -320,17 +318,17 @@ export function BoundaryEditorMap({ value, onChange, height = 460, className }: 
 
       {/* Contextual hint */}
       <div className="pointer-events-none absolute left-1/2 top-2.5 z-10 -translate-x-1/2 rounded-[var(--radius-full)] border border-[color-mix(in_oklch,var(--accent)_40%,transparent)] bg-[color-mix(in_oklch,var(--surface)_86%,transparent)] px-3 py-1 text-[11px] text-[var(--fg-muted)] backdrop-blur-xl">
-        {tool === 'edit' && (geom ? 'Drag a vertex · click an edge dot to add · right-click to delete' : 'No boundary yet — use Redraw or Freehand to trace one')}
+        {tool === 'edit' && (geom ? 'Drag a corner · click an edge dot to add one · right-click a corner to delete it' : 'No boundary yet — use Redraw or Freehand to trace one')}
         {tool === 'move' && 'Drag inside the boundary to move it'}
-        {tool === 'draw' && `Click corners · double-click / ⏎ to finish${draftLen ? ` · ${draftLen} pts` : ''}`}
+        {tool === 'draw' && `Click corners · double-click / ⏎ to finish${draftLen ? ` · ${draftLen} ${draftLen === 1 ? 'corner' : 'corners'}` : ''}`}
         {tool === 'freehand' && 'Hold + drag to trace the outline'}
       </div>
 
       {/* Readout */}
       {geom && (
         <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 inline-flex items-center gap-2.5 rounded-[var(--radius-full)] bg-[color-mix(in_oklch,var(--bg)_70%,transparent)] px-3 py-1 text-[11px] tabular-nums text-[var(--fg)] backdrop-blur-sm">
-          <span className="font-medium">{areaHa.toLocaleString(undefined, { maximumFractionDigits: 1 })} ha</span>
-          <span className="text-[var(--fg-subtle)]">{pts} pts</span>
+          <span className="font-medium">{sizeText(areaHa)}</span>
+          <span className="text-[var(--fg-subtle)]">{pts} corners</span>
         </div>
       )}
     </div>

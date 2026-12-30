@@ -107,27 +107,3 @@
 
 // ── YEAR STAMP ──────────────────────────────────────────────────────
 document.querySelectorAll('[data-year]').forEach(el => el.textContent = new Date().getFullYear());
-
-// ── PILOT GATE (sessionStorage) ─────────────────────────────────────
-(function gate(){
-  const veil = document.getElementById('rwrGate');
-  if(!veil) return;
-  if(sessionStorage.getItem('rwr_gate_ok') === '1'){ veil.classList.add('hide'); return; }
-  const inp = document.getElementById('rwrGateInput');
-  const btn = document.getElementById('rwrGateBtn');
-  const err = document.getElementById('rwrGateErr');
-  const accept = () => {
-    const v = (inp.value || '').trim();
-    if(v === 'StarDateMay26'){
-      sessionStorage.setItem('rwr_gate_ok','1');
-      veil.classList.add('hide');
-    } else {
-      err.textContent = 'INVALID PASSCODE';
-      inp.value = '';
-      inp.focus();
-    }
-  };
-  btn?.addEventListener('click', accept);
-  inp?.addEventListener('keydown', e => { if(e.key==='Enter') accept(); });
-  setTimeout(()=>inp?.focus(), 60);
-})();

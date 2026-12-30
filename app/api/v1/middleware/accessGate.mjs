@@ -20,16 +20,11 @@
 //   1. Cookie header `rwr.access_pass`
 //   2. Header `X-Access-Pass`
 //
-// Dev escape hatch:
-//   NODE_ENV !== 'production' && SKIP_ACCESS_GATE === '1' → no-op (returns ok).
-//   The escape hatch ALSO ensures any HTTP cookie-setting caller writes a
-//   synthetic pass on the response so the downstream cookie check at the
-//   static-HTML layer passes too — implemented in stampSyntheticPass().
+// Off unless ACCESS_GATE=1.
 //
 // Exports:
 //   requireAccessGate(req)            → { ok: true, claims } | { ok: false, reason }
 //   readAccessPassFromReq(req)        → string | null
-//   stampSyntheticPass(res)           → void (dev-only)
 //   PASS_COOKIE_NAME                  → 'rwr.access_pass'
 // =============================================================================
 
@@ -44,7 +39,6 @@ export const PASS_HEADER_NAME = 'x-access-pass';
 // need shorter pilot windows.
 export const PASS_TTL_SEC = Number(process.env.RWR_ACCESS_PASS_TTL_SEC ?? 60 * 60);
 
-const SYNTHETIC_PASS_NAME = '__rwr_synthetic_access_pass__';
 
 // ---- cookie parsing (zero deps) --------------------------------------------
 // Conservative parser: splits on `;`, trims, supports `name=value` pairs.
@@ -110,23 +104,10 @@ function verifyPassToken(token) {
   }
 }
 
-// Dev escape hatch test. Centralised so both the API gate and the static-HTML
-// gate consult the same predicate.
+// The pilot gate predates accounts. It is off unless ACCESS_GATE=1; signing in is what
+// protects the app.
 export function isEscapeHatchEnabled() {
-  return process.env.NODE_ENV !== 'production'
-      && process.env.SKIP_ACCESS_GATE === '1';
-}
-
-// Stamp a synthetic pass cookie on the response so static-HTML gates and
-// downstream proxies also bypass during dev. Idempotent on the same response.
-export function stampSyntheticPass(res) {
-  if (!isEscapeHatchEnabled()) return;
-  if (res?.[SYNTHETIC_PASS_NAME]) return;
-  try {
-    const tok = mintPassToken({ codeId: null, tenantId: null });
-    appendSetCookie(res, buildPassCookie(tok));
-    res[SYNTHETIC_PASS_NAME] = true;
-  } catch { /* JWT_SECRET missing — escape hatch can't operate, just skip. */ }
+  return process.env.ACCESS_GATE !== '1';
 }
 
 // Build a Set-Cookie header value for the pass cookie. Caller decides whether

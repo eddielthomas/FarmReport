@@ -9,10 +9,13 @@
 import * as React from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { STREET_STYLES } from '@crm/components/farm/street-styles';
 import { type FieldJob } from '@crm/lib/field-types';
 import { type GeoFix } from '@crm/lib/useGeolocation';
 
-const STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+// OpenFreeMap dark: replaced CARTO Dark Matter (CARTO now needs a key;
+// docs/core/map-tile-terms.md). Credit comes from the style.
+const STYLE_URL = STREET_STYLES.dark;
 
 export function statusColor(status: FieldJob['status']) {
   switch (status) {
@@ -139,7 +142,9 @@ export function ProjectMap({ fix, jobs, onOpenJob }: ProjectMapProps) {
 
   return (
     <div className="relative h-full w-full bg-[var(--bg)]" style={{ minHeight: 240 }}>
-      <div ref={containerRef} className="absolute inset-0" style={{ minHeight: 240 }} aria-label="Project map" />
+      {/* Inline position: maplibre-gl.css gives the map element position: relative, which beats
+          the "absolute inset-0" class and left the map 240 px tall (FarmMap does the same). */}
+      <div ref={containerRef} style={{ position: 'absolute', inset: 0, minHeight: 240 }} aria-label="Project map" />
       {fix && (
         <button
           type="button" aria-label="Recenter on my location"

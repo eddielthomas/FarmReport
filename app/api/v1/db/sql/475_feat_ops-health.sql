@@ -1,0 +1,14 @@
+-- =============================================================================
+-- 475_feat_ops-health.sql: the staff health page adds nothing to the database.
+-- -----------------------------------------------------------------------------
+-- The page (farm/features/ops-health) only reads, across every customer. It has no
+-- table of its own, and no catalogue row because it is for staff only.
+--
+-- An earlier version of this file added two indexes to shared platform tables
+-- (farm.scan and email.outbox). A feature changes only its own places, so they were
+-- taken out on 2026-12-18. The scan index is asked of the platform instead: see
+-- docs/features/ops-health.md, "Needs from the platform". The email check is bounded
+-- so the outbox's own indexes (131_email_outbox.sql) answer it.
+-- Safe to re-run: there is nothing to run.
+-- =============================================================================
+SELECT 1;

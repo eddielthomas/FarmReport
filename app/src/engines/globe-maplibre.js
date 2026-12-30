@@ -7,8 +7,7 @@
 //                                        setBasemap, dispose }
 //
 // What you get over the Three.js sphere:
-//   * Tiled satellite imagery (ESRI World Imagery) — HD all the way down to
-//     street level, no fixed-resolution texture.
+//   * Tiled open satellite imagery (basemap.ts), no fixed-resolution texture.
 //   * Real `sky` layer with atmospheric scattering. The sun-bar drives
 //     sky-atmosphere-sun (azimuth from hourUTC) and sky-atmosphere-sun-intensity
 //     (from brightness%), so the "drag-the-sun" UX continues to work.
@@ -32,43 +31,21 @@ import maplibregl       from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
+import { addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
+import { liftMapLibreBottomControls } from './map-insets.js';
 
 // ── basemap ─────────────────────────────────────────────────────────────────
-// Satellite imagery for the globe view — uses the same ESRI World Imagery
-// service as map-2d so the "Satellite Imagery" toggle reads consistently
+// Satellite imagery for the globe view — uses the same imagery (basemap.ts)
+// as map-2d so the "Satellite Imagery" toggle reads consistently
 // across globe ↔ 2D engine swaps (no more cream-OSM-on-globe vs photo-on-2D
-// surprise). ESRI World Imagery is keyless and CORS-permissive.
-const ATTR_ESRI = 'Imagery © Esri, Maxar, Earthstar Geographics';
-const ATTR_OSM  = '© OpenStreetMap contributors';
-
-const SAT_SOURCE = {
-  type: 'raster',
-  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  maxzoom: 19,
-  attribution: ATTR_ESRI,
-};
-// Reference labels overlay (country/place names) — transparent, sits over
-// satellite for readability on the globe at low zoom.
-const REF_SOURCE = {
-  type: 'raster',
-  tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  maxzoom: 18,
-};
-// OSM streets fallback — shown when "Satellite Imagery" toggle is OFF, so
-// the globe never goes blank (matches map-2d behaviour).
-const OSM_SOURCE = {
-  type: 'raster',
-  tiles: [
-    'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  ],
-  tileSize: 256,
-  maxzoom: 19,
-  attribution: ATTR_OSM,
-};
+// surprise). Keyless and CORS-permissive.
+const SAT_SOURCE = imageryRasterSource();
+// (The old reference-labels overlay came from the same provider and went with it.)
+// Streets fallback — shown when "Satellite Imagery" toggle is OFF, so the globe
+// never goes blank (matches map-2d behaviour). OpenFreeMap's positron layers,
+// copied in under the imagery after load (street-styles.ts); they replaced the
+// OpenStreetMap tile server (docs/core/map-tile-terms.md).
 
 const SEV_RGBA = {
   high:   [255,  64,  96, 255],
@@ -84,7 +61,7 @@ const ok = (d) => Number.isFinite(d?.lat) && Number.isFinite(d?.lon);
 function buildGlobeStyle() {
   return {
     version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     projection: { type: 'globe' },
     sky: {
       'sky-color':              '#0a1628',
@@ -103,16 +80,12 @@ function buildGlobeStyle() {
     light: { anchor: 'viewport', color: 'white', intensity: 0.45 },
     sources: {
       satellite: SAT_SOURCE,
-      reflabels: REF_SOURCE,
-      osm:       OSM_SOURCE,
     },
     layers: [
       { id: 'bg',         type: 'background', paint: { 'background-color': '#000814' } },
       // Satellite stack (default ON).
       { id: 'satellite',  type: 'raster',     source: 'satellite', paint: { 'raster-resampling': 'linear' } },
-      { id: 'reflabels',  type: 'raster',     source: 'reflabels', paint: { 'raster-opacity': 0.85 } },
-      // Streets fallback (default hidden — shown when "Satellite Imagery" is OFF).
-      { id: 'osm',        type: 'raster',     source: 'osm',       layout: { visibility: 'none' } },
+      // Streets fallback: added under 'satellite' after load (addStreetLayers).
     ],
   };
 }
@@ -161,10 +134,18 @@ export async function create({ mount, ds, camera }) {
 
   const nav   = new maplibregl.NavigationControl({ visualizePitch: true, showZoom: true, showCompass: true });
   const scale = new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' });
-  const attr  = new maplibregl.AttributionControl({ compact: true });
+  // Not compact: the imagery credit stays readable on wide screens (folds to an
+  // (i) button only on narrow ones, MapLibre's default).
+  const attr  = new maplibregl.AttributionControl();
   map.addControl(nav,   'top-right');
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
+  // Keep the credit and scale above any bar the page lays over the map.
+  liftMapLibreBottomControls(map.getContainer());
+  // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
+  followUsImagery(map);
+  // The streets fallback, hidden until "Satellite Imagery" is turned off.
+  map.on('style.load', () => { if (map.getLayer('satellite')) addStreetLayers(map, { beforeId: 'satellite' }); });
 
   // ---- deck.gl overlay (AOI polys + leak/POI markers) ---------------------
   let popup = null;
@@ -391,17 +372,15 @@ export async function create({ mount, ds, camera }) {
       try { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', vis); } catch (_) {}
     };
     // "Satellite Imagery" toggle picks the basemap on the globe:
-    //   ON  → ESRI World Imagery + reference labels (osm hidden)
-    //   OFF → OSM streets fallback (so the globe never goes blank)
+    //   ON  → satellite imagery (osm hidden)
+    //   OFF → streets fallback (so the globe never goes blank)
     if (id === 'sat') {
       if (on) {
         setVis('satellite', 'visible');
-        setVis('reflabels', 'visible');
-        setVis('osm',       'none');
+        setStreetLayersVisible(map, false);
       } else {
         setVis('satellite', 'none');
-        setVis('reflabels', 'none');
-        setVis('osm',       'visible');
+        setStreetLayersVisible(map, true);
       }
     }
     refreshOverlay();
@@ -471,7 +450,7 @@ export async function create({ mount, ds, camera }) {
   }
 
   function setBasemap(_id) {
-    // Reserved for future. Globe currently uses ESRI satellite. Wiring kept so
+    // Reserved for future. Globe currently uses the satellite imagery. Wiring kept so
     // the engine-host's pass-through doesn't error.
   }
 

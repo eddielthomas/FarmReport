@@ -23,7 +23,9 @@ import { apiGet } from './api';
 // path below lets the saved-scene set seed from the pack instead of a
 // hardcoded vertical-specific list.
 import { GENERATED_CLIENT_PACK } from './solution-pack.generated';
-import type { SolutionPackSeedScene } from './auth-store';
+import { useAuthStore, type SolutionPackSeedScene } from './auth-store';
+import { useTenantStore } from './tenant-store';
+import { imageryRasterSource, imageryTileUrl, IMAGERY_MAXZOOM } from '@crm/components/farm/basemap';
 
 // ---- API shapes -----------------------------------------------------------
 
@@ -124,60 +126,34 @@ export const BRAND_GRADIENTS: Record<BrandBasemapId, string> = {
 };
 
 // ---- Tile-source style URLs ----------------------------------------------
-// `satellite` → ESRI World Imagery (matches the existing CustomerDashboard
-// ProjectMap baseline). `dark` and `streets` → CARTO tile sources because
-// they ship a free no-key endpoint and read clean under our CSS filters.
+// `satellite` → the open satellite imagery in basemap.ts (matches the
+// CustomerDashboard ProjectMap baseline). `dark` and `streets` → OpenFreeMap
+// vector styles (docs/core/map-tile-terms.md): CARTO's raster tiles now need a
+// key and show "API KEY REQUIRED" without one. MapLibre takes the credit from
+// the style's own tile description.
 
-function baseStyleFor(tile: BrandBasemapDef['tile']): maplibregl.StyleSpecification {
-  if (tile === 'dark') {
-    return {
-      version: 8,
-      sources: {
-        base: {
-          type: 'raster',
-          tiles: [
-            'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-            'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-            'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-          ],
-          tileSize: 256,
-          maxzoom: 19,
-          attribution: '© CARTO · OpenStreetMap',
-        },
-      },
-      layers: [{ id: 'base', type: 'raster', source: 'base' }],
-    };
-  }
-  if (tile === 'streets') {
-    return {
-      version: 8,
-      sources: {
-        base: {
-          type: 'raster',
-          tiles: [
-            'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-            'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-            'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-          ],
-          tileSize: 256,
-          maxzoom: 19,
-          attribution: '© CARTO · OpenStreetMap',
-        },
-      },
-      layers: [{ id: 'base', type: 'raster', source: 'base' }],
-    };
-  }
+// The street style addresses, the legacy basemap names and tileAt are in the pure part below.
+
+/**
+ * The saved-scene thumbnail: one satellite tile (EOX, the same imagery as the map) around the
+ * scene centre, two levels out from the scene zoom. A vector street style has no single tile
+ * picture, so every scene's thumbnail is the imagery, tinted toward its basemap by the caller.
+ * '' when the scene has no usable centre (the caller shows its plain background).
+ */
+export function sceneThumbUrl(s: Pick<CustomerScene, 'zoom' | 'center_lat' | 'center_lon'>): string {
+  const z = Math.max(0, Math.min(IMAGERY_MAXZOOM, Math.round(Number(s.zoom ?? 12) - 2)));
+  const t = tileAt(Number(s.center_lat), Number(s.center_lon), z);
+  return t ? imageryTileUrl(t.z, t.x, t.y) : '';
+}
+
+function baseStyleFor(tile: BrandBasemapDef['tile']): maplibregl.StyleSpecification | string {
+  if (tile === 'dark') return SCENE_STREET_STYLE.dark;
+  if (tile === 'streets') return SCENE_STREET_STYLE.streets;
   // satellite (default)
   return {
     version: 8,
     sources: {
-      base: {
-        type: 'raster',
-        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: 'Imagery © Esri',
-      },
+      base: imageryRasterSource(),
     },
     layers: [{ id: 'base', type: 'raster', source: 'base' }],
   };
@@ -198,7 +174,8 @@ export function applyBrandStyle(
   map: maplibregl.Map,
   brandId: BrandBasemapId,
 ): BrandBasemapDef {
-  const def = BRAND_BASEMAPS.find((b) => b.id === brandId) ?? BRAND_BASEMAPS[0];
+  const want = normalizeBasemapId(brandId);
+  const def = BRAND_BASEMAPS.find((b) => b.id === want) ?? BRAND_BASEMAPS[0];
   try {
     map.setStyle(baseStyleFor(def.tile));
   } catch (e) {
@@ -276,18 +253,83 @@ export function fetchProjectScenes(projectId: string): Promise<CustomerScene[]> 
 }
 
 // ---- localStorage helpers -------------------------------------------------
+// The project last open belongs to one customer and one person, like the studio's own
+// keys: another person on the same computer, or staff looking at another customer, starts
+// fresh. It sits under the studio prefix (studio-storage.ts STUDIO_PREFIX), so signing out
+// removes it with the rest.
 
-const ACTIVE_KEY = 'rwr.customer.active-project';
+// --- pure: no imports (tests/unit/join-screens.test.mjs and customer-scenes.test.mjs load this part) ---
+/** The key used before 2026-12-20, shared by everyone in the browser. Dropped when seen. */
+export const LEGACY_ACTIVE_KEY = 'rwr.customer.active-project';
+const ACTIVE_PREFIX = 'rf.studio.customer-project.v1:';
+const KEY_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+/** The key for one customer and one person, or null when either is unknown or odd. */
+export function activeProjectKey(tenantId: unknown, userId: unknown): string | null {
+  if (typeof tenantId !== 'string' || typeof userId !== 'string') return null;
+  if (!KEY_ID.test(tenantId) || !KEY_ID.test(userId)) return null;
+  return `${ACTIVE_PREFIX}${tenantId}:${userId}`;
+}
+/** Street style address for each underlying tile kind (null = the satellite imagery). */
+export const SCENE_STREET_STYLE = {
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+  streets: 'https://tiles.openfreemap.org/styles/positron',
+} as const;
+
+/** Brand basemap ids, plus the older names saved scenes may still hold. */
+const BRAND_IDS = new Set<string>([
+  'satellite', 'hydrovision', 'thermsight', 'pressurepulse', 'nightwatch',
+  'echoscan', 'coherencemap', 'greenline', 'deepgrid', 'riskatlas',
+]);
+/**
+ * Older scenes stored a tile name instead of a brand id: the API still accepts
+ * 'streets' and 'dark'; a hand-made row might also hold a CARTO style name. Each
+ * maps to the brand basemap that now draws the same look on OpenFreeMap.
+ */
+export const LEGACY_BASEMAP_IDS: Readonly<Record<string, string>> = {
+  streets: 'deepgrid', light: 'deepgrid', light_all: 'deepgrid', positron: 'deepgrid',
+  voyager: 'deepgrid', 'carto-light': 'deepgrid', 'carto-voyager': 'deepgrid',
+  dark: 'nightwatch', dark_all: 'nightwatch', 'dark-matter': 'nightwatch', 'carto-dark': 'nightwatch',
+};
+/** The brand basemap a saved scene's basemap_id means today; unknown → 'deepgrid' (the portal default). */
+export function normalizeBasemapId(id: unknown): string {
+  if (typeof id !== 'string' || !id) return 'deepgrid';
+  const k = id.trim().toLowerCase();
+  if (BRAND_IDS.has(k)) return k;
+  return LEGACY_BASEMAP_IDS[k] ?? 'deepgrid';
+}
+
+/** Slippy-map tile x/y covering a point at zoom z, or null for a bad point. */
+export function tileAt(lat: number, lon: number, z: number): { z: number; x: number; y: number } | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85.05) return null;
+  const n = 2 ** z;
+  const x = Math.min(n - 1, Math.max(0, Math.floor(((lon + 180) / 360) * n)));
+  const r = (lat * Math.PI) / 180;
+  const y = Math.min(n - 1, Math.max(0, Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)));
+  return { z, x, y };
+}
+// --- end pure ---
+
+function currentActiveKey(): string | null {
+  const user = useAuthStore.getState().user;
+  if (!user) return null;
+  return activeProjectKey(useTenantStore.getState().currentTenantId ?? user.tenant_id, user.id);
+}
 
 export function getStoredActiveProject(): string | null {
-  try { return window.localStorage.getItem(ACTIVE_KEY); }
-  catch { return null; }
+  try {
+    window.localStorage.removeItem(LEGACY_ACTIVE_KEY);
+    const key = currentActiveKey();
+    return key ? window.localStorage.getItem(key) : null;
+  } catch { return null; }
 }
 export function setStoredActiveProject(id: string | null) {
   try {
-    if (id) window.localStorage.setItem(ACTIVE_KEY, id);
-    else    window.localStorage.removeItem(ACTIVE_KEY);
-  } catch {}
+    const key = currentActiveKey();
+    if (!key) return;   // nobody known: remembered for this page only, by the caller's state
+    if (id) window.localStorage.setItem(key, id);
+    else    window.localStorage.removeItem(key);
+  } catch { /* storage blocked */ }
 }
 
 // ---- Pack-driven seed scenes (Sprint A3) ----------------------------------

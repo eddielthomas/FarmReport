@@ -1,54 +1,68 @@
-// =============================================================================
-// FeatureGate — plan-tier gating for the UI (Basic / Pro / Business).
-// -----------------------------------------------------------------------------
-// Reads the tenant's entitlements (loaded from /billing/entitlements) via
-// useHasFeature. When the feature is included, renders children; otherwise either
-// hides them (mode="hide") or shows an inline upsell (mode="upsell"). The server's
-// requireFeature gate is the real boundary — this is UX (show / hide / upsell).
-// =============================================================================
-
+// What to show where a feature cannot be used: coming soon, paused, or in another plan.
+// The server refuses these too; this only explains why.
 import * as React from 'react';
-import { Lock, Sparkles } from 'lucide-react';
-import { useHasFeature } from '@crm/lib/auth-store';
-import { cn } from '@crm/lib/utils';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Bell, BellRing } from 'lucide-react';
+import { api } from '@crm/lib/api';
+import { CATALOGUE_KEY, useCapability, type Item } from '@crm/lib/catalogue';
 
-/** Small lock chip marking a feature that needs a higher tier (Pro / Business). */
-export function UpsellPill({ tier, className }: { tier: 'Pro' | 'Business'; className?: string }) {
+export function StatusPill({ item }: { item: Item }) {
+  const label = item.status === 'available' ? (item.testing ? 'In testing' : null)
+    : item.status === 'coming_soon' ? 'Coming soon'
+    : item.status === 'paused' ? 'Paused'
+    : item.status === 'read_only' ? 'Read-only'
+    : item.status === 'upgrade' ? (item.from_plan ? `In ${item.from_plan}` : 'Not in your plan')
+    : 'Unavailable';
+  if (!label) return null;
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full border border-[color-mix(in_oklch,var(--accent)_45%,transparent)] bg-[color-mix(in_oklch,var(--accent)_12%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent)]', className)}>
-      <Lock className="size-2.5" /> {tier}
+    <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--border-strong)] px-2 py-0.5 text-[11px] font-medium text-[var(--fg-muted)]">{label}</span>
+  );
+}
+
+export function InterestButton({ item }: { item: Item }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () => api(`/farm/catalogue/${item.id}/interest`, { method: item.interested ? 'DELETE' : 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CATALOGUE_KEY }),
+  });
+  if (item.status !== 'coming_soon') return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button" onClick={() => m.mutate()} disabled={m.isPending} aria-pressed={item.interested}
+        className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] px-3 text-[12px] font-medium text-[var(--fg)] hover:bg-[var(--surface-sunken)] disabled:opacity-50"
+      >
+        {item.interested ? <BellRing className="size-3.5 text-[var(--accent)]" /> : <Bell className="size-3.5" />}
+        {item.interested ? "We'll tell you" : "Tell me when it's ready"}
+      </button>
+      {m.isError && <span role="alert" className="text-[12px] text-[var(--risk-high)]">That didn't save. Try again.</span>}
     </span>
   );
 }
 
-/** Full inline upsell card shown in place of a gated surface. */
-export function UpsellCard({ tier, title, blurb, className }: { tier: 'Pro' | 'Business'; title?: string; blurb?: string; className?: string }) {
+export function FeatureNotice({ item }: { item: Item }) {
+  const line = item.status === 'paused' ? 'Paused for now. What you already have stays here.'
+    : item.status === 'read_only' ? 'Your account is read-only, so nothing new can be made. What you already have stays here.'
+    : item.status === 'upgrade' ? (item.from_plan ? `Included from the ${item.from_plan} plan.` : 'Not included in your plan.')
+    : item.status === 'unavailable' ? "We couldn't check this just now. Reload the page to try again."
+    : item.summary;
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-2 rounded-[var(--radius-lg)] border border-dashed border-[color-mix(in_oklch,var(--accent)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent)_6%,transparent)] p-5 text-center', className)}>
-      <Sparkles className="size-5 text-[var(--accent)]" />
-      <div className="text-[13px] font-semibold text-[var(--fg)]">{title ?? `A ${tier} feature`}</div>
-      {blurb && <div className="max-w-[42ch] text-[12px] text-[var(--fg-muted)]">{blurb}</div>}
-      <a href="/operations.html?view=billing" className="mt-1 inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-[12px] font-semibold text-[var(--fg-on-accent)] hover:brightness-110">
-        <Lock className="size-3.5" /> Upgrade to {tier}
-      </a>
+    <div className="flex flex-col items-center gap-3 rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-sunken)]/40 px-4 py-6 text-center">
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <span className="text-[13px] font-semibold text-[var(--fg)]">{item.name}</span>
+        <StatusPill item={item} />
+      </div>
+      <p className="max-w-[46ch] text-[13px] text-[var(--fg-muted)]">{line}</p>
+      <InterestButton item={item} />
     </div>
   );
 }
 
-export function FeatureGate({
-  feature, tier, mode = 'hide', title, blurb, children, className,
-}: {
-  feature: string;
-  tier: 'Pro' | 'Business';
-  /** hide = render nothing when locked; upsell = show an UpsellCard. */
-  mode?: 'hide' | 'upsell';
-  title?: string;
-  blurb?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  const ok = useHasFeature(feature);
-  if (ok) return <>{children}</>;
-  if (mode === 'upsell') return <UpsellCard tier={tier} title={title} blurb={blurb} className={className} />;
-  return null;
+// Children only when the feature can be used (or, with `reading`, when its history can).
+export function FeatureGate({ feature, reading = false, children }: { feature: string; reading?: boolean; children: React.ReactNode }) {
+  const { item, usable, readable, loading } = useCapability(feature);
+  if (reading ? readable : usable) return <>{children}</>;
+  if (loading) return <p className="py-6 text-center text-[13px] text-[var(--fg-muted)]">Loading…</p>;
+  if (!item) return <p className="py-6 text-center text-[13px] text-[var(--fg-muted)]">We couldn't check this just now. Reload the page to try again.</p>;
+  return <FeatureNotice item={item} />;
 }

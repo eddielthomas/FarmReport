@@ -1,5 +1,6 @@
 -- =============================================================================
 -- 299_farm_seed_demo.sql — ONE demo buyer + ONE supplier + ONE region + ONE farm.
+-- demo-seed: development databases only (api/v1/db/demo-seed.mjs).
 -- -----------------------------------------------------------------------------
 -- Seeds the minimal supply-chain-wedge demo substrate over a REAL, Sentinel-2-
 -- covered AOI (central Iowa corn belt: W -93.75, S 41.95, E -93.55, N 42.10):

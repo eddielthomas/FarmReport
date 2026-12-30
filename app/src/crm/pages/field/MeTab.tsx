@@ -9,16 +9,14 @@ import * as React from 'react';
 import { useAuthStore } from '@crm/lib/auth-store';
 import { useTenantStore } from '@crm/lib/tenant-store';
 import { useGeolocation } from '@crm/lib/useGeolocation';
-import { disconnectFieldSocket } from '@crm/lib/field-socket';
+import { signOut } from '@crm/lib/session';
 import { cn } from '@crm/lib/utils';
 import { LogOut, MapPin, Wifi, Battery, Building2, BadgeCheck } from 'lucide-react';
 
 export function MeTab() {
   const user   = useAuthStore((s) => s.user);
-  const clearAuth = useAuthStore((s) => s.clear);
   const tenantName = useTenantStore((s) => s.currentTenantName);
   const tenantSlug = useTenantStore((s) => s.currentTenantSlug);
-  const clearTenant = useTenantStore((s) => s.clear);
 
   const { fix, permission } = useGeolocation();
 
@@ -47,13 +45,6 @@ export function MeTab() {
   }, []);
 
   const initials = (user?.display_name ?? user?.email ?? '?').trim().charAt(0).toUpperCase();
-
-  const signOut = () => {
-    try { disconnectFieldSocket(); } catch { /* ignore */ }
-    clearAuth();
-    clearTenant();
-    window.location.replace('/login.html');
-  };
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg)] px-4 py-4 space-y-4">
@@ -132,7 +123,7 @@ export function MeTab() {
 
       <button
         type="button"
-        onClick={signOut}
+        onClick={() => void signOut()}
         className={cn(
           'mt-4 w-full inline-flex items-center justify-center gap-2',
           'py-3 rounded-[var(--radius-lg)]',

@@ -15,12 +15,8 @@
 // =============================================================================
 
 import { q } from './db/pool.mjs';
-
-function clientIp(req) {
-  const fwd = req.headers?.['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
-  return req.socket?.remoteAddress ?? null;
-}
+// X-Forwarded-For only when TRUST_PROXY=1; otherwise anyone could write the address recorded.
+import { clientIp } from './lib/hardening.mjs';
 
 const SECRET_KEY_RE = /(password|token|secret|api[_-]?key|jwt|bearer)/i;
 

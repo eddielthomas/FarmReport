@@ -18,12 +18,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
+import { localUrl, orExit } from './lib/safety.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const DIST = path.join(ROOT, 'dist');
 const SNAP_DIR = path.join(ROOT, '.qa-s7b-snapshots');
-const PREVIEW = process.env.PREVIEW_URL ?? 'https://localhost:5275';
+const PREVIEW = orExit('qa-s7b-snap', () => localUrl(process.env.PREVIEW_URL ?? 'https://localhost:5275')); // this machine only
 
 const CONCEPT_MAP = [
   ['1.webp',                                       'Overview Panel (desktop, full)'],

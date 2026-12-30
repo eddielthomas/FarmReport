@@ -11,7 +11,13 @@
 // Every change triggers `host.setSun({ hourUTC, brightness, dateISO })`.
 //
 // Style is scoped via the `.sb-sun-…` prefix and injected once per process.
+//
+// The bar is laid over the map, so it measures itself and sets
+// --map-bottom-inset on the element it is positioned in: every map engine lifts
+// its credit (a licence requirement) and scale above the bar by that much.
 // =============================================================================
+
+import { MAP_BOTTOM_INSET_VAR, bottomClearance } from '../engines/map-insets.js';
 
 let stylesInjected = false;
 const STYLE_ID = 'rwr-sun-bar-style';
@@ -46,6 +52,9 @@ function injectStyles() {
       border-bottom: 1px solid rgba(255,255,255,0.06);
       user-select: none;
       z-index: 50;
+      /* The page may mount the bar in a click-through layer over the map
+         (pointer-events:none); the bar's own controls still take the mouse. */
+      pointer-events: auto;
     }
     .sb-sun-icon { font-size: 14px; line-height: 1; filter: drop-shadow(0 0 4px rgba(255,200,80,0.7)); }
     .sb-sun-time-wrap, .sb-sun-bright-wrap { display: flex; align-items: center; gap: 6px; }
@@ -99,6 +108,16 @@ function injectStyles() {
       color-scheme: dark;
     }
     .sb-sun-label { color: rgba(216,227,241,0.65); letter-spacing: 0.06em; text-transform: uppercase; }
+    /* Phones: the full strip is wider than the screen, so the sliders and
+       readouts give up room and the date shrinks; every control stays. */
+    @media (max-width: 540px) {
+      .sb-sun-bar { gap: 6px; padding: 0 8px; }
+      .sb-sun-time-wrap   { min-width: 96px; }
+      .sb-sun-bright-wrap { min-width: 72px; flex: 0 1 auto; }
+      .sb-sun-readout { min-width: 0; }
+      .sb-sun-label { display: none; }
+      .sb-sun-date { width: 92px; padding: 2px 3px; font-size: 10px; }
+    }
   `;
   document.head.appendChild(style);
   stylesInjected = true;
@@ -194,6 +213,24 @@ export function mountSunBar({
   root.append(icon, timeWrap, brightWrap, dateInput);
   container.appendChild(root);
 
+  // ---- keep map credits above the bar ---------------------------------------
+  // The element the bar is positioned against (the map viewport) gets the
+  // inset; re-measured whenever the bar or the viewport changes size.
+  const insetHost = container.offsetParent || container.parentElement;
+  const updateInset = () => {
+    if (!insetHost) return;
+    const px = bottomClearance(insetHost.getBoundingClientRect(), root.getBoundingClientRect());
+    insetHost.style.setProperty(MAP_BOTTOM_INSET_VAR, `${px}px`);
+  };
+  let insetObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    insetObserver = new ResizeObserver(updateInset);
+    insetObserver.observe(root);
+    if (insetHost) insetObserver.observe(insetHost);
+  }
+  window.addEventListener('resize', updateInset);
+  updateInset();
+
   // ---- wiring -------------------------------------------------------------
   const emit = () => {
     try { host?.setSun?.({ hourUTC, brightness, dateISO: dateStr }); }
@@ -234,6 +271,9 @@ export function mountSunBar({
     timeSlider.removeEventListener('input',   onTime);
     brightSlider.removeEventListener('input', onBright);
     dateInput.removeEventListener('change',   onDate);
+    insetObserver?.disconnect();
+    window.removeEventListener('resize', updateInset);
+    insetHost?.style.removeProperty(MAP_BOTTOM_INSET_VAR);
     root.remove();
   };
 

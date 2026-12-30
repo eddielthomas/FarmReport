@@ -1,67 +1,52 @@
-lastmod: 2026-05-17
+lastmod: 2026-12-20
 
 # Report.Farm
 
-> Farm and supply-chain intelligence for growers, agribusiness, and the buyers who source from them. Report.Farm turns satellite pixels into early crop-stress alerts, sourcing-region risk intelligence, and scheduled farm reports — watching land, crops, water, weather, and machinery without putting a single sensor in the field.
+> Farm and supply-chain intelligence for growers and for the buyers who watch many supplier farms. Report.Farm reads crop greenness for each field zone from free satellite images, raises an alert when it drops, adds the weather forecast and public land data for US farms, and turns this into reports you can schedule and share.
 
-Report.Farm is an autonomous farm operating layer for growers, cooperatives, food & beverage buyers, commodity traders, and agricultural lenders and insurers. The platform ingests Sentinel-1 SAR and Sentinel-2 optical imagery (with optional Landsat thermal and commercial optical feeds from Planet and Maxar), applies physics-grounded AI models to spectral / thermal / NDVI / SAR-coherence signatures, and surfaces actionable field signals — crop stress, yield anomalies, drought and flood exposure, irrigation change, land use shifts — to operators on a real-time farm-portfolio map. It explains what changed, estimates the financial impact, and ships scheduled reports plus urgent alerts.
+Report.Farm is in private pilot and not yet publicly released. Everything below has been built, but none of it is switched on for customers in general yet: each part is switched on separately when it is ready.
 
 Canonical host: https://report.farm/
 
-## Core capabilities (6 solution lines)
+## What is built
 
-- **Crop & Yield Monitoring** — Detect crop stress and yield anomalies weeks before they show in the field. Multi-spectral anomaly fusion (Sentinel-2 NDVI + soil moisture + thermal IR + Sentinel-1 SAR coherence) tuned per crop and growth stage. Confidence-scored, severity-ranked, geolocated to the field.
-- **Supply-Chain & Sourcing-Region Intelligence** — Monitor a portfolio of suppliers, farms, and sourcing regions from orbit. Buyers get early warning when drought, flood, or yield shortfall threatens a sourcing region, before it hits contracted supply. Change detection against historical baselines with evidence-grade exports.
-- **Land, Water & Weather Risk** — Continuous monitoring of fields, irrigation, and watersheds for drought stress, flood exposure, soil-moisture change, land subsidence, and encroachment. Weather-coupled risk scoring trended over time.
-- **Physical AI** — Edge inference, on-device processing, sensor fusion, and hardware-partner integration for UAV, tractor, and field-robot platforms. Closes the gap between satellite detection and on-ground action.
-- **Systems Integration** — REST and webhook APIs, farm-management-system bridges, ERP and procurement connectors, GIS export (Esri, MapInfo, QGIS), and event-bus connectivity.
-- **Reports, Alerts & 24/7 Monitoring** — Scheduled farm and portfolio reports, always-on alerting with on-call rotation, tiered SLAs, role-based dashboards (sales, ops, project management, analytics, customer portal, tenant admin) and full audit-event lineage.
+- **Farm setup** — add farms and draw their fields and zones on a map, or import outlines from GeoJSON, KML or zipped Shapefile files.
+- **Crop health** — each zone's greenness over the season, read from free Sentinel-2 satellite images on each clear pass. Cloudy passes give no reading. A greenness index, not a diagnosis.
+- **Change alerts and zone rules** — a message when a zone loses greenness, once two clear passes agree. It shows that greenness fell, not why.
+- **Weather and warnings** — the hourly forecast for each farm from the US National Weather Service, with frost, heat, wind and rain warnings and spray hours. A forecast, not a measurement. United States only.
+- **Soil and land profile** — soil, slope and crop history for each field, from public US government maps. United States only.
+- **Buyer portfolio** — all your supplier farms in one view, and which fields need a look first. No risk scores.
+- **Regional outlook** — drought across each US sourcing region from the U.S. Drought Monitor, with NOAA's outlook for the month ahead.
+- **Reports** — field snapshots, season reviews, change since last week and last month, land reports, lender field reports, field passports, green-cover evidence and an account-wide morning view. Reports can be scheduled and shared by link.
+- **Other tools** — action checklists for alerts, before-and-after checks of what you did, irrigation water-use estimates from the forecast, livestock heat stress, orchard block comparison, certainty and freshness labels, plain-word questions about one farm, and webhooks to your own systems.
 
-## Who it serves
+## What it does not do
 
-- Growers and farm operators (row crop, orchard, specialty)
-- Agribusiness and cooperatives
-- Food & beverage buyers and CPG procurement teams (portfolio-of-suppliers monitoring)
-- Commodity traders
-- Agricultural lenders (collateral and covenant monitoring)
-- Crop insurers (underwriting and loss assessment)
+- It does not say why greenness changed, and it does not diagnose pests, disease or nutrient problems.
+- It does not estimate yield, income or loss.
+- No accuracy has been measured against fields yet.
+- Forecast, land and drought data cover the United States only.
 
-## Technology stack
+## Who it is for
 
-- **Data:** Sentinel-1 SAR (C-band, 5–10m resolution, 6–12 day revisit), Sentinel-2 optical, Landsat 8/9 thermal IR, commercial optical (Planet, Maxar) for sub-meter tasking
-- **Processing:** PostGIS, MinIO blob storage, Python preprocessing workers, MapLibre + Cesium client rendering
-- **AI:** PyTorch-based detector + extractor pipelines, per-signal explainability, model versioning, A/B routing
-- **Multi-tenant SaaS:** Per-tenant data isolation enforced at schema, JWT auth with RBAC, full audit log, RBAC smoke matrix in CI
-- **Customer GIS upload:** Customers overlay their own field boundaries, crop plans, parcel maps, and topology data (GeoJSON, Shapefile, KML/KMZ, GeoTIFF, PDF, PNG, JPG)
-
-## Pricing
-
-- **Starter** $1,800/month — single tenant, 1 growing region, weekly Sentinel-1/Sentinel-2 scenes, 25 GB GIS storage, business-hours support
-- **Growth** $5,400/month — multi-tenant (5), 5 growing regions, daily satellite scenes, 250 GB GIS storage, 24/7 alerting, named success engineer (featured)
-- **Enterprise** Custom — multi-region, commercial optical overlay (Planet / Maxar), 99.9% SLA, dedicated success engineer, sovereign-cloud and on-prem options
-
-## Compliance
-
-SOC 2 Type II — targeted for production go-live; not yet audited. GDPR-compliant for EU customer data residency on Enterprise tier.
+- Growers and farm operators
+- Landowners
+- Buyers and agribusiness watching many supplier farms
+- Lenders and insurers who need a record of a field
 
 ## Key links
 
 - [Platform overview](/platform.html)
-- [Industries served](/industries.html)
-- [Solutions catalog](/solutions.html)
+- [Industries](/industries.html)
+- [Solutions](/solutions.html)
 - [Company](/company.html)
-- [Contact / Farm Plan request](/contact.html)
-- [Detailed AI-readable content](/llms-full.txt)
-
-## Brand and naming
-
-The product name is "Report.Farm". The platform's command surface is sometimes referred to as "Report.Farm Command".
+- [Contact](/contact.html)
+- [More detail for AI readers](/llms-full.txt)
 
 ## Contact
 
-- Demo requests: https://report.farm/contact.html
-- Farm operations: ops@report.farm
-- Sales: sales@report.farm
+- Contact form: https://report.farm/contact.html (we reply within 5 business days)
+- Farm questions: ops@report.farm
+- Onboarding: onboarding@report.farm
 - Partnerships: partners@report.farm
 - Press: press@report.farm
-- Careers: careers@report.farm

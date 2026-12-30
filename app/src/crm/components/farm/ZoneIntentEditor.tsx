@@ -7,7 +7,10 @@
 // emits a ZoneDraft up to the onboarding flow.
 //
 // The intent shape maps to the /api/v1/farm/farms/:id/zones {intent: JSON}
-// payload. Geometry is captured with the same BoundaryImport control used for
+// payload. Only alert sensitivity is used today: it is the starting setting for
+// greenness-drop alerts (farm/change-rules.mjs levelFromIntent). The water settings
+// and vegetation priority are stored for later and nothing checks them, so the
+// screen says so rather than suggest they are being watched. Geometry is captured with the same BoundaryImport control used for
 // the farm boundary (polygonOnly — zones are single Polygons).
 // =============================================================================
 
@@ -48,6 +51,12 @@ export const ZONE_TYPES: { value: ZoneType; label: string }[] = [
 ];
 
 const PRIORITIES: Priority[] = ['low', 'med', 'high'];
+
+/** What the settings below do today, said plainly. */
+export const ZONE_INTENT_NOTE =
+  'Alert sensitivity is the starting setting for how big a drop in crop greenness raises an alert, when change alerts are on for your account. '
+  + "Once the zone's alert rule is changed on the farm page, that rule is used instead. "
+  + 'The water settings and vegetation priority are saved for later: nothing checks them yet.';
 
 /** A sensible default intent per zone type — barns don't irrigate, wetlands
  *  are meant to hold water, test plots watch closely. */
@@ -186,7 +195,7 @@ export function ZoneIntentEditor({ zone, index, onChange, onRemove, parcels, geo
 
       {/* Intent */}
       <div className="space-y-3">
-        <div className="text-[11px] font-medium uppercase tracking-[var(--tracking-wide)] text-[var(--fg-subtle)]">Monitoring intent</div>
+        <div className="text-[11px] font-medium uppercase tracking-[var(--tracking-wide)] text-[var(--fg-subtle)]">About this zone</div>
         <div className="flex flex-wrap gap-2">
           <Toggle
             checked={zone.intent.expectedWaterFlow}
@@ -197,7 +206,7 @@ export function ZoneIntentEditor({ zone, index, onChange, onRemove, parcels, geo
           <Toggle
             checked={zone.intent.standingWaterAllowed}
             onChange={(v) => setIntent('standingWaterAllowed', v)}
-            on="Standing water OK" off="Standing water flags"
+            on="Standing water is normal here" off="Standing water isn't expected"
             icon={<Waves className="size-3.5" />}
           />
         </div>
@@ -205,6 +214,7 @@ export function ZoneIntentEditor({ zone, index, onChange, onRemove, parcels, geo
           <Segmented value={zone.intent.vegetationPriority} onChange={(v) => setIntent('vegetationPriority', v)} label="Vegetation priority" icon={<Sprout className="size-3.5" />} />
           <Segmented value={zone.intent.alertSensitivity} onChange={(v) => setIntent('alertSensitivity', v)} label="Alert sensitivity" icon={<BellRing className="size-3.5" />} />
         </div>
+        <p className="text-[12px] text-[var(--fg-muted)]">{ZONE_INTENT_NOTE}</p>
       </div>
 
       {/* Optional parcel attachment */}

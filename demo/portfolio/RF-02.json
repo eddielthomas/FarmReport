@@ -1,0 +1,1796 @@
+{
+ "id": "RF-02",
+ "name": "Château Le Pin",
+ "plan": "trial",
+ "country": "FR",
+ "region": "Nouvelle-Aquitaine (Gironde, Pomerol)",
+ "published_acres": 6.67,
+ "published_source": "https://www.grandcruclasse.eu/chateaux/2019/01/16/the-thienpont-family/chateau-le-pin/",
+ "public_reference": true,
+ "label": "Public reference property, not a customer",
+ "boundary_status": "partial",
+ "parcels": [
+  {
+   "name": "Cadastre Pomerol section B no. 0814 (IDU 333280000B0814)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20612361,
+        44.92500523
+       ],
+       [
+        -0.20655582,
+        44.92532355
+       ],
+       [
+        -0.20662336,
+        44.92537333
+       ],
+       [
+        -0.20664282,
+        44.92538763
+       ],
+       [
+        -0.20632871,
+        44.92556845
+       ],
+       [
+        -0.20628957,
+        44.92558949
+       ],
+       [
+        -0.20622065,
+        44.92562626
+       ],
+       [
+        -0.20610549,
+        44.92569086
+       ],
+       [
+        -0.20596892,
+        44.92576914
+       ],
+       [
+        -0.20586237,
+        44.9258289
+       ],
+       [
+        -0.20513433,
+        44.92519048
+       ],
+       [
+        -0.20519929,
+        44.92514418
+       ],
+       [
+        -0.20526809,
+        44.92509859
+       ],
+       [
+        -0.20537612,
+        44.92501806
+       ],
+       [
+        -0.20546648,
+        44.92495013
+       ],
+       [
+        -0.2056175,
+        44.92483845
+       ],
+       [
+        -0.20591403,
+        44.92507319
+       ],
+       [
+        -0.20592885,
+        44.92506834
+       ],
+       [
+        -0.20600009,
+        44.92502988
+       ],
+       [
+        -0.20604227,
+        44.92505768
+       ],
+       [
+        -0.20612361,
+        44.92500523
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0814",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0814",
+   "cadastre_contenance_m2": 6550,
+   "area_m2_equal_area": 6496.9
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0813 (IDU 333280000B0813)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20550664,
+        44.92602749
+       ],
+       [
+        -0.20517677,
+        44.92575983
+       ],
+       [
+        -0.20519011,
+        44.92575125
+       ],
+       [
+        -0.20521556,
+        44.92573492
+       ],
+       [
+        -0.20526083,
+        44.92570586
+       ],
+       [
+        -0.20527274,
+        44.92571462
+       ],
+       [
+        -0.20538575,
+        44.92564351
+       ],
+       [
+        -0.20570504,
+        44.92591688
+       ],
+       [
+        -0.20550664,
+        44.92602749
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0813",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Contains the public reference pin (Wikipedia coordinates) and the winery building footprints mapped in OSM at the end of the lane; consistent with the published description of the cellars at the end of the cul-de-sac. Owner not published in the cadastre, so not verified.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0813",
+   "cadastre_contenance_m2": 797,
+   "area_m2_equal_area": 805.1
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 1297 (IDU 333280000B1297)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20667074,
+        44.92541224
+       ],
+       [
+        -0.20654706,
+        44.92548294
+       ],
+       [
+        -0.20639675,
+        44.92557171
+       ],
+       [
+        -0.20607325,
+        44.92575262
+       ],
+       [
+        -0.20582835,
+        44.92589287
+       ],
+       [
+        -0.20538815,
+        44.9261403
+       ],
+       [
+        -0.20536423,
+        44.92615667
+       ],
+       [
+        -0.20532831,
+        44.92618952
+       ],
+       [
+        -0.20512005,
+        44.92637394
+       ],
+       [
+        -0.20503725,
+        44.92644554
+       ],
+       [
+        -0.20501684,
+        44.92643468
+       ],
+       [
+        -0.20534154,
+        44.92614597
+       ],
+       [
+        -0.20665672,
+        44.92540003
+       ],
+       [
+        -0.20667074,
+        44.92541224
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1297",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B1297",
+   "cadastre_contenance_m2": 344,
+   "area_m2_equal_area": 343.8
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 1298 (IDU 333280000B1298)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20586237,
+        44.9258289
+       ],
+       [
+        -0.20596892,
+        44.92576914
+       ],
+       [
+        -0.20610549,
+        44.92569086
+       ],
+       [
+        -0.20622065,
+        44.92562626
+       ],
+       [
+        -0.20628957,
+        44.92558949
+       ],
+       [
+        -0.20632871,
+        44.92556845
+       ],
+       [
+        -0.20664282,
+        44.92538763
+       ],
+       [
+        -0.20665672,
+        44.92540003
+       ],
+       [
+        -0.20534154,
+        44.92614597
+       ],
+       [
+        -0.20501684,
+        44.92643468
+       ],
+       [
+        -0.20487169,
+        44.92656259
+       ],
+       [
+        -0.20485382,
+        44.92655175
+       ],
+       [
+        -0.20499908,
+        44.92642132
+       ],
+       [
+        -0.20507001,
+        44.92635737
+       ],
+       [
+        -0.20523634,
+        44.92620947
+       ],
+       [
+        -0.20529077,
+        44.9261587
+       ],
+       [
+        -0.20531899,
+        44.92613536
+       ],
+       [
+        -0.2053493,
+        44.92611737
+       ],
+       [
+        -0.20550664,
+        44.92602749
+       ],
+       [
+        -0.20570504,
+        44.92591688
+       ],
+       [
+        -0.20586237,
+        44.9258289
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1298",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B1298",
+   "cadastre_contenance_m2": 370,
+   "area_m2_equal_area": 370.6
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 1299 (IDU 333280000B1299)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20503725,
+        44.92644554
+       ],
+       [
+        -0.20489087,
+        44.92657186
+       ],
+       [
+        -0.20487918,
+        44.92656706
+       ],
+       [
+        -0.20487169,
+        44.92656259
+       ],
+       [
+        -0.20501684,
+        44.92643468
+       ],
+       [
+        -0.20503725,
+        44.92644554
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=1299",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B1299",
+   "cadastre_contenance_m2": 35,
+   "area_m2_equal_area": 35.0
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0812 (IDU 333280000B0812)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20513433,
+        44.92519048
+       ],
+       [
+        -0.20586237,
+        44.9258289
+       ],
+       [
+        -0.20570504,
+        44.92591688
+       ],
+       [
+        -0.20538575,
+        44.92564351
+       ],
+       [
+        -0.20527274,
+        44.92571462
+       ],
+       [
+        -0.20526083,
+        44.92570586
+       ],
+       [
+        -0.20521556,
+        44.92573492
+       ],
+       [
+        -0.20519011,
+        44.92575125
+       ],
+       [
+        -0.20517677,
+        44.92575983
+       ],
+       [
+        -0.20550664,
+        44.92602749
+       ],
+       [
+        -0.2053493,
+        44.92611737
+       ],
+       [
+        -0.20440701,
+        44.92558064
+       ],
+       [
+        -0.20448343,
+        44.92554402
+       ],
+       [
+        -0.2046237,
+        44.92547942
+       ],
+       [
+        -0.20470785,
+        44.9254405
+       ],
+       [
+        -0.20479535,
+        44.92539796
+       ],
+       [
+        -0.20485438,
+        44.92536995
+       ],
+       [
+        -0.20488474,
+        44.92535087
+       ],
+       [
+        -0.20489816,
+        44.92534156
+       ],
+       [
+        -0.20495549,
+        44.92530594
+       ],
+       [
+        -0.20500155,
+        44.92527523
+       ],
+       [
+        -0.20513433,
+        44.92519048
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0812",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0812",
+   "cadastre_contenance_m2": 4880,
+   "area_m2_equal_area": 4780.4
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0811 (IDU 333280000B0811)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20440701,
+        44.92558064
+       ],
+       [
+        -0.2053493,
+        44.92611737
+       ],
+       [
+        -0.20531899,
+        44.92613536
+       ],
+       [
+        -0.20529077,
+        44.9261587
+       ],
+       [
+        -0.20523634,
+        44.92620947
+       ],
+       [
+        -0.20423795,
+        44.92566545
+       ],
+       [
+        -0.20430138,
+        44.92563226
+       ],
+       [
+        -0.20440701,
+        44.92558064
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0811",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0811",
+   "cadastre_contenance_m2": 1520,
+   "area_m2_equal_area": 1418.6
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0810 (IDU 333280000B0810)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20423795,
+        44.92566545
+       ],
+       [
+        -0.20523634,
+        44.92620947
+       ],
+       [
+        -0.20507001,
+        44.92635737
+       ],
+       [
+        -0.20403133,
+        44.92576539
+       ],
+       [
+        -0.20410252,
+        44.92573261
+       ],
+       [
+        -0.20416982,
+        44.92569832
+       ],
+       [
+        -0.20423795,
+        44.92566545
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0810",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0810",
+   "cadastre_contenance_m2": 2100,
+   "area_m2_equal_area": 2035.7
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0809 (IDU 333280000B0809)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20403133,
+        44.92576539
+       ],
+       [
+        -0.20507001,
+        44.92635737
+       ],
+       [
+        -0.20499908,
+        44.92642132
+       ],
+       [
+        -0.20392654,
+        44.92581824
+       ],
+       [
+        -0.20397164,
+        44.92579505
+       ],
+       [
+        -0.20403133,
+        44.92576539
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0809",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0809",
+   "cadastre_contenance_m2": 1070,
+   "area_m2_equal_area": 1001.7
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0808 (IDU 333280000B0808)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20485382,
+        44.92655175
+       ],
+       [
+        -0.20462232,
+        44.92642291
+       ],
+       [
+        -0.20432827,
+        44.92625585
+       ],
+       [
+        -0.20406701,
+        44.92610993
+       ],
+       [
+        -0.20374466,
+        44.92592937
+       ],
+       [
+        -0.20380059,
+        44.92588928
+       ],
+       [
+        -0.20386006,
+        44.9258535
+       ],
+       [
+        -0.20392654,
+        44.92581824
+       ],
+       [
+        -0.20499908,
+        44.92642132
+       ],
+       [
+        -0.20485382,
+        44.92655175
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0808",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0808",
+   "cadastre_contenance_m2": 2125,
+   "area_m2_equal_area": 2040.4
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0807 (IDU 333280000B0807)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20485984,
+        44.92659042
+       ],
+       [
+        -0.20481485,
+        44.92663776
+       ],
+       [
+        -0.20456879,
+        44.92650267
+       ],
+       [
+        -0.20367299,
+        44.92600262
+       ],
+       [
+        -0.20372192,
+        44.92594886
+       ],
+       [
+        -0.20374466,
+        44.92592937
+       ],
+       [
+        -0.20406701,
+        44.92610993
+       ],
+       [
+        -0.20432827,
+        44.92625585
+       ],
+       [
+        -0.20462232,
+        44.92642291
+       ],
+       [
+        -0.20485382,
+        44.92655175
+       ],
+       [
+        -0.20487169,
+        44.92656259
+       ],
+       [
+        -0.20487918,
+        44.92656706
+       ],
+       [
+        -0.20485984,
+        44.92659042
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0807",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0807",
+   "cadastre_contenance_m2": 1040,
+   "area_m2_equal_area": 1115.1
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0806 (IDU 333280000B0806)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20481485,
+        44.92663776
+       ],
+       [
+        -0.20475443,
+        44.92670357
+       ],
+       [
+        -0.20467347,
+        44.92679178
+       ],
+       [
+        -0.20353356,
+        44.92616632
+       ],
+       [
+        -0.20360088,
+        44.92608805
+       ],
+       [
+        -0.20367299,
+        44.92600262
+       ],
+       [
+        -0.20456879,
+        44.92650267
+       ],
+       [
+        -0.20481485,
+        44.92663776
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0806",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0806",
+   "cadastre_contenance_m2": 2383,
+   "area_m2_equal_area": 2357.2
+  },
+  {
+   "name": "Cadastre Pomerol section B no. 0805 (IDU 333280000B0805)",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -0.20467347,
+        44.92679178
+       ],
+       [
+        -0.20429042,
+        44.92702946
+       ],
+       [
+        -0.20376373,
+        44.92675143
+       ],
+       [
+        -0.20381752,
+        44.92670942
+       ],
+       [
+        -0.2035523,
+        44.92655866
+       ],
+       [
+        -0.20326473,
+        44.92639403
+       ],
+       [
+        -0.20329356,
+        44.92637472
+       ],
+       [
+        -0.20331547,
+        44.92635859
+       ],
+       [
+        -0.20335088,
+        44.92633234
+       ],
+       [
+        -0.20344435,
+        44.92626324
+       ],
+       [
+        -0.20347718,
+        44.9262385
+       ],
+       [
+        -0.20349031,
+        44.92622415
+       ],
+       [
+        -0.20353356,
+        44.92616632
+       ],
+       [
+        -0.20467347,
+        44.92679178
+       ]
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0805",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci)",
+   "confidence": "estimated",
+   "why": "Published estate description (thewinedoctor.com Le Pin profile): vines form essentially a single, roughly rectangular block on a SW-NE axis; the cul-de-sac off Rue des Grands Champs where the cellars sit defines the NW edge and the Ruisseau du Mauvais Temps stream marks the opposite (SE) edge. This cadastre parcel lies between that lane (OSM way 30218671) and the stream (OSM way 462491848). French public cadastre carries no owner, so ownership by Le Pin is inferred from location only, not confirmed. NE limit: this parcel ends where the lane bends east; the published description gives no NE limit, so whether this parcel (and any beyond it) belongs to the estate is the least certain part of the boundary.",
+   "retrieved": "2026-12-21",
+   "dataset_id": "333280000B0805",
+   "cadastre_contenance_m2": 4062,
+   "area_m2_equal_area": 4024.2
+  }
+ ],
+ "zones": [
+  {
+   "name": "Vineyard block A (cadastre B0814)",
+   "kind": "vineyard",
+   "crop": "wine grapes (Pomerol AOC; varieties per block not published)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.2065704,
+       44.9254095
+      ],
+      [
+       -0.2060309,
+       44.9257151
+      ],
+      [
+       -0.2053332,
+       44.9251053
+      ],
+      [
+       -0.2056556447029484,
+       44.924868646228276
+      ],
+      [
+       -0.20591403,
+       44.92507319
+      ],
+      [
+       -0.20592885,
+       44.92506834
+      ],
+      [
+       -0.20600009,
+       44.92502988
+      ],
+      [
+       -0.20604227,
+       44.92505768
+      ],
+      [
+       -0.20605249359864247,
+       44.925051087576236
+      ],
+      [
+       -0.2065704,
+       44.9254095
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap landuse=vineyard way 1258534216, clipped to the estimated cadastre boundary",
+   "source_url": "https://www.openstreetmap.org/way/1258534216",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Separate vine block mapped in OSM (landuse=vineyard, crop=grape) inside the estimated boundary; block edges follow the gaps between vine plantings. Estimated because the outer boundary itself is estimated.",
+   "area_m2": 4167.9
+  },
+  {
+   "name": "Vineyard block B (cadastre B0812)",
+   "kind": "vineyard",
+   "crop": "wine grapes (Pomerol AOC; varieties per block not published)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.2058224,
+       44.9258399
+      ],
+      [
+       -0.2057251,
+       44.9259009
+      ],
+      [
+       -0.2053934,
+       44.9255926
+      ],
+      [
+       -0.2052562,
+       44.9256626
+      ],
+      [
+       -0.2049134,
+       44.9253848
+      ],
+      [
+       -0.2051606,
+       44.9252279
+      ],
+      [
+       -0.2058224,
+       44.9258399
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap landuse=vineyard way 1258534223, clipped to the estimated cadastre boundary",
+   "source_url": "https://www.openstreetmap.org/way/1258534223",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Separate vine block mapped in OSM (landuse=vineyard, crop=grape) inside the estimated boundary; block edges follow the gaps between vine plantings. Estimated because the outer boundary itself is estimated.",
+   "area_m2": 1482.3
+  },
+  {
+   "name": "Vineyard block C (cadastre B0812, B0811)",
+   "kind": "vineyard",
+   "crop": "wine grapes (Pomerol AOC; varieties per block not published)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.2043297,
+       44.9256637
+      ],
+      [
+       -0.2047523,
+       44.925456
+      ],
+      [
+       -0.2048703,
+       44.9254131
+      ],
+      [
+       -0.2052084,
+       44.9256773
+      ],
+      [
+       -0.2051175,
+       44.9257428
+      ],
+      [
+       -0.2054827,
+       44.9260386
+      ],
+      [
+       -0.2052499,
+       44.9261865
+      ],
+      [
+       -0.2043297,
+       44.9256637
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap landuse=vineyard way 1258534224, clipped to the estimated cadastre boundary",
+   "source_url": "https://www.openstreetmap.org/way/1258534224",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Separate vine block mapped in OSM (landuse=vineyard, crop=grape) inside the estimated boundary; block edges follow the gaps between vine plantings. Estimated because the outer boundary itself is estimated.",
+   "area_m2": 3310.6
+  },
+  {
+   "name": "Vineyard block D (cadastre B0811, B0810, B0809, B0808)",
+   "kind": "vineyard",
+   "crop": "wine grapes (Pomerol AOC; varieties per block not published)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.2039581,
+       44.9258275
+      ],
+      [
+       -0.2043042,
+       44.9256739
+      ],
+      [
+       -0.2052323,
+       44.9262046
+      ],
+      [
+       -0.2050186,
+       44.9263988
+      ],
+      [
+       -0.2048687,
+       44.9265467
+      ],
+      [
+       -0.2037795,
+       44.9259505
+      ],
+      [
+       -0.2039581,
+       44.9258275
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap landuse=vineyard way 1258534225, clipped to the estimated cadastre boundary",
+   "source_url": "https://www.openstreetmap.org/way/1258534225",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Separate vine block mapped in OSM (landuse=vineyard, crop=grape) inside the estimated boundary; block edges follow the gaps between vine plantings. Estimated because the outer boundary itself is estimated.",
+   "area_m2": 4988.7
+  },
+  {
+   "name": "Vineyard block E (cadastre B0807, B0806, B0805)",
+   "kind": "vineyard",
+   "crop": "wine grapes (Pomerol AOC; varieties per block not published)",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.20483200029895263,
+       44.92661971387525
+      ],
+      [
+       -0.20481485,
+       44.92663776
+      ],
+      [
+       -0.20475443,
+       44.92670357
+      ],
+      [
+       -0.20475035845710793,
+       44.926708006151166
+      ],
+      [
+       -0.2046301,
+       44.926795
+      ],
+      [
+       -0.2044701,
+       44.9268807
+      ],
+      [
+       -0.2043454,
+       44.9269333
+      ],
+      [
+       -0.2042766,
+       44.9269966
+      ],
+      [
+       -0.2038543,
+       44.9267503
+      ],
+      [
+       -0.2038804,
+       44.9267028
+      ],
+      [
+       -0.2033315,
+       44.926392
+      ],
+      [
+       -0.2035548,
+       44.9262181
+      ],
+      [
+       -0.2036943,
+       44.9260535
+      ],
+      [
+       -0.2037669,
+       44.9259679
+      ],
+      [
+       -0.2048626,
+       44.9265777
+      ],
+      [
+       -0.20483200029895263,
+       44.92661971387525
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap landuse=vineyard way 1258534226, clipped to the estimated cadastre boundary",
+   "source_url": "https://www.openstreetmap.org/way/1258534226",
+   "licence": "Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Separate vine block mapped in OSM (landuse=vineyard, crop=grape) inside the estimated boundary; block edges follow the gaps between vine plantings. Estimated because the outer boundary itself is estimated.",
+   "area_m2": 6492.7
+  },
+  {
+   "name": "Winery and cellar site (cadastre B0813)",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.20517677,
+       44.92575983
+      ],
+      [
+       -0.20519011,
+       44.92575125
+      ],
+      [
+       -0.20521556,
+       44.92573492
+      ],
+      [
+       -0.20526083,
+       44.92570586
+      ],
+      [
+       -0.20527274,
+       44.92571462
+      ],
+      [
+       -0.20538575,
+       44.92564351
+      ],
+      [
+       -0.20570504,
+       44.92591688
+      ],
+      [
+       -0.20550664,
+       44.92602749
+      ],
+      [
+       -0.20517677,
+       44.92575983
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre; building footprints from OpenStreetMap ways 1005509688, 1005509835, 1005509836",
+   "source_url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=33328&section=0B&numero=0813",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci); Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Cadastre parcel holding the reference pin and the OSM building footprints (cadastre-sourced) at the end of the lane, matching the published location of the cellars.",
+   "area_m2": 805.1
+  },
+  {
+   "name": "Headlands, inter-block lane and margins",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -0.20667074,
+       44.92541224
+      ],
+      [
+       -0.20654706,
+       44.92548294
+      ],
+      [
+       -0.20639675,
+       44.92557171
+      ],
+      [
+       -0.20607325,
+       44.92575262
+      ],
+      [
+       -0.20582835,
+       44.92589287
+      ],
+      [
+       -0.20538815,
+       44.9261403
+      ],
+      [
+       -0.20536423,
+       44.92615667
+      ],
+      [
+       -0.20532831,
+       44.92618952
+      ],
+      [
+       -0.20512005,
+       44.92637394
+      ],
+      [
+       -0.20503725,
+       44.92644554
+      ],
+      [
+       -0.20489087,
+       44.92657186
+      ],
+      [
+       -0.20487918,
+       44.92656706
+      ],
+      [
+       -0.20485984,
+       44.92659042
+      ],
+      [
+       -0.20481485,
+       44.92663776
+      ],
+      [
+       -0.20483200029895263,
+       44.92661971387525
+      ],
+      [
+       -0.2048626,
+       44.9265777
+      ],
+      [
+       -0.2037669,
+       44.9259679
+      ],
+      [
+       -0.2036943,
+       44.9260535
+      ],
+      [
+       -0.2035548,
+       44.9262181
+      ],
+      [
+       -0.2033315,
+       44.926392
+      ],
+      [
+       -0.2038804,
+       44.9267028
+      ],
+      [
+       -0.2038543,
+       44.9267503
+      ],
+      [
+       -0.2042766,
+       44.9269966
+      ],
+      [
+       -0.2043454,
+       44.9269333
+      ],
+      [
+       -0.2044701,
+       44.9268807
+      ],
+      [
+       -0.2046301,
+       44.926795
+      ],
+      [
+       -0.20475035845710793,
+       44.926708006151166
+      ],
+      [
+       -0.20475443,
+       44.92670357
+      ],
+      [
+       -0.20467347,
+       44.92679178
+      ],
+      [
+       -0.20429042,
+       44.92702946
+      ],
+      [
+       -0.20376373,
+       44.92675143
+      ],
+      [
+       -0.20381752,
+       44.92670942
+      ],
+      [
+       -0.2035523,
+       44.92655866
+      ],
+      [
+       -0.20326473,
+       44.92639403
+      ],
+      [
+       -0.20329356,
+       44.92637472
+      ],
+      [
+       -0.20331547,
+       44.92635859
+      ],
+      [
+       -0.20335088,
+       44.92633234
+      ],
+      [
+       -0.20344435,
+       44.92626324
+      ],
+      [
+       -0.20347718,
+       44.9262385
+      ],
+      [
+       -0.20349031,
+       44.92622415
+      ],
+      [
+       -0.20353356,
+       44.92616632
+      ],
+      [
+       -0.20360088,
+       44.92608805
+      ],
+      [
+       -0.20367299,
+       44.92600262
+      ],
+      [
+       -0.20372192,
+       44.92594886
+      ],
+      [
+       -0.20374466,
+       44.92592937
+      ],
+      [
+       -0.20380059,
+       44.92588928
+      ],
+      [
+       -0.20386006,
+       44.9258535
+      ],
+      [
+       -0.20392654,
+       44.92581824
+      ],
+      [
+       -0.20397164,
+       44.92579505
+      ],
+      [
+       -0.20403133,
+       44.92576539
+      ],
+      [
+       -0.20410252,
+       44.92573261
+      ],
+      [
+       -0.20416982,
+       44.92569832
+      ],
+      [
+       -0.20423795,
+       44.92566545
+      ],
+      [
+       -0.20430138,
+       44.92563226
+      ],
+      [
+       -0.20440701,
+       44.92558064
+      ],
+      [
+       -0.20448343,
+       44.92554402
+      ],
+      [
+       -0.2046237,
+       44.92547942
+      ],
+      [
+       -0.20470785,
+       44.9254405
+      ],
+      [
+       -0.20479535,
+       44.92539796
+      ],
+      [
+       -0.20485438,
+       44.92536995
+      ],
+      [
+       -0.20488474,
+       44.92535087
+      ],
+      [
+       -0.20489816,
+       44.92534156
+      ],
+      [
+       -0.20495549,
+       44.92530594
+      ],
+      [
+       -0.20500155,
+       44.92527523
+      ],
+      [
+       -0.20513433,
+       44.92519048
+      ],
+      [
+       -0.20519929,
+       44.92514418
+      ],
+      [
+       -0.20526809,
+       44.92509859
+      ],
+      [
+       -0.20537612,
+       44.92501806
+      ],
+      [
+       -0.20546648,
+       44.92495013
+      ],
+      [
+       -0.2056175,
+       44.92483845
+      ],
+      [
+       -0.20565564470294828,
+       44.924868646228276
+      ],
+      [
+       -0.2053332,
+       44.9251053
+      ],
+      [
+       -0.2060309,
+       44.9257151
+      ],
+      [
+       -0.2065704,
+       44.9254095
+      ],
+      [
+       -0.20605249359864497,
+       44.925051087576236
+      ],
+      [
+       -0.20612361,
+       44.92500523
+      ],
+      [
+       -0.20655582,
+       44.92532355
+      ],
+      [
+       -0.20662336,
+       44.92537333
+      ],
+      [
+       -0.20664282,
+       44.92538763
+      ],
+      [
+       -0.20665672,
+       44.92540003
+      ],
+      [
+       -0.20667074,
+       44.92541224
+      ]
+     ],
+     [
+      [
+       -0.2058224,
+       44.9258399
+      ],
+      [
+       -0.2051606,
+       44.9252279
+      ],
+      [
+       -0.2049134,
+       44.9253848
+      ],
+      [
+       -0.2052562,
+       44.9256626
+      ],
+      [
+       -0.2053934,
+       44.9255926
+      ],
+      [
+       -0.2057251,
+       44.9259009
+      ],
+      [
+       -0.2058224,
+       44.9258399
+      ]
+     ],
+     [
+      [
+       -0.2043297,
+       44.9256637
+      ],
+      [
+       -0.2052499,
+       44.9261865
+      ],
+      [
+       -0.2054827,
+       44.9260386
+      ],
+      [
+       -0.2051175,
+       44.9257428
+      ],
+      [
+       -0.2052084,
+       44.9256773
+      ],
+      [
+       -0.2048703,
+       44.9254131
+      ],
+      [
+       -0.2047523,
+       44.925456
+      ],
+      [
+       -0.2043297,
+       44.9256637
+      ]
+     ],
+     [
+      [
+       -0.2043042,
+       44.9256739
+      ],
+      [
+       -0.2039581,
+       44.9258275
+      ],
+      [
+       -0.2037795,
+       44.9259505
+      ],
+      [
+       -0.2048687,
+       44.9265467
+      ],
+      [
+       -0.2050186,
+       44.9263988
+      ],
+      [
+       -0.2052323,
+       44.9262046
+      ],
+      [
+       -0.2043042,
+       44.9256739
+      ]
+     ],
+     [
+      [
+       -0.20550664,
+       44.92602749
+      ],
+      [
+       -0.20570504,
+       44.92591688
+      ],
+      [
+       -0.20538575,
+       44.92564351
+      ],
+      [
+       -0.20527274,
+       44.92571462
+      ],
+      [
+       -0.20526083,
+       44.92570586
+      ],
+      [
+       -0.20521556,
+       44.92573492
+      ],
+      [
+       -0.20519011,
+       44.92575125
+      ],
+      [
+       -0.20517677,
+       44.92575983
+      ],
+      [
+       -0.20550664,
+       44.92602749
+      ]
+     ]
+    ]
+   },
+   "source": "IGN Parcellaire Express (PCI) cadastral parcels via IGN API Carto, module cadastre minus OpenStreetMap vineyard and winery-site areas",
+   "source_url": "https://www.openstreetmap.org/#map=18/44.92583/-0.20548",
+   "licence": "Licence Ouverte / Open Licence 2.0 (Etalab) https://www.etalab.gouv.fr/licence-ouverte-open-licence/ (dataset page https://www.data.gouv.fr/datasets/parcellaire-express-pci); Open Database License (ODbL) 1.0, (c) OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+   "confidence": "estimated",
+   "why": "Remainder of the estimated cadastre boundary that OSM does not map as vineyard: an unplanted strip between blocks A and B and the edges along the lane and stream.",
+   "area_m2": 5577.3
+  }
+ ],
+ "mapped_acres": 6.63,
+ "zone_acres": 6.63,
+ "area_method": "Shapely on geometry projected to EPSG:6933 (WGS 84 / NSIDC EASE-Grid 2.0 Global, equal-area); cross-checked with EPSG:3035 (ETRS89 LAEA Europe), same result to <1 m2.",
+ "acreage_note": "Mapped 6.63 ac (2.68 ha) from 13 cadastre parcels vs published 6.67 ac (2.7 ha). Parcels were chosen by the published physical edges (lane on the NW, Ruisseau du Mauvais Temps on the SE), from the lane junction near Rue des Grands Champs to where the lane bends east (end of parcel B0805); the three roadside house parcels (B0815, B0976, B0977) were left out. The close match with the published area is a cross-check, not proof: the cadastre shows no owners, the published text gives no SW or NE limit, and the estate also mentions a few peripheral rows from later purchases that may lie elsewhere. Nothing was resized to match.",
+ "missing": [
+  "No authoritative owner link: the public French cadastre (PCI via API Carto) does not publish owners, so no parcel could be tied to Le Pin by name; every parcel is 'estimated'.",
+  "RPG (agricultural parcel register) 2022, 2023 and 2024: no declared parcel overlaps the candidate block (nearest RPG vineyard parcel is about 130 m away). The estate's vines are apparently not declared in the anonymised CAP register, so RPG gives no block or crop evidence here.",
+  "No published estate map of Le Pin's plots was found; the vineyard is described in text only (one source says 7 contiguous plots, another one contiguous block). The SW and NE limits of the block are inferred.",
+  "Grape variety per block (mostly Merlot with some Cabernet Franc, per secondary sources) cannot be placed on specific blocks.",
+  "The official estate page with the 2.7 ha figure (grandcruclasse.eu) could not be re-fetched today (expired TLS certificate); the figure is carried over from the locator file and matches other secondary sources (2.7 ha).",
+  "Overpass API was unavailable (rate-limited / mirrors failing); OSM data was taken instead from a small bbox via the OSM editing API map call."
+ ],
+ "sources_tried": [
+  {
+   "name": "IGN API Carto cadastre (parcelle) - Parcellaire Express PCI",
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle",
+   "result": "used"
+  },
+  {
+   "name": "IGN API Carto cadastre lieu-dit endpoint",
+   "url": "https://apicarto.ign.fr/api/cadastre/lieu-dit",
+   "result": "empty"
+  },
+  {
+   "name": "IGN API Carto RPG v2 (2022, 2023, 2024)",
+   "url": "https://apicarto.ign.fr/api/rpg/v2",
+   "result": "empty"
+  },
+  {
+   "name": "OpenStreetMap API 0.6 map call (small bbox) - landuse=vineyard, buildings, lane, stream",
+   "url": "https://api.openstreetmap.org/api/0.6/map?bbox=-0.2095,44.9238,-0.2015,44.9280",
+   "result": "used"
+  },
+  {
+   "name": "Overpass API (overpass-api.de, kumi.systems, mail.ru, private.coffee)",
+   "url": "https://overpass-api.de/api/interpreter",
+   "result": "refused"
+  },
+  {
+   "name": "The Wine Doctor - Le Pin profile (published description of vineyard edges)",
+   "url": "https://www.thewinedoctor.com/bordeaux/lepin_5.shtml",
+   "result": "used"
+  },
+  {
+   "name": "Wikipedia - Château Le Pin (reference pin)",
+   "url": "https://en.wikipedia.org/wiki/Ch%C3%A2teau_Le_Pin",
+   "result": "used"
+  },
+  {
+   "name": "Grand Cru Classé - Château Le Pin (published area)",
+   "url": "https://www.grandcruclasse.eu/chateaux/2019/01/16/the-thienpont-family/chateau-le-pin/",
+   "result": "refused"
+  },
+  {
+   "name": "data.gouv.fr dataset pages (licence check for PCI and RPG: Licence Ouverte 2.0)",
+   "url": "https://www.data.gouv.fr/datasets/rpg",
+   "result": "used"
+  }
+ ],
+ "attribution": "Cadastre: IGN / DGFiP Parcellaire Express (PCI), Licence Ouverte 2.0. Vineyard blocks and buildings: (c) OpenStreetMap contributors, ODbL.",
+ "personal_data": "None stored. Cadastre via API Carto carries no owner data; neighbouring houses' parcels excluded."
+}

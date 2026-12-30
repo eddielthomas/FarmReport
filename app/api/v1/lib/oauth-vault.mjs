@@ -31,6 +31,7 @@
 
 import crypto from 'node:crypto';
 import { q } from '../db/pool.mjs';
+import { isProduction } from './hardening.mjs';
 
 const DEK_BYTES   = 32;   // AES-256
 const NONCE_BYTES = 12;   // GCM standard
@@ -69,7 +70,7 @@ function localDevProvider() {
   // dev (NODE_ENV != production). In prod, refuse to start — surface ops error.
   let b64 = process.env.RWR_LOCAL_KEK;
   if (!b64) {
-    if (process.env.NODE_ENV === 'production') {
+    if (isProduction(process.env)) { // anything but development or test
       throw new Error('RWR_LOCAL_KEK_missing_in_production');
     }
     const fresh = crypto.randomBytes(DEK_BYTES);

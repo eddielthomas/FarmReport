@@ -11,19 +11,25 @@ interface RequestOpts extends RequestInit {
   skipAuth?: boolean;
   /** Set to true to skip the X-Tenant-Id header (used by /auth/* and /tenants). */
   skipTenant?: boolean;
+  /** Send this customer as X-Tenant-Id instead of the one being looked at now (a change
+   *  queued for one customer must never reach another after a switch: studio-sync.ts). */
+  tenantId?: string;
 }
 
 export class ApiError extends Error {
   status: number;
   detail?: string;
-  constructor(message: string, status: number, detail?: string) {
-    super(message); this.status = status; this.detail = detail;
+  /** The server's whole answer, e.g. the twin as it is now with a 409 changed_elsewhere. */
+  body?: unknown;
+  constructor(message: string, status: number, detail?: string, body?: unknown) {
+    super(message); this.status = status; this.detail = detail; this.body = body;
   }
 }
 
 export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Promise<T> {
   const url = path.startsWith('http') ? path : `${BASE}${path.startsWith('/') ? path : '/' + path}`;
   const headers = new Headers(opts.headers ?? {});
+  headers.set('x-report-farm', '1');   // proves a change came from our own pages
 
   let body = opts.body as BodyInit | undefined;
   const isPlainObj = body !== undefined && body !== null && !(body instanceof FormData) && typeof body === 'object';
@@ -37,7 +43,7 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
     if (token) headers.set('authorization', `Bearer ${token}`);
   }
   if (!opts.skipTenant) {
-    const tenantId = useTenantStore.getState().currentTenantId;
+    const tenantId = opts.tenantId ?? useTenantStore.getState().currentTenantId;
     if (tenantId) headers.set('x-tenant-id', tenantId);
   }
 
@@ -46,7 +52,7 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
   try { payload = await res.json(); } catch { /* non-JSON */ }
 
   if (res.status === 401 && !opts.skipAuth) {
-    // An expired/invalid SITE access pass is not a login problem — the JWT
+    // An expired/invalid SITE access pass is not a login problem: the
     // session is still valid. Re-verify the passcode on /access.html and come
     // back; wiping the session here would log the user out every time the
     // 1-hour pass token lapses.
@@ -62,6 +68,7 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
       payload?.error ?? `http_${res.status}`,
       res.status,
       payload?.detail,
+      payload ?? undefined,
     );
   }
   return (payload?.data ?? payload) as T;
@@ -111,21 +118,6 @@ export function devLogin(tenant_slug: string, email: string) {
   return api<DevLoginResp>('/auth/dev-login', {
     method: 'POST',
     body: { tenant_slug, email },
-    skipAuth: true,
-    skipTenant: true,
-  });
-}
-
-export type InviteType = 'employee' | 'customer' | 'vendor';
-export function devRegister(args: {
-  tenant_slug:  string;
-  email:        string;
-  display_name: string;
-  invite_type:  InviteType;
-}) {
-  return api<DevLoginResp>('/auth/register', {
-    method: 'POST',
-    body: args,
     skipAuth: true,
     skipTenant: true,
   });

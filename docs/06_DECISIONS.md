@@ -10,6 +10,8 @@
 
 Report.Farm builds no Earth-observation or ML analytics; it consumes AlphaGeo's via the `/api/farm/*` relay and turns results into domain Observations/Signals/Alerts/Reports. This is already the canonical stance (`02 §2`, `03 §5`). No change. It also means the spec's from-scratch Kafka/Fusion/Reasoning engines are **not** built in the app tier.
 
+**Changed 2026-12-17 (user approved).** One exception: Report.Farm measures crop health (NDVI per zone) itself, from free Sentinel-2 images, in `app/services/crop-reader/`. Reason: the gateway has no NDVI producer and no route that measures a field outline, and nobody has committed to build one. The reader is a standalone script with a fixed input and output format, so a gateway route can replace it. Everything else in D1 stands.
+
 ## D2 — First wedge: supply-chain / major buyers — **EXTENDS `03` + `04`**
 
 Canonical `04` is farmer-first and single-farm (P2 = one farm's first NDVI signal). The wedge decision keeps that substrate — you need clone → data model → first real signal regardless — but **re-targets the value layer built on top** at *major buyers monitoring a portfolio of suppliers*. This is additive, not a rewrite:

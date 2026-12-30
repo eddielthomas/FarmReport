@@ -18,7 +18,7 @@ import { useTenantStore } from './tenant-store';
 
 /** Bearer + tenant headers for raw fetch() calls (SSE) that bypass api(). */
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const h: Record<string, string> = { ...extra };
+  const h: Record<string, string> = { 'x-report-farm': '1', ...extra };
   const token = useAuthStore.getState().token;
   if (token) h.authorization = `Bearer ${token}`;
   const tenantId = useTenantStore.getState().currentTenantId;

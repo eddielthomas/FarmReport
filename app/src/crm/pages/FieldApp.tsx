@@ -15,7 +15,7 @@
 //   │   [Jobs] [Map] [Upload] [Time] [Me]                 │
 //   └─────────────────────────────────────────────────────┘
 //
-// Auth gate: if no token, replace location to /login.html?next=/field.html.
+// Auth gate: if not signed in, replace location to /login.html?next=/field.html.
 // =============================================================================
 
 import * as React from 'react';
@@ -64,17 +64,16 @@ const HASH_TO_TAB: Record<string, FieldTabKey> = {
 export function FieldApp() {
   useSurfaceMode(); // syncs <html data-surface> to the persisted preference.
 
-  const token  = useAuthStore((s) => s.token);
   const user   = useAuthStore((s) => s.user);
   const tenant = useTenantStore((s) => s.currentTenantId);
 
   // ---- auth gate ----------------------------------------------------------
   React.useEffect(() => {
-    if (!token || !user || !tenant) {
+    if (!user || !tenant) {
       const here = window.location.pathname + window.location.search;
       window.location.replace(`/login.html?next=${encodeURIComponent(here)}`);
     }
-  }, [token, user, tenant]);
+  }, [user, tenant]);
 
   // ---- tab routing (URL hash) ---------------------------------------------
   const initialHash = typeof window !== 'undefined' ? window.location.hash : '';
@@ -110,7 +109,7 @@ export function FieldApp() {
         return { time_entry: null };
       }
     },
-    enabled: !!token,
+    enabled: !!user,
     refetchInterval: 60_000,
   });
   const isOnShift = !!active?.time_entry?.id && !active.time_entry.ended_at;
@@ -119,7 +118,7 @@ export function FieldApp() {
   // Watcher always runs for a live in-tab marker; the 10-minute network
   // heartbeat only fires while on shift.
   const geo = useGeolocation({
-    enabled: !!token,
+    enabled: !!user,
     postIntervalMs: 10 * 60 * 1000,
     postingEnabled: isOnShift,
   });
@@ -164,7 +163,7 @@ export function FieldApp() {
   const Active = TABS.find((t) => t.key === tab)?.Component ?? JobsTab;
 
   // Don't render anything if we're about to redirect — avoids a flash of UI.
-  if (!token || !user || !tenant) return null;
+  if (!user || !tenant) return null;
 
   return (
     <div

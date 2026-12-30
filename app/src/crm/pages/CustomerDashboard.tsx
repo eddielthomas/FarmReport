@@ -35,6 +35,7 @@ import {
 import { CoachmarkTour } from '@crm/components/ui/coachmark';
 import { TOURS } from '@crm/lib/tours';
 import { GisLayersCard, type GisLayer } from '@crm/components/gis/GisLayersCard';
+import { followUsImagery, imageryRasterSource } from '@crm/components/farm/basemap';
 import {
   applyBrandStyle, applySarOverlay, sarOverlayStyle,
   fetchMyProjects, fetchProjectScenes,
@@ -505,23 +506,18 @@ function ProjectMap({ lead, tenantSlug, gisLayers = [] }:
       style: {
         version: 8,
         sources: {
-          esri: {
-            type: 'raster',
-            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-            tileSize: 256,
-            maxzoom: 19,
-            attribution: 'Imagery © Esri',
-          },
+          imagery: imageryRasterSource(),
         },
-        layers: [{ id: 'esri', type: 'raster', source: 'esri' }],
+        layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: [center.lon, center.lat],
       zoom: 12,
-      attributionControl: false,
+      attributionControl: {},
       maxZoom: 18,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
 
     map.on('load', () => {
       loadedRef.current = true;
@@ -787,12 +783,7 @@ function HeroSceneMap({ scene }: { scene: CustomerScene }) {
       style: {
         version: 8,
         sources: {
-          base: {
-            type: 'raster',
-            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-            tileSize: 256,
-            maxzoom: 19,
-          },
+          base: imageryRasterSource(),
         },
         layers: [{ id: 'base', type: 'raster', source: 'base' }],
       },
@@ -800,11 +791,12 @@ function HeroSceneMap({ scene }: { scene: CustomerScene }) {
       zoom: scene.zoom ?? 12,
       pitch: scene.pitch ?? 0,
       bearing: scene.bearing ?? 0,
-      attributionControl: false,
+      attributionControl: {},
       maxZoom: 18,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
     return () => { map.remove(); mapRef.current = null; };
     // We intentionally do NOT include `scene` here — the dep effect below
     // handles every subsequent scene change.

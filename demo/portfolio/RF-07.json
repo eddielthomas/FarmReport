@@ -1,0 +1,4905 @@
+{
+ "id": "RF-07",
+ "name": "Opus One",
+ "plan": "pro_640",
+ "country": "US",
+ "region": "CA",
+ "published_acres": 170,
+ "published_source": "https://www.opusonewinery.com/estate/winemaking/",
+ "public_reference": true,
+ "label": "Public reference property, not a customer",
+ "parcels": [
+  {
+   "name": "Winery parcel, APN 031-020-007 (7900 St Helena Hwy, Oakville)",
+   "apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.395505,
+       38.4407247
+      ],
+      [
+       -122.3989454,
+       38.4388772
+      ],
+      [
+       -122.4026955,
+       38.442977
+      ],
+      [
+       -122.4026228,
+       38.4430365
+      ],
+      [
+       -122.400838,
+       38.444441
+      ],
+      [
+       -122.4007876,
+       38.444356
+      ],
+      [
+       -122.4004099,
+       38.4441161
+      ],
+      [
+       -122.4002442,
+       38.4440648
+      ],
+      [
+       -122.3997912,
+       38.4440426
+      ],
+      [
+       -122.3995876,
+       38.4439578
+      ],
+      [
+       -122.3986403,
+       38.4435347
+      ],
+      [
+       -122.3982551,
+       38.4434346
+      ],
+      [
+       -122.3979441,
+       38.4433537
+      ],
+      [
+       -122.3975858,
+       38.4431257
+      ],
+      [
+       -122.3968779,
+       38.4421662
+      ],
+      [
+       -122.3968137,
+       38.4420792
+      ],
+      [
+       -122.3965772,
+       38.4418848
+      ],
+      [
+       -122.396188,
+       38.4416752
+      ],
+      [
+       -122.3958561,
+       38.441425
+      ],
+      [
+       -122.3950143,
+       38.4410176
+      ],
+      [
+       -122.395505,
+       38.4407247
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Public Parcels (Assessor parcel fabric)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Napa_County_Public_Parcels/FeatureServer/1/query?where=ASMTWithDash%3D%27031-020-007-000%27&outFields=ASMTWithDash,FullSitusAddress1,LandUseDescription,Acres&outSR=4326&f=geojson",
+   "licence": "Open Data Commons Public Domain Dedication and License (PDDL) 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item eef5363332e04774a6f52dfd40a04062)",
+   "confidence": "verified",
+   "why": "Situs address 7900 St Helena Hwy matches Opus One's published address; land use \"Winery with vineyard\"; the public locator pin and the OpenStreetMap node \"Opus One\" (tourism=winery, node 1709527743) both fall inside this parcel. Assessor owner is not in the public layer, so ownership itself is not checked; the parcel is identified by address.",
+   "retrieved": "2026-12-21",
+   "assessor_acres": 49.17,
+   "land_use": "WINERY WITH VINEYARD",
+   "mapped_acres": 49.43
+  },
+  {
+   "name": "Parcel APN 031-020-009 (7848 St Helena Hwy), adjoins winery parcel on the south",
+   "apn": "031-020-009-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3989454,
+       38.4388772
+      ],
+      [
+       -122.3992693,
+       38.4387033
+      ],
+      [
+       -122.4026575,
+       38.4368128
+      ],
+      [
+       -122.4028973,
+       38.437075
+      ],
+      [
+       -122.4022843,
+       38.4374161
+      ],
+      [
+       -122.4027109,
+       38.4378817
+      ],
+      [
+       -122.4033157,
+       38.4375452
+      ],
+      [
+       -122.4059095,
+       38.4404199
+      ],
+      [
+       -122.4026955,
+       38.442977
+      ],
+      [
+       -122.3989454,
+       38.4388772
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Public Parcels (Assessor parcel fabric)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Napa_County_Public_Parcels/FeatureServer/1/query?where=ASMTWithDash%3D%27031-020-009-000%27&outFields=ASMTWithDash,FullSitusAddress1,LandUseDescription,Acres&outSR=4326&f=geojson",
+   "licence": "Open Data Commons Public Domain Dedication and License (PDDL) 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item eef5363332e04774a6f52dfd40a04062)",
+   "confidence": "estimated",
+   "why": "Not identified by name. Napa County CalAgPermits Field Boundaries (layer has no grower names) show one permit number, 2801354, whose fields 7B-1 (74.8 ac, spanning this parcel and the winery parcel), 7B-6 (52.0 ac, in 027-280-068), 7B-2 (56.0 ac, in 027-480-024) and 7B-3 (22.8 ac, in 031-080-028) are listed together. The field around the winery parcel (74.8 ac) matches the published \"combined 70 acres of the Ballestra and River parcels, which envelop the winery\", and 7B-6 + 7B-2 (108 ac) match the published \"two parcels, totaling 100 acres, within To Kalon\". Same permit field 7B-1 covers 42.7 ac of this parcel and 31.9 ac of the winery parcel, so this is probably part of the Ballestra/River land around the winery; both parcels also cite the same recorded water-rights easement (2011-0006762). Which of Ballestra/River it is cannot be told from public data.",
+   "retrieved": "2026-12-21",
+   "assessor_acres": 49.34,
+   "land_use": "VINEYARD LAND >5 AC",
+   "mapped_acres": 50.27
+  },
+  {
+   "name": "West parcel APN 027-280-068 (no situs address), To Kalon area west of Hwy 29",
+   "apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4127119,
+       38.4341881
+      ],
+      [
+       -122.4134236,
+       38.4337707
+      ],
+      [
+       -122.4133887,
+       38.4337254
+      ],
+      [
+       -122.4121653,
+       38.4323799
+      ],
+      [
+       -122.412331,
+       38.4323602
+      ],
+      [
+       -122.4126529,
+       38.4324796
+      ],
+      [
+       -122.4131765,
+       38.432395
+      ],
+      [
+       -122.4133984,
+       38.4323495
+      ],
+      [
+       -122.4132829,
+       38.4322242
+      ],
+      [
+       -122.4132977,
+       38.4321457
+      ],
+      [
+       -122.4132134,
+       38.4320438
+      ],
+      [
+       -122.4131153,
+       38.4319801
+      ],
+      [
+       -122.4131544,
+       38.431936
+      ],
+      [
+       -122.4132906,
+       38.4317913
+      ],
+      [
+       -122.4134222,
+       38.4316467
+      ],
+      [
+       -122.4135492,
+       38.431501
+      ],
+      [
+       -122.4136716,
+       38.4313673
+      ],
+      [
+       -122.4143638,
+       38.432025
+      ],
+      [
+       -122.4145188,
+       38.4320624
+      ],
+      [
+       -122.4151933,
+       38.4321736
+      ],
+      [
+       -122.4152551,
+       38.4322293
+      ],
+      [
+       -122.4154732,
+       38.4324168
+      ],
+      [
+       -122.4166172,
+       38.4322235
+      ],
+      [
+       -122.4175113,
+       38.4322538
+      ],
+      [
+       -122.4185752,
+       38.4316113
+      ],
+      [
+       -122.4184447,
+       38.4314414
+      ],
+      [
+       -122.4185972,
+       38.4314097
+      ],
+      [
+       -122.4187803,
+       38.4313832
+      ],
+      [
+       -122.4192249,
+       38.4311295
+      ],
+      [
+       -122.4193226,
+       38.431052
+      ],
+      [
+       -122.4193894,
+       38.4308662
+      ],
+      [
+       -122.4195778,
+       38.4306776
+      ],
+      [
+       -122.4197296,
+       38.4305463
+      ],
+      [
+       -122.4199667,
+       38.4304812
+      ],
+      [
+       -122.4202749,
+       38.4304815
+      ],
+      [
+       -122.4204931,
+       38.4305104
+      ],
+      [
+       -122.4204765,
+       38.430652
+      ],
+      [
+       -122.420518,
+       38.4307288
+      ],
+      [
+       -122.4208123,
+       38.4312726
+      ],
+      [
+       -122.4204534,
+       38.4317445
+      ],
+      [
+       -122.4203536,
+       38.4322346
+      ],
+      [
+       -122.4203455,
+       38.4323657
+      ],
+      [
+       -122.4197629,
+       38.432696
+      ],
+      [
+       -122.4192459,
+       38.4321321
+      ],
+      [
+       -122.4163747,
+       38.4337139
+      ],
+      [
+       -122.4178632,
+       38.4353481
+      ],
+      [
+       -122.4152213,
+       38.4368064
+      ],
+      [
+       -122.4142339,
+       38.435732
+      ],
+      [
+       -122.4140613,
+       38.4358274
+      ],
+      [
+       -122.4133976,
+       38.4361737
+      ],
+      [
+       -122.4105992,
+       38.4331173
+      ],
+      [
+       -122.4101938,
+       38.4326704
+      ],
+      [
+       -122.4105618,
+       38.4325794
+      ],
+      [
+       -122.4106256,
+       38.4326321
+      ],
+      [
+       -122.4109887,
+       38.4326121
+      ],
+      [
+       -122.4112206,
+       38.4324788
+      ],
+      [
+       -122.4113398,
+       38.4326097
+      ],
+      [
+       -122.4126535,
+       38.4341175
+      ],
+      [
+       -122.4127119,
+       38.4341881
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Public Parcels (Assessor parcel fabric)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Napa_County_Public_Parcels/FeatureServer/1/query?where=ASMTWithDash%3D%27027-280-068-000%27&outFields=ASMTWithDash,FullSitusAddress1,LandUseDescription,Acres&outSR=4326&f=geojson",
+   "licence": "Open Data Commons Public Domain Dedication and License (PDDL) 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item eef5363332e04774a6f52dfd40a04062)",
+   "confidence": "estimated",
+   "why": "Not identified by name. Napa County CalAgPermits Field Boundaries (layer has no grower names) show one permit number, 2801354, whose fields 7B-1 (74.8 ac, spanning this parcel and the winery parcel), 7B-6 (52.0 ac, in 027-280-068), 7B-2 (56.0 ac, in 027-480-024) and 7B-3 (22.8 ac, in 031-080-028) are listed together. The field around the winery parcel (74.8 ac) matches the published \"combined 70 acres of the Ballestra and River parcels, which envelop the winery\", and 7B-6 + 7B-2 (108 ac) match the published \"two parcels, totaling 100 acres, within To Kalon\". This parcel holds permit field 7B-6 (51.2 of 52.0 ac). Its assessor notes cite easement agreement 2008-0029051, shared by the group of parcels around 7801 St Helena Hwy (Robert Mondavi Winery) that make up the To Kalon vineyard. A second permit field (2800198 7B-9) also overlaps 10.4 ac of it, so part of the parcel may be farmed by another permit holder.",
+   "retrieved": "2026-12-21",
+   "assessor_acres": 59.18,
+   "land_use": "CONTRACT LAND-VINEYARD",
+   "mapped_acres": 58.47
+  },
+  {
+   "name": "South-west parcel APN 027-480-024 (no situs address), To Kalon area",
+   "apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3954928,
+       38.4250281
+      ],
+      [
+       -122.3951358,
+       38.4247128
+      ],
+      [
+       -122.39454,
+       38.4242233
+      ],
+      [
+       -122.3942843,
+       38.4240222
+      ],
+      [
+       -122.3959448,
+       38.4227679
+      ],
+      [
+       -122.3941328,
+       38.4212922
+      ],
+      [
+       -122.3941157,
+       38.4212812
+      ],
+      [
+       -122.3943471,
+       38.421084
+      ],
+      [
+       -122.3945881,
+       38.4208952
+      ],
+      [
+       -122.3950612,
+       38.4213783
+      ],
+      [
+       -122.3957424,
+       38.4208433
+      ],
+      [
+       -122.3952433,
+       38.4203962
+      ],
+      [
+       -122.3959553,
+       38.4198464
+      ],
+      [
+       -122.396125,
+       38.4198437
+      ],
+      [
+       -122.3962258,
+       38.4197755
+      ],
+      [
+       -122.3967305,
+       38.4201442
+      ],
+      [
+       -122.397038,
+       38.4198914
+      ],
+      [
+       -122.39653,
+       38.419489
+      ],
+      [
+       -122.396647,
+       38.4193854
+      ],
+      [
+       -122.3998078,
+       38.4166667
+      ],
+      [
+       -122.4015062,
+       38.4183415
+      ],
+      [
+       -122.4016576,
+       38.4184907
+      ],
+      [
+       -122.4015422,
+       38.4185805
+      ],
+      [
+       -122.4012426,
+       38.418814
+      ],
+      [
+       -122.3982075,
+       38.4212953
+      ],
+      [
+       -122.3993456,
+       38.422169
+      ],
+      [
+       -122.3969031,
+       38.4240723
+      ],
+      [
+       -122.3968535,
+       38.4240332
+      ],
+      [
+       -122.3968288,
+       38.4240527
+      ],
+      [
+       -122.3968783,
+       38.4240916
+      ],
+      [
+       -122.3956562,
+       38.4250518
+      ],
+      [
+       -122.3955896,
+       38.4251088
+      ],
+      [
+       -122.3954928,
+       38.4250281
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Public Parcels (Assessor parcel fabric)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Napa_County_Public_Parcels/FeatureServer/1/query?where=ASMTWithDash%3D%27027-480-024-000%27&outFields=ASMTWithDash,FullSitusAddress1,LandUseDescription,Acres&outSR=4326&f=geojson",
+   "licence": "Open Data Commons Public Domain Dedication and License (PDDL) 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item eef5363332e04774a6f52dfd40a04062)",
+   "confidence": "estimated",
+   "why": "Not identified by name. Napa County CalAgPermits Field Boundaries (layer has no grower names) show one permit number, 2801354, whose fields 7B-1 (74.8 ac, spanning this parcel and the winery parcel), 7B-6 (52.0 ac, in 027-280-068), 7B-2 (56.0 ac, in 027-480-024) and 7B-3 (22.8 ac, in 031-080-028) are listed together. The field around the winery parcel (74.8 ac) matches the published \"combined 70 acres of the Ballestra and River parcels, which envelop the winery\", and 7B-6 + 7B-2 (108 ac) match the published \"two parcels, totaling 100 acres, within To Kalon\". This parcel holds permit field 7B-2 (55.7 of 56.0 ac). Its assessor notes cite easement agreement 2008-0029052, also shared by the To Kalon parcel group.",
+   "retrieved": "2026-12-21",
+   "assessor_acres": 59.61,
+   "land_use": "CONTRACT LAND-VINEYARD",
+   "mapped_acres": 58.43
+  }
+ ],
+ "zones": [
+  {
+   "name": "Winery parcel - buildings 1",
+   "kind": "buildings",
+   "crop": null,
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3985532,
+       38.4414362
+      ],
+      [
+       -122.3987636,
+       38.4416715
+      ],
+      [
+       -122.3988642,
+       38.4417712
+      ],
+      [
+       -122.3988644,
+       38.4417999
+      ],
+      [
+       -122.3988827,
+       38.4418284
+      ],
+      [
+       -122.3989825,
+       38.4417851
+      ],
+      [
+       -122.3993211,
+       38.4421773
+      ],
+      [
+       -122.3990583,
+       38.4423115
+      ],
+      [
+       -122.3982047,
+       38.4414086
+      ],
+      [
+       -122.3986335,
+       38.4411714
+      ],
+      [
+       -122.3985704,
+       38.4412717
+      ],
+      [
+       -122.3985346,
+       38.4413648
+      ],
+      [
+       -122.3985532,
+       38.4414362
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 74295: classed Vineyard in 1993, Non-agriculture since 2007/2010, change reason \"Winery\". Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 0.81
+  },
+  {
+   "name": "Winery parcel - buildings 2",
+   "kind": "buildings",
+   "crop": null,
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3981107,
+       38.4402668
+      ],
+      [
+       -122.3980797,
+       38.4402834
+      ],
+      [
+       -122.3976163,
+       38.440532
+      ],
+      [
+       -122.3975249,
+       38.4405552
+      ],
+      [
+       -122.3974399,
+       38.4405396
+      ],
+      [
+       -122.3972469,
+       38.4403323
+      ],
+      [
+       -122.3970592,
+       38.4401102
+      ],
+      [
+       -122.3976734,
+       38.439773
+      ],
+      [
+       -122.3976769,
+       38.4397711
+      ],
+      [
+       -122.3981107,
+       38.4402668
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 72887: classed Vineyard in 1993, Non-agriculture since 2007/2010, change reason \"Winery\". Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 1.07
+  },
+  {
+   "name": "Winery parcel - buildings 3",
+   "kind": "buildings",
+   "crop": null,
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3997855,
+       38.4413291
+      ],
+      [
+       -122.3998153,
+       38.4413366
+      ],
+      [
+       -122.3998366,
+       38.4413525
+      ],
+      [
+       -122.3998525,
+       38.4413721
+      ],
+      [
+       -122.3998584,
+       38.44139
+      ],
+      [
+       -122.3998605,
+       38.4414121
+      ],
+      [
+       -122.3998547,
+       38.441435
+      ],
+      [
+       -122.3998446,
+       38.4414496
+      ],
+      [
+       -122.3999031,
+       38.4415171
+      ],
+      [
+       -122.399943,
+       38.4414971
+      ],
+      [
+       -122.400026,
+       38.4415917
+      ],
+      [
+       -122.4000175,
+       38.4415947
+      ],
+      [
+       -122.4000644,
+       38.4416472
+      ],
+      [
+       -122.3999984,
+       38.441683
+      ],
+      [
+       -122.4000585,
+       38.4417514
+      ],
+      [
+       -122.3997179,
+       38.4419369
+      ],
+      [
+       -122.3996758,
+       38.4418902
+      ],
+      [
+       -122.3995045,
+       38.4419857
+      ],
+      [
+       -122.399315,
+       38.4417743
+      ],
+      [
+       -122.399266,
+       38.4417989
+      ],
+      [
+       -122.3992597,
+       38.441791
+      ],
+      [
+       -122.3992272,
+       38.4418068
+      ],
+      [
+       -122.3991372,
+       38.4417018
+      ],
+      [
+       -122.3991676,
+       38.4416818
+      ],
+      [
+       -122.3991585,
+       38.4416743
+      ],
+      [
+       -122.3992064,
+       38.4416476
+      ],
+      [
+       -122.399026,
+       38.4414475
+      ],
+      [
+       -122.3992437,
+       38.4413216
+      ],
+      [
+       -122.3991798,
+       38.4412566
+      ],
+      [
+       -122.3995391,
+       38.4410652
+      ],
+      [
+       -122.3996184,
+       38.4411453
+      ],
+      [
+       -122.3996258,
+       38.4411415
+      ],
+      [
+       -122.3997083,
+       38.4412337
+      ],
+      [
+       -122.3996721,
+       38.4412532
+      ],
+      [
+       -122.3997317,
+       38.4413316
+      ],
+      [
+       -122.399752,
+       38.4413287
+      ],
+      [
+       -122.3997855,
+       38.4413291
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171606",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171606 tagged building=yes. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 1.28
+  },
+  {
+   "name": "Winery parcel - landscaped grass 1",
+   "kind": "other",
+   "crop": null,
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3997324,
+       38.4411347
+      ],
+      [
+       -122.3996825,
+       38.4411436
+      ],
+      [
+       -122.3996422,
+       38.4411568
+      ],
+      [
+       -122.3996251,
+       38.4411401
+      ],
+      [
+       -122.3996192,
+       38.4411424
+      ],
+      [
+       -122.3993866,
+       38.4408986
+      ],
+      [
+       -122.3994404,
+       38.4408769
+      ],
+      [
+       -122.3995207,
+       38.4408523
+      ],
+      [
+       -122.3995974,
+       38.4408361
+      ],
+      [
+       -122.3996884,
+       38.440824
+      ],
+      [
+       -122.3997826,
+       38.4408235
+      ],
+      [
+       -122.3998635,
+       38.4408294
+      ],
+      [
+       -122.3999305,
+       38.4408398
+      ],
+      [
+       -122.4000173,
+       38.4408623
+      ],
+      [
+       -122.4000902,
+       38.4408915
+      ],
+      [
+       -122.4001647,
+       38.4409253
+      ],
+      [
+       -122.3999534,
+       38.4411787
+      ],
+      [
+       -122.3999104,
+       38.4411578
+      ],
+      [
+       -122.3998629,
+       38.4411434
+      ],
+      [
+       -122.3997968,
+       38.4411337
+      ],
+      [
+       -122.3997324,
+       38.4411347
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171619",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171619 tagged landuse=grass (landscaped ground). Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 0.43
+  },
+  {
+   "name": "Winery parcel - landscaped grass 2",
+   "kind": "other",
+   "crop": null,
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4004654,
+       38.4413725
+      ],
+      [
+       -122.4004647,
+       38.4414236
+      ],
+      [
+       -122.4004553,
+       38.4414828
+      ],
+      [
+       -122.4004423,
+       38.4415307
+      ],
+      [
+       -122.4004263,
+       38.4415713
+      ],
+      [
+       -122.4004018,
+       38.4416214
+      ],
+      [
+       -122.4003689,
+       38.4416699
+      ],
+      [
+       -122.4003231,
+       38.4417225
+      ],
+      [
+       -122.4002744,
+       38.4417706
+      ],
+      [
+       -122.4002273,
+       38.4418083
+      ],
+      [
+       -122.4001985,
+       38.4418271
+      ],
+      [
+       -122.400062,
+       38.441652
+      ],
+      [
+       -122.4000602,
+       38.4416495
+      ],
+      [
+       -122.4000644,
+       38.4416472
+      ],
+      [
+       -122.40003588958497,
+       38.441615285356306
+      ],
+      [
+       -122.4000226,
+       38.4415966
+      ],
+      [
+       -122.400029,
+       38.4415918
+      ],
+      [
+       -122.4000059,
+       38.4415634
+      ],
+      [
+       -122.4000317,
+       38.4415405
+      ],
+      [
+       -122.4000575,
+       38.4415059
+      ],
+      [
+       -122.4000767,
+       38.4414692
+      ],
+      [
+       -122.40009,
+       38.4414225
+      ],
+      [
+       -122.400091,
+       38.441371
+      ],
+      [
+       -122.4000815,
+       38.4413239
+      ],
+      [
+       -122.4004426,
+       38.4412416
+      ],
+      [
+       -122.4004521,
+       38.4412735
+      ],
+      [
+       -122.4004623,
+       38.4413196
+      ],
+      [
+       -122.4004654,
+       38.4413725
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171621",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171621 tagged landuse=grass (landscaped ground). Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 0.41
+  },
+  {
+   "name": "Winery parcel - vineyard block 1",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.39899,
+       38.4408624
+      ],
+      [
+       -122.3990305,
+       38.4408995
+      ],
+      [
+       -122.3987492,
+       38.4410609
+      ],
+      [
+       -122.3987256,
+       38.4410298
+      ],
+      [
+       -122.3985963,
+       38.4410947
+      ],
+      [
+       -122.3986588,
+       38.4411661
+      ],
+      [
+       -122.3986255,
+       38.4411842
+      ],
+      [
+       -122.3986335,
+       38.4411714
+      ],
+      [
+       -122.3982047,
+       38.4414086
+      ],
+      [
+       -122.3982071,
+       38.4414112
+      ],
+      [
+       -122.3982026,
+       38.4414136
+      ],
+      [
+       -122.398647,
+       38.4419119
+      ],
+      [
+       -122.3984586,
+       38.4420151
+      ],
+      [
+       -122.397863,
+       38.4413594
+      ],
+      [
+       -122.398979,
+       38.4407565
+      ],
+      [
+       -122.3990052,
+       38.4407916
+      ],
+      [
+       -122.39899,
+       38.4408624
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171608",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171608 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 0.87
+  },
+  {
+   "name": "Winery parcel - vineyard block 2",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.398015,
+       38.4403767
+      ],
+      [
+       -122.3981933,
+       38.4404085
+      ],
+      [
+       -122.3984493,
+       38.4402675
+      ],
+      [
+       -122.3985312,
+       38.4402682
+      ],
+      [
+       -122.3989562,
+       38.4407426
+      ],
+      [
+       -122.3978495,
+       38.4413395
+      ],
+      [
+       -122.3976442,
+       38.4411192
+      ],
+      [
+       -122.3976923,
+       38.4410894
+      ],
+      [
+       -122.3973518,
+       38.4407268
+      ],
+      [
+       -122.398015,
+       38.4403767
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171609",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171609 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 2.16
+  },
+  {
+   "name": "Winery parcel - vineyard block 3",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3975056,
+       38.4422937
+      ],
+      [
+       -122.3974025,
+       38.4421137
+      ],
+      [
+       -122.3972631,
+       38.441943
+      ],
+      [
+       -122.3970342,
+       38.4417557
+      ],
+      [
+       -122.3968382,
+       38.4416452
+      ],
+      [
+       -122.3967241,
+       38.441581
+      ],
+      [
+       -122.3973865,
+       38.441225
+      ],
+      [
+       -122.3973966,
+       38.4412383
+      ],
+      [
+       -122.3975859,
+       38.4411417
+      ],
+      [
+       -122.3983944,
+       38.4420442
+      ],
+      [
+       -122.3975994,
+       38.4424677
+      ],
+      [
+       -122.3975453,
+       38.4424102
+      ],
+      [
+       -122.3975056,
+       38.4422937
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171610",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171610 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 2.43
+  },
+  {
+   "name": "Winery parcel - vineyard block 4",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3997613,
+       38.4420561
+      ],
+      [
+       -122.3998864,
+       38.4420694
+      ],
+      [
+       -122.3999624,
+       38.4420482
+      ],
+      [
+       -122.4001778,
+       38.4419417
+      ],
+      [
+       -122.4002927,
+       38.44207
+      ],
+      [
+       -122.3984366,
+       38.4430791
+      ],
+      [
+       -122.3983369,
+       38.4430891
+      ],
+      [
+       -122.3979753,
+       38.4428839
+      ],
+      [
+       -122.397716,
+       38.4426034
+      ],
+      [
+       -122.3978148,
+       38.4425425
+      ],
+      [
+       -122.3977574,
+       38.4424657
+      ],
+      [
+       -122.3987154,
+       38.4419503
+      ],
+      [
+       -122.3990576,
+       38.4423407
+      ],
+      [
+       -122.3995814,
+       38.4420482
+      ],
+      [
+       -122.3996625,
+       38.442029
+      ],
+      [
+       -122.3997613,
+       38.4420561
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171611",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171611 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 3.18
+  },
+  {
+   "name": "Winery parcel - vineyard block 5",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3991623,
+       38.4432565
+      ],
+      [
+       -122.3989275,
+       38.4433848
+      ],
+      [
+       -122.3984932,
+       38.4432353
+      ],
+      [
+       -122.3984121,
+       38.443148
+      ],
+      [
+       -122.4003232,
+       38.4421223
+      ],
+      [
+       -122.400852,
+       38.4427099
+      ],
+      [
+       -122.3995037,
+       38.4434378
+      ],
+      [
+       -122.3993803,
+       38.4432962
+      ],
+      [
+       -122.3991623,
+       38.4432565
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171612",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171612 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 3.44
+  },
+  {
+   "name": "Winery parcel - vineyard block 6",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3994986,
+       38.4435079
+      ],
+      [
+       -122.4005555,
+       38.4429501
+      ],
+      [
+       -122.4005918,
+       38.4429905
+      ],
+      [
+       -122.4006205,
+       38.4429713
+      ],
+      [
+       -122.4005893,
+       38.4429296
+      ],
+      [
+       -122.4008909,
+       38.4427675
+      ],
+      [
+       -122.4012998,
+       38.4432247
+      ],
+      [
+       -122.4003907,
+       38.443719
+      ],
+      [
+       -122.3996059,
+       38.4436131
+      ],
+      [
+       -122.3994986,
+       38.4435079
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171613",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171613 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 1.96
+  },
+  {
+   "name": "Winery parcel - vineyard block 7",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4007143,
+       38.443809
+      ],
+      [
+       -122.4005318,
+       38.4437938
+      ],
+      [
+       -122.4004676,
+       38.4437263
+      ],
+      [
+       -122.4013311,
+       38.4432651
+      ],
+      [
+       -122.4016758,
+       38.4436403
+      ],
+      [
+       -122.4011173,
+       38.4440095
+      ],
+      [
+       -122.4011089,
+       38.444032
+      ],
+      [
+       -122.4009965,
+       38.4441087
+      ],
+      [
+       -122.4007143,
+       38.443809
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171614",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171614 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 1.13
+  },
+  {
+   "name": "Winery parcel - vineyard block 8",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4005707,
+       38.4417121
+      ],
+      [
+       -122.4006476,
+       38.4415599
+      ],
+      [
+       -122.4005589,
+       38.4415367
+      ],
+      [
+       -122.4005749,
+       38.4414202
+      ],
+      [
+       -122.4005699,
+       38.4413256
+      ],
+      [
+       -122.4005394,
+       38.4411814
+      ],
+      [
+       -122.4005462,
+       38.4411178
+      ],
+      [
+       -122.4005403,
+       38.4410397
+      ],
+      [
+       -122.4007964,
+       38.4409009
+      ],
+      [
+       -122.4010106,
+       38.441135
+      ],
+      [
+       -122.4010261,
+       38.4411734
+      ],
+      [
+       -122.4010548,
+       38.4413289
+      ],
+      [
+       -122.401048,
+       38.4415195
+      ],
+      [
+       -122.4023837,
+       38.4430527
+      ],
+      [
+       -122.4018143,
+       38.4435337
+      ],
+      [
+       -122.4017019,
+       38.4435913
+      ],
+      [
+       -122.4002775,
+       38.4419761
+      ],
+      [
+       -122.4003933,
+       38.4419033
+      ],
+      [
+       -122.4004381,
+       38.4418669
+      ],
+      [
+       -122.4005707,
+       38.4417121
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171615",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171615 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 5.18
+  },
+  {
+   "name": "Winery parcel - vineyard block 9",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4025354,
+       38.4429382
+      ],
+      [
+       -122.4024323,
+       38.4429859
+      ],
+      [
+       -122.4015425,
+       38.4419775
+      ],
+      [
+       -122.4017014,
+       38.4418902
+      ],
+      [
+       -122.4026063,
+       38.4428795
+      ],
+      [
+       -122.4025354,
+       38.4429382
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171616",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171616 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 0.61
+  },
+  {
+   "name": "Winery parcel - vineyard block 10",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4001521,
+       38.4408268
+      ],
+      [
+       -122.4000436,
+       38.4407845
+      ],
+      [
+       -122.399962,
+       38.4407636
+      ],
+      [
+       -122.3998624,
+       38.4407487
+      ],
+      [
+       -122.3998662,
+       38.4406763
+      ],
+      [
+       -122.3997035,
+       38.4406726
+      ],
+      [
+       -122.3995506,
+       38.4406908
+      ],
+      [
+       -122.3994556,
+       38.4407117
+      ],
+      [
+       -122.3993702,
+       38.4407358
+      ],
+      [
+       -122.3993867,
+       38.4407742
+      ],
+      [
+       -122.3992397,
+       38.4408533
+      ],
+      [
+       -122.3992131,
+       38.4408361
+      ],
+      [
+       -122.3992524,
+       38.4408166
+      ],
+      [
+       -122.3991932,
+       38.4407474
+      ],
+      [
+       -122.3991561,
+       38.4407683
+      ],
+      [
+       -122.3981132,
+       38.439604
+      ],
+      [
+       -122.3981904,
+       38.4395536
+      ],
+      [
+       -122.398143,
+       38.4395031
+      ],
+      [
+       -122.3980658,
+       38.4395423
+      ],
+      [
+       -122.3979865,
+       38.4394577
+      ],
+      [
+       -122.3988338,
+       38.4389979
+      ],
+      [
+       -122.4000505,
+       38.4403915
+      ],
+      [
+       -122.4003118,
+       38.4404607
+      ],
+      [
+       -122.4004554,
+       38.440528
+      ],
+      [
+       -122.400701,
+       38.4407966
+      ],
+      [
+       -122.4004499,
+       38.4409347
+      ],
+      [
+       -122.4003591,
+       38.4409052
+      ],
+      [
+       -122.4002734,
+       38.4408837
+      ],
+      [
+       -122.4001521,
+       38.4408268
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171622",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171622 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 4.85
+  },
+  {
+   "name": "Winery parcel - vineyard block 11",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-007-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3993003,
+       38.4433358
+      ],
+      [
+       -122.3991869,
+       38.443261
+      ],
+      [
+       -122.3993803,
+       38.4432962
+      ],
+      [
+       -122.3995037,
+       38.4434378
+      ],
+      [
+       -122.400852,
+       38.4427099
+      ],
+      [
+       -122.4003232,
+       38.4421223
+      ],
+      [
+       -122.3984121,
+       38.443148
+      ],
+      [
+       -122.3984932,
+       38.4432353
+      ],
+      [
+       -122.3989039,
+       38.4433767
+      ],
+      [
+       -122.3988823,
+       38.4433873
+      ],
+      [
+       -122.3986455,
+       38.4433094
+      ],
+      [
+       -122.3984906,
+       38.4432599
+      ],
+      [
+       -122.3978699,
+       38.4428116
+      ],
+      [
+       -122.3976962,
+       38.4426548
+      ],
+      [
+       -122.3976864,
+       38.442519
+      ],
+      [
+       -122.3975399,
+       38.4425329
+      ],
+      [
+       -122.3974549,
+       38.4424966
+      ],
+      [
+       -122.397326,
+       38.4423819
+      ],
+      [
+       -122.3972447,
+       38.4422709
+      ],
+      [
+       -122.3971287,
+       38.4421018
+      ],
+      [
+       -122.3970094,
+       38.4419839
+      ],
+      [
+       -122.3966999,
+       38.4417181
+      ],
+      [
+       -122.3966744,
+       38.4416636
+      ],
+      [
+       -122.3966812,
+       38.4416071
+      ],
+      [
+       -122.396699,
+       38.4415427
+      ],
+      [
+       -122.3967623,
+       38.4414853
+      ],
+      [
+       -122.3974786,
+       38.4411253
+      ],
+      [
+       -122.3976055,
+       38.4410605
+      ],
+      [
+       -122.3971299,
+       38.4405401
+      ],
+      [
+       -122.3971203,
+       38.4404543
+      ],
+      [
+       -122.3971473,
+       38.4404042
+      ],
+      [
+       -122.3972469,
+       38.4403323
+      ],
+      [
+       -122.3974399,
+       38.4405396
+      ],
+      [
+       -122.3975249,
+       38.4405552
+      ],
+      [
+       -122.3976163,
+       38.440532
+      ],
+      [
+       -122.3980797,
+       38.4402834
+      ],
+      [
+       -122.3981228,
+       38.4402919
+      ],
+      [
+       -122.3982296,
+       38.4402586
+      ],
+      [
+       -122.3983224,
+       38.4402052
+      ],
+      [
+       -122.3978241,
+       38.4396486
+      ],
+      [
+       -122.3976489,
+       38.4397457
+      ],
+      [
+       -122.3976734,
+       38.439773
+      ],
+      [
+       -122.3970592,
+       38.4401102
+      ],
+      [
+       -122.3969849,
+       38.4400222
+      ],
+      [
+       -122.397489,
+       38.4397237
+      ],
+      [
+       -122.3974886000236,
+       38.4396595037892
+      ],
+      [
+       -122.39749871147293,
+       38.43965407392563
+      ],
+      [
+       -122.3976101,
+       38.4395943
+      ],
+      [
+       -122.3977606,
+       38.4395225
+      ],
+      [
+       -122.3978515,
+       38.4395079
+      ],
+      [
+       -122.3979794,
+       38.4396219
+      ],
+      [
+       -122.3990132,
+       38.4407768
+      ],
+      [
+       -122.3990048,
+       38.4407936
+      ],
+      [
+       -122.3990052,
+       38.4407916
+      ],
+      [
+       -122.398979,
+       38.4407565
+      ],
+      [
+       -122.397863,
+       38.4413594
+      ],
+      [
+       -122.3984586,
+       38.4420151
+      ],
+      [
+       -122.398647,
+       38.4419119
+      ],
+      [
+       -122.3982026,
+       38.4414136
+      ],
+      [
+       -122.3982071,
+       38.4414112
+      ],
+      [
+       -122.3982047,
+       38.4414086
+      ],
+      [
+       -122.3990583,
+       38.4423115
+      ],
+      [
+       -122.3993211,
+       38.4421773
+      ],
+      [
+       -122.3996556,
+       38.4419998
+      ],
+      [
+       -122.3996833,
+       38.4419974
+      ],
+      [
+       -122.3997257,
+       38.4420169
+      ],
+      [
+       -122.3997916,
+       38.4420282
+      ],
+      [
+       -122.3998636,
+       38.4420236
+      ],
+      [
+       -122.3999446,
+       38.4420058
+      ],
+      [
+       -122.4001595,
+       38.4418977
+      ],
+      [
+       -122.4002108,
+       38.4419525
+      ],
+      [
+       -122.4003387,
+       38.4420864
+      ],
+      [
+       -122.400363,
+       38.4420731
+      ],
+      [
+       -122.4017019,
+       38.4435913
+      ],
+      [
+       -122.4018143,
+       38.4435337
+      ],
+      [
+       -122.4023837,
+       38.4430527
+      ],
+      [
+       -122.40115462235705,
+       38.44164188781001
+      ],
+      [
+       -122.4013679,
+       38.4415256
+      ],
+      [
+       -122.4017014,
+       38.4418902
+      ],
+      [
+       -122.4015425,
+       38.4419775
+      ],
+      [
+       -122.4024323,
+       38.4429859
+      ],
+      [
+       -122.4025354,
+       38.4429382
+      ],
+      [
+       -122.4026063,
+       38.4428795
+      ],
+      [
+       -122.4026305,
+       38.442906
+      ],
+      [
+       -122.4018745,
+       38.4435199
+      ],
+      [
+       -122.4017023,
+       38.4436349
+      ],
+      [
+       -122.4016117,
+       38.4436925
+      ],
+      [
+       -122.4014487,
+       38.4438003
+      ],
+      [
+       -122.4010684,
+       38.4440876
+      ],
+      [
+       -122.4009778,
+       38.4441452
+      ],
+      [
+       -122.4009141,
+       38.4441382
+      ],
+      [
+       -122.4008502,
+       38.4440812
+      ],
+      [
+       -122.4007771,
+       38.4440243
+      ],
+      [
+       -122.4007221,
+       38.4439458
+      ],
+      [
+       -122.4005486,
+       38.4438177
+      ],
+      [
+       -122.400421,
+       38.4437538
+      ],
+      [
+       -122.40032866102992,
+       38.44371062853347
+      ],
+      [
+       -122.4003907,
+       38.443719
+      ],
+      [
+       -122.4012998,
+       38.4432247
+      ],
+      [
+       -122.4008909,
+       38.4427675
+      ],
+      [
+       -122.4005893,
+       38.4429296
+      ],
+      [
+       -122.4006205,
+       38.4429713
+      ],
+      [
+       -122.4005918,
+       38.4429905
+      ],
+      [
+       -122.4005555,
+       38.4429501
+      ],
+      [
+       -122.3994986,
+       38.4435079
+      ],
+      [
+       -122.3996047,
+       38.443612
+      ],
+      [
+       -122.3995836,
+       38.4436065
+      ],
+      [
+       -122.3995017,
+       38.4435854
+      ],
+      [
+       -122.3993003,
+       38.4433358
+      ]
+     ],
+     [
+      [
+       -122.3983944,
+       38.4420442
+      ],
+      [
+       -122.3975859,
+       38.4411417
+      ],
+      [
+       -122.3973966,
+       38.4412383
+      ],
+      [
+       -122.3973865,
+       38.441225
+      ],
+      [
+       -122.3967241,
+       38.441581
+      ],
+      [
+       -122.3968382,
+       38.4416452
+      ],
+      [
+       -122.3970342,
+       38.4417557
+      ],
+      [
+       -122.3972631,
+       38.441943
+      ],
+      [
+       -122.3974025,
+       38.4421137
+      ],
+      [
+       -122.3975056,
+       38.4422937
+      ],
+      [
+       -122.3975453,
+       38.4424102
+      ],
+      [
+       -122.3975994,
+       38.4424677
+      ],
+      [
+       -122.3983944,
+       38.4420442
+      ]
+     ],
+     [
+      [
+       -122.3976442,
+       38.4411192
+      ],
+      [
+       -122.3978495,
+       38.4413395
+      ],
+      [
+       -122.3989562,
+       38.4407426
+      ],
+      [
+       -122.3985312,
+       38.4402682
+      ],
+      [
+       -122.3984493,
+       38.4402675
+      ],
+      [
+       -122.3981933,
+       38.4404085
+      ],
+      [
+       -122.398015,
+       38.4403767
+      ],
+      [
+       -122.3973518,
+       38.4407268
+      ],
+      [
+       -122.3976923,
+       38.4410894
+      ],
+      [
+       -122.3976442,
+       38.4411192
+      ]
+     ],
+     [
+      [
+       -122.4002927,
+       38.44207
+      ],
+      [
+       -122.4001778,
+       38.4419417
+      ],
+      [
+       -122.3999624,
+       38.4420482
+      ],
+      [
+       -122.3998864,
+       38.4420694
+      ],
+      [
+       -122.3997613,
+       38.4420561
+      ],
+      [
+       -122.3996625,
+       38.442029
+      ],
+      [
+       -122.3995814,
+       38.4420482
+      ],
+      [
+       -122.3990576,
+       38.4423407
+      ],
+      [
+       -122.3987154,
+       38.4419503
+      ],
+      [
+       -122.3977574,
+       38.4424657
+      ],
+      [
+       -122.3978148,
+       38.4425425
+      ],
+      [
+       -122.397716,
+       38.4426034
+      ],
+      [
+       -122.3979753,
+       38.4428839
+      ],
+      [
+       -122.3983369,
+       38.4430891
+      ],
+      [
+       -122.3984366,
+       38.4430791
+      ],
+      [
+       -122.4002927,
+       38.44207
+      ]
+     ],
+     [
+      [
+       -122.4005318,
+       38.4437938
+      ],
+      [
+       -122.4007143,
+       38.443809
+      ],
+      [
+       -122.4009965,
+       38.4441087
+      ],
+      [
+       -122.4011089,
+       38.444032
+      ],
+      [
+       -122.4011173,
+       38.4440095
+      ],
+      [
+       -122.4016758,
+       38.4436403
+      ],
+      [
+       -122.4013311,
+       38.4432651
+      ],
+      [
+       -122.4004676,
+       38.4437263
+      ],
+      [
+       -122.4005318,
+       38.4437938
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 69256: Vineyard in 2024 aerial classification (not covered by an OSM block); clipped to parcel 031-020-007-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is verified.",
+   "acres": 4.28
+  },
+  {
+   "name": "7848 parcel - vineyard block 1",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-009-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4011275,
+       38.4412628
+      ],
+      [
+       -122.4011144,
+       38.4411767
+      ],
+      [
+       -122.4010358,
+       38.4409835
+      ],
+      [
+       -122.4009336,
+       38.4408181
+      ],
+      [
+       -122.4020141,
+       38.4402345
+      ],
+      [
+       -122.4036075,
+       38.4420509
+      ],
+      [
+       -122.4026063,
+       38.4428795
+      ],
+      [
+       -122.4017014,
+       38.4418902
+      ],
+      [
+       -122.4021407,
+       38.4416487
+      ],
+      [
+       -122.4021181,
+       38.4416233
+      ],
+      [
+       -122.40167111582458,
+       38.44185709172307
+      ],
+      [
+       -122.4013679,
+       38.4415256
+      ],
+      [
+       -122.4011275,
+       38.4412628
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171616",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171616 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-009-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 7.94
+  },
+  {
+   "name": "7848 parcel - vineyard block 2",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-009-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4021677,
+       38.4382704
+      ],
+      [
+       -122.4021483,
+       38.4382751
+      ],
+      [
+       -122.4021685,
+       38.4383161
+      ],
+      [
+       -122.4031367,
+       38.4394199
+      ],
+      [
+       -122.4031798,
+       38.4394457
+      ],
+      [
+       -122.4019818,
+       38.4400968
+      ],
+      [
+       -122.4010854,
+       38.4390711
+      ],
+      [
+       -122.4021998,
+       38.4384683
+      ],
+      [
+       -122.4021719,
+       38.4384425
+      ],
+      [
+       -122.4010685,
+       38.4390427
+      ],
+      [
+       -122.4003268,
+       38.438191
+      ],
+      [
+       -122.4011775,
+       38.4377232
+      ],
+      [
+       -122.4012274,
+       38.4377543
+      ],
+      [
+       -122.4018306,
+       38.4384465
+      ],
+      [
+       -122.401845,
+       38.4384392
+      ],
+      [
+       -122.4012476,
+       38.437751
+      ],
+      [
+       -122.4011961,
+       38.4377192
+      ],
+      [
+       -122.4016785,
+       38.4374896
+      ],
+      [
+       -122.4017858,
+       38.4376021
+      ],
+      [
+       -122.4017275,
+       38.4376371
+      ],
+      [
+       -122.4017655,
+       38.4376828
+      ],
+      [
+       -122.401839,
+       38.4376444
+      ],
+      [
+       -122.401992,
+       38.4378178
+      ],
+      [
+       -122.4023654,
+       38.4376206
+      ],
+      [
+       -122.4026974,
+       38.4379912
+      ],
+      [
+       -122.4033234,
+       38.4376563
+      ],
+      [
+       -122.4042642,
+       38.4387636
+      ],
+      [
+       -122.4039678,
+       38.4389264
+      ],
+      [
+       -122.4040295,
+       38.4389895
+      ],
+      [
+       -122.4031959,
+       38.4394377
+      ],
+      [
+       -122.4031561,
+       38.4394146
+      ],
+      [
+       -122.4021846,
+       38.4383141
+      ],
+      [
+       -122.4021677,
+       38.4382704
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171617",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171617 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-009-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 13.36
+  },
+  {
+   "name": "7848 parcel - vineyard block 3",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-009-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4017387,
+       38.4374216
+      ],
+      [
+       -122.4026587,
+       38.4369306
+      ],
+      [
+       -122.40282136131252,
+       38.43711725560571
+      ],
+      [
+       -122.4022843,
+       38.4374161
+      ],
+      [
+       -122.40231399079364,
+       38.43744850514186
+      ],
+      [
+       -122.4022388,
+       38.4374905
+      ],
+      [
+       -122.4023393,
+       38.4375963
+      ],
+      [
+       -122.4020394,
+       38.4377538
+      ],
+      [
+       -122.4017387,
+       38.4374216
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171618",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171618 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-009-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 0.78
+  },
+  {
+   "name": "7848 parcel - vineyard block 4",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-009-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4003384,
+       38.4404001
+      ],
+      [
+       -122.3998324,
+       38.439847
+      ],
+      [
+       -122.400026,
+       38.4397449
+      ],
+      [
+       -122.4000052,
+       38.4397237
+      ],
+      [
+       -122.399812,
+       38.4398246
+      ],
+      [
+       -122.3989857,
+       38.4389213
+      ],
+      [
+       -122.4002586,
+       38.4382354
+      ],
+      [
+       -122.4019207,
+       38.4401309
+      ],
+      [
+       -122.4008477,
+       38.440715
+      ],
+      [
+       -122.4006918,
+       38.4405862
+      ],
+      [
+       -122.4005348,
+       38.4404844
+      ],
+      [
+       -122.400364,
+       38.440409
+      ],
+      [
+       -122.4003384,
+       38.4404001
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432171623",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432171623 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 031-020-009-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 8.21
+  },
+  {
+   "name": "7848 parcel - vineyard block 5",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "031-020-009-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4041135,
+       38.4391001
+      ],
+      [
+       -122.4041772,
+       38.439107
+      ],
+      [
+       -122.4041781,
+       38.4391072
+      ],
+      [
+       -122.4042318,
+       38.4391211
+      ],
+      [
+       -122.4042865,
+       38.4391423
+      ],
+      [
+       -122.4043771,
+       38.4390848
+      ],
+      [
+       -122.4044497,
+       38.4390631
+      ],
+      [
+       -122.4044861,
+       38.4390701
+      ],
+      [
+       -122.4045682,
+       38.4391271
+      ],
+      [
+       -122.4046321,
+       38.4391554
+      ],
+      [
+       -122.4052267,
+       38.4398112
+      ],
+      [
+       -122.4056841,
+       38.440303
+      ],
+      [
+       -122.4057118,
+       38.4403816
+      ],
+      [
+       -122.4056666,
+       38.4404104
+      ],
+      [
+       -122.4055489,
+       38.440518
+      ],
+      [
+       -122.4048431,
+       38.4410997
+      ],
+      [
+       -122.4041008,
+       38.4416744
+      ],
+      [
+       -122.4036602,
+       38.4420477
+      ],
+      [
+       -122.4026108,
+       38.4408485
+      ],
+      [
+       -122.4020358,
+       38.4402123
+      ],
+      [
+       -122.4030257,
+       38.4396759
+      ],
+      [
+       -122.4040591,
+       38.4391288
+      ],
+      [
+       -122.4041135,
+       38.4391001
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 74629: Vineyard in 2024 aerial classification (not covered by an OSM block); clipped to parcel 031-020-009-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 13.83
+  },
+  {
+   "name": "To Kalon west - buildings 1",
+   "kind": "buildings",
+   "crop": null,
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4133887,
+       38.4337254
+      ],
+      [
+       -122.4133579,
+       38.4336915
+      ],
+      [
+       -122.4133595,
+       38.4336906
+      ],
+      [
+       -122.41333952541706,
+       38.43367131760557
+      ],
+      [
+       -122.41273021786243,
+       38.43300119882614
+      ],
+      [
+       -122.4123148,
+       38.4325443
+      ],
+      [
+       -122.4124665,
+       38.4325437
+      ],
+      [
+       -122.412603,
+       38.4325671
+      ],
+      [
+       -122.4127066,
+       38.4326714
+      ],
+      [
+       -122.4127099,
+       38.4327654
+      ],
+      [
+       -122.4136453,
+       38.4337767
+      ],
+      [
+       -122.4130546,
+       38.4340957
+      ],
+      [
+       -122.4128128,
+       38.4341958
+      ],
+      [
+       -122.4127168,
+       38.4341917
+      ],
+      [
+       -122.412671,
+       38.4341897
+      ],
+      [
+       -122.41266790049909,
+       38.43413490882252
+      ],
+      [
+       -122.4127119,
+       38.4341881
+      ],
+      [
+       -122.4134236,
+       38.4337707
+      ],
+      [
+       -122.4133887,
+       38.4337254
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 71352: classed Vineyard in 1993, Non-agriculture since 2007/2010, change reason \"Residential\". Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 0.82
+  },
+  {
+   "name": "To Kalon west - vineyard block 1",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4207532,
+       38.4312161
+      ],
+      [
+       -122.4207454,
+       38.4312763
+      ],
+      [
+       -122.4205778,
+       38.4314631
+      ],
+      [
+       -122.4204614,
+       38.4315899
+      ],
+      [
+       -122.4203599,
+       38.4317323
+      ],
+      [
+       -122.4203253,
+       38.4320375
+      ],
+      [
+       -122.4203037,
+       38.4322551
+      ],
+      [
+       -122.42030499962378,
+       38.43238866133585
+      ],
+      [
+       -122.42015900410907,
+       38.43247143222241
+      ],
+      [
+       -122.4199053,
+       38.4326152
+      ],
+      [
+       -122.4189415,
+       38.4315371
+      ],
+      [
+       -122.4203465,
+       38.4307486
+      ],
+      [
+       -122.4204561,
+       38.4307957
+      ],
+      [
+       -122.4205638,
+       38.4308922
+      ],
+      [
+       -122.4207532,
+       38.4312161
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/43099862",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 43099862 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.11
+  },
+  {
+   "name": "To Kalon west - vineyard block 2",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.41428553266334,
+       38.43578818202704
+      ],
+      [
+       -122.4154726,
+       38.435135
+      ],
+      [
+       -122.416391,
+       38.4361607
+      ],
+      [
+       -122.4152213,
+       38.4368064
+      ],
+      [
+       -122.41428553266334,
+       38.43578818202704
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481418",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481418 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.33
+  },
+  {
+   "name": "To Kalon west - vineyard block 3",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.41693187529451,
+       38.434325613716005
+      ],
+      [
+       -122.4178632,
+       38.4353481
+      ],
+      [
+       -122.41645429847172,
+       38.436125798284834
+      ],
+      [
+       -122.4155392,
+       38.4350988
+      ],
+      [
+       -122.41693187529451,
+       38.434325613716005
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481419",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481419 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 5.15
+  },
+  {
+   "name": "To Kalon west - vineyard block 4",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4164895,
+       38.4336195
+      ],
+      [
+       -122.4154612,
+       38.4324839
+      ],
+      [
+       -122.415475,
+       38.4324165
+      ],
+      [
+       -122.4166172,
+       38.4322235
+      ],
+      [
+       -122.4168058,
+       38.4322299
+      ],
+      [
+       -122.4168461,
+       38.4322337
+      ],
+      [
+       -122.4174709,
+       38.4322646
+      ],
+      [
+       -122.4176082,
+       38.4322437
+      ],
+      [
+       -122.4188227,
+       38.4315717
+      ],
+      [
+       -122.4188685,
+       38.4315817
+      ],
+      [
+       -122.4192985,
+       38.4320469
+      ],
+      [
+       -122.4192677,
+       38.4321337
+      ],
+      [
+       -122.41925413433472,
+       38.43214108131788
+      ],
+      [
+       -122.4192459,
+       38.4321321
+      ],
+      [
+       -122.4165213,
+       38.4336331
+      ],
+      [
+       -122.4164895,
+       38.4336195
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481426",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481426 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 7.52
+  },
+  {
+   "name": "To Kalon west - vineyard block 5",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4156925,
+       38.4328541
+      ],
+      [
+       -122.4142461,
+       38.4336416
+      ],
+      [
+       -122.4141304,
+       38.4335205
+      ],
+      [
+       -122.4155725,
+       38.4327264
+      ],
+      [
+       -122.4156925,
+       38.4328541
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481427",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481427 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 0.65
+  },
+  {
+   "name": "To Kalon west - vineyard block 6",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4121678,
+       38.4347984
+      ],
+      [
+       -122.4120453,
+       38.4346608
+      ],
+      [
+       -122.4140687,
+       38.4335576
+      ],
+      [
+       -122.4141828,
+       38.4336827
+      ],
+      [
+       -122.4121678,
+       38.4347984
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481428",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481428 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 0.95
+  },
+  {
+   "name": "To Kalon west - vineyard block 7",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4154611,
+       38.4342776
+      ],
+      [
+       -122.4156326,
+       38.434183
+      ],
+      [
+       -122.4155769,
+       38.4341214
+      ],
+      [
+       -122.4154003,
+       38.4342121
+      ],
+      [
+       -122.4154189,
+       38.4342346
+      ],
+      [
+       -122.4149846,
+       38.4344775
+      ],
+      [
+       -122.4142783,
+       38.4336767
+      ],
+      [
+       -122.4157272,
+       38.4328872
+      ],
+      [
+       -122.41644149914231,
+       38.433677099051515
+      ],
+      [
+       -122.4163747,
+       38.4337139
+      ],
+      [
+       -122.4168793380527,
+       38.434267933930606
+      ],
+      [
+       -122.4154831,
+       38.4350327
+      ],
+      [
+       -122.4150024,
+       38.4345033
+      ],
+      [
+       -122.4154417,
+       38.4342631
+      ],
+      [
+       -122.4154611,
+       38.4342776
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481432",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481432 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 6.81
+  },
+  {
+   "name": "To Kalon west - vineyard block 8",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4133755,
+       38.4361366
+      ],
+      [
+       -122.4122099,
+       38.4348425
+      ],
+      [
+       -122.4122121,
+       38.4348183
+      ],
+      [
+       -122.4142125,
+       38.433722
+      ],
+      [
+       -122.4154181,
+       38.4350718
+      ],
+      [
+       -122.4136578,
+       38.4360379
+      ],
+      [
+       -122.4134472,
+       38.4361478
+      ],
+      [
+       -122.4133755,
+       38.4361366
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481433",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481433 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 9.69
+  },
+  {
+   "name": "To Kalon west - vineyard block 9",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4135593,
+       38.4324863
+      ],
+      [
+       -122.4138819,
+       38.4324469
+      ],
+      [
+       -122.4141682,
+       38.4324595
+      ],
+      [
+       -122.4153739,
+       38.4325036
+      ],
+      [
+       -122.4155133,
+       38.4326449
+      ],
+      [
+       -122.4155046,
+       38.4326891
+      ],
+      [
+       -122.4136914,
+       38.4336871
+      ],
+      [
+       -122.4128365,
+       38.4327668
+      ],
+      [
+       -122.4128492,
+       38.4327153
+      ],
+      [
+       -122.413033,
+       38.4326192
+      ],
+      [
+       -122.4135593,
+       38.4324863
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481434",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481434 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.42
+  },
+  {
+   "name": "To Kalon west - vineyard block 10",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.4115733,
+       38.4335611
+      ],
+      [
+       -122.4115521,
+       38.433538
+      ],
+      [
+       -122.4112184,
+       38.4337259
+      ],
+      [
+       -122.4107386,
+       38.4331919
+      ],
+      [
+       -122.4104538,
+       38.4328385
+      ],
+      [
+       -122.4105975,
+       38.4327485
+      ],
+      [
+       -122.4110038,
+       38.432679
+      ],
+      [
+       -122.4111407,
+       38.4326862
+      ],
+      [
+       -122.4112776,
+       38.4327279
+      ],
+      [
+       -122.4115285,
+       38.432906
+      ],
+      [
+       -122.4120008,
+       38.4334308
+      ],
+      [
+       -122.4122483,
+       38.4337134
+      ],
+      [
+       -122.4121723,
+       38.4337458
+      ],
+      [
+       -122.4123843,
+       38.4339741
+      ],
+      [
+       -122.4126462,
+       38.4342798
+      ],
+      [
+       -122.4120295,
+       38.4346193
+      ],
+      [
+       -122.4120016,
+       38.4346167
+      ],
+      [
+       -122.4112404,
+       38.4337451
+      ],
+      [
+       -122.4115733,
+       38.4335611
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1436481435",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1436481435 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.07
+  },
+  {
+   "name": "To Kalon west - vineyard block 11",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-280-068-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.41556888918704,
+       38.43272838831327
+      ],
+      [
+       -122.4141304,
+       38.4335205
+      ],
+      [
+       -122.4142461,
+       38.4336416
+      ],
+      [
+       -122.41568770825042,
+       38.43285670889297
+      ],
+      [
+       -122.4157197582391,
+       38.4328912549867
+      ],
+      [
+       -122.4142783,
+       38.4336767
+      ],
+      [
+       -122.4149846,
+       38.4344775
+      ],
+      [
+       -122.4154189,
+       38.4342346
+      ],
+      [
+       -122.4154003,
+       38.4342121
+      ],
+      [
+       -122.4155769,
+       38.4341214
+      ],
+      [
+       -122.4156326,
+       38.434183
+      ],
+      [
+       -122.4154611,
+       38.4342776
+      ],
+      [
+       -122.4154417,
+       38.4342631
+      ],
+      [
+       -122.4150024,
+       38.4345033
+      ],
+      [
+       -122.4154831,
+       38.4350327
+      ],
+      [
+       -122.4168793380527,
+       38.434267933930606
+      ],
+      [
+       -122.41693187529451,
+       38.434325613716005
+      ],
+      [
+       -122.4155392,
+       38.4350988
+      ],
+      [
+       -122.41645427655004,
+       38.43612577368254
+      ],
+      [
+       -122.416391,
+       38.4361607
+      ],
+      [
+       -122.4154726,
+       38.435135
+      ],
+      [
+       -122.41428553266334,
+       38.43578818202704
+      ],
+      [
+       -122.4142339,
+       38.435732
+      ],
+      [
+       -122.41420157165723,
+       38.43574986862051
+      ],
+      [
+       -122.4141988,
+       38.4357468
+      ],
+      [
+       -122.41396754674703,
+       38.43587631781152
+      ],
+      [
+       -122.4134214177317,
+       38.43616127257724
+      ],
+      [
+       -122.4133768,
+       38.4361464
+      ],
+      [
+       -122.4131937070017,
+       38.43595100897655
+      ],
+      [
+       -122.4119110243234,
+       38.43455006867569
+      ],
+      [
+       -122.4104,
+       38.432839
+      ],
+      [
+       -122.4104674,
+       38.4327473
+      ],
+      [
+       -122.4105037,
+       38.4327317
+      ],
+      [
+       -122.4105931,
+       38.4326934
+      ],
+      [
+       -122.4107677,
+       38.4326928
+      ],
+      [
+       -122.4109614,
+       38.432654
+      ],
+      [
+       -122.4111651,
+       38.4326685
+      ],
+      [
+       -122.411282,
+       38.432727
+      ],
+      [
+       -122.4113013,
+       38.4327367
+      ],
+      [
+       -122.4114668,
+       38.4328505
+      ],
+      [
+       -122.4114950787152,
+       38.43288227608281
+      ],
+      [
+       -122.4112776,
+       38.4327279
+      ],
+      [
+       -122.4111407,
+       38.4326862
+      ],
+      [
+       -122.4110038,
+       38.432679
+      ],
+      [
+       -122.4105975,
+       38.4327485
+      ],
+      [
+       -122.4104538,
+       38.4328385
+      ],
+      [
+       -122.4107386,
+       38.4331919
+      ],
+      [
+       -122.4112184,
+       38.4337259
+      ],
+      [
+       -122.4115521,
+       38.433538
+      ],
+      [
+       -122.4115733,
+       38.4335611
+      ],
+      [
+       -122.4112404,
+       38.4337451
+      ],
+      [
+       -122.4120016,
+       38.4346167
+      ],
+      [
+       -122.4120295,
+       38.4346193
+      ],
+      [
+       -122.4126462,
+       38.4342798
+      ],
+      [
+       -122.4123843,
+       38.4339741
+      ],
+      [
+       -122.4121723,
+       38.4337458
+      ],
+      [
+       -122.4122393,
+       38.4337173
+      ],
+      [
+       -122.4125307,
+       38.4340442
+      ],
+      [
+       -122.4126479,
+       38.4341887
+      ],
+      [
+       -122.412671,
+       38.4341897
+      ],
+      [
+       -122.4127168,
+       38.4341917
+      ],
+      [
+       -122.4128128,
+       38.4341958
+      ],
+      [
+       -122.4130546,
+       38.4340957
+      ],
+      [
+       -122.4136453,
+       38.4337767
+      ],
+      [
+       -122.4137796,
+       38.4337041
+      ],
+      [
+       -122.4137394,
+       38.4336607
+      ],
+      [
+       -122.4155046,
+       38.4326891
+      ],
+      [
+       -122.41550950093279,
+       38.43266420100816
+      ],
+      [
+       -122.41556888918704,
+       38.43272838831327
+      ]
+     ],
+     [
+      [
+       -122.4141828,
+       38.4336827
+      ],
+      [
+       -122.4140687,
+       38.4335576
+      ],
+      [
+       -122.4120453,
+       38.4346608
+      ],
+      [
+       -122.4121678,
+       38.4347984
+      ],
+      [
+       -122.4141828,
+       38.4336827
+      ]
+     ],
+     [
+      [
+       -122.4154181,
+       38.4350718
+      ],
+      [
+       -122.4142125,
+       38.433722
+      ],
+      [
+       -122.4122121,
+       38.4348183
+      ],
+      [
+       -122.4122099,
+       38.4348425
+      ],
+      [
+       -122.4133755,
+       38.4361366
+      ],
+      [
+       -122.4134472,
+       38.4361478
+      ],
+      [
+       -122.4136578,
+       38.4360379
+      ],
+      [
+       -122.4154181,
+       38.4350718
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 74025: Vineyard in 2024 aerial classification (not covered by an OSM block); clipped to parcel 027-280-068-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 2.62
+  },
+  {
+   "name": "To Kalon south - vineyard block 1",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3949189,
+       38.4215526
+      ],
+      [
+       -122.3946862,
+       38.4217376
+      ],
+      [
+       -122.3945085,
+       38.421591
+      ],
+      [
+       -122.3942993,
+       38.4213588
+      ],
+      [
+       -122.3946554,
+       38.4210767
+      ],
+      [
+       -122.3950362,
+       38.421415
+      ],
+      [
+       -122.3948887,
+       38.421518
+      ],
+      [
+       -122.3949189,
+       38.4215526
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152384",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152384 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 0.6
+  },
+  {
+   "name": "To Kalon south - vineyard block 2",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3954097,
+       38.4223286
+      ],
+      [
+       -122.3952475,
+       38.4222
+      ],
+      [
+       -122.3947138,
+       38.4217653
+      ],
+      [
+       -122.394711,
+       38.4217465
+      ],
+      [
+       -122.394947,
+       38.4215747
+      ],
+      [
+       -122.3956491,
+       38.4221415
+      ],
+      [
+       -122.3954097,
+       38.4223286
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152385",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152385 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 0.64
+  },
+  {
+   "name": "To Kalon south - vineyard block 3",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3965242,
+       38.4222971
+      ],
+      [
+       -122.3964424,
+       38.4222293
+      ],
+      [
+       -122.3963592,
+       38.4222839
+      ],
+      [
+       -122.3964451,
+       38.4223548
+      ],
+      [
+       -122.396201,
+       38.4225476
+      ],
+      [
+       -122.3957115,
+       38.4221358
+      ],
+      [
+       -122.3974737,
+       38.4207499
+      ],
+      [
+       -122.3979732,
+       38.4211555
+      ],
+      [
+       -122.3965242,
+       38.4222971
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152387",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152387 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 3.36
+  },
+  {
+   "name": "To Kalon south - vineyard block 4",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.395682,
+       38.42212
+      ],
+      [
+       -122.3949752,
+       38.4215505
+      ],
+      [
+       -122.3967549,
+       38.4201846
+      ],
+      [
+       -122.3974422,
+       38.4207263
+      ],
+      [
+       -122.395682,
+       38.42212
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152388",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152388 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.66
+  },
+  {
+   "name": "To Kalon south - vineyard block 5",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3971914,
+       38.4218726
+      ],
+      [
+       -122.3984564,
+       38.4228537
+      ],
+      [
+       -122.3976424,
+       38.4234862
+      ],
+      [
+       -122.3963854,
+       38.4225067
+      ],
+      [
+       -122.3971914,
+       38.4218726
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152389",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152389 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 3.81
+  },
+  {
+   "name": "To Kalon south - vineyard block 6",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3984839,
+       38.4228237
+      ],
+      [
+       -122.3972387,
+       38.4218455
+      ],
+      [
+       -122.398028,
+       38.4212167
+      ],
+      [
+       -122.3992725,
+       38.4222001
+      ],
+      [
+       -122.3984839,
+       38.4228237
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152390",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152390 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 3.72
+  },
+  {
+   "name": "To Kalon south - vineyard block 7",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3969952,
+       38.4239967
+      ],
+      [
+       -122.3969739,
+       38.4239825
+      ],
+      [
+       -122.39688011999641,
+       38.424054184714905
+      ],
+      [
+       -122.3968535,
+       38.4240332
+      ],
+      [
+       -122.3968288,
+       38.4240527
+      ],
+      [
+       -122.396855,
+       38.4240733
+      ],
+      [
+       -122.3968036,
+       38.4241126
+      ],
+      [
+       -122.3968206,
+       38.4241276
+      ],
+      [
+       -122.3966173,
+       38.4242894
+      ],
+      [
+       -122.3953624,
+       38.4233187
+      ],
+      [
+       -122.3963236,
+       38.4225656
+      ],
+      [
+       -122.3975689,
+       38.4235413
+      ],
+      [
+       -122.3969952,
+       38.4239967
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152391",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152391 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.47
+  },
+  {
+   "name": "To Kalon south - vineyard block 8",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3953198,
+       38.423342
+      ],
+      [
+       -122.396579,
+       38.4243186
+      ],
+      [
+       -122.3956349,
+       38.4250582
+      ],
+      [
+       -122.394381,
+       38.4240725
+      ],
+      [
+       -122.3953198,
+       38.423342
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152392",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152392 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 4.42
+  },
+  {
+   "name": "To Kalon south - vineyard block 9",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3975661,
+       38.4206747
+      ],
+      [
+       -122.4009818,
+       38.4180025
+      ],
+      [
+       -122.4010469,
+       38.4180488
+      ],
+      [
+       -122.40155159189335,
+       38.41857319157692
+      ],
+      [
+       -122.4015422,
+       38.4185805
+      ],
+      [
+       -122.4012426,
+       38.418814
+      ],
+      [
+       -122.40113144422948,
+       38.418904873715334
+      ],
+      [
+       -122.3982057,
+       38.4212082
+      ],
+      [
+       -122.398182,
+       38.4212174
+      ],
+      [
+       -122.3981592,
+       38.4212062
+      ],
+      [
+       -122.3975484,
+       38.4207124
+      ],
+      [
+       -122.3975661,
+       38.4206747
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152393",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152393 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 8.4
+  },
+  {
+   "name": "To Kalon south - vineyard block 10",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3999773,
+       38.4187366
+      ],
+      [
+       -122.3981322,
+       38.4201888
+      ],
+      [
+       -122.3980232,
+       38.4201114
+      ],
+      [
+       -122.3980359,
+       38.4200988
+      ],
+      [
+       -122.3979632,
+       38.4200353
+      ],
+      [
+       -122.3979159,
+       38.4200763
+      ],
+      [
+       -122.3980984,
+       38.4202179
+      ],
+      [
+       -122.3975146,
+       38.420678
+      ],
+      [
+       -122.3968556,
+       38.4201518
+      ],
+      [
+       -122.4003812,
+       38.4173836
+      ],
+      [
+       -122.4004842,
+       38.4174683
+      ],
+      [
+       -122.4009616,
+       38.4179601
+      ],
+      [
+       -122.4000162,
+       38.4187015
+      ],
+      [
+       -122.3998016,
+       38.4185221
+      ],
+      [
+       -122.3997543,
+       38.4185559
+      ],
+      [
+       -122.3999773,
+       38.4187366
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152394",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152394 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 8.62
+  },
+  {
+   "name": "To Kalon south - vineyard block 11",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3998427,
+       38.4168376
+      ],
+      [
+       -122.400017,
+       38.4169763
+      ],
+      [
+       -122.400357,
+       38.4173309
+      ],
+      [
+       -122.4003483,
+       38.4173614
+      ],
+      [
+       -122.3972167,
+       38.4198242
+      ],
+      [
+       -122.3966836,
+       38.4193981
+      ],
+      [
+       -122.3997548,
+       38.416815
+      ],
+      [
+       -122.3998427,
+       38.4168376
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152395",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152395 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 7.1
+  },
+  {
+   "name": "To Kalon south - vineyard block 12",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.396125,
+       38.4198437
+      ],
+      [
+       -122.3962176400418,
+       38.4197810209241
+      ],
+      [
+       -122.3962442,
+       38.4197949
+      ],
+      [
+       -122.3966888,
+       38.420159
+      ],
+      [
+       -122.3957909,
+       38.4208672
+      ],
+      [
+       -122.39560273260885,
+       38.42071818421041
+      ],
+      [
+       -122.3954338698214,
+       38.42056691482097
+      ],
+      [
+       -122.3953132,
+       38.4204588
+      ],
+      [
+       -122.3960529,
+       38.4198449
+      ],
+      [
+       -122.396125,
+       38.4198437
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap (via Overpass API)",
+   "source_url": "https://www.openstreetmap.org/way/1432152396",
+   "licence": "ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ ; attribution: (c) OpenStreetMap contributors",
+   "confidence": "estimated",
+   "why": "OpenStreetMap way 1432152396 tagged landuse=vineyard, crop=grape; clipped to assessor parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 1.71
+  },
+  {
+   "name": "To Kalon south - vineyard block 13",
+   "kind": "vineyard",
+   "crop": "grape (wine)",
+   "parcel_apn": "027-480-024-000",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.3959751,
+       38.4228138
+      ],
+      [
+       -122.3961834,
+       38.4226611
+      ],
+      [
+       -122.3968783,
+       38.4220866
+      ],
+      [
+       -122.3977356,
+       38.4214268
+      ],
+      [
+       -122.3979895,
+       38.4212167
+      ],
+      [
+       -122.39800929835619,
+       38.42123159876299
+      ],
+      [
+       -122.3972387,
+       38.4218455
+      ],
+      [
+       -122.3984839,
+       38.4228237
+      ],
+      [
+       -122.3992695,
+       38.4222025
+      ],
+      [
+       -122.3992738,
+       38.422208
+      ],
+      [
+       -122.3989842,
+       38.4224378
+      ],
+      [
+       -122.3984509,
+       38.4228494
+      ],
+      [
+       -122.3971914,
+       38.4218726
+      ],
+      [
+       -122.3963854,
+       38.4225067
+      ],
+      [
+       -122.3976340791405,
+       38.42347971608443
+      ],
+      [
+       -122.3975843,
+       38.4235181
+      ],
+      [
+       -122.39756211751192,
+       38.42353598588002
+      ],
+      [
+       -122.3963236,
+       38.4225656
+      ],
+      [
+       -122.3953624,
+       38.4233187
+      ],
+      [
+       -122.3966173,
+       38.4242894
+      ],
+      [
+       -122.3968206,
+       38.4241276
+      ],
+      [
+       -122.3968036,
+       38.4241126
+      ],
+      [
+       -122.396855,
+       38.4240733
+      ],
+      [
+       -122.3968733,
+       38.4240877
+      ],
+      [
+       -122.39637161091939,
+       38.42448970396465
+      ],
+      [
+       -122.3956562,
+       38.4250518
+      ],
+      [
+       -122.3955896,
+       38.4251088
+      ],
+      [
+       -122.3954928,
+       38.4250281
+      ],
+      [
+       -122.3951358,
+       38.4247128
+      ],
+      [
+       -122.39454,
+       38.4242233
+      ],
+      [
+       -122.3943234,
+       38.4240529
+      ],
+      [
+       -122.394368,
+       38.4240097
+      ],
+      [
+       -122.3954205,
+       38.4232205
+      ],
+      [
+       -122.3957759,
+       38.4229598
+      ],
+      [
+       -122.3959751,
+       38.4228138
+      ]
+     ],
+     [
+      [
+       -122.3953198,
+       38.423342
+      ],
+      [
+       -122.394381,
+       38.4240725
+      ],
+      [
+       -122.3956349,
+       38.4250582
+      ],
+      [
+       -122.396579,
+       38.4243186
+      ],
+      [
+       -122.3953198,
+       38.423342
+      ]
+     ]
+    ]
+   },
+   "source": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "source_url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "licence": "Open Data Commons PDDL 1.0, https://opendatacommons.org/licenses/pddl/1.0/ (stated on ArcGIS item 3f2016f30ff9437781822e88421d6b40)",
+   "confidence": "estimated",
+   "why": "Napa County Agriculture layer OBJECTID 74043: Vineyard in 2024 aerial classification (not covered by an OSM block); clipped to parcel 027-480-024-000. Zone outline is from the cited land-use source, so it is estimated; the parcel it sits in is estimated.",
+   "acres": 1.18
+  }
+ ],
+ "mapped_acres": 216.6,
+ "zone_acres": 182.0,
+ "acreage_note": "Mapped 216.6 ac across four assessor parcels (EPSG:6933 equal-area) against 170 ac published (100 ac To Kalon + 70 ac Ballestra/River). Only the winery parcel (49.4 ac) is verified; the other three (167.2 ac) are estimated from a shared agricultural-permit number and acreage match. Zones total 182.0 ac, of which 177.2 ac is mapped vineyard. The 170 ac published figure most likely means planted vineyard; whole parcels also hold roads, avenues, winery grounds and edges, and the To Kalon parcels may include ground farmed under another permit. Nothing was resized to match.",
+ "missing": [
+  "Owner names are not in the public parcel layer (and must not be copied), so only the winery parcel is tied to Opus One, by its published address. The other three parcels are inferred, not confirmed.",
+  "Which parcel is \"Ballestra\" and which is \"River\" cannot be told from public data; both names are published by the winery but no public map was found.",
+  "No published Opus One estate map with block boundaries was found; vineyard block zones come from OpenStreetMap block polygons and the Napa County agriculture layer, not from the estate.",
+  "Permit field 7B-3 (22.8 ac, mostly in APN 031-080-028) shares the same permit number but is left out: the winery names four parcels and the other four already match the published 100 + 70 ac.",
+  "About 34.6 ac of the parcels (winery-parcel lawn/roads/edges, avenues and margins) has no evidenced land-use polygon and is left unzoned rather than guessed.",
+  "Grape variety per block is not published in an open dataset; crop is recorded as wine grape only."
+ ],
+ "sources_tried": [
+  {
+   "name": "Opus One website (estate and winemaking pages)",
+   "url": "https://www.opusonewinery.com/estate/winemaking/",
+   "result": "used"
+  },
+  {
+   "name": "Napa County Public Parcels (Assessor parcel fabric)",
+   "url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Napa_County_Public_Parcels/FeatureServer/1",
+   "result": "used"
+  },
+  {
+   "name": "Napa County Agriculture (agricultural use over time, 2024 aerials)",
+   "url": "https://services1.arcgis.com/Ko5rxt00spOfjMqj/arcgis/rest/services/Agriculture_Public/FeatureServer/0",
+   "result": "used"
+  },
+  {
+   "name": "Napa County CalAgPermits Field Boundaries (Ag_Field_Public)",
+   "url": "https://gis.napacounty.gov/arcgis/rest/services/Hosted/Ag_Field_Public/FeatureServer/0",
+   "result": "licence unclear"
+  },
+  {
+   "name": "OpenStreetMap landuse=vineyard, buildings, grass and named features via Overpass (maps.mail.ru mirror)",
+   "url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "result": "used"
+  },
+  {
+   "name": "OpenStreetMap named search for \"Opus\", \"Kalon\", \"Ballestra\"",
+   "url": "https://overpass-api.de/api/interpreter",
+   "result": "empty"
+  },
+  {
+   "name": "Overpass main and private.coffee instances",
+   "url": "https://overpass-api.de/api/interpreter",
+   "result": "refused"
+  },
+  {
+   "name": "Napa County GIS guessed hosts gis.napa.ca.gov / gis.countyofnapa.org",
+   "url": "https://gis.napa.ca.gov/arcgis/rest/services",
+   "result": "empty"
+  }
+ ],
+ "notes": "CalAgPermits field boundaries were used only as evidence to pick parcels (no geometry copied); that layer is marked \"Open Data\" without a named licence. Parcel and agriculture layers are PDDL. No owner names, mailing addresses or personal data were copied. Geometry repair 2026-12-21 (after review): zone 'To Kalon west - vineyard block 11' (Napa agriculture OBJECTID 74025) was a self-intersecting ring; it was repaired with shapely make_valid. All zones were then clipped to the parcel union and each zone had earlier zones subtracted, removing sliver overlaps (about 0.2 m2 each) and sliver overhangs past parcel edges (under 0.7 m2 each). The total change is about 4 m2 and the acreage is unchanged at one decimal. All 46 zones are now valid single Polygons with closed rings. Remaining zone-to-zone or zone-to-parcel overlap is 0 m2 apart from floating-point noise below 1e-6 m2. Parcel geometry is unchanged. OSM-derived zones now link to their own way (https://www.openstreetmap.org/way/<id>)."
+}

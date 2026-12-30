@@ -138,13 +138,18 @@ export async function createUpload(req, res, jobId) {
   // Look up job + tech's last-known position INSIDE withTenantConn so RLS
   // engages. Compute distance + spoofing flag before INSERT.
   const phase1 = await withTenantConn(req, async (client) => {
+    // TENANT-ISO: RLS is inert (the API's Postgres role holds BYPASSRLS), so a
+    // bare `WHERE id = $1` let any technician (a) file an upload row against
+    // ANOTHER tenant's job and (b) read back `distance_m` from the strict-mode
+    // 422, which trilaterates the victim job's coordinates in three probes. It
+    // also copied the victim job's `classification` onto the attacker's row.
     const jres = await client.query(
       `SELECT id, geofence_radius_m, classification,
               ST_Y(location::geometry) AS job_lat,
               ST_X(location::geometry) AS job_lon,
               location IS NOT NULL AS has_location
-         FROM field.job WHERE id = $1`,
-      [jobId],
+         FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [jobId, req.tenant.id],
     );
     if (jres.rows.length === 0) return { kind: 'not_found' };
     const job = jres.rows[0];
@@ -305,9 +310,9 @@ export async function listForJob(req, res, jobId) {
               gps_verified, gps_verification_mode, gps_distance_from_job_m,
               classification, created_at
          FROM field.upload
-        WHERE job_id = $1
+        WHERE job_id = $1 AND tenant_id = $2
         ORDER BY created_at DESC
-        LIMIT 500`, [jobId]);
+        LIMIT 500`, [jobId, req.tenant.id]);
     return r.rows;
   });
   // Attach short-lived signed URLs (1h). Errors degrade gracefully — the
@@ -325,9 +330,13 @@ export async function signedUrl(req, res, uploadId) {
   if (!requirePermission(req, res, 'field.upload.read')) return;
   if (!UUID_RE.test(uploadId)) return badReq(res, 'invalid_upload_id');
   const row = await withTenantConn(req, async (client) => {
+    // TENANT-ISO: RLS is inert (the API's Postgres role holds BYPASSRLS), so a
+    // bare `WHERE id = $1` minted a live presigned URL to ANOTHER tenant's
+    // object-store bytes — photographs, not just metadata.
     const r = await client.query(
       `SELECT id, storage_bucket, storage_key
-         FROM field.upload WHERE id = $1`, [uploadId]);
+         FROM field.upload WHERE id = $1 AND tenant_id = $2`,
+      [uploadId, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);

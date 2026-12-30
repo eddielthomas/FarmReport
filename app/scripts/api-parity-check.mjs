@@ -15,10 +15,12 @@
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localUrl, assertFarmServer, orExit } from './lib/safety.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HARVEST = join(here, '..', 'src', 'data', 'harvest');
-const API = process.env.API_BASE ?? 'http://localhost:5180';
+// This machine only, and only a server that answers as Report.Farm (docs/core/scripts-safety.md).
+const API = orExit('api-parity-check', () => localUrl(process.env.API_BASE ?? 'http://localhost:5180'));
 const SUB = process.env.SUB_PROJECT_ID ?? '676251';
 
 // Order-insensitive deep equality (arrays of objects compared by sorted key).
@@ -100,6 +102,7 @@ const checks = [
 ];
 
 async function main() {
+  await orExit('api-parity-check', () => assertFarmServer(`${API.replace(/\/+$/, '')}/api/v1`));
   console.log(`api-parity-check  api=${API}  sub=${SUB}`);
   let failed = 0;
   for (const c of checks) {

@@ -12,7 +12,8 @@
 //   as a NON-bypass role. This script creates `rwr_rls_test` idempotently (via
 //   the admin/superuser pool), grants it read access, then connects AS that role
 //   to run every assertion. Without this, the sweep would be a meaningless
-//   false-PASS.
+//   false-PASS. The role gets a random password per run and is set NOLOGIN
+//   when the run ends.
 //
 // Assertions:
 //   (1) Cross-tenant isolation (ALL sweep tables): with GUC=tenantA, every
@@ -32,17 +33,17 @@
 // =============================================================================
 
 import pg from 'pg';
+import { randomBytes } from 'node:crypto';
+import { farmDbConfig, orExit } from './lib/safety.mjs';
 
-const cfg = {
-  host:     process.env.PGHOST     ?? 'localhost',
-  port:     Number(process.env.PGPORT ?? 5434),
-  user:     process.env.PGUSER     ?? 'rwr',
-  password: process.env.PGPASSWORD ?? 'rwr',
-  database: process.env.PGDATABASE ?? 'rwr',
-};
+// No defaults, only a Report.Farm database, on this machine (docs/core/scripts-safety.md).
+const cfg = orExit('qa-rls', () => farmDbConfig());
 
+// The test role gets a fresh random password on every run and loses its login when the
+// run ends (lockTestRole), so it can never be used to read customers' rows afterwards.
 const TEST_ROLE = 'rwr_rls_test';
-const TEST_PASS = process.env.RWR_RLS_TEST_PASSWORD ?? 'rls_test';
+const TEST_PASS = randomBytes(24).toString('hex');
+let roleTouched = false;
 
 // Representative sweep set. `pure` = pure tenant-iso policy (converged to
 // rwr.tenant_id, denies-by-default on unset GUC). Non-pure = clearance-combined
@@ -114,7 +115,7 @@ async function main() {
   if (tenants.length < 2) {
     console.error(red('FAIL'), `need >=2 tenants for an isolation sweep; found ${tenants.length}`);
     await admin.end();
-    process.exit(1);
+    return 1;
   }
   const [A, B] = tenants;
   console.log(bold('RLS isolation sweep'));
@@ -122,15 +123,11 @@ async function main() {
   console.log(dim(`  tenant B = ${B.slug} (${B.id})`));
 
   // ---- ensure a NON-bypass test role exists --------------------------------
-  await admin.query(`DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${TEST_ROLE}') THEN
-      EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS',
-                     '${TEST_ROLE}', '${TEST_PASS}');
-    ELSE
-      EXECUTE format('ALTER ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS',
-                     '${TEST_ROLE}', '${TEST_PASS}');
-    END IF;
-  END $$;`);
+  // The password is random hex, and is still escaped rather than pasted in raw.
+  const pass = pg.escapeLiteral(TEST_PASS);
+  const { rows: exists } = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [TEST_ROLE]);
+  roleTouched = true;
+  await admin.query(`${exists.length ? 'ALTER' : 'CREATE'} ROLE ${TEST_ROLE} LOGIN PASSWORD ${pass} NOSUPERUSER NOBYPASSRLS`);
   // Read access on the schemas the sweep + RLS policies touch.
   for (const sch of ['sales', 'ops', 'reports', 'iam', 'farm']) {
     await admin.query(`GRANT USAGE ON SCHEMA ${sch} TO ${TEST_ROLE}`);
@@ -146,7 +143,7 @@ async function main() {
   if (who[0].rolbypassrls || who[0].rolsuper) {
     console.error(red('FAIL'), 'test role unexpectedly bypasses RLS — sweep would be invalid');
     await admin.end();
-    process.exit(1);
+    return 1;
   }
   await admin.end();
 
@@ -228,15 +225,34 @@ async function main() {
   console.log('');
   if (failures.length === 0) {
     console.log(bold(green('qa:rls PASS — no cross-tenant leak; FORCE RLS denies pure-iso tables by default')));
-    process.exit(0);
+    return 0;
   } else {
     console.log(bold(red(`qa:rls FAIL — ${failures.length} leak(s)/violation(s):`)));
     for (const f of failures) console.log(red('  - ' + f));
-    process.exit(1);
+    return 1;
   }
 }
 
-main().catch((err) => {
+// Take the test role's login away again, whatever happened during the run.
+async function lockTestRole() {
+  if (!roleTouched) return;
+  const admin = new pg.Pool({ ...cfg, max: 1 });
+  try {
+    await admin.query(`ALTER ROLE ${TEST_ROLE} NOLOGIN PASSWORD NULL`);
+  } catch (err) {
+    console.error(red('qa:rls WARNING'), `could not lock ${TEST_ROLE} (${err?.message ?? err}). Run: ALTER ROLE ${TEST_ROLE} NOLOGIN PASSWORD NULL`);
+  } finally {
+    await admin.end().catch(() => {});
+  }
+}
+
+let code = 2;
+try {
+  code = await main();
+} catch (err) {
   console.error(red('qa:rls ERROR'), err?.message ?? err);
-  process.exit(2);
-});
+  code = 2;
+} finally {
+  await lockTestRole();
+}
+process.exit(code);

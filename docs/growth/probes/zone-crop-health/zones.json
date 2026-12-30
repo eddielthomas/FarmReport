@@ -1,0 +1,5 @@
+[
+ {"name": "demo_A_kansas_pivot_50ha", "kind": "circle", "args": [-100.85, 37.75, 400]},
+ {"name": "demo_B_iowa_block_16ha", "kind": "rect", "args": [-93.60, 42.05, 400, 400]},
+ {"name": "demo_C_small_1ha", "kind": "rect", "args": [-93.60, 42.05, 100, 100]}
+]

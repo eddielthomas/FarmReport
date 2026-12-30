@@ -1,0 +1,34 @@
+# Keeps the image build context (app/) small and free of secrets. See app/Dockerfile.
+node_modules
+**/node_modules
+dist
+.git
+.gitignore
+
+# secrets and local settings: never in an image
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# not needed to build or run
+tests
+services/**/test_*.py
+**/__pycache__
+infra/data
+_rwr_legacy
+concepts
+newrequirements
+*.log
+.api-dev.log
+.vite-dev.log
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+
+# local tooling
+.vscode
+.idea
+.claude

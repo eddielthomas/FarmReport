@@ -40,7 +40,7 @@ These are domain-neutral platform mechanics. Copy them, then re-point/rename onl
 | `api/v1/auth*.mjs`, `api/v1/iam/*` | Login (dev + OIDC), registration, users/roles/teams/orgs. | Light — copy text, farm domain terms only. |
 | `api/v1/email/*` | Outbox + templates + Resend send + prefs — reused for report/alert delivery. | Templates re-skinned (A6). |
 | `infra/docker-compose.yml`, `infra/init-db/*` | postgis (16-3.4) + minio + (optional) geoserver + init SQL. | Rename buckets/db/user (see §3). |
-| `scripts/qa-rls.mjs`, `smoke-rbac-matrix.mjs`, `audit-tenant-id.mjs`, `audit-mutation-coverage.mjs`, `seed-postgis.mjs`, `seed-minio.mjs` | The isolation/RBAC/seed test harness. | Re-point at farm tables (A7). |
+| `scripts/qa-rls.mjs`, `smoke-rbac-matrix.mjs`, `audit-tenant-id.mjs`, `audit-mutation-coverage.mjs`, `seed-postgis.mjs`, `seed-minio.mjs` | The isolation/RBAC/seed test harness. | Re-point at farm tables (A7). **Since 2026-12-19:** the seed scripts and `npm run seed*` are removed (they wrote to the other product's database and MinIO), and every remaining script checks its database and server first: see `docs/core/scripts-safety.md`. |
 | `api/server.mjs` **harvest relay section** (lines ~208–680) + `api/ingest-alphageo.mjs` + `api/v1/crm/ingest-core.mjs` | **The AlphaGeo relay + ingest pattern** — the exact template for the farm pipeline. | Re-point + rename (A2 — see `02_ALPHAGEO_INTEGRATION.md`). |
 | `src/config`, `src/engines`, `src/features`, `src/dashboard`, dashboard/marketing token CSS | React app shell, map engines, feature modules. | Re-skin heavily (A5). |
 

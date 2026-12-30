@@ -7,7 +7,7 @@
 // Connection contract:
 //   - Client connects with `io({ auth: { token, tenant_id? } })`.
 //   - Token is verified through the same code path as requireAuth in
-//     api/v1/middleware/auth.mjs (JWKS when configured, HS256 fallback).
+//     api/v1/middleware/auth.mjs (session cookie; a token in development).
 //   - JTI revocation is consulted (same blocklist as REST).
 //   - Tenant is resolved from the token's `tenant_id` claim. Optional override
 //     header for platform admins acting cross-tenant.
@@ -22,44 +22,70 @@
 //   - `chat:read { conversation_id, message_id }` -> inserts chat.message_read
 //     row + broadcasts `chat.message.read` envelope. Uses recordAudit.
 //
-// Connection upgrade additionally joins the per-tenant bus room
-// `chat:tenant:<tenant_id>` so chat.conversation.created broadcasts reach
-// every connected member of the tenant.
+// Connection upgrade additionally joins the per-tenant bus rooms, but only those the
+// caller's roles allow (tenantRooms below): `chat:tenant:<tenant_id>` only for chat
+// administrators (it carries the subject of every new conversation, which REST shows
+// only to members and chat administrators), `field:tenant:<tenant_id>` for people who
+// may see field work. Someone limited to one supplier's farms joins neither. Every
+// connection also joins its own `chat:user:<user_id>` room, so news meant for one
+// person can be sent to them alone. Every minute the session and the account's status
+// are checked again; a suspended account's connections are closed. Outside development a browser may connect only
+// from CORS_ORIGIN or APP_ORIGIN. Notes: docs/core/inherited-routes.md.
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
-import { verifyHs256, JWT_SECRET } from '../middleware/auth.mjs';
-import { verifyJwks, jwksConfigured } from '../middleware/jwks.mjs';
+import { verifyDevToken } from '../middleware/auth.mjs';
+import { loadSession, sessionAlive, sessionUser } from '../middleware/session.mjs';
+import { hydratePermissions } from '../middleware/policy.mjs';
+import { inheritedRefusal, INHERITED_ACCESS } from '../iam/teams.mjs';
 import { q } from '../db/pool.mjs';
 import { recordAudit } from '../audit.mjs';
 import { publishChatEvent } from '../lib/chat-relay.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const HAS_JWKS_URL   = jwksConfigured();
-const FALLBACK_HS256 = process.env.AUTH_FALLBACK_HS256 === '1';
 
-// CORS allow-list — same as REST plus the canonical alphageo staging origin.
-function corsOrigins() {
-  const env = process.env.CORS_ORIGIN ?? '';
-  const explicit = env.split(',').map((s) => s.trim()).filter(Boolean);
-  const defaults = [
-    'https://report.farm',
-    'http://localhost:5173',
-    'http://localhost:5275',
-  ];
-  if (explicit.length === 0 || explicit.includes('*')) {
-    // Mirror REST's permissive default in dev but still announce a finite set
-    // so socket.io can echo back access-control-allow-origin correctly.
-    return Array.from(new Set([...defaults, ...explicit]));
-  }
-  return Array.from(new Set([...defaults, ...explicit]));
+// Where a browser may connect from. Pure. In development the local pages are added;
+// elsewhere only CORS_ORIGIN (comma-separated, '*' ignored) and APP_ORIGIN count.
+const DEV_ORIGINS = ['http://localhost:5173', 'http://localhost:5275'];
+export function socketOrigins(env = process.env) {
+  const explicit = String(env.CORS_ORIGIN ?? '').split(',').map((s) => s.trim())
+    .filter((s) => s && s !== '*');
+  if (env.APP_ORIGIN) explicit.push(String(env.APP_ORIGIN).trim().replace(/\/+$/, ''));
+  const list = env.NODE_ENV === 'development' ? [...DEV_ORIGINS, ...explicit] : explicit;
+  return Array.from(new Set(list.map((o) => o.replace(/\/+$/, '')).filter(Boolean)));
 }
 
-async function verifyToken(token) {
-  if (HAS_JWKS_URL && !FALLBACK_HS256) return await verifyJwks(token);
-  if (!JWT_SECRET) throw new Error('jwt_verify_unavailable');
-  return verifyHs256(token);
+// May a request with this Origin header connect? Pure. No header: not a browser, so
+// sign-in alone decides. CORS does not cover WebSockets, so this check is the one
+// that stops another website from opening a connection with someone's cookie.
+export function originAllowed(origin, origins, dev = false) {
+  if (origin === undefined || origin === null) return true;
+  if (dev) return true;
+  return origins.includes(String(origin).replace(/\/+$/, ''));
+}
+
+// The tenant-wide rooms a connection may join. Pure.
+// user: { roles, permissions? }, scope: supplier id or null.
+export function tenantRooms(user, scope, tenantId) {
+  const rooms = [];
+  if (!inheritedRefusal(user, scope, INHERITED_ACCESS.chatBus)) rooms.push(`chat:tenant:${tenantId}`);
+  if (!inheritedRefusal(user, scope, INHERITED_ACCESS.field)) rooms.push(`field:tenant:${tenantId}`);
+  return rooms;
+}
+
+// A person's own room. Pure.
+export const userRoom = (userId) => `chat:user:${userId}`;
+
+// The account statuses whose people may stay connected (as in the handshake).
+export const tenantLive = (status) => status === 'active' || status === 'trial';
+
+// The supplier a person is limited to in their own account (null otherwise), as in
+// api/v1/index.mjs. Staff in another customer's account are never limited.
+async function supplierScope(userId, tenantId, tokenTenant) {
+  if (tenantId !== tokenTenant || !UUID_RE.test(String(userId ?? ''))) return null;
+  const { rows: [me] } = await q('SELECT supplier_id FROM iam.user_profile WHERE id = $1 AND tenant_id = $2', [userId, tenantId]);
+  return me?.supplier_id ?? null;
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -157,13 +183,15 @@ export async function attachSocketIo(httpServer) {
     return null;
   }
   const { Server } = mod;
-  const origins = corsOrigins();
+  const origins = socketOrigins();
+  const dev = process.env.NODE_ENV === 'development';
   const io = new Server(httpServer, {
     cors: {
       origin: origins,
       methods: ['GET', 'POST'],
       credentials: true,
     },
+    allowRequest: (req, callback) => callback(null, originAllowed(req.headers.origin, origins, dev)),
     // path stays at the default '/socket.io/' — the existing express-style
     // router in handleV1 only claims /api/* and /healthz so there's no clash.
     transports: ['websocket', 'polling'],
@@ -174,23 +202,20 @@ export async function attachSocketIo(httpServer) {
   // --- handshake middleware ------------------------------------------------
   io.use(async (socket, next) => {
     try {
-      const token =
-        socket.handshake.auth?.token ??
-        (socket.handshake.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      if (!token) return next(new Error('missing_token'));
-
       let claims;
-      try {
-        claims = await verifyToken(token);
-      } catch (_e) {
-        return next(new Error('invalid_token'));
+      const session = await loadSession({ headers: socket.handshake.headers });
+      if (session) claims = await sessionUser(session);
+      else {
+        const token = socket.handshake.auth?.token
+          ?? (socket.handshake.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        try { claims = verifyDevToken(token); } catch { return next(new Error('invalid_token')); }
       }
 
       if (await isRevoked(claims.jti)) return next(new Error('token_revoked'));
 
       // Tenant: prefer explicit auth.tenant_id override (platform admins), else
       // fall back to the token's tenant claim.
-      const tokenTenant = claims.tenant_id ?? claims.tenant ?? null;
+      const tokenTenant = claims.tenant_id;
       const headerTenant =
         socket.handshake.auth?.tenant_id ??
         socket.handshake.headers['x-tenant-id'] ??
@@ -198,21 +223,28 @@ export async function attachSocketIo(httpServer) {
       const wanted = headerTenant ?? tokenTenant;
       const tenant = await resolveTenant(wanted);
       if (!tenant) return next(new Error('unknown_tenant'));
-      if (tenant.status !== 'active' && tenant.status !== 'trial') {
+      if (!tenantLive(tenant.status)) {
         return next(new Error('tenant_suspended'));
       }
       const isAdmin = (claims.roles ?? []).includes('platform:admin');
-      if (tokenTenant && tenant.id !== tokenTenant && !isAdmin) {
+      if (tenant.id !== tokenTenant && !isAdmin) {
         return next(new Error('tenant_mismatch'));
       }
+
+      // The same permissions REST uses (legacy roles plus database roles).
+      const permReq = { user: { sub: claims.sub, tenant_id: tokenTenant ?? null, roles: claims.roles ?? [], org: claims.org ?? null } };
+      await hydratePermissions(permReq);
 
       socket.data.user = {
         id:    claims.sub,
         email: claims.email ?? null,
         roles: claims.roles ?? [],
+        permissions: permReq.user.permissions ?? new Set(),
         jti:   claims.jti ?? null,
+        session_id: claims.session_id ?? null,
       };
       socket.data.tenant = { id: tenant.id, slug: tenant.slug };
+      socket.data.scope = await supplierScope(claims.sub, tenant.id, tokenTenant);
       socket.data.correlationId =
         (socket.handshake.headers['x-correlation-id']) || randomUUID();
       next();
@@ -227,17 +259,26 @@ export async function attachSocketIo(httpServer) {
   io.on('connection', (socket) => {
     const { tenant, user } = socket.data;
 
-    // Auto-join the per-tenant bus so chat.conversation.created broadcasts
-    // reach every connected member.
-    socket.join(`chat:tenant:${tenant.id}`);
-    // S9A — also join the field-service bus so techs / managers receive
-    // realtime envelopes (field.tech.moved, field.job.assigned, etc.).
-    socket.join(`field:tenant:${tenant.id}`);
+    // A connection outlives the request that opened it, so keep checking: the session
+    // (when there is one) and whether the account is still active.
+    const check = setInterval(async () => {
+      const alive = user.session_id ? await sessionAlive(user.session_id).catch(() => true) : true;
+      const now = await resolveTenant(tenant.id);
+      if (!alive || (now && !tenantLive(now.status))) socket.disconnect(true);
+    }, Number(process.env.SOCKET_RECHECK_MS) > 0 ? Number(process.env.SOCKET_RECHECK_MS) : 60_000);
+    socket.on('disconnect', () => clearInterval(check));
+
+    // The per-tenant buses (chat.conversation.created; field.tech.moved,
+    // field.job.assigned, …), only for those whose roles use them.
+    const mayChat = !inheritedRefusal(user, socket.data.scope, INHERITED_ACCESS.chat);
+    for (const room of tenantRooms(user, socket.data.scope, tenant.id)) socket.join(room);
+    if (UUID_RE.test(String(user.id ?? ''))) socket.join(userRoom(user.id));
 
     // chat:join { conversation_id }
     socket.on('chat:join', async (payload = {}, ack) => {
       const respond = (r) => { if (typeof ack === 'function') ack(r); };
       const conversation_id = payload?.conversation_id;
+      if (!mayChat) return respond({ ok: false, error: 'not_allowed' });
       if (!UUID_RE.test(String(conversation_id ?? ''))) {
         return respond({ ok: false, error: 'conversation_id_invalid' });
       }
@@ -288,6 +329,7 @@ export async function attachSocketIo(httpServer) {
       const respond = (r) => { if (typeof ack === 'function') ack(r); };
       const conversation_id = payload?.conversation_id;
       const message_id      = payload?.message_id;
+      if (!mayChat) return respond({ ok: false, error: 'not_allowed' });
       if (!UUID_RE.test(String(conversation_id ?? ''))
           || !UUID_RE.test(String(message_id ?? ''))) {
         return respond({ ok: false, error: 'ids_invalid' });

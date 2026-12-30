@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import cesium from 'vite-plugin-cesium';
 import tailwindcss from '@tailwindcss/postcss';
 import { resolve } from 'node:path';
+import { cesiumForCsp, knockoutNoEvalEsbuild } from './scripts/vite/cesium-csp.mjs';
 
 // MVP runs on a separate port so it can co-exist with the concept demo.
 // vite-plugin-cesium copies the Cesium static assets (Workers / ThirdParty /
@@ -13,7 +14,7 @@ import { resolve } from 'node:path';
 // pull in Tailwind v4 via PostCSS. Tailwind preflight is scoped via the .crm
 // container class in src/crm/styles/tailwind.css so the vanilla-JS pages
 // (dashboard.html, index.html, …) never see Tailwind reset rules.
-// Site-wide access gate for the dev + preview servers. Mirrors the production
+// Optional site-wide access gate for the preview server (ACCESS_GATE=1). Mirrors the production
 // gate in api/server.mjs: EVERY html page (incl. marketing) requires the
 // `rwr.access_pass` cookie — only access.html + assets are public. The cookie is
 // set once via /api/v1/access/verify, so the passcode is asked a single time for
@@ -39,7 +40,7 @@ function accessGatePlugin() {
     // production concern enforced by api/server.mjs, and requiring the passcode
     // (which is validated against the DB) just blocks local development. Preview
     // still mirrors prod so the gate can be exercised before deploy.
-    configurePreviewServer(server) { server.middlewares.use(middleware); },
+    configurePreviewServer(server) { if (process.env.ACCESS_GATE === '1') server.middlewares.use(middleware); },
   };
 }
 
@@ -51,7 +52,7 @@ function accessGatePlugin() {
 // keep them. Runs `order: 'post'` so it executes AFTER cesium() has injected.
 const CESIUM_FREE_ENTRIES = new Set([
   'index.html', 'solutions.html', 'industries.html', 'platform.html',
-  'company.html', 'contact.html', 'access.html', 'login.html', 'register.html',
+  'company.html', 'contact.html', 'access.html', 'login.html', 'register.html', 'signup.html',
 ]);
 function stripCesiumFromMarketing() {
   return {
@@ -75,6 +76,9 @@ export default defineConfig({
     react({ include: /src\/(crm|dashboard)\/.*\.(jsx|tsx)$/ }),
     cesium(),
     stripCesiumFromMarketing(),
+    // The Cesium.js the build ships, without the eval and the blob: workers the Content
+    // Security Policy does not allow (scripts/vite/cesium-csp.mjs). Runs after cesium().
+    cesiumForCsp(),
   ],
   css: {
     postcss: {
@@ -90,7 +94,7 @@ export default defineConfig({
   server: {
     port: 5275,
     strictPort: true,
-    host: true,
+    host: process.env.DEV_HOST || '127.0.0.1', // loopback only unless DEV_HOST says otherwise (docs/core/scripts-safety.md)
     // Don't trigger a full page reload when the harvest pipeline rewrites
     // its derived JSON / GeoJSON. The refresh-harvest button drives a soft
     // re-fetch via `engineHost.refreshHarvestLayers()` so we want HMR to
@@ -151,8 +155,10 @@ export default defineConfig({
         customer:   resolve(__dirname, 'customer.html'),
         vendor:     resolve(__dirname, 'vendor.html'),
         login:      resolve(__dirname, 'login.html'),
+        signup:     resolve(__dirname, 'signup.html'),
         register:   resolve(__dirname, 'register.html'),
         field:      resolve(__dirname, 'field.html'),
+        privacy:    resolve(__dirname, 'privacy.html'),
       },
     },
   },
@@ -162,9 +168,15 @@ export default defineConfig({
       'maplibre-gl', '@deck.gl/core', '@deck.gl/layers', '@deck.gl/mapbox',
       'react', 'react-dom', 'react-dom/client', 'react-router-dom',
       '@tanstack/react-query', 'zustand', 'recharts', 'lucide-react',
+      // Cesium ships ESM, but it imports CommonJS packages (mersenne-twister,
+      // urijs, protobufjs, ...). Excluding it served those raw, so the lazy
+      // HD 3D import failed in dev ("does not provide an export named
+      // 'default'"). Vite's docs: large deps and CJS deps should be included.
+      // Dev only: in a build vite-plugin-cesium makes cesium an external that
+      // reads the global from /cesium/Cesium.js.
+      'cesium',
     ],
-    // Cesium is only loaded behind the lazy HD3D toggle; leave it out of
-    // the pre-bundle so initial dev server startup stays fast.
-    exclude: ['cesium'],
+    // Cesium's Knockout eval, in the development pre-bundle of 'cesium' (cesium-csp.mjs).
+    esbuildOptions: { plugins: [knockoutNoEvalEsbuild] },
   },
 });

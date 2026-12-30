@@ -105,7 +105,7 @@ export async function refreshOrgRollup(orgId) {
       // present; fall back to live counts. Each query is wrapped in a SAVEPOINT
       // so a schema variance in one source yields an empty section rather than
       // poisoning the transaction.
-      const buckets = await computeDistrictAggregates(client);
+      const buckets = await computeDistrictAggregates(client, d.id);
 
       let n = 0;
       for (const b of buckets) {
@@ -134,23 +134,31 @@ export async function refreshOrgRollup(orgId) {
   return { districtsRefreshed, rowsWritten };
 }
 
-// Compute the per-bucket aggregate set for the district bound to `client`.
+// Compute the per-bucket aggregate set for the district `districtId` (which is
+// also the tenant bound on `client`).
 // Returns [{ bucket_date: 'YYYY-MM-DD', metrics: { leads, clients, open_cases,
-// revenue } }]. Reads ONLY this district's own rows (RLS-bound by the caller's
-// GUC). SAVEPOINT-guarded so a missing source table degrades gracefully.
-async function computeDistrictAggregates(client) {
+// revenue } }]. SAVEPOINT-guarded so a missing source table degrades gracefully.
+//
+// TENANT-ISO: `WHERE tenant_id = $1` is the isolation control here, NOT the GUC
+// withTenantConn sets — the API's Postgres role holds BYPASSRLS, so no policy on
+// analytics.daily_tenant_metrics / ops.case / sales.lead is ever evaluated.
+// Unfiltered, this published ONE tenant's business metrics under EVERY district's
+// name in analytics.org_rollup, including districts outside the org.
+async function computeDistrictAggregates(client, districtId) {
   // 1) Prefer the S2B daily rollup if it carries rows for this district.
   const daily = await safe(client,
     `SELECT to_char(bucket_date,'YYYY-MM-DD') AS bucket_date,
             total_leads, total_active_clients, total_revenue
        FROM analytics.daily_tenant_metrics
+      WHERE tenant_id = $1
       ORDER BY bucket_date DESC
-      LIMIT 90`);
+      LIMIT 90`, [districtId]);
 
   if (daily.length > 0) {
     // open_cases is not in daily_tenant_metrics → snapshot it against today.
     const openCases = firstNum(await safe(client,
-      `SELECT count(*)::numeric AS n FROM ops.case WHERE status <> 'closed'`));
+      `SELECT count(*)::numeric AS n FROM ops.case
+        WHERE tenant_id = $1 AND status <> 'closed'`, [districtId]));
     return daily.map((r, i) => ({
       bucket_date: r.bucket_date,
       metrics: {
@@ -166,13 +174,16 @@ async function computeDistrictAggregates(client) {
   // 2) Fallback — compute a single "today" bucket from live counts.
   const today = new Date().toISOString().slice(0, 10);
   const leads = firstNum(await safe(client,
-    `SELECT count(*)::numeric AS n FROM sales.lead`));
+    `SELECT count(*)::numeric AS n FROM sales.lead WHERE tenant_id = $1`, [districtId]));
   const clients = firstNum(await safe(client,
-    `SELECT count(*)::numeric AS n FROM sales.lead WHERE status = 'Client'`));
+    `SELECT count(*)::numeric AS n FROM sales.lead
+      WHERE tenant_id = $1 AND status = 'Client'`, [districtId]));
   const openCases = firstNum(await safe(client,
-    `SELECT count(*)::numeric AS n FROM ops.case WHERE status <> 'closed'`));
+    `SELECT count(*)::numeric AS n FROM ops.case
+      WHERE tenant_id = $1 AND status <> 'closed'`, [districtId]));
   const revenue = firstNum(await safe(client,
-    `SELECT coalesce(sum(total_revenue),0)::numeric AS n FROM sales.lead`));
+    `SELECT coalesce(sum(total_revenue),0)::numeric AS n FROM sales.lead
+      WHERE tenant_id = $1`, [districtId]));
 
   return [{
     bucket_date: today,

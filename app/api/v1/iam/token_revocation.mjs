@@ -15,6 +15,7 @@ import { q } from '../db/pool.mjs';
 import { readBody, ok, badReq, forbid } from '../http.mjs';
 import { recordAudit } from '../audit.mjs';
 import { invalidateRevocation } from '../middleware/revocation.mjs';
+import { onStop } from '../ops/lifecycle.mjs';
 
 const JTI_RE = /^[A-Za-z0-9._\-]{1,256}$/;
 
@@ -86,6 +87,7 @@ export function startPruneWorker(intervalMs = 15 * 60 * 1000) {
   pruneExpired().catch(() => {});
   _timer = setInterval(() => { pruneExpired().catch(() => {}); }, intervalMs);
   if (typeof _timer.unref === 'function') _timer.unref();
+  onStop('token-prune', stopPruneWorker);
 }
 export function stopPruneWorker() {
   if (_timer) { clearInterval(_timer); _timer = null; }

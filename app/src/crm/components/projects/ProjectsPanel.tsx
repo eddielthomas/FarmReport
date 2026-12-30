@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost } from '@crm/lib/api';
+import { useHasAnyRole } from '@crm/lib/auth-store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@crm/components/ui/card';
 import { Badge } from '@crm/components/ui/badge';
 import { Button } from '@crm/components/ui/button';
@@ -43,8 +44,12 @@ export function ProjectsPanel() {
     queryKey: ['crm-projects-admin'],
     queryFn: () => apiGet<Project[]>('/crm/projects'),
   });
+  // Organisations need crm.organization.read/write: platform admins and sales have it, operations
+  // staff (ops:manage) do not. For them the list is not asked for (it would be a 403) and no
+  // client can be added; projects show no client name.
+  const readsOrgs = useHasAnyRole('sales:manage');
   const { data: orgs = [] } = useQuery({
-    queryKey: ['crm-orgs'],
+    queryKey: ['crm-orgs'], enabled: readsOrgs,
     queryFn: () => apiGet<Org[]>('/crm/organizations').catch(() => [] as Org[]),
   });
   const orgName = (id?: string | null) => orgs.find((o) => o.id === id)?.name ?? '—';
@@ -59,16 +64,18 @@ export function ProjectsPanel() {
           <CardDescription>Clients, project AOIs, and satellite scan requests</CardDescription>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => { setShowClientForm((v) => !v); setShowProjectForm(false); }}>
-            <Building2 className="size-4" /> New client
-          </Button>
+          {readsOrgs && (
+            <Button size="sm" variant="outline" onClick={() => { setShowClientForm((v) => !v); setShowProjectForm(false); }}>
+              <Building2 className="size-4" /> New client
+            </Button>
+          )}
           <Button size="sm" onClick={() => { setShowProjectForm((v) => !v); setShowClientForm(false); }}>
             <FolderPlus className="size-4" /> New project
           </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        {showClientForm && (
+        {readsOrgs && showClientForm && (
           <NewClientForm onClose={() => setShowClientForm(false)}
             onCreated={() => { qc.invalidateQueries({ queryKey: ['crm-orgs'] }); setShowClientForm(false); }} />
         )}

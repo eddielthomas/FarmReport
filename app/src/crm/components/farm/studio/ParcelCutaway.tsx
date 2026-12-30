@@ -1,9 +1,12 @@
 // =============================================================================
-// ParcelCutaway — a slowly-rotating "geological cutaway" of a twin's parcel.
+// ParcelCutaway — a slowly-rotating illustration of a twin's ground.
 // -----------------------------------------------------------------------------
+// The soil layers are invented: the same colours and random texture for every
+// place. Nothing here is measured, so the picture always says it is an
+// illustration, and it shows no id that could pass for a survey label.
 // Ported from the concept prototype's React-Three-Fiber scene, rewritten in raw
 // three.js (already a dependency) so it needs no new packages:
-//   • Top face   — Esri satellite composite over the twin's AOI center.
+//   • Top face   — open satellite imagery (basemap.ts) over the twin's AOI center.
 //   • Side faces — procedurally-drawn soil strata (topsoil→subsoil→clay→bedrock).
 //   • Bottom     — dark.
 // Map construction is guarded (WebGL can be unavailable in VMs / headless / with
@@ -15,6 +18,7 @@ import * as React from 'react';
 import * as THREE from 'three';
 import { Layers3 } from 'lucide-react';
 import { geomCenter, geomAreaAcres, type Twin } from '@crm/lib/twins-store';
+import { imageryAt, imageryCredit } from '../basemap';
 
 function lngLatToTile(lng: number, lat: number, z: number) {
   const n = Math.pow(2, z);
@@ -24,9 +28,33 @@ function lngLatToTile(lng: number, lat: number, z: number) {
   return { x, y, z };
 }
 
-// Compose a 4×4 grid of Esri World Imagery tiles into a single canvas texture.
-function buildSatelliteTexture(center: [number, number], zoom: number, onReady: (t: THREE.Texture) => void) {
+// How much of a loaded tile is see-through: 'none', 'some' or 'all'. A canvas that cannot be read
+// counts as 'some', so EOX is drawn under it.
+function clearness(img: HTMLImageElement): 'none' | 'some' | 'all' {
+  try {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || 256; c.height = img.naturalHeight || 256;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return 'some';
+    g.drawImage(img, 0, 0);
+    const a = g.getImageData(0, 0, c.width, c.height).data;
+    let clear = 0;
+    for (let i = 3; i < a.length; i += 4) if (a[i] < 250) clear++;
+    return clear === 0 ? 'none' : clear === a.length / 4 ? 'all' : 'some';
+  } catch {
+    return 'some';
+  }
+}
+
+// Compose a 4×4 grid of satellite tiles into a single canvas texture: USGS aerial tiles (z16) for a
+// US farm, EOX (z15) elsewhere (basemap.ts imageryAt). A USGS tile that fails is filled with the
+// EOX tile that covers it, and one that is clear in part (past the border, USGS sends a PNG that
+// is clear beyond its coverage) is drawn over that EOX tile, so the top never shows a hole.
+function buildSatelliteTexture(center: [number, number], onReady: (t: THREE.Texture, drawn: { us: boolean; eox: boolean }) => void) {
   const [lng, lat] = center;
+  const src = imageryAt(lng, lat);
+  const zoom = src.maxzoom;
+  const eox = imageryAt(NaN, NaN);
   const t = lngLatToTile(lng, lat, zoom);
   const GRID = 4, TILE = 256, SIZE = GRID * TILE;
   const canvas = document.createElement('canvas');
@@ -37,21 +65,38 @@ function buildSatelliteTexture(center: [number, number], zoom: number, onReady: 
   const originX = Math.floor(t.x) - GRID / 2 + 1;
   const originY = Math.floor(t.y) - GRID / 2 + 1;
   let loaded = 0, cancelled = false;
+  const drawn = { us: false, eox: false };
   const total = GRID * GRID;
   const finish = () => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    if (!cancelled) onReady(tex);
+    if (!cancelled) onReady(tex, drawn);
   };
   for (let gy = 0; gy < GRID; gy++) {
     for (let gx = 0; gx < GRID; gx++) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       const tx = originX + gx, ty = originY + gy;
-      img.onload = () => { if (!cancelled) ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); if (++loaded === total) finish(); };
-      img.onerror = () => { if (++loaded === total) finish(); };
-      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+      const done = () => { if (++loaded === total) finish(); };
+      // The EOX tile one level up holds this tile in one quarter of it; then() runs either way.
+      const drawEox = (then: () => void) => {
+        const up = new Image();
+        up.crossOrigin = 'anonymous';
+        const dz = zoom - eox.maxzoom, k = 2 ** dz;
+        up.onload = () => { if (!cancelled) { ctx.drawImage(up, (tx % k) * (TILE / k), (ty % k) * (TILE / k), TILE / k, TILE / k, gx * TILE, gy * TILE, TILE, TILE); drawn.eox = true; } then(); };
+        up.onerror = then;
+        up.src = eox.tileUrl(eox.maxzoom, Math.floor(tx / k), Math.floor(ty / k));
+      };
+      const drawTile = () => { ctx.drawImage(img, gx * TILE, gy * TILE, TILE, TILE); drawn[src.us ? 'us' : 'eox'] = true; };
+      img.onload = () => {
+        if (cancelled) { done(); return; }
+        const clear = src.us ? clearness(img) : 'none';
+        if (clear === 'none') { drawTile(); done(); return; }
+        drawEox(() => { if (!cancelled && clear === 'some') drawTile(); done(); });
+      };
+      img.onerror = () => { if (!src.us || cancelled) { done(); return; } drawEox(done); };
+      img.src = src.tileUrl(zoom, tx, ty);
     }
   }
   return () => { cancelled = true; };
@@ -115,6 +160,8 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [failed, setFailed] = React.useState(false);
   const center = React.useMemo(() => geomCenter(twin.geom), [twin.geom]);
+  // Which imagery the top shows: what the place gets until the tiles are in, then what was drawn.
+  const [drawn, setDrawn] = React.useState<{ us: boolean; eox: boolean } | null>(null);
   const acres = geomAreaAcres(twin.geom);
 
   React.useEffect(() => {
@@ -199,7 +246,9 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
     group.add(rim);
     scene.add(group);
 
-    const cancelSat = buildSatelliteTexture(center, 18, (tex) => {
+    setDrawn(null);
+    const cancelSat = buildSatelliteTexture(center, (tex, d) => {
+      setDrawn(d);
       topMat.map = tex; topMat.color.set(0xffffff); topMat.needsUpdate = true;
     });
 
@@ -241,22 +290,26 @@ export function ParcelCutaway({ twin, height = 260 }: { twin: Twin; height?: num
         style={{ height }}
       >
         <Layers3 className="size-5 text-[var(--fg-subtle)]" />
-        <div className="text-[12px] font-medium text-[var(--fg-muted)]">Cutaway unavailable in this browser</div>
-        <div className="text-[11px] text-[var(--fg-subtle)]">{acres != null ? `${acres.toFixed(2)} ac · ` : ''}{twin.geom.type} geometry</div>
+        <div className="text-[12px] font-medium text-[var(--fg-muted)]">This browser can't draw the illustration.</div>
+        {acres != null && <div className="text-[12px] text-[var(--fg-subtle)] tabular-nums">Drawn area {acres.toFixed(2)} acres</div>}
       </div>
     );
   }
 
+  // The imagery credit goes under the picture, not over it: with both USGS and EOX (a farm near a
+  // border) it runs to six lines and covered most of the block.
   return (
-    <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border)] bg-[#0a0806]" style={{ height }}>
-      <div ref={mountRef} className="absolute inset-0" aria-label="Parcel geological cutaway" />
-      <div className="pointer-events-none absolute left-3 top-3 space-y-0.5 text-[11px] leading-tight text-white/85">
-        <div className="font-[var(--font-mono)]">Parcel {twin.id.slice(2, 12).toUpperCase()}</div>
-        {acres != null && <div className="font-[var(--font-mono)]">Area {acres.toFixed(2)} ac</div>}
+    <div>
+      <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border)] bg-[#0a0806]" style={{ height }}>
+        <div ref={mountRef} className="absolute inset-0" role="img" aria-label="An illustration of soil layers, not a survey of this land" />
+        {acres != null && (
+          <div className="pointer-events-none absolute left-3 top-3 text-[12px] leading-tight text-white/85 tabular-nums">Drawn area {acres.toFixed(2)} acres</div>
+        )}
+        <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 rounded-[var(--radius-md)] bg-black/60 px-2.5 py-1 text-[12px] text-white/90 backdrop-blur">
+          An illustration, not a survey of this land.
+        </div>
       </div>
-      <div className="pointer-events-none absolute bottom-2.5 right-2.5 rounded-full bg-black/50 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-white/70 backdrop-blur">
-        Geological cutaway
-      </div>
+      <p className="mt-1.5 text-[11px] leading-snug text-[var(--fg-subtle)]">Picture: <span data-credit="">{drawn && (drawn.us || drawn.eox) ? imageryCredit(drawn) : imageryAt(center[0], center[1]).credit}.</span></p>
     </div>
   );
 }

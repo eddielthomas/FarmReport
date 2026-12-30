@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@crm/lib/api';
+import { followUsImagery, imageryRasterSource } from '@crm/components/farm/basemap';
 import { useDashboardStore } from '../store';
 
 interface GisLayer {
@@ -43,22 +44,19 @@ export function MapViewport() {
       style: {
         version: 8,
         sources: {
-          esri: {
-            type: 'raster',
-            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-            tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri',
-          },
+          imagery: imageryRasterSource(),
         },
-        layers: [{ id: 'esri', type: 'raster', source: 'esri' }],
+        layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
       },
       center: [-112.0740, 33.4484],
       zoom: 10,
-      attributionControl: false,
+      attributionControl: {},
       maxZoom: 18,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('load', () => { loadedRef.current = true; });
     mapRef.current = map;
+    followUsImagery(map);
     return () => { map.remove(); mapRef.current = null; loadedRef.current = false; };
   }, []);
 
@@ -113,10 +111,12 @@ export function MapViewport() {
   return (
     <main
       data-coachmark="dash.map"
-      className="relative overflow-hidden"
-      style={{ gridRow: 2, gridColumn: 2 }}
+      // Middle column on desktop; below lg the side panels are drawers and the grid
+      // has one column (DashboardShell), so the map takes it.
+      className="relative overflow-hidden row-start-2 col-start-1 lg:col-start-2"
     >
-      <div ref={containerRef} className="absolute inset-0" />
+      {/* Inline: maplibre-gl.css sets position: relative on the map element, beating a class. */}
+      <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
 
       {/* HUD: top-left layer count */}
       <div className="absolute top-2 left-2 z-10 px-2 py-1 panel rounded text-[9px] font-mono uppercase tracking-wider text-[var(--rwr-t2)] pointer-events-none">
@@ -124,8 +124,8 @@ export function MapViewport() {
         {visibleCount > 0 && <span className="ml-2 text-[var(--signal-magenta)]">· {visibleCount} CUSTOMER</span>}
       </div>
 
-      {/* HUD: top-center scenestamp */}
-      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 px-2 py-1 panel rounded text-[9px] font-mono uppercase tracking-wider text-[var(--signal-cyan)] pointer-events-none">
+      {/* HUD: top-center scenestamp — below the layer count on narrow maps, where the two would meet. */}
+      <div className="absolute top-[34px] left-2 md:top-2 md:left-1/2 md:-translate-x-1/2 z-10 px-2 py-1 panel rounded text-[9px] font-mono uppercase tracking-wider text-[var(--signal-cyan)] pointer-events-none">
         SCENE 2025-11-12 · INGESTED 18:42 UTC
       </div>
     </main>

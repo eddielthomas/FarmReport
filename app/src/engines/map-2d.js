@@ -1,9 +1,9 @@
 ﻿// =============================================================================
 // engines/map-2d.js — premium MapLibre + Deck.gl 2D engine
 // -----------------------------------------------------------------------------
-// Defaults to ESRI World Imagery (free, no API key) with a transparent ESRI
-// reference labels overlay. Can be runtime-swapped to OSM streets, dark, or
-// the OpenFreeMap "liberty" style via setBasemap().
+// Defaults to open satellite imagery (basemap.ts: free, no API key, credit
+// shown). Can be runtime-swapped to OpenFreeMap streets (positron), dark, or
+// liberty via setBasemap().
 //
 // Exposes the standard engine contract plus:
 //   * setBasemap(id)       — 'satellite' | 'streets' | 'dark' | 'liberty'
@@ -20,42 +20,21 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer, ScatterplotLayer, PathLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
+import { followUsImagery, imageryRasterSource } from '../crm/components/farm/basemap';
+import { STREET_STYLES, addStreetLayers, setStreetLayersVisible } from '../crm/components/farm/street-styles';
+import { OSM_ATTRIBUTION, TERRAIN_CREDIT } from '../crm/components/farm/credit-words';
+import { liftMapLibreBottomControls } from './map-insets.js';
 
 // ---- basemap definitions ----------------------------------------------------
 
-const ATTR_ESRI = 'Imagery © Esri, Maxar, Earthstar Geographics';
-const ATTR_OSM  = '© OpenStreetMap contributors';
-
-const SAT_SOURCE = {
-  type: 'raster',
-  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  // ESRI World Imagery's real tile coverage tops out at z19 in most areas
-  // (some metro areas serve z20). Setting maxzoom=19 lets MapLibre "overzoom"
-  // the z19 tile (blurry but visible) instead of fetching blank z20+ tiles
-  // that return empty responses and leave the dark `bg` layer showing.
-  // The map's overall `maxZoom` is also capped (see Map options) so users
-  // can't zoom past the regime where overzoom still looks acceptable.
-  maxzoom: 19,
-  attribution: ATTR_ESRI,
-};
-const REF_SOURCE = {
-  type: 'raster',
-  tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  maxzoom: 19,
-};
-const OSM_SOURCE = {
-  type: 'raster',
-  tiles: [
-    'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  ],
-  tileSize: 256,
-  maxzoom: 19,
-  attribution: ATTR_OSM,
-};
+// The source's maxzoom (basemap.ts) lets MapLibre "overzoom" its last tile
+// (softer but visible) instead of fetching tiles past it. The old
+// reference-labels overlay came from the same provider and went with it.
+const SAT_SOURCE = imageryRasterSource();
+// "Streets" is OpenFreeMap's positron style, copied in under the satellite
+// layer once the style loads (street-styles.ts addStreetLayers) and shown by
+// toggling visibility, so the globe projection and our own layers survive.
+// It replaced the OpenStreetMap tile server (docs/core/map-tile-terms.md).
 
 // Native-MapLibre heatmap layer config. Used both inside buildSatelliteStyle()
 // (inline at style construction) and re-added on top of dark/liberty after
@@ -97,15 +76,13 @@ const RISK_HEAT_LAYER = {
   },
 };
 
-/** Build the default style (satellite + reference labels overlay). */
+/** Build the default style (satellite imagery; the street layers join it after load). */
 function buildSatelliteStyle() {
   return {
     version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       satellite: SAT_SOURCE,
-      reflabels: REF_SOURCE,
-      osm: OSM_SOURCE,
       [RISK_HEAT_SOURCE_ID]: RISK_HEAT_SOURCE,
     },
     layers: [
@@ -115,19 +92,19 @@ function buildSatelliteStyle() {
       // cinematic "lower-res holds while higher-res loads" feel instead
       // of the choppy pop-in that exposes the dark bg layer.
       { id: 'satellite',  type: 'raster',     source: 'satellite',  paint: { 'raster-resampling': 'linear', 'raster-fade-duration': 600 } },
-      { id: 'osm',        type: 'raster',     source: 'osm',        layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 600 } },
-      { id: 'reflabels',  type: 'raster',     source: 'reflabels',  paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 600 } },
       RISK_HEAT_LAYER,
     ],
   };
 }
 
-const STYLE_DARK    = 'https://tiles.openfreemap.org/styles/dark';
-const STYLE_LIBERTY = 'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_DARK    = STREET_STYLES.dark;
+const STYLE_LIBERTY = STREET_STYLES.liberty;
 
 // 3D terrain DEM source — AWS Open Data terrarium-encoded raster tiles.
 // CORS-enabled, no API key. MapLibre native `setTerrain()` works against
 // any `raster-dem` source; encoding 'terrarium' is the open standard.
+// Licence: its sources' credits (credit-words.ts TERRAIN_CREDIT, docs/core/data-credits.md);
+// the attribution control shows them only while the terrain is on.
 const TERRAIN_SOURCE_ID = 'rwr-terrain-dem';
 const TERRAIN_SOURCE = {
   type: 'raster-dem',
@@ -135,8 +112,29 @@ const TERRAIN_SOURCE = {
   encoding: 'terrarium',
   tileSize: 256,
   maxzoom: 15,
-  attribution: 'Terrain © Mapzen / AWS Open Data',
+  // Wrapped so the credit box can size the long list (.rwr-terrain-credit, below):
+  // still shown in full, never folded behind the (i) button.
+  attribution: `<span class="rwr-terrain-credit">${TERRAIN_CREDIT}</span>`,
 };
+
+// The terrain list is about 800 characters. Unwrapped it filled the width of the
+// credit box in six or more lines over the bottom of the map. It now keeps the
+// other credits' type, wraps at 720px at most and stands three lines tall; the
+// rest scrolls inside the credit (mouse wheel or touch), never behind a button.
+const TERRAIN_CREDIT_CSS_ID = 'rwr-terrain-credit-style';
+function injectTerrainCreditCss() {
+  if (typeof document === 'undefined' || document.getElementById(TERRAIN_CREDIT_CSS_ID)) return;
+  const st = document.createElement('style');
+  st.id = TERRAIN_CREDIT_CSS_ID;
+  st.textContent = '.maplibregl-ctrl-attrib .rwr-terrain-credit{display:block;max-width:720px;margin-left:auto;max-height:4.2em;overflow-y:auto;line-height:1.4;scrollbar-width:thin;overscroll-behavior:contain}';
+  document.head.appendChild(st);
+}
+
+// The Pipe Network layer can draw OpenStreetMap roads (api/v1/gis/osm-roads) with deck.gl,
+// which the attribution control cannot see. An empty MapLibre source carries the OSM credit;
+// its (invisible) layer is shown exactly while those roads are drawn, so the credit is too.
+const OSM_ROADS_CREDIT_SOURCE_ID = 'rwr-osm-roads-credit';
+const OSM_ROADS_CREDIT_LAYER_ID  = 'rwr-osm-roads-credit';
 
 // ---- severity colors ---------------------------------------------------------
 
@@ -262,7 +260,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     pitch:     initPitch,
     pitchWithRotate: true,
     dragRotate:      true,
-    attributionControl: false,
+    attributionControl: false, // added below, bottom-right
     // 300ms fade gives label/symbol/raster transitions enough time to
     // breathe during cinematic zoom — 180 was perceptibly choppy.
     fadeDuration:    300,
@@ -271,10 +269,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     // momentary blank-bg flash during in/out toggles).
     maxTileCacheSize: 512,
     maxPitch:        85,
-    // Cap zoom at 20 — ESRI World Imagery's real tile coverage tops out at
-    // z19 (some metro areas have z20). Anything past that and MapLibre
-    // either fetches blank tiles or runs out of overzoom headroom, leaving
-    // the dark `bg` layer visible (the "screen turns blue" symptom).
+    // Cap zoom at 20: past that the overzoomed imagery is too soft to read.
     maxZoom:         20,
   });
   // MapLibre 5's setProjection must run AFTER style.load — calling it
@@ -298,9 +293,16 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   // are now consolidated into the right-rail toolbar (rwr-mt-bar) so we
   // don't duplicate buttons in the corner.
   const scale = new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' });
-  const attr  = new maplibregl.AttributionControl({ compact: true });
+  // Not compact: the imagery credit stays readable on wide screens (folds to an
+  // (i) button only on narrow ones, MapLibre's default).
+  const attr  = new maplibregl.AttributionControl();
+  injectTerrainCreditCss();
   map.addControl(scale, 'bottom-left');
   map.addControl(attr,  'bottom-right');
+  // Keep the credit and scale above any bar the page lays over the map.
+  liftMapLibreBottomControls(map.getContainer());
+  // Sharper USGS aerial imagery over US farms at field zoom (basemap.ts).
+  followUsImagery(map);
 
   // 3D terrain — added on first style load + re-added after any setStyle()
   // swap. The wrapped TerrainControl gives users a one-click toggle in the
@@ -444,13 +446,18 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     ? basemap
     : 'satellite';
   let currentBasemap = initBasemap;
+  // Every time our own satellite style loads (first boot, or back from
+  // dark/liberty), copy the street layers in under the imagery.
+  setStreetLayersVisible(map, initBasemap === 'streets');
+  map.on('style.load', () => {
+    if (map.getLayer('satellite')) addStreetLayers(map, { beforeId: 'satellite' });
+  });
   if (initBasemap !== 'satellite') {
     map.once('style.load', () => {
       if (initBasemap === 'streets') {
         try {
           map.setLayoutProperty('satellite', 'visibility', 'none');
-          map.setLayoutProperty('osm',       'visibility', 'visible');
-          map.setLayoutProperty('reflabels', 'visibility', 'none');
+          setStreetLayersVisible(map, true);
         } catch (e) { console.warn('[map-2d] initial streets basemap failed', e); }
       } else if (initBasemap === 'dark') {
         try { map.setStyle(STYLE_DARK); } catch (_) {}
@@ -476,19 +483,18 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     // the overlay off the map before the style swap and re-add after.
     const willSetStyle = (id === 'dark' || id === 'liberty')
       || ((id === 'satellite' || id === 'streets')
-          && !(map.getStyle()?.sources?.satellite && map.getStyle()?.sources?.osm));
+          && !map.getStyle()?.sources?.satellite);
     if (willSetStyle) {
       try { map.removeControl(overlayMarkers); } catch (_) {}
       try { map.removeControl(overlayHeat); }    catch (_) {}
     }
     if (id === 'satellite' || id === 'streets') {
       const inline = map.getStyle();
-      const hasInlineSources = inline?.sources?.satellite && inline?.sources?.osm;
+      const hasInlineSources = !!inline?.sources?.satellite;
       const apply = () => {
         try {
           map.setLayoutProperty('satellite', 'visibility', id === 'satellite' ? 'visible' : 'none');
-          map.setLayoutProperty('osm',       'visibility', id === 'streets'   ? 'visible' : 'none');
-          map.setLayoutProperty('reflabels', 'visibility', id === 'satellite' ? 'visible' : 'none');
+          setStreetLayersVisible(map, id === 'streets');
         } catch (_) {}
       };
       if (!hasInlineSources) {
@@ -669,6 +675,23 @@ export async function create({ mount, ds, camera, projection, basemap }) {
   let osmPipesFetchTimer  = 0;
   let osmPipesFetchToken  = 0;
   let pipesEnabled        = false;
+  let osmRoadsDrawn       = false;
+
+  // Show the OSM credit exactly while OSM roads are drawn (OSM_ROADS_CREDIT_SOURCE_ID above).
+  // Re-added after a basemap swap: refreshOverlay runs from the styledata handler.
+  const syncOsmRoadsCredit = () => {
+    try {
+      if (!map.getSource(OSM_ROADS_CREDIT_SOURCE_ID)) {
+        if (!osmRoadsDrawn) return;
+        if (!map.isStyleLoaded()) { map.once('idle', syncOsmRoadsCredit); return; }
+        map.addSource(OSM_ROADS_CREDIT_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: OSM_ATTRIBUTION });
+      }
+      if (!map.getLayer(OSM_ROADS_CREDIT_LAYER_ID)) {
+        map.addLayer({ id: OSM_ROADS_CREDIT_LAYER_ID, type: 'line', source: OSM_ROADS_CREDIT_SOURCE_ID, paint: { 'line-opacity': 0 } });
+      }
+      map.setLayoutProperty(OSM_ROADS_CREDIT_LAYER_ID, 'visibility', osmRoadsDrawn ? 'visible' : 'none');
+    } catch (e) { console.warn('[map-2d] OSM roads credit failed', e); }
+  };
 
   const fetchOsmPipes = async () => {
     const z = map.getZoom();
@@ -684,23 +707,25 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     const dx = (bbox[2] - bbox[0]) * 0.3;
     const dy = (bbox[3] - bbox[1]) * 0.3;
     const padded = [bbox[0] - dx, bbox[1] - dy, bbox[2] + dx, bbox[3] + dy];
-    // Overpass bbox order: south,west,north,east
-    const ob = `${padded[1]},${padded[0]},${padded[3]},${padded[2]}`;
-    const q = `[out:json][timeout:25];`
-      + `(`
-      + `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street)$"](${ob});`
-      + `);out geom;`;
-    const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q);
+    // Through our API (api/v1/lib/osm-services.mjs), never overpass-api.de directly: the
+    // public server forbids commercial use. Without our own Overpass (OVERPASS_URL) the API
+    // answers 503 outside development and the layer keeps the recorded pipes only.
+    const qs = 'bbox=' + padded.map((n) => n.toFixed(5)).join(',');
     const myToken = ++osmPipesFetchToken;
     try {
-      const r = await fetch(url, { cache: 'force-cache' });
-      if (!r.ok) throw new Error(`overpass ${r.status}`);
-      const j = await r.json();
+      let token = null;
+      try { const raw = localStorage.getItem('rwr.auth'); token = raw ? (JSON.parse(raw)?.state?.token ?? JSON.parse(raw)?.token ?? null) : null; } catch { /* signed out */ }
+      const r = await fetch('/api/v1/gis/osm-roads?' + qs, { headers: { accept: 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) } });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) {
+        if (r.status === 503) console.info('[map-2d] ' + (j?.message ?? 'road lines are not set up on this server'));
+        throw new Error(`road lines ${r.status}`);
+      }
       if (myToken !== osmPipesFetchToken) return;
-      const feats = (j?.elements ?? [])
-        .filter((el) => el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2)
+      const feats = (j?.data?.roads ?? [])
+        .filter((el) => Array.isArray(el.coords) && el.coords.length >= 2)
         .map((el) => {
-          const hw = el.tags?.highway || 'residential';
+          const hw = el.highway || 'residential';
           // Treat bigger roads as "mains", smaller as "laterals" so the
           // existing main/lateral colour split still reads visually.
           const isMain = ['motorway','trunk','primary','secondary','tertiary'].includes(hw);
@@ -716,7 +741,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
             },
             geometry: {
               type: 'LineString',
-              coordinates: el.geometry.map((p) => [p.lon, p.lat]),
+              coordinates: el.coords,
             },
           };
         });
@@ -873,6 +898,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
     const pipeSource = (dsPipesAreSynthetic || !(ds?.pipes?.features?.length))
       ? osmPipesFC
       : ds?.pipes;
+    osmRoadsDrawn = showPipes && pipeSource === osmPipesFC && osmPipesFC.features.length > 0;
     const allPipePaths = pipesToPaths(pipeSource);
 
     // Split paths into urgent (overlapping a detected leak) vs regular. A
@@ -1480,6 +1506,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
 
   const refreshOverlay = () => {
     const split = buildLayers();
+    syncOsmRoadsCredit();
     overlayHeat.setProps({    layers: split.heat });
     overlayMarkers.setProps({ layers: split.markers });
     // Native heatmap path — independent of deck.gl, runs every refresh.
@@ -1944,7 +1971,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
       }
     }
     // The "Satellite Imagery" layer-stack toggle picks the basemap:
-    //   ON  → ESRI World Imagery + reference labels (osm hidden so it doesn't
+    //   ON  → satellite imagery (osm hidden so it doesn't
     //         cover the imagery from any prior STR/setBasemap interaction).
     //   OFF → OSM streets fallback (so the user always sees a usable basemap;
     //         turning sat off is "give me the street view", not "go blank").
@@ -1957,7 +1984,7 @@ export async function create({ mount, ds, camera, projection, basemap }) {
       // satellite/osm raster layers — making setLayoutProperty a silent
       // no-op). setBasemap rebuilds the style when the inline sources are
       // missing, so this works from any starting basemap.
-      //   on  → satellite + reference labels
+      //   on  → satellite
       //   off → OSM streets fallback (so the map never goes blank)
       // If the current basemap already matches, fall back to the inline
       // visibility toggle so the user can turn sat ON/OFF on top of an
@@ -1972,12 +1999,10 @@ export async function create({ mount, ds, camera, projection, basemap }) {
         };
         if (on) {
           setVis('satellite', 'visible');
-          setVis('reflabels', 'visible');
-          setVis('osm',       'none');
+          setStreetLayersVisible(map, false);
         } else {
           setVis('satellite', 'none');
-          setVis('reflabels', 'none');
-          setVis('osm',       'visible');
+          setStreetLayersVisible(map, true);
         }
       }
     }

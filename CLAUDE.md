@@ -10,13 +10,15 @@ Current artifacts:
 - `deep-research-report.md` — the original ~900-line spec / "developer mega-prompt" (the **product** source of truth).
 - `BOOTSTRAP.md` — index to the build/planning package.
 - `docs/00_MEGAPROMPT.md` … `05_BOOTSTRAP_SEQUENCE.md` — **the canonical execution plan** (authored against the *actual deployed* RWR + AlphaGeo code). Multi-agent orchestration, clone procedure, the `/api/farm/*` integration contract, the `farm.*` data model, workstreams, and the literal first-session runbook. **Read these before planning anything.**
+- `docs/12_CATALOGUE_AND_SWITCHES.md` — how features, scans and reports are added, switched on, priced and charged. **Read before adding a farm route, scan or feature.**
+- `docs/14_BUILDING_FEATURES.md` — how a feature plugs in (its own folders, no shared files edited) and the rules it must keep. **Read before building a feature.**
 - `docs/06_DECISIONS.md` — session decisions overlay reconciling the four decisions below against `00`–`05`.
 
 ### The integration approach (do not re-derive)
 Report.Farm integrates by **mirroring RWR's proven harvest relay**: it adds an additive, import-guarded **`/api/farm/*`** router to the deployed gateway (`phase41_api_gateway.py`) that delegates to AlphaGeo's existing scan/EO/indicator pipeline, and clones RWR's relay + background-ingest files (`server.mjs` harvest section, `ingest-alphageo.mjs`, `crm/ingest-core.mjs`) re-pointed to farm names. **Not** the Gateway's `/v1/*` control plane — that surface is flag-gated OFF by default. See `docs/02_ALPHAGEO_INTEGRATION.md`.
 
 ### Locked decisions (do not relitigate without the user; see `docs/06_DECISIONS.md`)
-1. **Thin vertical** — Report.Farm builds no EO/ML; it delegates to AlphaGeo via the `/api/farm/*` relay and does not rebuild the spec's Kafka/Fusion/Reasoning engines.
+1. **Thin vertical** — Report.Farm builds no EO/ML, except the small crop-health (NDVI) reader in `app/services/crop-reader/` (user approved 2026-12-17); it delegates to AlphaGeo via the `/api/farm/*` relay and does not rebuild the spec's Kafka/Fusion/Reasoning engines.
 2. **First wedge** — supply-chain / major buyers (portfolio-of-suppliers monitoring); adds a Buyer/Supplier/SourcingRegion overlay + rollups on top of the single-farm substrate.
 3. **Event backbone** — Postgres transactional outbox for app-internal fan-out **and** Core→app **Redis Streams push from day one** (the app reacts to change events, not a poll). Harvest-relay SSE stays for interactive scans; background-ingest polling is fallback/backfill only. Event names spec-compatible (Kafka is a later transport-only swap). See `06_DECISIONS.md` D3.
 4. **Deployment** — co-located is the default (per `05`); works remote over TLS. Result notification goes through a `ChangeEventSource` abstraction: `RedisStreamSource` (co-located) or signed-webhook `WebhookSource` (remote). Built in P2. See `06_DECISIONS.md` D4.

@@ -7,7 +7,8 @@
 // =============================================================================
 
 import { useEffect, useState, useRef } from 'react';
-import { apiGet, devLogin } from '@crm/lib/api';
+import { apiGet } from '@crm/lib/api';
+import { switchTenant } from '@crm/lib/orgs';
 import { useTenantStore } from '@crm/lib/tenant-store';
 import { useAuthStore } from '@crm/lib/auth-store';
 import type { Tenant } from '@crm/lib/types';
@@ -16,27 +17,25 @@ import { cn } from '@crm/lib/utils';
 
 interface KnownTenant { id?: string; slug: string; display_name: string; }
 
-// Fallback list so the switcher works before the user is authenticated.
-const SEED_TENANTS: KnownTenant[] = [
-  { slug: 'demo-buyer',   display_name: 'Demo Produce Buyer' },
-  { slug: 'acme-produce', display_name: 'Acme Produce Co.' },
-];
-
 export function TenantSwitcher() {
   const { currentTenantSlug, currentTenantName, setTenant } = useTenantStore();
-  const { token, setSession } = useAuthStore();
+  const { user, accounts } = useAuthStore();
+  // Platform administrators can look at any customer. Everyone else moves between the
+  // accounts they belong to.
+  const operator = !!user?.roles.includes('platform:admin');
   const [open, setOpen] = useState(false);
-  const [tenants, setTenants] = useState<KnownTenant[]>(SEED_TENANTS);
+  const [tenants, setTenants] = useState<KnownTenant[]>([]);
+  const choices = operator ? tenants : accounts.map((a) => ({ slug: a.slug, display_name: a.name }));
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!operator) return;
     apiGet<Tenant[]>('/tenants')
       .then((rows) => {
         if (rows.length > 0) setTenants(rows.map((t) => ({ id: t.id, slug: t.slug, display_name: t.display_name })));
       })
       .catch(() => { /* non-admin → silent */ });
-  }, [token]);
+  }, [operator]);
 
   // Esc closes; clicking outside closes.
   useEffect(() => {
@@ -49,11 +48,12 @@ export function TenantSwitcher() {
 
   async function switchTo(t: KnownTenant) {
     setOpen(false);
+    if (t.slug === currentTenantSlug) return;
     try {
-      const res = await devLogin(t.slug, 'admin@' + t.slug + '.local');
-      setSession(res.token, res.user);
-      setTenant(res.user.tenant_id, res.user.tenant_slug ?? t.slug, t.display_name);
-      window.dispatchEvent(new Event('rwr.tenant-changed'));
+      if (operator && t.id) setTenant(t.id, t.slug, t.display_name);
+      else await switchTenant(t.slug);
+      // The page may be showing a farm that is not in the other account.
+      window.location.assign('/operations.html');
     } catch (err) {
       console.error('[tenant-switch] failed:', err);
     }
@@ -67,8 +67,11 @@ export function TenantSwitcher() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        // Below lg the name is hidden and below sm the arrow too (the top bar has no room), so the name is said here.
+        aria-label={`Account: ${currentTenantName ?? currentTenantSlug ?? 'choose an account'}`}
+        title={currentTenantName ?? currentTenantSlug ?? 'Choose an account'}
         className={cn(
-          'inline-flex items-center gap-2 h-9 px-3 rounded-[var(--radius-full)]',
+          'inline-flex items-center gap-1.5 lg:gap-2 h-9 px-2.5 lg:px-3 rounded-[var(--radius-full)]',
           'border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)]',
           'hover:bg-[var(--surface-sunken)]',
           'transition-colors duration-[var(--duration-fast)]',
@@ -77,10 +80,10 @@ export function TenantSwitcher() {
         )}
       >
         <Building2 className="size-3.5 text-[var(--fg-muted)]" />
-        <span className="max-w-[12ch] truncate">
-          {currentTenantName ?? currentTenantSlug ?? 'Select tenant'}
+        <span className="hidden lg:inline max-w-[12ch] truncate">
+          {currentTenantName ?? currentTenantSlug ?? 'Choose an account'}
         </span>
-        <ChevronDown className="size-3 text-[var(--fg-muted)]" />
+        <ChevronDown className="hidden sm:block size-3 text-[var(--fg-muted)]" />
       </button>
       {open && (
         <>
@@ -98,9 +101,9 @@ export function TenantSwitcher() {
               role="presentation"
               className="px-2 pt-1 pb-1.5 text-[10px] uppercase tracking-[var(--tracking-wide)] text-[var(--fg-muted)]"
             >
-              Switch tenant
+              Switch account
             </li>
-            {tenants.map((t) => {
+            {choices.map((t) => {
               const active = currentTenantSlug === t.slug;
               return (
                 <li key={t.slug} role="option" aria-selected={active}>

@@ -10,7 +10,7 @@ import { Loader2, CheckCircle2, AlertTriangle, X, Satellite, ExternalLink } from
 import { useScanJobs, driveJob, type ScanJob } from '@crm/lib/scan-jobs';
 
 export function ScanJobsRunner({ onOpenTwin }: { onOpenTwin?: (twinId: string) => void }) {
-  const { jobs, remove, clearFinished } = useScanJobs();
+  const { jobs, remove, clearFinished, saveError, notice, retry, dismissNotice } = useScanJobs();
   const controllers = React.useRef(new Map<string, AbortController>());
 
   // Start a drive loop for any running job that isn't already being driven.
@@ -30,12 +30,24 @@ export function ScanJobsRunner({ onOpenTwin }: { onOpenTwin?: (twinId: string) =
     return () => { for (const c of map.values()) c.abort(); map.clear(); };
   }, []);
 
-  if (jobs.length === 0) return null;
+  if (jobs.length === 0 && !saveError && !notice) return null;
   const running = jobs.filter((j) => j.status === 'running');
   const finished = jobs.filter((j) => j.status !== 'running');
 
   return (
     <div className="pointer-events-none absolute bottom-24 left-3 z-30 flex w-[300px] max-w-[80vw] flex-col gap-2">
+      {saveError && (
+        <div role="alert" className="pointer-events-auto rounded-[var(--radius-xl)] border border-[var(--risk-high)] bg-[var(--surface)] p-3 text-[12px] text-[var(--fg)]">
+          <p>Builds: {saveError}</p>
+          <button onClick={() => { void retry(); }} className="mt-1 text-[12px] text-[var(--accent)] hover:underline">Try again</button>
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="pointer-events-auto flex items-start gap-2 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[12px] text-[var(--fg)]">
+          <p className="flex-1">{notice}</p>
+          <button onClick={dismissNotice} aria-label="Close this message" className="text-[var(--fg-subtle)] hover:text-[var(--fg)]"><X className="size-3.5" /></button>
+        </div>
+      )}
       {jobs.slice(-4).map((job) => (
         <JobCard key={job.id} job={job} onDismiss={() => remove(job.id)} onOpenTwin={onOpenTwin} />
       ))}

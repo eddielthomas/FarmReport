@@ -4,11 +4,15 @@
 // have to hand-import GeoJSON.
 // -----------------------------------------------------------------------------
 // Two ways in:
-//   • Type an address   → GET /farm/gw/parcel-by-address?q
-//   • Drop a pin on the  → GET /farm/gw/parcel?lat&lon
-//     satellite map
+//   • Type an address   → GET /farm/gw/parcel-by-address?q, then our own
+//                          address lookup GET /farm/geo/search?q
+//   • Drop a pin on the  → GET /farm/gw/parcel?lat&lon, then GET /farm/geo/reverse
+//     satellite map        (or a square around the pin when lookup is not set up)
 // A resolved parcel boundary is handed up via onParcel(boundary) — the SAME sink
 // the manual BoundaryImport feeds, so review/create are untouched.
+//
+// Every lookup here (parcel, address, auto-trace) is the 'auto-trace' capability on
+// the server (catalogue.mjs ROUTES), so the whole block shows only when it is usable.
 //
 // GRACEFUL BY DESIGN: when the gateway env is unset the relay returns a 503 and
 // the client reports { configured:false }. We then collapse to a subtle note and
@@ -29,10 +33,15 @@ import {
   findParcelByPoint, findParcelByAddress, type Parcel,
 } from '@crm/lib/gateway-parcel';
 import { segmentFieldAtPoint, pickFieldForPin } from '@crm/lib/gateway-vision';
+import { useCapability, useCatalogue } from '@crm/lib/catalogue';
+import { acresText } from './farm-words';
+import { OpenStreetMapCredit } from './Credits';
+import { fromOpenStreetMap } from './credit-words';
+import { followUsImagery, imageryRasterSource } from './basemap';
 
 type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
-// Keyless Esri satellite substrate — same source BoundaryImport's preview uses,
+// Keyless open satellite substrate (basemap.ts) — same source BoundaryImport's preview uses,
 // so the "find" map and the "preview" map read as one surface. Rendered on a
 // globe (maplibre v5 projection) with an atmosphere so onboarding opens on the
 // whole planet, then flies down to the located farm.
@@ -40,12 +49,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   projection: { type: 'globe' },
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: 'Esri, Maxar, Earthstar Geographics',
-    },
+    imagery: imageryRasterSource(),
   },
   sky: {
     'sky-color': '#0a1a3a',
@@ -58,7 +62,7 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#05060a' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 
@@ -70,7 +74,7 @@ function boundaryCenter(b: Polygonal): [number, number] {
   return n ? [x / n, y / n] : [0, 0];
 }
 
-type Status = 'idle' | 'searching' | 'found' | 'notfound' | 'error';
+type Status = 'idle' | 'searching' | 'found' | 'notfound' | 'lookupoff' | 'error';
 
 export interface FindMyFarmProps {
   /** Called with the resolved parcel boundary — feeds the same state manual import sets. */
@@ -79,12 +83,14 @@ export interface FindMyFarmProps {
 }
 
 export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
+  const lookup = useCapability('auto-trace');
+  // A catalogue that failed to load says nothing about the account: say that, not "not available".
+  const catalogueFailed = useCatalogue().isError;
   const [address, setAddress] = React.useState('');
   const [status, setStatus] = React.useState<Status>('idle');
   // null until we learn the gateway isn't wired up; once false we collapse to a note.
   const [configured, setConfigured] = React.useState(true);
   const [found, setFound] = React.useState<Parcel | null>(null);
-  const [errMsg, setErrMsg] = React.useState<string | null>(null);
   // Where to fly the globe: a located parcel's centroid (or a dropped pin).
   const [focus, setFocus] = React.useState<{ lng: number; lat: number; zoom: number } | null>(null);
   // Last located point (dropped pin or resolved address) — the AI auto-trace anchor.
@@ -92,11 +98,16 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
 
   // Handle a GatewayResult uniformly for both entry points.
   const consume = React.useCallback((
-    res: { configured: true; parcel: Parcel | null } | { configured: false },
+    res: { configured: true; parcel: Parcel | null; addressLookupOff?: boolean } | { configured: false },
   ) => {
     if (!res.configured) {
       setConfigured(false);
       setStatus('idle');
+      return;
+    }
+    if (res.addressLookupOff) {
+      setStatus('lookupoff');
+      setFound(null);
       return;
     }
     if (!res.parcel) {
@@ -115,28 +126,27 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
   const runAddress = React.useCallback(async () => {
     const q = address.trim();
     if (!q) return;
-    setStatus('searching'); setErrMsg(null);
+    setStatus('searching');
     try {
       consume(await findParcelByAddress(q));
-    } catch (e) {
+    } catch {
       setStatus('error');
-      setErrMsg(e instanceof Error ? e.message : 'Lookup failed.');
     }
   }, [address, consume]);
 
   const runPoint = React.useCallback(async (lat: number, lon: number) => {
     setLastPoint({ lat, lon });
-    setStatus('searching'); setErrMsg(null);
+    setStatus('searching');
     try {
       consume(await findParcelByPoint(lat, lon));
-    } catch (e) {
+    } catch {
       setStatus('error');
-      setErrMsg(e instanceof Error ? e.message : 'Lookup failed.');
     }
   }, [consume]);
 
-  // Gateway not wired up (env unset) — degrade to a subtle, non-blocking note.
-  if (!configured) {
+  if (lookup.loading) return null;
+  // Not switched on for this customer, or gateway not wired up (env unset): a subtle, non-blocking note.
+  if (!lookup.usable || !configured) {
     return (
       <div
         className={cn(
@@ -145,7 +155,13 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
         )}
       >
         <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />
-        <span>Automatic lookup isn't connected yet — import or draw your boundary below.</span>
+        <span>
+          {lookup.usable
+            ? "Finding your farm automatically isn't connected yet. Draw or import your boundary below."
+            : catalogueFailed
+              ? "Couldn't check whether finding your farm is available. Draw or import your boundary below."
+              : "Finding your farm automatically isn't available on your account yet. Draw or import your boundary below."}
+        </span>
       </div>
     );
   }
@@ -192,23 +208,30 @@ export function FindMyFarm({ onParcel, className }: FindMyFarmProps) {
           <span>
             {found.approximate ? 'Located your farm' : 'Found your parcel'}
             {found.address ? <> — <span className="font-medium">{found.address}</span></> : ''}
-            {found.areaHa != null && <> · <span className="tabular-nums">{found.areaHa.toLocaleString(undefined, { maximumFractionDigits: 1 })} ha</span></>}.
+            {acresText(found.areaHa) != null && <> · <span className="tabular-nums">{acresText(found.areaHa)}</span></>}.
             {found.approximate
               ? <> {' '}This is an <span className="font-medium">approximate</span> outline — drag its corners below to trace your exact boundary.</>
               : <> {' '}Not right? Adjust below or import manually.</>}
           </span>
         </div>
       )}
+      {status === 'found' && fromOpenStreetMap(found) && <OpenStreetMapCredit className="-mt-1 px-1" />}
       {status === 'notfound' && (
         <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)]/60 px-3 py-2 text-[12px] text-[var(--fg-muted)]">
           <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />
           <span>No parcel found there. Try a more specific address, drop the pin on the field, or import the boundary below.</span>
         </div>
       )}
-      {status === 'error' && (
+      {status === 'lookupoff' && (
         <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)]/60 px-3 py-2 text-[12px] text-[var(--fg-muted)]">
           <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />
-          <span>Automatic lookup ran into a problem{errMsg ? ` (${errMsg})` : ''}. You can import or draw your boundary below.</span>
+          <span>Address search isn't set up on this server yet. Drop a pin on your field in the map, or draw or import your boundary below.</span>
+        </div>
+      )}
+      {status === 'error' && (
+        <div role="alert" className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)]/60 px-3 py-2 text-[12px] text-[var(--fg-muted)]">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--fg-subtle)]" />
+          <span>Finding your farm didn't work this time. Try again, or draw or import your boundary below.</span>
         </div>
       )}
 
@@ -260,17 +283,17 @@ function AutoTrace({
         onClick={() => void run()}
         disabled={!point || busy}
         title={point
-          ? 'Auto-trace this field with AI (SAM2 on Sentinel-2), then fine-tune the boundary below.'
-          : 'Drop a pin or find an address first, then auto-trace the field.'}
+          ? "Trace this field's outline from satellite imagery, then adjust it below."
+          : 'Drop a pin or find an address first, then trace the field.'}
         className="flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[color-mix(in_oklch,var(--accent)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent)_10%,transparent)] px-3 py-2 text-[12px] font-medium text-[var(--fg)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? <Loader2 className="size-3.5 animate-spin text-[var(--accent)]" /> : <Wand2 className="size-3.5 text-[var(--accent)]" />}
-        {busy ? 'Tracing your field…' : 'Auto-trace field with AI'}
+        {busy ? 'Tracing your field…' : 'Trace the field outline'}
       </button>
       {state === 'unavailable' && (
         <div className="flex items-start gap-2 px-1 text-[11px] text-[var(--fg-subtle)]">
           <Info className="mt-0.5 size-3 shrink-0" />
-          <span>AI auto-trace isn't live yet — trace or import your boundary below for now.</span>
+          <span>Automatic tracing isn't working right now. Draw or import your boundary below.</span>
         </div>
       )}
       {state === 'empty' && (
@@ -280,9 +303,9 @@ function AutoTrace({
         </div>
       )}
       {state === 'error' && (
-        <div className="flex items-start gap-2 px-1 text-[11px] text-[var(--fg-subtle)]">
+        <div role="alert" className="flex items-start gap-2 px-1 text-[11px] text-[var(--fg-subtle)]">
           <Info className="mt-0.5 size-3 shrink-0" />
-          <span>Auto-trace ran into a problem. You can draw or import your boundary below.</span>
+          <span>Tracing the field didn't work this time. Try again, or draw or import your boundary below.</span>
         </div>
       )}
     </div>
@@ -311,7 +334,7 @@ function PinMap({ onPick, busy, focus }: { onPick: (lat: number, lon: number) =>
       // Open on the whole planet — a slow-spinning satellite globe floating in space.
       map = new maplibregl.Map({
         container: el, style: SATELLITE_STYLE, center: [-30, 12], zoom: 0.15,
-        attributionControl: { compact: true }, maxPitch: 0, renderWorldCopies: false,
+        attributionControl: {}, maxPitch: 0, renderWorldCopies: false,
       });
     } catch (e) {
       console.warn('[FindMyFarm] map init failed; hiding pin drop', e);
@@ -320,6 +343,7 @@ function PinMap({ onPick, busy, focus }: { onPick: (lat: number, lon: number) =>
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
+    followUsImagery(map);
     map.on('error', (ev) => { console.warn('[FindMyFarm] map error', ev?.error ?? ev); });
     // Belt-and-suspenders: ensure globe even if the style projection is dropped.
     map.on('style.load', () => { try { map.setProjection({ type: 'globe' }); } catch { /* pre-v5 core has no globe */ } });

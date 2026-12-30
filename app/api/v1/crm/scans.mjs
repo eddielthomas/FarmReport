@@ -44,7 +44,7 @@ async function loadProject(req, id) {
     const r = await client.query(
       `SELECT id, leak_source, sub_project_id,
               aoi_west, aoi_south, aoi_east, aoi_north
-         FROM crm.project WHERE id = $1`, [id]);
+         FROM crm.project WHERE id = $1 AND tenant_id = $2`, [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
 }
@@ -55,8 +55,8 @@ export async function list(req, res, projectId) {
   if (!UUID_RE.test(projectId)) return badReq(res, 'invalid_project_id');
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${SCAN_COLS} FROM crm.scan WHERE project_id = $1
-        ORDER BY requested_at DESC LIMIT 100`, [projectId]);
+      `SELECT ${SCAN_COLS} FROM crm.scan WHERE project_id = $1 AND tenant_id = $2
+        ORDER BY requested_at DESC LIMIT 100`, [projectId, req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);
@@ -68,8 +68,8 @@ export async function get(req, res, projectId, scanId) {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(scanId)) return badReq(res, 'invalid_id');
   const row = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${SCAN_COLS} FROM crm.scan WHERE id = $1 AND project_id = $2`,
-      [scanId, projectId]);
+      `SELECT ${SCAN_COLS} FROM crm.scan WHERE id = $1 AND project_id = $2 AND tenant_id = $3`,
+      [scanId, projectId, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
@@ -82,9 +82,9 @@ export async function listDetections(req, res, projectId) {
   if (!UUID_RE.test(projectId)) return badReq(res, 'invalid_project_id');
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT ${DETECTION_COLS} FROM crm.detection WHERE project_id = $1
+      `SELECT ${DETECTION_COLS} FROM crm.detection WHERE project_id = $1 AND tenant_id = $2
         ORDER BY investigation_priority DESC NULLS LAST, score DESC NULLS LAST
-        LIMIT 5000`, [projectId]);
+        LIMIT 5000`, [projectId, req.tenant.id]);
     return r.rows;
   });
   ok(res, rows);

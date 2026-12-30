@@ -15,26 +15,25 @@
 import * as React from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { popupLines } from '@crm/lib/map-popup';
 import { MapPinned, Droplets, Waves, Home, Sprout, Hexagon } from 'lucide-react';
+import { followUsImagery, imageryRasterSource } from './basemap';
+import { MAP_GLYPHS } from './street-styles';
 
-// Keyless Esri World Imagery satellite raster — a true satellite canvas that
+// Keyless open satellite imagery (basemap.ts) — a true satellite canvas that
 // paints without an API key or an external style JSON (the Carto vector style
 // was silently failing to load its style/glyphs here). Matches the basemap the
 // onboarding boundary preview uses, so both farm maps read consistently.
+// Glyphs from OpenFreeMap (street-styles.ts MAP_GLYPHS), not the MapLibre demo server.
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+  glyphs: MAP_GLYPHS,
   sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    },
+    imagery: imageryRasterSource(),
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#0B0C0F' } },
-    { id: 'esri-imagery', type: 'raster', source: 'esri-imagery' },
+    { id: 'imagery', type: 'raster', source: 'imagery' },
   ],
 };
 
@@ -150,7 +149,7 @@ export function FarmMap({ boundary, parcels, zones, className = '' }: FarmMapPro
         style: SATELLITE_STYLE,
         center: bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [-93.65, 42.0],
         zoom: 10,
-        attributionControl: { compact: true },
+        attributionControl: {},
         maxPitch: 0,
         dragRotate: false,
       });
@@ -161,6 +160,7 @@ export function FarmMap({ boundary, parcels, zones, className = '' }: FarmMapPro
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     mapRef.current = map;
+    followUsImagery(map);
     map.on('error', (ev) => { console.warn('[FarmMap] map error', ev?.error ?? ev); });
     map.on('load', () => {
       setReady(true);
@@ -264,10 +264,10 @@ export function FarmMap({ boundary, parcels, zones, className = '' }: FarmMapPro
       const label = p.kind ? ZONE_KIND[p.kind as ZoneKind]?.label ?? 'Zone' : 'Zone';
       popup
         .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font:600 12px Inter,system-ui;color:#F5F3EE">${p.name ?? 'Zone'}</div>` +
-          `<div style="font:500 11px Inter,system-ui;color:#A8A39A">${label}</div>`,
-        )
+        .setDOMContent(popupLines([
+          [p.name ?? 'Zone', 'font:600 12px Inter,system-ui;color:#F5F3EE'],
+          [label, 'font:500 11px Inter,system-ui;color:#A8A39A'],
+        ]))
         .addTo(map);
     };
     const onLeave = () => { map.getCanvas().style.cursor = ''; popup.remove(); };

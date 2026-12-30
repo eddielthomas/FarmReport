@@ -5,7 +5,7 @@
 ## Running right now (dev)
 - API :5180 (farm vertical, `.env.local` env-gated: NODE_ENV=development, ALLOW_DEV_LOGIN=1, SKIP_ACCESS_GATE=1)
 - Vite :5275 · farm-postgis :5444 · farm-minio :9010/9011
-- Front door: http://localhost:5275/ → access code `RWR-DEMO-2026` → dev-login `admin@demoville-a.demo`
+- Front door: http://localhost:5275/ → dev-login (the access gate is off unless `ACCESS_GATE=1`, and every pilot code is revoked by 343; see docs/core/demo-data.md) → `admin@demoville-a.demo`
 
 ## P1 wave 1 — three parallel lanes, all delivered
 

@@ -52,7 +52,8 @@ export async function create(req, res, contactId) {
 
   const contact = await withTenantConn(req, async (client) => {
     const r = await client.query(
-      `SELECT id, email, first_name, last_name FROM sales.contact WHERE id = $1`, [contactId]);
+      `SELECT id, email, first_name, last_name FROM sales.contact
+        WHERE id = $1 AND tenant_id = $2`, [contactId, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!contact) return notFound(res);

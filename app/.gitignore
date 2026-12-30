@@ -4,3 +4,5 @@ dist
 .env
 .env.local
 infra/data/
+
+__pycache__/

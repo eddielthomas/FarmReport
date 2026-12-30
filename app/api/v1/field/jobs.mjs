@@ -91,8 +91,14 @@ export async function get(req, res, id) {
   if (!requirePermission(req, res, 'field.job.read')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_job_id');
   const row = await withTenantConn(req, async (client) => {
+    // TENANT-ISO: list() binds tenant_id but get() did not. RLS is inert (the
+    // API's Postgres role holds BYPASSRLS), so a manager-tier caller — anyone
+    // with field.job.write / field.location.read.tenant — read ANY tenant's job
+    // (GPS, geofence, assignee) from its uuid. The tech tier was masked by the
+    // assigned_to check below; the manager tier was not.
     const r = await client.query(
-      `SELECT ${COLS} FROM field.job WHERE id = $1`, [id],
+      `SELECT ${COLS} FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id],
     );
     if (r.rows.length === 0) return null;
     const job = r.rows[0];
@@ -102,7 +108,8 @@ export async function get(req, res, id) {
     }
     const tasks = await client.query(
       `SELECT id, title, description, ordinal, completed, completed_at, completed_by, created_at
-         FROM field.task WHERE job_id = $1 ORDER BY ordinal, created_at`, [id],
+         FROM field.task WHERE job_id = $1 AND tenant_id = $2
+        ORDER BY ordinal, created_at`, [id, req.tenant.id],
     );
     return { ...job, tasks: tasks.rows };
   });
@@ -196,7 +203,8 @@ export async function update(req, res, id) {
 
   const outcome = await withTenantConn(req, async (client) => {
     const beforeRes = await client.query(
-      `SELECT ${COLS} FROM field.job WHERE id = $1`, [id],
+      `SELECT ${COLS} FROM field.job WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id],
     );
     if (beforeRes.rows.length === 0) return { kind: 'not_found' };
     const before = beforeRes.rows[0];
@@ -245,11 +253,11 @@ export async function update(req, res, id) {
          geofence_radius_m = $6, assigned_to = $7,
          assigned_at = CASE WHEN $7::uuid IS DISTINCT FROM $8::uuid THEN now() ELSE assigned_at END,
          scheduled_for = $9::timestamptz, classification = $10, updated_at = now()
-       WHERE id = $1
+       WHERE id = $1 AND tenant_id = $11
        RETURNING ${COLS}`,
       [
         id, newTitle, newDesc, newStatus, newPriority, newRadius,
-        wantAssignee, before.assigned_to, newSched, newClass,
+        wantAssignee, before.assigned_to, newSched, newClass, req.tenant.id,
       ],
     );
     return { kind: 'ok', before, after: r.rows[0], assigneeChanged };

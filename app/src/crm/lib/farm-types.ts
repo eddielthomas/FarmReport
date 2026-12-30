@@ -15,7 +15,7 @@ export interface BuyerRollup {
   farm_count: number | string;
   avg_risk_score: number | string | null;
   max_risk_score: number | string | null;
-  revenue_at_risk_usd: number | string;
+  revenue_at_risk_usd: number | string | null;
 }
 
 export interface SupplierRollup {
@@ -58,19 +58,24 @@ export interface FarmProfile {
   latest_risk_score: number | string | null;
   latest_risk_band: RiskBand | null;
   latest_risk_date: string | null;
+  /** Set only for a public reference farm of the sales demonstration (docs/core/demo-portfolio.md). */
+  public_reference?: import('@crm/components/farm/PublicReferenceBanner').PublicReference | null;
   created_at: string;
 }
 
 export interface FarmAlert {
   id: string;
   farm_id: string;
+  farm_name: string;
   zone_id: string | null;
-  severity: string;
+  zone_name: string | null;
+  severity: 'high' | 'medium';
   category: string;
   title: string;
   summary: string | null;
-  confidence: number | string | null;
-  status: string;
+  status: 'open' | 'ack' | 'resolved' | 'suppressed';
+  close_reason: string | null;
+  close_note: string | null;
   created_at: string;
 }
 

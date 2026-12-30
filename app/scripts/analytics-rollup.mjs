@@ -10,15 +10,12 @@
 // =============================================================================
 
 import pg from 'pg';
-import { computeTenantBackfill } from '../api/v1/analytics/rollup.mjs';
+import { farmDbConfig, orExit } from './lib/safety.mjs';
 
-const cfg = {
-  host:     process.env.PGHOST     ?? '127.0.0.1',
-  port:     Number(process.env.PGPORT ?? 5434),
-  user:     process.env.PGUSER     ?? 'rwr',
-  password: process.env.PGPASSWORD ?? 'rwr',
-  database: process.env.PGDATABASE ?? 'rwr',
-};
+// No defaults, only a Report.Farm database, on this machine (docs/core/scripts-safety.md).
+// Checked before the rollup code (and the app pool it opens) is loaded.
+const cfg = orExit('analytics-rollup', () => farmDbConfig());
+const { computeTenantBackfill } = await import('../api/v1/analytics/rollup.mjs');
 const pool = new pg.Pool(cfg);
 
 function parseArgs(argv) {

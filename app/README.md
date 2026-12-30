@@ -33,8 +33,6 @@ mvp/
 â”œâ”€â”€ api/
 â”‚   â””â”€â”€ server.mjs               # read-only Node http server in front of PostGIS
 â”œâ”€â”€ scripts/
-â”‚   â”œâ”€â”€ seed-postgis.mjs         # loads harvest into rwr.* tables
-â”‚   â”œâ”€â”€ seed-minio.mjs           # uploads SharePoint binaries to s3://rwr-harvest/
 â”‚   â”œâ”€â”€ api-parity-check.mjs     # asserts API responses == bundled JSON shapes
 â”‚   â””â”€â”€ build-ds-parity-check.mjs # asserts bundled-fed DS == api-fed DS
 â””â”€â”€ infra/
@@ -77,22 +75,11 @@ Endpoints:
 | MinIO API   | http://localhost:9000                              | `rwr-admin` / `rwr-admin-secret`         |
 | MinIO UI    | http://localhost:9001                              | same                                     |
 
-### 3. Seed real harvest into local services
+### 3. Seed real harvest into local services (removed)
 
-```powershell
-npm run seed              # loads PostGIS + uploads MinIO objects
-# or individually:
-npm run seed:postgis      # rwr.sub_projects, rwr.pois (75), rwr.field_results (2)
-npm run seed:minio        # uploads sharepoint binaries to s3://rwr-harvest/sub-projects/676251/sharepoint/
-```
-
-After seed, you should see:
-
-```
- sub_projects | pois | field_results | pois_joined_to_leaks
---------------+------+---------------+----------------------
-            1 |   75 |             2 |                    2
-```
+The seed scripts (`seed-postgis.mjs`, `seed-minio.mjs`) and the npm scripts `seed`, `seed:postgis` and
+`seed:minio` belonged to the other product and wrote to its database and MinIO. They are
+removed from Report.Farm: see `docs/core/scripts-safety.md` (in the repository root's `docs/`).
 
 ### 4. Wire PostGIS into GeoServer (one-time, manual via web UI)
 

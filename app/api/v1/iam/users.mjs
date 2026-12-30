@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { q } from '../db/pool.mjs';
-import { readBody, ok, created, badReq, notFound, noContent } from '../http.mjs';
+import { readBody, ok, created, badReq, notFound, noContent, send } from '../http.mjs';
 import { requireRole } from '../middleware/auth.mjs';
 import { recordAudit } from '../audit.mjs';
 import { invalidatePermissions } from '../middleware/policy.mjs';
@@ -18,6 +18,7 @@ const COLS = 'id, tenant_id, email, display_name, roles, status, clearance, crea
 // CHECK in 139_classification.sql. Self-elevation is blocked at the route
 // layer (only platform:admin can set clearance via create/update).
 const CLEARANCE_VALUES = new Set(['public','internal','confidential','secret']);
+const USER_STATUSES = new Set(['active', 'inactive']);
 
 function sanitizeClearance(input) {
   if (input === undefined || input === null) return null;
@@ -163,7 +164,12 @@ export async function update(req, res, id) {
   const params = [id, req.tenant.id];
   let i = 3;
   if (body.display_name !== undefined) { sets.push(`display_name = $${i++}`); params.push(String(body.display_name)); }
-  if (body.status !== undefined)       { sets.push(`status = $${i++}`);       params.push(String(body.status)); }
+  // Only the two states the rest of the code knows: a typo ('Active', 'active ') would
+  // leave a person unable to sign in and counted as neither present nor removed.
+  if (body.status !== undefined) {
+    if (!USER_STATUSES.has(body.status)) return badReq(res, 'invalid_status');
+    sets.push(`status = $${i++}`); params.push(body.status);
+  }
   if (body.roles !== undefined) {
     const r = sanitizeRoles(body.roles);
     if (!r) return badReq(res, 'roles_must_be_array');
@@ -183,12 +189,21 @@ export async function update(req, res, id) {
     params.push(c);
   }
   if (sets.length === 0) return badReq(res, 'no_fields_to_update');
+  // A person who is not active (removed from the team: 'inactive') keeps exactly the
+  // access they had: their roles, clearance and supplier limit are not changed while
+  // they are out, so making them active again never brings them back seeing more.
+  // This handler never touches supplier_id. Reactivate first, then change.
+  const widens = body.roles !== undefined || body.clearance !== undefined;
   const { rows } = await q(
     `UPDATE iam.user_profile SET ${sets.join(', ')}
-      WHERE id = $1 AND tenant_id = $2
+      WHERE id = $1 AND tenant_id = $2${widens ? ` AND status = 'active'` : ''}
       RETURNING ${COLS}`,
     params,
   );
+  if (rows.length === 0 && widens) {
+    const { rows: [u] } = await q('SELECT status FROM iam.user_profile WHERE id = $1 AND tenant_id = $2', [id, req.tenant.id]);
+    if (u) return send(res, 409, { success: false, error: 'not_active_reactivate_first' });
+  }
   if (rows.length === 0) return notFound(res);
   // Sprint 5B — bust the policy.mjs cache when roles or clearance change so
   // the next request hits the fresh DB state. Idempotent on the cache layer.

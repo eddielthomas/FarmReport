@@ -168,8 +168,12 @@ export async function listEvidence(req, res, id) {
   if (!requirePermission(req, res, 'cases.read')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_case_id');
   const rows = await withTenantConn(req, async (client) => {
+    // TENANT-ISO: the parent-case guard MUST bind tenant_id. RLS is inert (the
+    // API's Postgres role holds BYPASSRLS), so `SELECT 1 FROM ops.case WHERE
+    // id = $1` succeeded for ANY tenant's case and handed over its evidence.
     const guard = await client.query(
-      `SELECT 1 FROM ops.case WHERE id = $1`, [id],
+      `SELECT 1 FROM ops.case WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id],
     );
     if (guard.rows.length === 0) return null;
     const r = await client.query(
@@ -178,10 +182,10 @@ export async function listEvidence(req, res, id) {
               p.display_name AS created_by_name, p.email AS created_by_email
          FROM ops.case_evidence e
          LEFT JOIN iam.user_profile p ON p.id = e.created_by
-        WHERE e.case_id = $1
+        WHERE e.case_id = $1 AND e.tenant_id = $2
         ORDER BY e.created_at DESC
         LIMIT 500`,
-      [id],
+      [id, req.tenant.id],
     );
     return r.rows;
   });
@@ -206,7 +210,11 @@ export async function createEvidence(req, res, id) {
   const createdBy = req.user?.sub && UUID_RE.test(req.user.sub) ? req.user.sub : null;
 
   const row = await withTenantConn(req, async (client) => {
-    const guard = await client.query(`SELECT 1 FROM ops.case WHERE id = $1`, [id]);
+    // TENANT-ISO — see listEvidence. Without the tenant predicate this filed
+    // evidence (and a timeline row) onto ANOTHER tenant's case.
+    const guard = await client.query(
+      `SELECT 1 FROM ops.case WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     if (guard.rows.length === 0) return null;
     const r = await client.query(
       `INSERT INTO ops.case_evidence (tenant_id, case_id, kind, ref_id, title, body, created_by)
@@ -238,7 +246,10 @@ export async function listTimeline(req, res, id) {
   if (!requirePermission(req, res, 'cases.read')) return;
   if (!UUID_RE.test(id)) return badReq(res, 'invalid_case_id');
   const rows = await withTenantConn(req, async (client) => {
-    const guard = await client.query(`SELECT 1 FROM ops.case WHERE id = $1`, [id]);
+    // TENANT-ISO — see listEvidence.
+    const guard = await client.query(
+      `SELECT 1 FROM ops.case WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     if (guard.rows.length === 0) return null;
     const r = await client.query(
       `SELECT t.id, t.case_id, t.event_kind, t.body, t.payload,
@@ -246,10 +257,10 @@ export async function listTimeline(req, res, id) {
               p.display_name AS actor_name, p.email AS actor_email
          FROM ops.case_timeline t
          LEFT JOIN iam.user_profile p ON p.id = t.actor_id
-        WHERE t.case_id = $1
+        WHERE t.case_id = $1 AND t.tenant_id = $2
         ORDER BY t.occurred_at DESC
         LIMIT 1000`,
-      [id],
+      [id, req.tenant.id],
     );
     return r.rows;
   });
@@ -271,7 +282,10 @@ export async function createTimeline(req, res, id) {
   const actorId = req.user?.sub && UUID_RE.test(req.user.sub) ? req.user.sub : null;
 
   const row = await withTenantConn(req, async (client) => {
-    const guard = await client.query(`SELECT 1 FROM ops.case WHERE id = $1`, [id]);
+    // TENANT-ISO — see listEvidence.
+    const guard = await client.query(
+      `SELECT 1 FROM ops.case WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     if (guard.rows.length === 0) return null;
     const r = await client.query(
       `INSERT INTO ops.case_timeline (tenant_id, case_id, event_kind, body, payload, actor_id)

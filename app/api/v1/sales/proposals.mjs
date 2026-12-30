@@ -8,8 +8,11 @@
 //   sent_at    stamped on draft->sent
 //   decided_at stamped on the terminal transition
 //
-// Every read + write runs inside withTenantConn() so the FORCE'd RLS policy on
-// sales.proposal binds app.tenant_id. Every mutator emits recordAudit().
+// TENANT ISOLATION: withTenantConn() only binds the app.tenant_id/rwr.tenant_id
+// GUCs — the API's Postgres role holds BYPASSRLS, so the FORCE'd RLS policy on
+// sales.proposal is never evaluated. Every statement below MUST carry an
+// explicit `tenant_id = $n` predicate; without it get/update/changeStatus served
+// and MUTATED other tenants' proposals by uuid. Every mutator emits recordAudit().
 // =============================================================================
 
 import { withTenantConn } from '../db/pool.mjs';
@@ -34,8 +37,8 @@ const TRANSITIONS = {
 export async function list(req, res) {
   const qs = parseQuery(req.url);
   const rows = await withTenantConn(req, async (client) => {
-    const params = [];
-    let where = '1=1';
+    const params = [req.tenant.id];
+    let where = 'tenant_id = $1';
     if (qs.status && VALID_STATUS.has(qs.status)) { params.push(qs.status); where += ` AND status = $${params.length}`; }
     if (qs.opportunity_id) { params.push(qs.opportunity_id); where += ` AND opportunity_id = $${params.length}`; }
     const r = await client.query(
@@ -52,8 +55,8 @@ export async function listForOpportunity(req, res, opportunityId) {
   const rows = await withTenantConn(req, async (client) => {
     const r = await client.query(
       `SELECT ${COLS} FROM sales.proposal
-        WHERE opportunity_id = $1 ORDER BY created_at DESC`,
-      [opportunityId],
+        WHERE opportunity_id = $1 AND tenant_id = $2 ORDER BY created_at DESC`,
+      [opportunityId, req.tenant.id],
     );
     return r.rows;
   });
@@ -62,7 +65,9 @@ export async function listForOpportunity(req, res, opportunityId) {
 
 export async function get(req, res, id) {
   const row = await withTenantConn(req, async (client) => {
-    const r = await client.query(`SELECT ${COLS} FROM sales.proposal WHERE id = $1`, [id]);
+    const r = await client.query(
+      `SELECT ${COLS} FROM sales.proposal WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     return r.rows[0] ?? null;
   });
   if (!row) return notFound(res);
@@ -110,7 +115,8 @@ export async function create(req, res) {
 export async function update(req, res, id) {
   const body = (await readBody(req)) || {};
   const result = await withTenantConn(req, async (client) => {
-    const fields = []; const params = [id]; let i = 2;
+    // $1 = id, $2 = tenant_id (the isolation predicate); dynamic SET starts at $3.
+    const fields = []; const params = [id, req.tenant.id]; let i = 3;
     const changing = [];
     for (const k of ['title','amount','currency','valid_until','notes','opportunity_id','lead_id']) {
       if (body[k] !== undefined) { fields.push(`${k} = $${i++}`); params.push(body[k]); changing.push(k); }
@@ -121,12 +127,15 @@ export async function update(req, res, id) {
       changing.push('line_items');
     }
     if (fields.length === 0) return { kind: 'no_fields' };
-    const beforeRes = await client.query(`SELECT ${COLS} FROM sales.proposal WHERE id = $1`, [id]);
+    const beforeRes = await client.query(
+      `SELECT ${COLS} FROM sales.proposal WHERE id = $1 AND tenant_id = $2`,
+      [id, req.tenant.id]);
     const before = beforeRes.rows[0] ?? null;
     if (!before) return { kind: 'not_found' };
     fields.push('updated_at = now()');
     const r = await client.query(
-      `UPDATE sales.proposal SET ${fields.join(', ')} WHERE id = $1 RETURNING ${COLS}`,
+      `UPDATE sales.proposal SET ${fields.join(', ')}
+        WHERE id = $1 AND tenant_id = $2 RETURNING ${COLS}`,
       params,
     );
     recordAudit({ req, action: 'update', resource: 'sales.proposal', resourceId: id, payload: { before, after: r.rows[0], fields: changing } });
@@ -145,8 +154,8 @@ export async function changeStatus(req, res, id) {
 
   const result = await withTenantConn(req, async (client) => {
     const cur = await client.query(
-      `SELECT ${COLS} FROM sales.proposal WHERE id = $1 FOR UPDATE`,
-      [id],
+      `SELECT ${COLS} FROM sales.proposal WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+      [id, req.tenant.id],
     );
     if (cur.rows.length === 0) return { kind: 'not_found' };
     const from = cur.rows[0].status;
@@ -161,9 +170,9 @@ export async function changeStatus(req, res, id) {
               sent_at    = COALESCE($3::timestamptz, sent_at),
               decided_at = COALESCE($4::timestamptz, decided_at),
               updated_at = now()
-        WHERE id = $1
+        WHERE id = $1 AND tenant_id = $5
        RETURNING ${COLS}`,
-      [id, to, sentAt, decidedAt],
+      [id, to, sentAt, decidedAt, req.tenant.id],
     );
     recordAudit({
       req, action: 'status_change', resource: 'sales.proposal', resourceId: id,

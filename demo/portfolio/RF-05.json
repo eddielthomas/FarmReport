@@ -1,0 +1,3163 @@
+{
+ "id": "RF-05",
+ "name": "Queens County Farm Museum",
+ "plan": "pro_160",
+ "country": "US",
+ "region": "NY",
+ "published_acres": 47,
+ "published_source": "https://www.queensfarm.org/",
+ "public_reference": true,
+ "label": "Public reference property, not a customer",
+ "parcels": [
+  {
+   "name": "Queens Farm Park (NYC Parks property Q453), 73-50 Little Neck Parkway",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7225516,
+       40.7488375
+      ],
+      [
+       -73.7218861,
+       40.7490898
+      ],
+      [
+       -73.7218313,
+       40.7491105
+      ],
+      [
+       -73.7214535,
+       40.7492537
+      ],
+      [
+       -73.7207609,
+       40.7495163
+      ],
+      [
+       -73.7207545,
+       40.7495188
+      ],
+      [
+       -73.7202718,
+       40.7497008
+      ],
+      [
+       -73.7202215,
+       40.7497135
+      ],
+      [
+       -73.7202104,
+       40.7497239
+      ],
+      [
+       -73.7200443,
+       40.7493745
+      ],
+      [
+       -73.7199018,
+       40.7490746
+      ],
+      [
+       -73.7198244,
+       40.7488847
+      ],
+      [
+       -73.7197938,
+       40.7488043
+      ],
+      [
+       -73.7197551,
+       40.7487023
+      ],
+      [
+       -73.7197092,
+       40.7485815
+      ],
+      [
+       -73.7194541,
+       40.7479099
+      ],
+      [
+       -73.7193399,
+       40.7476095
+      ],
+      [
+       -73.7192166,
+       40.7472849
+      ],
+      [
+       -73.719139,
+       40.7470807
+      ],
+      [
+       -73.7191532,
+       40.7470759
+      ],
+      [
+       -73.7190699,
+       40.7468012
+      ],
+      [
+       -73.7228824,
+       40.745525
+      ],
+      [
+       -73.7228266,
+       40.7453937
+      ],
+      [
+       -73.7238703,
+       40.7450443
+      ],
+      [
+       -73.7238768,
+       40.7450602
+      ],
+      [
+       -73.7256923,
+       40.7495353
+      ],
+      [
+       -73.7233429,
+       40.7503591
+      ],
+      [
+       -73.7229088,
+       40.7495243
+      ],
+      [
+       -73.7229087,
+       40.7495242
+      ],
+      [
+       -73.7229027,
+       40.7495127
+      ],
+      [
+       -73.7225664,
+       40.7488659
+      ],
+      [
+       -73.7225516,
+       40.7488375
+      ]
+     ]
+    ]
+   },
+   "source": "NYC Parks Properties (NYC Department of Parks and Recreation), NYC Open Data dataset enfh-gkve, record GISPROPNUM Q453",
+   "source_url": "https://data.cityofnewyork.us/resource/enfh-gkve.geojson?gispropnum=Q453",
+   "licence": "NYC Open Data terms of use (public city data published under NYC Open Data Law, Local Law 11 of 2012): https://www.nyc.gov/main/terms-of-use and https://opendata.cityofnewyork.us/overview/ ; the dataset record itself carries no licence field",
+   "confidence": "verified",
+   "why": "Official NYC Parks property record named 'Queens Farm Park' (signname/name311), address 73-50 Little Neck Parkway (the museum's published address), class PARK, typecategory 'Managed Sites', record acres 47.08 matching the museum's published 47 acres. Cross-checks: OSM way 400242581 'Queens County Farm Museum' (alt_name 'Queens Farm Park') overlaps it (IoU 0.82; the OSM outline is smaller, 39.4 ac); MapPLUTO 26v3 tax lot BBL 4084010001 (73-50 Little Neck Parkway, owner NYC Department of Parks and Recreation) contains 92% of it but is a larger lot (~74 ac computed) and was not used as the boundary.",
+   "retrieved": "2026-12-21"
+  }
+ ],
+ "zones": [
+  {
+   "name": "Adriance Farmhouse",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7200713,
+       40.7483797
+      ],
+      [
+       -73.7200924,
+       40.7483745
+      ],
+      [
+       -73.7200907,
+       40.7483704
+      ],
+      [
+       -73.7202437,
+       40.7483321
+      ],
+      [
+       -73.7202557,
+       40.7483598
+      ],
+      [
+       -73.7202855,
+       40.7484286
+      ],
+      [
+       -73.720199,
+       40.7484502
+      ],
+      [
+       -73.7201955,
+       40.7484422
+      ],
+      [
+       -73.7201774,
+       40.7484467
+      ],
+      [
+       -73.7201975,
+       40.7484931
+      ],
+      [
+       -73.7201532,
+       40.7485042
+      ],
+      [
+       -73.7201331,
+       40.7484579
+      ],
+      [
+       -73.7201285,
+       40.748459
+      ],
+      [
+       -73.720128,
+       40.7484579
+      ],
+      [
+       -73.7201074,
+       40.7484631
+      ],
+      [
+       -73.7200713,
+       40.7483797
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742836",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742836 tagged {\"building\": \"townhome\", \"height\": \"8.4\", \"name\": \"Adriance Farmhouse\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Welcome Center",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7200479,
+       40.7480588
+      ],
+      [
+       -73.7200551,
+       40.7480569
+      ],
+      [
+       -73.7200681,
+       40.7480847
+      ],
+      [
+       -73.7200955,
+       40.7480773
+      ],
+      [
+       -73.7201004,
+       40.7480877
+      ],
+      [
+       -73.7201263,
+       40.748143
+      ],
+      [
+       -73.7201297,
+       40.7481503
+      ],
+      [
+       -73.7200958,
+       40.7481595
+      ],
+      [
+       -73.720099,
+       40.7481665
+      ],
+      [
+       -73.7200721,
+       40.7481738
+      ],
+      [
+       -73.7200688,
+       40.7481668
+      ],
+      [
+       -73.7200363,
+       40.7481756
+      ],
+      [
+       -73.7200315,
+       40.7481654
+      ],
+      [
+       -73.7200053,
+       40.7481095
+      ],
+      [
+       -73.7200021,
+       40.7481026
+      ],
+      [
+       -73.72003,
+       40.748095
+      ],
+      [
+       -73.7200169,
+       40.7480672
+      ],
+      [
+       -73.7200251,
+       40.748065
+      ],
+      [
+       -73.7200479,
+       40.7480588
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742839",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742839 tagged {\"building\": \"yes\", \"height\": \"5.4\", \"name\": \"Welcome Center\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Con Edison Reading Room",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7204104,
+       40.7485723
+      ],
+      [
+       -73.7204258,
+       40.7486052
+      ],
+      [
+       -73.7203712,
+       40.74862
+      ],
+      [
+       -73.7203558,
+       40.7485871
+      ],
+      [
+       -73.7204104,
+       40.7485723
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742846",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742846 tagged {\"building\": \"yes\", \"height\": \"3.4\", \"name\": \"Con Edison Reading Room\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Education Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7207198,
+       40.7480432
+      ],
+      [
+       -73.7207495,
+       40.7480984
+      ],
+      [
+       -73.7206114,
+       40.7481414
+      ],
+      [
+       -73.7205817,
+       40.7480862
+      ],
+      [
+       -73.7207198,
+       40.7480432
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742850",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742850 tagged {\"building\": \"yes\", \"height\": \"4.3\", \"name\": \"Education Building\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Storage",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7223861,
+       40.7485444
+      ],
+      [
+       -73.7224904,
+       40.7488048
+      ],
+      [
+       -73.7223804,
+       40.7488302
+      ],
+      [
+       -73.7222763,
+       40.7485698
+      ],
+      [
+       -73.7223861,
+       40.7485444
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742851",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742851 tagged {\"building\": \"shed\", \"height\": \"4.8\", \"name\": \"Storage\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Cow Sheds",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7212243,
+       40.748563
+      ],
+      [
+       -73.7212374,
+       40.7485929
+      ],
+      [
+       -73.7211804,
+       40.7486073
+      ],
+      [
+       -73.7211674,
+       40.7485774
+      ],
+      [
+       -73.7212243,
+       40.748563
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742856",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742856 tagged {\"building\": \"farm_auxiliary\", \"height\": \"3.2\", \"name\": \"Cow Sheds\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Greenhouse",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7200315,
+       40.7481654
+      ],
+      [
+       -73.719863,
+       40.7482111
+      ],
+      [
+       -73.7198368,
+       40.7481552
+      ],
+      [
+       -73.7200053,
+       40.7481095
+      ],
+      [
+       -73.7200315,
+       40.7481654
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742868",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742868 tagged {\"building\": \"yes\", \"height\": \"3.8\", \"name\": \"Greenhouse\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Orchard Coop",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7207224,
+       40.7486513
+      ],
+      [
+       -73.720873,
+       40.7486081
+      ],
+      [
+       -73.7208867,
+       40.7486354
+      ],
+      [
+       -73.7208899,
+       40.7486418
+      ],
+      [
+       -73.7207393,
+       40.7486851
+      ],
+      [
+       -73.7207224,
+       40.7486513
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742871",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742871 tagged {\"building\": \"farm_auxiliary\", \"height\": \"3.1\", \"name\": \"Orchard Coop\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Storage",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7204827,
+       40.7470666
+      ],
+      [
+       -73.7204935,
+       40.7470962
+      ],
+      [
+       -73.7204141,
+       40.747113
+      ],
+      [
+       -73.7204032,
+       40.7470835
+      ],
+      [
+       -73.7204827,
+       40.7470666
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742872",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742872 tagged {\"building\": \"shed\", \"height\": \"3.2\", \"name\": \"Storage\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "C. Robert Passantino Pavilion",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7222864,
+       40.7477212
+      ],
+      [
+       -73.7223428,
+       40.7478244
+      ],
+      [
+       -73.722242,
+       40.7478562
+      ],
+      [
+       -73.7221857,
+       40.747753
+      ],
+      [
+       -73.7222864,
+       40.7477212
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742873",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742873 tagged {\"amenity\": \"shelter\", \"building\": \"yes\", \"height\": \"3.9\", \"name\": \"C. Robert Passantino Pavilion\", \"shelter_type\": \"gazebo\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Storage",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7202751,
+       40.7476153
+      ],
+      [
+       -73.7202961,
+       40.7477831
+      ],
+      [
+       -73.7202261,
+       40.7477881
+      ],
+      [
+       -73.7202051,
+       40.7476203
+      ],
+      [
+       -73.7202751,
+       40.7476153
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742875",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742875 tagged {\"building\": \"yes\", \"height\": \"4.2\", \"name\": \"Storage\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7211793,
+       40.7485262
+      ],
+      [
+       -73.7211916,
+       40.7485498
+      ],
+      [
+       -73.7211492,
+       40.7485625
+      ],
+      [
+       -73.7211332,
+       40.7485318
+      ],
+      [
+       -73.7211756,
+       40.7485191
+      ],
+      [
+       -73.7211793,
+       40.7485262
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207322",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207322 tagged {\"building\": \"farm_auxiliary\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7213866,
+       40.747743
+      ],
+      [
+       -73.7213643,
+       40.7477118
+      ],
+      [
+       -73.7213983,
+       40.7476978
+      ],
+      [
+       -73.7214206,
+       40.7477291
+      ],
+      [
+       -73.7213866,
+       40.747743
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207335",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207335 tagged {\"building\": \"shed\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7211452,
+       40.7478272
+      ],
+      [
+       -73.7210718,
+       40.7478456
+      ],
+      [
+       -73.721057,
+       40.7478117
+      ],
+      [
+       -73.7211304,
+       40.7477933
+      ],
+      [
+       -73.7211452,
+       40.7478272
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207337",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207337 tagged {\"building\": \"shed\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7208689,
+       40.7483284
+      ],
+      [
+       -73.7207663,
+       40.7483559
+      ],
+      [
+       -73.7207164,
+       40.7482488
+      ],
+      [
+       -73.7208189,
+       40.7482214
+      ],
+      [
+       -73.7208689,
+       40.7483284
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207343",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207343 tagged {\"amenity\": \"shelter\", \"building\": \"yes\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7236579,
+       40.7473136
+      ],
+      [
+       -73.7236319,
+       40.7473216
+      ],
+      [
+       -73.7236132,
+       40.747287
+      ],
+      [
+       -73.7236391,
+       40.7472789
+      ],
+      [
+       -73.7236579,
+       40.7473136
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958381",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958381 tagged {\"building\": \"shed\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7213197,
+       40.7482371
+      ],
+      [
+       -73.7211956,
+       40.7482778
+      ],
+      [
+       -73.7211922,
+       40.7482717
+      ],
+      [
+       -73.7209262,
+       40.748359
+      ],
+      [
+       -73.7208442,
+       40.7482141
+      ],
+      [
+       -73.7209225,
+       40.7481885
+      ],
+      [
+       -73.7209731,
+       40.7482778
+      ],
+      [
+       -73.721161,
+       40.7482162
+      ],
+      [
+       -73.7211111,
+       40.7481284
+      ],
+      [
+       -73.721235,
+       40.7480877
+      ],
+      [
+       -73.7213197,
+       40.7482371
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742830",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742830 tagged {\"building\": \"barn\", \"height\": \"9.0\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.721056,
+       40.7472831
+      ],
+      [
+       -73.7210794,
+       40.7473411
+      ],
+      [
+       -73.7210283,
+       40.747353
+      ],
+      [
+       -73.7210049,
+       40.747295
+      ],
+      [
+       -73.721056,
+       40.7472831
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742862",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742862 tagged {\"building\": \"yes\", \"height\": \"3.5\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7202702,
+       40.7480416
+      ],
+      [
+       -73.7202962,
+       40.748097
+      ],
+      [
+       -73.7201263,
+       40.748143
+      ],
+      [
+       -73.7201004,
+       40.7480877
+      ],
+      [
+       -73.7202702,
+       40.7480416
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742866",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742866 tagged {\"building\": \"yes\", \"height\": \"4.0\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.721198,
+       40.7477786
+      ],
+      [
+       -73.7212216,
+       40.7478239
+      ],
+      [
+       -73.7211748,
+       40.747838
+      ],
+      [
+       -73.7211511,
+       40.7477927
+      ],
+      [
+       -73.721198,
+       40.7477786
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742870",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742870 tagged {\"building\": \"yes\", \"height\": \"3.3\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.721626,
+       40.747579
+      ],
+      [
+       -73.7216659,
+       40.7475782
+      ],
+      [
+       -73.7216765,
+       40.7475889
+      ],
+      [
+       -73.7217156,
+       40.7475828
+      ],
+      [
+       -73.7217435,
+       40.7476341
+      ],
+      [
+       -73.7216558,
+       40.747652
+      ],
+      [
+       -73.7216442,
+       40.7476194
+      ],
+      [
+       -73.721626,
+       40.747579
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742876",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742876 tagged {\"building\": \"yes\", \"height\": \"3.1\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7200074,
+       40.7479108
+      ],
+      [
+       -73.7200693,
+       40.7480428
+      ],
+      [
+       -73.7200436,
+       40.7480498
+      ],
+      [
+       -73.7200479,
+       40.7480588
+      ],
+      [
+       -73.7200251,
+       40.748065
+      ],
+      [
+       -73.7200205,
+       40.7480554
+      ],
+      [
+       -73.7199967,
+       40.7480618
+      ],
+      [
+       -73.7199351,
+       40.7479304
+      ],
+      [
+       -73.7200074,
+       40.7479108
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742907",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742907 tagged {\"building\": \"yes\", \"height\": \"4.6\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Building",
+   "kind": "buildings",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7210821,
+       40.7479946
+      ],
+      [
+       -73.7210888,
+       40.7480072
+      ],
+      [
+       -73.7208534,
+       40.7480798
+      ],
+      [
+       -73.7208173,
+       40.748012
+      ],
+      [
+       -73.7210528,
+       40.7479394
+      ],
+      [
+       -73.7210539,
+       40.7479416
+      ],
+      [
+       -73.7211379,
+       40.7479157
+      ],
+      [
+       -73.7211661,
+       40.7479687
+      ],
+      [
+       -73.7210821,
+       40.7479946
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/247742908",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 247742908 tagged {\"building\": \"yes\", \"height\": \"7.8\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Visitor parking",
+   "kind": "roads",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7206888,
+       40.7466653
+      ],
+      [
+       -73.7202694,
+       40.74679
+      ],
+      [
+       -73.7197244,
+       40.7468959
+      ],
+      [
+       -73.719236,
+       40.7469469
+      ],
+      [
+       -73.7191652,
+       40.7467873
+      ],
+      [
+       -73.720995,
+       40.746184
+      ],
+      [
+       -73.7211507,
+       40.746483
+      ],
+      [
+       -73.7206888,
+       40.7466653
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207340",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207340 tagged {\"amenity\": \"parking\", \"parking\": \"surface\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Construction area (OSM check_date 2026-10-04)",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7212159,
+       40.7480478
+      ],
+      [
+       -73.7213526,
+       40.7482861
+      ],
+      [
+       -73.7207998,
+       40.7484637
+      ],
+      [
+       -73.7206683,
+       40.7482157
+      ],
+      [
+       -73.7212159,
+       40.7480478
+      ]
+     ],
+     [
+      [
+       -73.7208189,
+       40.7482214
+      ],
+      [
+       -73.7207164,
+       40.7482488
+      ],
+      [
+       -73.7207663,
+       40.7483559
+      ],
+      [
+       -73.7208689,
+       40.7483284
+      ],
+      [
+       -73.7208189,
+       40.7482214
+      ]
+     ],
+     [
+      [
+       -73.7209225,
+       40.7481885
+      ],
+      [
+       -73.7208442,
+       40.7482141
+      ],
+      [
+       -73.7209262,
+       40.748359
+      ],
+      [
+       -73.7211922,
+       40.7482717
+      ],
+      [
+       -73.7211956,
+       40.7482778
+      ],
+      [
+       -73.7213197,
+       40.7482371
+      ],
+      [
+       -73.721235,
+       40.7480877
+      ],
+      [
+       -73.7211111,
+       40.7481284
+      ],
+      [
+       -73.721161,
+       40.7482162
+      ],
+      [
+       -73.7209731,
+       40.7482778
+      ],
+      [
+       -73.7209225,
+       40.7481885
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958388",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958388 tagged {\"check_date\": \"2026-10-04\", \"landuse\": \"construction\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Alpacas enclosure",
+   "kind": "pasture",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7211601,
+       40.7478407
+      ],
+      [
+       -73.7212038,
+       40.74784
+      ],
+      [
+       -73.7212902,
+       40.747917
+      ],
+      [
+       -73.7211858,
+       40.7479522
+      ],
+      [
+       -73.721146,
+       40.7479027
+      ],
+      [
+       -73.7210771,
+       40.7479245
+      ],
+      [
+       -73.7210304,
+       40.747867
+      ],
+      [
+       -73.7211601,
+       40.7478407
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958380",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958380 tagged {\"attraction\": \"animal\", \"name\": \"Alpacas\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Chickens enclosure",
+   "kind": "pasture",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.721626,
+       40.747579
+      ],
+      [
+       -73.7216442,
+       40.7476194
+      ],
+      [
+       -73.7216558,
+       40.747652
+      ],
+      [
+       -73.7217435,
+       40.7476341
+      ],
+      [
+       -73.7217156,
+       40.7475828
+      ],
+      [
+       -73.7216765,
+       40.7475889
+      ],
+      [
+       -73.7216659,
+       40.7475782
+      ],
+      [
+       -73.7216803,
+       40.7475779
+      ],
+      [
+       -73.7218258,
+       40.7475777
+      ],
+      [
+       -73.7219071,
+       40.7475926
+      ],
+      [
+       -73.722008,
+       40.7476101
+      ],
+      [
+       -73.7220665,
+       40.7477143
+      ],
+      [
+       -73.7216517,
+       40.7478373
+      ],
+      [
+       -73.721483,
+       40.747568
+      ],
+      [
+       -73.7216037,
+       40.7475795
+      ],
+      [
+       -73.721626,
+       40.747579
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958382",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958382 tagged {\"attraction\": \"animal\", \"name\": \"Chickens\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Pigs enclosure",
+   "kind": "pasture",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7212764,
+       40.7476038
+      ],
+      [
+       -73.721483,
+       40.747568
+      ],
+      [
+       -73.7216517,
+       40.7478373
+      ],
+      [
+       -73.7214993,
+       40.7478759
+      ],
+      [
+       -73.7214605,
+       40.7478654
+      ],
+      [
+       -73.7214334,
+       40.7478235
+      ],
+      [
+       -73.7211685,
+       40.7476229
+      ],
+      [
+       -73.7212764,
+       40.7476038
+      ]
+     ],
+     [
+      [
+       -73.7213866,
+       40.747743
+      ],
+      [
+       -73.7214206,
+       40.7477291
+      ],
+      [
+       -73.7213983,
+       40.7476978
+      ],
+      [
+       -73.7213643,
+       40.7477118
+      ],
+      [
+       -73.7213866,
+       40.747743
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958383",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958383 tagged {\"attraction\": \"animal\", \"name\": \"Pigs!\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Livestock paddock",
+   "kind": "pasture",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7231947,
+       40.745885
+      ],
+      [
+       -73.7234019,
+       40.747233
+      ],
+      [
+       -73.7229915,
+       40.747361
+      ],
+      [
+       -73.72262,
+       40.7464994
+      ],
+      [
+       -73.7224959,
+       40.7461175
+      ],
+      [
+       -73.7231947,
+       40.745885
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207330",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207330 tagged {\"attraction\": \"animal\", \"name\": \"Livestock Paddlock\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Animal enclosure (unnamed) A",
+   "kind": "pasture",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7206754,
+       40.7487033
+      ],
+      [
+       -73.7207393,
+       40.7486851
+      ],
+      [
+       -73.7208899,
+       40.7486418
+      ],
+      [
+       -73.7209352,
+       40.7487422
+      ],
+      [
+       -73.7207221,
+       40.7488015
+      ],
+      [
+       -73.7206986,
+       40.748753
+      ],
+      [
+       -73.7206754,
+       40.7487033
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207321",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207321 tagged {\"attraction\": \"animal\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Animal enclosure (unnamed) B",
+   "kind": "pasture",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7211601,
+       40.7478407
+      ],
+      [
+       -73.7211363,
+       40.7477821
+      ],
+      [
+       -73.7212503,
+       40.7477462
+      ],
+      [
+       -73.7213765,
+       40.7478479
+      ],
+      [
+       -73.7214121,
+       40.747907
+      ],
+      [
+       -73.7213109,
+       40.7479354
+      ],
+      [
+       -73.7212902,
+       40.747917
+      ],
+      [
+       -73.7212038,
+       40.74784
+      ],
+      [
+       -73.7211601,
+       40.7478407
+      ]
+     ],
+     [
+      [
+       -73.721198,
+       40.7477786
+      ],
+      [
+       -73.7211511,
+       40.7477927
+      ],
+      [
+       -73.7211748,
+       40.747838
+      ],
+      [
+       -73.7212216,
+       40.7478239
+      ],
+      [
+       -73.721198,
+       40.7477786
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958386",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958386 tagged {\"attraction\": \"animal\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Pumpkin patch",
+   "kind": "production",
+   "crop": "pumpkin",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7206737,
+       40.7476263
+      ],
+      [
+       -73.7206392,
+       40.7475193
+      ],
+      [
+       -73.7207285,
+       40.7475057
+      ],
+      [
+       -73.7208785,
+       40.7475549
+      ],
+      [
+       -73.7210593,
+       40.747663
+      ],
+      [
+       -73.7210095,
+       40.7477014
+      ],
+      [
+       -73.720918,
+       40.7477774
+      ],
+      [
+       -73.7207795,
+       40.7478225
+      ],
+      [
+       -73.7206737,
+       40.7476263
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958385",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958385 tagged {\"leisure\": \"garden\", \"name\": \"Pumpkin patch\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Flower Field",
+   "kind": "production",
+   "crop": "flowers",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7236582,
+       40.7476869
+      ],
+      [
+       -73.7238757,
+       40.748192
+      ],
+      [
+       -73.7236907,
+       40.7482443
+      ],
+      [
+       -73.7234428,
+       40.7476576
+      ],
+      [
+       -73.7235647,
+       40.7476145
+      ],
+      [
+       -73.7236582,
+       40.7476869
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207327",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207327 tagged {\"leisure\": \"garden\", \"name\": \"Flower Field\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Perennial Berries",
+   "kind": "production",
+   "crop": "perennial berries",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.721932,
+       40.7474748
+      ],
+      [
+       -73.7219454,
+       40.7475185
+      ],
+      [
+       -73.7219092,
+       40.7475236
+      ],
+      [
+       -73.7218743,
+       40.7475144
+      ],
+      [
+       -73.7217711,
+       40.747296
+      ],
+      [
+       -73.7217255,
+       40.7472137
+      ],
+      [
+       -73.7216195,
+       40.7469363
+      ],
+      [
+       -73.7216142,
+       40.74685
+      ],
+      [
+       -73.721763,
+       40.746791
+      ],
+      [
+       -73.7220393,
+       40.7467179
+      ],
+      [
+       -73.72205,
+       40.7467626
+      ],
+      [
+       -73.7217644,
+       40.7468764
+      ],
+      [
+       -73.7216826,
+       40.7469973
+      ],
+      [
+       -73.7218985,
+       40.7473519
+      ],
+      [
+       -73.721932,
+       40.7474748
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207331",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207331 tagged {\"name\": \"Perennial Berries\", \"natural\": \"scrub\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Perennial Herbs",
+   "kind": "production",
+   "crop": "perennial herbs",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7229073,
+       40.7474461
+      ],
+      [
+       -73.7224366,
+       40.747595
+      ],
+      [
+       -73.7224127,
+       40.7475229
+      ],
+      [
+       -73.7225596,
+       40.7473746
+      ],
+      [
+       -73.7228,
+       40.7472337
+      ],
+      [
+       -73.7229073,
+       40.7474461
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698843",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698843 tagged {\"landuse\": \"farmland\", \"name\": \"Perennial Herbs\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Corn field",
+   "kind": "production",
+   "crop": "corn",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7226397,
+       40.7482605
+      ],
+      [
+       -73.7225493,
+       40.7480255
+      ],
+      [
+       -73.7222651,
+       40.7480819
+      ],
+      [
+       -73.7221998,
+       40.7480135
+      ],
+      [
+       -73.7221856,
+       40.7479558
+      ],
+      [
+       -73.7222091,
+       40.7479156
+      ],
+      [
+       -73.7222442,
+       40.7479004
+      ],
+      [
+       -73.7224712,
+       40.7478293
+      ],
+      [
+       -73.7224432,
+       40.7476915
+      ],
+      [
+       -73.7224838,
+       40.7476506
+      ],
+      [
+       -73.7225549,
+       40.7476175
+      ],
+      [
+       -73.7227056,
+       40.7475699
+      ],
+      [
+       -73.7230172,
+       40.7474715
+      ],
+      [
+       -73.7230757,
+       40.7475008
+      ],
+      [
+       -73.7231934,
+       40.7475851
+      ],
+      [
+       -73.7232709,
+       40.7476653
+      ],
+      [
+       -73.7233586,
+       40.7477743
+      ],
+      [
+       -73.7233947,
+       40.7478598
+      ],
+      [
+       -73.7235416,
+       40.7481818
+      ],
+      [
+       -73.7235607,
+       40.7482714
+      ],
+      [
+       -73.7235808,
+       40.7483555
+      ],
+      [
+       -73.7235671,
+       40.7484211
+      ],
+      [
+       -73.7235071,
+       40.7484842
+      ],
+      [
+       -73.7233631,
+       40.74854
+      ],
+      [
+       -73.723223,
+       40.7485795
+      ],
+      [
+       -73.7229982,
+       40.7486284
+      ],
+      [
+       -73.7229166,
+       40.7486194
+      ],
+      [
+       -73.7228024,
+       40.7485667
+      ],
+      [
+       -73.7227123,
+       40.7484561
+      ],
+      [
+       -73.7226397,
+       40.7482605
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698842",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698842 tagged {\"crop\": \"corn\", \"landuse\": \"farmland\", \"operator\": \"Queens County Farm Museum\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Main Growing Field",
+   "kind": "production",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7218395,
+       40.7486041
+      ],
+      [
+       -73.7217453,
+       40.7486255
+      ],
+      [
+       -73.7216931,
+       40.7486099
+      ],
+      [
+       -73.7216553,
+       40.7485739
+      ],
+      [
+       -73.7215256,
+       40.7483827
+      ],
+      [
+       -73.7214566,
+       40.7483182
+      ],
+      [
+       -73.7214062,
+       40.7482689
+      ],
+      [
+       -73.7213378,
+       40.7481555
+      ],
+      [
+       -73.7213027,
+       40.7480738
+      ],
+      [
+       -73.7214261,
+       40.7480171
+      ],
+      [
+       -73.7219771,
+       40.7478126
+      ],
+      [
+       -73.7221714,
+       40.7482511
+      ],
+      [
+       -73.7222574,
+       40.7484459
+      ],
+      [
+       -73.722192,
+       40.7484936
+      ],
+      [
+       -73.7221366,
+       40.7485155
+      ],
+      [
+       -73.7220545,
+       40.7485424
+      ],
+      [
+       -73.7219613,
+       40.7485703
+      ],
+      [
+       -73.7218395,
+       40.7486041
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698847",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698847 tagged {\"landuse\": \"farmland\", \"name\": \"Main Growing Field\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Growing Field",
+   "kind": "production",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7222574,
+       40.7487961
+      ],
+      [
+       -73.7219117,
+       40.748864
+      ],
+      [
+       -73.7217628,
+       40.7486923
+      ],
+      [
+       -73.7221622,
+       40.7485929
+      ],
+      [
+       -73.7222574,
+       40.7487961
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698848",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698848 tagged {\"landuse\": \"farmland\", \"name\": \"Growing Field\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Farmland field (unnamed) A",
+   "kind": "production",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7222673,
+       40.7474649
+      ],
+      [
+       -73.7219953,
+       40.7475137
+      ],
+      [
+       -73.7217218,
+       40.7469644
+      ],
+      [
+       -73.7225023,
+       40.7466117
+      ],
+      [
+       -73.7227464,
+       40.7471661
+      ],
+      [
+       -73.7222673,
+       40.7474649
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698845",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698845 tagged {\"landuse\": \"farmland\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Farmland field (unnamed) B",
+   "kind": "production",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7229743,
+       40.7487226
+      ],
+      [
+       -73.7233732,
+       40.7486082
+      ],
+      [
+       -73.7234759,
+       40.7485829
+      ],
+      [
+       -73.7234462,
+       40.7487158
+      ],
+      [
+       -73.7234048,
+       40.7488189
+      ],
+      [
+       -73.7232803,
+       40.7488774
+      ],
+      [
+       -73.7231636,
+       40.7488803
+      ],
+      [
+       -73.7230831,
+       40.7488139
+      ],
+      [
+       -73.7229743,
+       40.7487226
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207328",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207328 tagged {\"landuse\": \"farmland\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Children's Garden",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7223468,
+       40.7475893
+      ],
+      [
+       -73.7223468,
+       40.7476255
+      ],
+      [
+       -73.7221849,
+       40.7476744
+      ],
+      [
+       -73.7221318,
+       40.7476868
+      ],
+      [
+       -73.7220884,
+       40.7475739
+      ],
+      [
+       -73.722272,
+       40.7475574
+      ],
+      [
+       -73.7223317,
+       40.7475591
+      ],
+      [
+       -73.7223468,
+       40.7475893
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207332",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207332 tagged {\"leisure\": \"garden\", \"name\": \"Children's Garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Butterfly Garden (west)",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.722388,
+       40.7481799
+      ],
+      [
+       -73.7223718,
+       40.7481845
+      ],
+      [
+       -73.7223456,
+       40.7481291
+      ],
+      [
+       -73.7225328,
+       40.748083
+      ],
+      [
+       -73.7226685,
+       40.7483835
+      ],
+      [
+       -73.7224627,
+       40.748422
+      ],
+      [
+       -73.7224373,
+       40.7483678
+      ],
+      [
+       -73.7224581,
+       40.7483619
+      ],
+      [
+       -73.722388,
+       40.7481799
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207326",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207326 tagged {\"leisure\": \"garden\", \"name\": \"Butterfly Garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Butterfly Garden (east)",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7204125,
+       40.7477872
+      ],
+      [
+       -73.7203101,
+       40.7477906
+      ],
+      [
+       -73.7203014,
+       40.7476391
+      ],
+      [
+       -73.7204038,
+       40.7476357
+      ],
+      [
+       -73.7204125,
+       40.7477872
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207339",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207339 tagged {\"leisure\": \"garden\", \"name\": \"Butterfly Garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Honeybee Garden",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7214447,
+       40.7490354
+      ],
+      [
+       -73.7213481,
+       40.7488329
+      ],
+      [
+       -73.7216337,
+       40.7487805
+      ],
+      [
+       -73.7217059,
+       40.7489653
+      ],
+      [
+       -73.7214447,
+       40.7490354
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207325",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207325 tagged {\"leisure\": \"garden\", \"name\": \"Honeybee Garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Implement Garden",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7237901,
+       40.7484948
+      ],
+      [
+       -73.7237874,
+       40.7484267
+      ],
+      [
+       -73.7238853,
+       40.7484034
+      ],
+      [
+       -73.7239818,
+       40.748442
+      ],
+      [
+       -73.7240315,
+       40.7484989
+      ],
+      [
+       -73.7240811,
+       40.7487437
+      ],
+      [
+       -73.7240342,
+       40.7488646
+      ],
+      [
+       -73.7239202,
+       40.7487813
+      ],
+      [
+       -73.7238008,
+       40.7486076
+      ],
+      [
+       -73.7237901,
+       40.7484948
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207329",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207329 tagged {\"access\": \"private\", \"garden:type\": \"botanical\", \"leisure\": \"garden\", \"name\": \"Implement Garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Fenced garden (unnamed)",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7201532,
+       40.7485042
+      ],
+      [
+       -73.7201975,
+       40.7484931
+      ],
+      [
+       -73.7201774,
+       40.7484467
+      ],
+      [
+       -73.7201955,
+       40.7484422
+      ],
+      [
+       -73.720199,
+       40.7484502
+      ],
+      [
+       -73.7202855,
+       40.7484286
+      ],
+      [
+       -73.7202557,
+       40.7483598
+      ],
+      [
+       -73.7203989,
+       40.7483285
+      ],
+      [
+       -73.7204503,
+       40.7484651
+      ],
+      [
+       -73.7201689,
+       40.7485354
+      ],
+      [
+       -73.7201532,
+       40.7485042
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207318",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207318 tagged {\"fenced\": \"yes\", \"leisure\": \"garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Flowerbed garden",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7214176,
+       40.7479796
+      ],
+      [
+       -73.7215501,
+       40.7479303
+      ],
+      [
+       -73.7216893,
+       40.7478863
+      ],
+      [
+       -73.7218292,
+       40.7478463
+      ],
+      [
+       -73.7218927,
+       40.7478288
+      ],
+      [
+       -73.7218751,
+       40.747846
+      ],
+      [
+       -73.7217519,
+       40.7478901
+      ],
+      [
+       -73.7214413,
+       40.747993
+      ],
+      [
+       -73.7213123,
+       40.7480211
+      ],
+      [
+       -73.7213081,
+       40.7480105
+      ],
+      [
+       -73.7214176,
+       40.7479796
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564958384",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564958384 tagged {\"garden:type\": \"flowerbed\", \"leisure\": \"garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Garden (unnamed)",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7204183,
+       40.7479639
+      ],
+      [
+       -73.7206855,
+       40.7479002
+      ],
+      [
+       -73.7207324,
+       40.7480061
+      ],
+      [
+       -73.7203931,
+       40.7480999
+      ],
+      [
+       -73.7203564,
+       40.7480235
+      ],
+      [
+       -73.7204334,
+       40.7479994
+      ],
+      [
+       -73.7204183,
+       40.7479639
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207338",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207338 tagged {\"leisure\": \"garden\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Creedmoor Soccer Fields",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7237648,
+       40.7471995
+      ],
+      [
+       -73.7237672,
+       40.7471643
+      ],
+      [
+       -73.7239884,
+       40.7471134
+      ],
+      [
+       -73.7239802,
+       40.7470982
+      ],
+      [
+       -73.7239501,
+       40.746895
+      ],
+      [
+       -73.7234853,
+       40.7461726
+      ],
+      [
+       -73.7235033,
+       40.7459196
+      ],
+      [
+       -73.7234186,
+       40.7457178
+      ],
+      [
+       -73.7240319,
+       40.7455526
+      ],
+      [
+       -73.7246145,
+       40.7469295
+      ],
+      [
+       -73.7249887,
+       40.7478011
+      ],
+      [
+       -73.7250614,
+       40.7479802
+      ],
+      [
+       -73.7243079,
+       40.7482408
+      ],
+      [
+       -73.7237836,
+       40.7475454
+      ],
+      [
+       -73.7237318,
+       40.747403
+      ],
+      [
+       -73.7237648,
+       40.7471995
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1564207346",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1564207346 tagged {\"leisure\": \"park\", \"name\": \"Creedmoor Soccer Fields\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Grass area",
+   "kind": "other",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7213752,
+       40.7483586
+      ],
+      [
+       -73.7214342,
+       40.7483637
+      ],
+      [
+       -73.721508,
+       40.748447
+      ],
+      [
+       -73.7215764,
+       40.7485384
+      ],
+      [
+       -73.7216112,
+       40.7486116
+      ],
+      [
+       -73.721575,
+       40.7486441
+      ],
+      [
+       -73.7214838,
+       40.7486664
+      ],
+      [
+       -73.7214154,
+       40.7486461
+      ],
+      [
+       -73.7213537,
+       40.7485709
+      ],
+      [
+       -73.7212692,
+       40.7484399
+      ],
+      [
+       -73.7212719,
+       40.7484074
+      ],
+      [
+       -73.7213752,
+       40.7483586
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/1565255754",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 1565255754 tagged {\"landuse\": \"grass\"}, clipped to NYC Parks property Q453. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Woodland A",
+   "kind": "woodland",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7215418,
+       40.7468128
+      ],
+      [
+       -73.721825,
+       40.7475331
+      ],
+      [
+       -73.7216558,
+       40.7474867
+      ],
+      [
+       -73.7213876,
+       40.7468228
+      ],
+      [
+       -73.7213876,
+       40.74643
+      ],
+      [
+       -73.722174,
+       40.7462177
+      ],
+      [
+       -73.7221563,
+       40.7457843
+      ],
+      [
+       -73.722645,
+       40.7456081
+      ],
+      [
+       -73.72267208317996,
+       40.74559540165921
+      ],
+      [
+       -73.7228824,
+       40.745525
+      ],
+      [
+       -73.7228266,
+       40.7453937
+      ],
+      [
+       -73.7238703,
+       40.7450443
+      ],
+      [
+       -73.7238768,
+       40.7450602
+      ],
+      [
+       -73.7239741,
+       40.7453001
+      ],
+      [
+       -73.7238812,
+       40.7453252
+      ],
+      [
+       -73.7238397,
+       40.7453364
+      ],
+      [
+       -73.7237594,
+       40.7456081
+      ],
+      [
+       -73.7233901,
+       40.7457119
+      ],
+      [
+       -73.7235033,
+       40.7459196
+      ],
+      [
+       -73.7234853,
+       40.7461726
+      ],
+      [
+       -73.7239501,
+       40.746895
+      ],
+      [
+       -73.7239802,
+       40.7470982
+      ],
+      [
+       -73.7235494,
+       40.7471447
+      ],
+      [
+       -73.7233972,
+       40.7472024
+      ],
+      [
+       -73.7231947,
+       40.745885
+      ],
+      [
+       -73.7224959,
+       40.7461175
+      ],
+      [
+       -73.72262,
+       40.7464994
+      ],
+      [
+       -73.7226735,
+       40.7466236
+      ],
+      [
+       -73.7226275,
+       40.7465219
+      ],
+      [
+       -73.7215418,
+       40.7468128
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698841",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698841 tagged {\"natural\": \"wood\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Woodland B (part inside park) part 1",
+   "kind": "woodland",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.7231336,
+       40.7489155
+      ],
+      [
+       -73.7237185,
+       40.7489059
+      ],
+      [
+       -73.7235978,
+       40.7485077
+      ],
+      [
+       -73.7239714,
+       40.7482891
+      ],
+      [
+       -73.7237738,
+       40.7478484
+      ],
+      [
+       -73.7235837,
+       40.7475049
+      ],
+      [
+       -73.7232769,
+       40.7474822
+      ],
+      [
+       -73.7236642,
+       40.7473286
+      ],
+      [
+       -73.7237836,
+       40.7475454
+      ],
+      [
+       -73.7243079,
+       40.7482408
+      ],
+      [
+       -73.7250614,
+       40.7479802
+      ],
+      [
+       -73.7256923,
+       40.7495353
+      ],
+      [
+       -73.7233716,
+       40.750349
+      ],
+      [
+       -73.7229036,
+       40.7494899
+      ],
+      [
+       -73.7225662,
+       40.7488584
+      ],
+      [
+       -73.7229489,
+       40.7487917
+      ],
+      [
+       -73.7231336,
+       40.7489155
+      ]
+     ],
+     [
+      [
+       -73.7240315,
+       40.7484989
+      ],
+      [
+       -73.7239818,
+       40.748442
+      ],
+      [
+       -73.7238853,
+       40.7484034
+      ],
+      [
+       -73.7237874,
+       40.7484267
+      ],
+      [
+       -73.7237901,
+       40.7484948
+      ],
+      [
+       -73.7238008,
+       40.7486076
+      ],
+      [
+       -73.7239202,
+       40.7487813
+      ],
+      [
+       -73.7240342,
+       40.7488646
+      ],
+      [
+       -73.7240811,
+       40.7487437
+      ],
+      [
+       -73.7240315,
+       40.7484989
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698844",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698844 tagged {\"natural\": \"wood\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  },
+  {
+   "name": "Woodland B (part inside park) part 2",
+   "kind": "woodland",
+   "crop": null,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.724636,
+       40.7469628
+      ],
+      [
+       -73.72464769144096,
+       40.7469604017557
+      ],
+      [
+       -73.72495703351858,
+       40.74772291166012
+      ],
+      [
+       -73.724636,
+       40.7469628
+      ]
+     ]
+    ]
+   },
+   "source": "OpenStreetMap",
+   "source_url": "https://www.openstreetmap.org/way/407698844",
+   "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
+   "confidence": "estimated",
+   "why": "OSM way 407698844 tagged {\"natural\": \"wood\"}, clipped to NYC Parks property Q453; overlaps with higher-priority zones removed. Community-mapped, not an official register, hence estimated."
+  }
+ ],
+ "mapped_acres": 47.09,
+ "zone_acres": 30.52,
+ "acreage_note": "Mapped parcel 47.09 acres (EPSG:6933 equal-area; WGS84 geodesic cross-check 47.08) vs 47 published by the museum and 47.08 in the NYC Parks record: essentially exact, not resized. Zones cover 30.52 acres (65%); the remaining ~16.6 acres are lanes, tracks, lawns and edges with no polygon tag in OpenStreetMap and were left unzoned rather than guessed. The Q453 park polygon also contains the 'Creedmoor Soccer Fields' (OSM, 4.79 ac), zoned as 'other'; it sits inside the Parks property but may not be operated by the museum.",
+ "missing": [
+  "No official agricultural parcel register exists for this site (USDA CLU field boundaries are not public); all zones come from OpenStreetMap community mapping and are 'estimated'.",
+  "No orchard or vineyard polygon exists in OSM for the site ('Orchard Coop' is only a building), so no orchard zone was made.",
+  "Roads, farm tracks and footpaths are mapped only as lines in OSM; no road zone was made from them (only the tagged parking area), because widths would be invented.",
+  "About 16.6 acres inside the parcel have no polygon tag in OSM and are not zoned.",
+  "Crop is known only where OSM tags it (corn) or the name implies it (pumpkin patch, flower field, perennial herbs, perennial berries); other fields have crop null. Crops rotate, so tags may be stale.",
+  "Several production and pasture zones are small (0.04 to 2.2 acres); only about 12 exceed 0.1 acre, which limits 10 m satellite comparisons.",
+  "The NYC Open Data licence page is rendered by JavaScript and its terms text could not be read in plain HTML this session; licence recorded from the NYC Open Data terms of use by reference."
+ ],
+ "sources_tried": [
+  {
+   "name": "NYC Parks Properties (NYC Open Data enfh-gkve, Socrata SODA API)",
+   "url": "https://data.cityofnewyork.us/resource/enfh-gkve.geojson?gispropnum=Q453",
+   "result": "used"
+  },
+  {
+   "name": "MapPLUTO 26v3 (NYC Department of City Planning, ArcGIS feature service)",
+   "url": "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/MAPPLUTO/FeatureServer/0",
+   "result": "used (cross-check only; lot is larger than the farm; private owner names of neighbouring lots were discarded and not stored)"
+  },
+  {
+   "name": "OpenStreetMap API 0.6 map call (small bbox)",
+   "url": "https://api.openstreetmap.org/api/0.6/map?bbox=-73.7262,40.7445,-73.7185,40.7508",
+   "result": "used"
+  },
+  {
+   "name": "Overpass API (overpass-api.de)",
+   "url": "https://overpass-api.de/api/interpreter",
+   "result": "refused (HTTP 429 at capacity, then server database error)"
+  },
+  {
+   "name": "Overpass API mirrors (kumi.systems, private.coffee)",
+   "url": "https://overpass.kumi.systems/api/interpreter",
+   "result": "empty (no usable response)"
+  },
+  {
+   "name": "Queens County Farm Museum website (published acreage)",
+   "url": "https://www.queensfarm.org/",
+   "result": "used (47-acre figure only)"
+  },
+  {
+   "name": "NYC Open Data terms page",
+   "url": "https://opendata.cityofnewyork.us/overview/",
+   "result": "licence unclear (page is JavaScript-rendered; terms not readable in plain HTML)"
+  }
+ ]
+}

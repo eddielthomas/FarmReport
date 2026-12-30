@@ -1,9 +1,10 @@
 // =============================================================================
 // engines/hd-3d.js — premium Cesium HD-3D engine (lazy-loaded)
 // -----------------------------------------------------------------------------
-// No Cesium Ion (defaultAccessToken cleared). Uses ESRI World Imagery as the
-// primary basemap with a transparent ESRI reference labels overlay. Free
-// alternates: OSM streets, OFM dark.
+// No Cesium Ion (defaultAccessToken cleared). Uses the open satellite imagery
+// in basemap.ts as the primary basemap. Alternates: OSM streets, and "dark"
+// (the same imagery, darkened).
+// Cesium's own credit box is hidden, so a small credit line is drawn here.
 //
 // Atmosphere, fog, and HDR exposure are tuned for the cinematic feel.
 //
@@ -21,8 +22,8 @@ import {
   Cartesian2,
   Cartesian3,
   Math as CesiumMath,
-  ArcGisMapServerImageryProvider,
   UrlTemplateImageryProvider,
+  ImageryLayer,
   Color,
   JulianDate,
   ClockRange,
@@ -30,14 +31,26 @@ import {
   SceneMode,
   SceneTransforms,
 } from 'cesium';
+import { IMAGERY_TILES, IMAGERY_MAXZOOM } from '../crm/components/farm/basemap';
+import { IMAGERY_CREDIT, OSM_CREDIT } from '../crm/components/farm/credit-words';
+import { bottomInsetCss, rightInsetCss } from './map-insets.js';
 
 // Disable Ion entirely — keeps the viewer from trying to fetch Ion assets.
 Ion.defaultAccessToken = '';
 
-const SAT_URL    = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
-const REF_URL    = 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer';
+// Cesium draws raster tiles only, so the OpenFreeMap vector styles used by the
+// MapLibre maps cannot drop in here (docs/core/map-tile-terms.md). "Streets"
+// stays on the OpenStreetMap tile server at the one address its usage policy
+// allows (light interactive use, staff screens only, never offline); "dark" is
+// the EOX imagery darkened, since CARTO's dark tiles now need a key.
 const OSM_TPL    = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DARK_TPL   = 'https://cartodb-basemaps-a.global.ssl.fastly.net/dark_all/{z}/{x}/{y}.png';
+/** How "dark" dims the imagery layer (Cesium ImageryLayer colour adjustments). */
+const DARK_ADJUST = { brightness: 0.45, contrast: 1.25, saturation: 0.35, gamma: 1.0 };
+const NORMAL_ADJUST = { brightness: 1.0, contrast: 1.0, saturation: 1.0, gamma: 1.0 };
+
+/** The credit line for each basemap (always visible: Cesium's own box is hidden). */
+const CREDIT_FOR = { satellite: IMAGERY_CREDIT, streets: OSM_CREDIT, dark: IMAGERY_CREDIT };
+const creditFor = (id) => CREDIT_FOR[id] ?? IMAGERY_CREDIT;
 
 const SEV_HEX = { high: '#ff4060', medium: '#ffb020', low: '#4d9fff' };
 const sevColor      = (s) => Color.fromCssColorString(SEV_HEX[s] ?? SEV_HEX.low);
@@ -72,23 +85,21 @@ const multiPolyToHierarchies = (mp) => {
 // ---- imagery providers ------------------------------------------------------
 
 async function makeBasemapProvider(id) {
-  if (id === 'satellite') {
-    try {
-      // Cesium 1.123: ArcGisMapServerImageryProvider.fromUrl is a static factory
-      // that returns a Promise<provider>.
-      return await ArcGisMapServerImageryProvider.fromUrl(SAT_URL, { enablePickFeatures: false });
-    } catch (e) {
-      console.warn('[hd-3d] ArcGIS satellite load failed, falling back to OSM', e);
-      return new UrlTemplateImageryProvider({ url: OSM_TPL, maximumLevel: 19 });
-    }
-  }
   if (id === 'streets') {
     return new UrlTemplateImageryProvider({ url: OSM_TPL, maximumLevel: 19 });
   }
-  if (id === 'dark') {
-    return new UrlTemplateImageryProvider({ url: DARK_TPL, maximumLevel: 19 });
-  }
-  return new UrlTemplateImageryProvider({ url: OSM_TPL, maximumLevel: 19 });
+  // satellite, dark (darkened in setBasemap) and anything unknown: the EOX imagery.
+  return new UrlTemplateImageryProvider({ url: IMAGERY_TILES, maximumLevel: IMAGERY_MAXZOOM });
+}
+
+/** Apply (or undo) the "dark" look on the base imagery layer. */
+function applyAdjust(layer, id) {
+  if (!layer) return;
+  const a = id === 'dark' ? DARK_ADJUST : NORMAL_ADJUST;
+  layer.brightness = a.brightness;
+  layer.contrast   = a.contrast;
+  layer.saturation = a.saturation;
+  layer.gamma      = a.gamma;
 }
 
 // =============================================================================
@@ -110,7 +121,9 @@ export async function create({ mount, ds, camera }) {
   const initialProvider = await makeBasemapProvider('satellite');
 
   const viewer = new Viewer(host, {
-    imageryProvider:                  initialProvider,
+    // Cesium 1.104+ dropped the `imageryProvider` option; passing it left the
+    // default Ion world imagery (no token here), so satellite showed a bare globe.
+    baseLayer:                        new ImageryLayer(initialProvider),
     animation:                        false,
     baseLayerPicker:                  false,
     geocoder:                         false,
@@ -136,18 +149,17 @@ export async function create({ mount, ds, camera }) {
   // High-DPI for sharp output.
   try { viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 2); } catch (_) {}
 
-  // Hide credit container chrome (we keep attribution via our toolbar).
+  // Hide Cesium's credit chrome and draw our own small, always-visible line.
   try { viewer.cesiumWidget.creditContainer.style.display = 'none'; } catch (_) {}
-
-  // Add the reference labels overlay on top of satellite (semi-transparent).
-  let refLabelsLayer = null;
-  try {
-    const refProvider = await ArcGisMapServerImageryProvider.fromUrl(REF_URL, { enablePickFeatures: false });
-    refLabelsLayer = viewer.imageryLayers.addImageryProvider(refProvider);
-    refLabelsLayer.alpha = 0.85;
-  } catch (e) {
-    console.warn('[hd-3d] ref labels failed', e);
-  }
+  const credit = document.createElement('div');
+  credit.setAttribute('data-credit', '');
+  // Lifted above any bar the page lays over the map (map-insets.js); the
+  // 10px matches the MapLibre credit margin.
+  credit.style.cssText = `position:absolute;right:${rightInsetCss(4)};bottom:${bottomInsetCss(10)};z-index:2;max-width:calc(100% - 8px - ${rightInsetCss()});`
+    + 'padding:1px 6px;border-radius:3px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);'
+    + 'font:11px/1.35 system-ui,sans-serif;pointer-events:none;';
+  credit.textContent = creditFor('satellite');
+  host.appendChild(credit);
 
   // ---- entities, indexed by layer bucket ----------------------------------
   const layerEntities = { leaks: [], pois: [], aoi: [] };
@@ -297,7 +309,7 @@ export async function create({ mount, ds, camera }) {
     for (const e of list) e.show = !!on;
   }
 
-  /** Swap the underlying base imagery provider (keeps reference labels). */
+  /** Swap the underlying base imagery provider, and its credit line. */
   async function setBasemap(id) {
     try {
       const provider = await makeBasemapProvider(id);
@@ -305,9 +317,9 @@ export async function create({ mount, ds, camera }) {
       const layers = viewer.imageryLayers;
       const old = layers.get(0);
       const fresh = layers.addImageryProvider(provider, 0);
+      applyAdjust(fresh, id);
       if (old && old !== fresh) layers.remove(old, true);
-      // Hide ref labels for streets/dark (they have their own labels).
-      if (refLabelsLayer) refLabelsLayer.show = (id === 'satellite');
+      credit.textContent = creditFor(id);
     } catch (e) {
       console.warn('[hd-3d] setBasemap failed', e);
     }
